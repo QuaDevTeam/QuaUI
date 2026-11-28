@@ -36,7 +36,7 @@ Box.vignette {
 
     const qss = analyzeQssSource(`
 Panel { background-color: #101820; }
-Panel.dialog { border-color: #5ac8fa; border-radius: 14px; border-width: 2px; padding: 20px 24px; }
+Panel.dialog { border-color: #5ac8fa; border-radius: 14px; border-width: 2px; border-style: solid; padding: 20px 24px; }
 #title { color: #f7f3e8; font-size: 34px; padding: 2px 4px; z-index: 8; }
 Button.primary { background-color: #f0c15a; color: #18130a; font-weight: bold; padding: 8px 14px 10px 16px; }
 `)
@@ -64,6 +64,7 @@ Button.primary { background-color: #f0c15a; color: #18130a; font-weight: bold; p
           borderColor: '#5ac8fa',
           borderRadius: 14,
           borderWidth: 2,
+          borderStyle: 'solid',
           padding: { top: 20, right: 24, bottom: 20, left: 24 },
         },
         children: [

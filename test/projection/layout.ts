@@ -12,7 +12,7 @@ describe('@quajs/quaui/compiler projection structural layout', () => {
       Button({ id: 'next', width: 80, height: 20 }),
     ] })
     const qss = analyzeQssSource(`
-      Row { padding: 10px 20px; border-width: 2px; gap: 10px; }
+      Row { padding: 10px 20px; border-width: 2px; border-style: solid; gap: 10px; }
       Column { gap: 0px; }
       Button:hover { translate: 3px 0px; }
     `)
@@ -95,7 +95,7 @@ Text#choice-c { width: 50px; }
     ] })
 
     const qss = analyzeQssSource(`
-Button { left: 20px; width: 100px; height: 40px; padding: 5px 10px; border-width: 2px; }
+Button { left: 20px; width: 100px; height: 40px; padding: 5px 10px; border-width: 2px; border-style: solid; }
 Button.content { top: 20px; box-sizing: content-box; }
 Button.border  { top: 90px; box-sizing: border-box; }
 Button.override { top: 150px; box-sizing: content-box; padding: 10px; border-width: 5px; }
@@ -107,9 +107,9 @@ Button.override { top: 150px; box-sizing: content-box; padding: 10px; border-wid
         kind: 'Panel',
         bounds: { x: 0, y: 0, width: 360, height: 220 },
         children: [
-          { id: 'content', kind: 'Button', bounds: { x: 20, y: 20, width: 124, height: 54 }, text: 'Content', style: { borderWidth: 2, padding: { top: 5, right: 10, bottom: 5, left: 10 } } },
-          { id: 'border', kind: 'Button', bounds: { x: 20, y: 90, width: 100, height: 40 }, text: 'Border', style: { borderWidth: 2, padding: { top: 5, right: 10, bottom: 5, left: 10 } } },
-          { id: 'override', kind: 'Button', bounds: { x: 20, y: 150, width: 50, height: 20 }, text: 'Override', style: { borderWidth: 5, padding: { top: 10, right: 10, bottom: 10, left: 10 } } },
+          { id: 'content', kind: 'Button', bounds: { x: 20, y: 20, width: 124, height: 54 }, text: 'Content', style: { borderWidth: 2, borderStyle: 'solid', padding: { top: 5, right: 10, bottom: 5, left: 10 } } },
+          { id: 'border', kind: 'Button', bounds: { x: 20, y: 90, width: 100, height: 40 }, text: 'Border', style: { borderWidth: 2, borderStyle: 'solid', padding: { top: 5, right: 10, bottom: 5, left: 10 } } },
+          { id: 'override', kind: 'Button', bounds: { x: 20, y: 150, width: 50, height: 20 }, text: 'Override', style: { borderWidth: 5, borderStyle: 'solid', padding: { top: 10, right: 10, bottom: 10, left: 10 } } },
         ],
       },
     }))

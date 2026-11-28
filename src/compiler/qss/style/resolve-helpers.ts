@@ -125,6 +125,12 @@ export function pruneUndefinedResolvedNodeStyle(
   style: NativeQssResolvedNodeStyle,
   boxSizing?: NativeQssBoxSizingValue,
 ): NativeQssResolvedNodeStyle {
+  const paint = style.style
+  if (paint.borderStyle && paint.borderStyle !== 'none')
+    paint.borderWidth ??= 3 // Chromium's initial medium border width in CSS pixels.
+  else if (paint.borderWidth !== undefined || paint.borderTopWidth !== undefined || paint.borderRightWidth !== undefined
+    || paint.borderBottomWidth !== undefined || paint.borderLeftWidth !== undefined)
+    paint.borderStyle = 'none'
   style.bounds = clampNativeQssBounds(style.bounds)
   style.bounds = applyNativeQssBoxSizing(style.bounds, style.style, boxSizing)
 

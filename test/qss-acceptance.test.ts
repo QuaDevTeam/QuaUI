@@ -150,32 +150,32 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   'border-style': {
     validDeclarations: ['border-style: dashed'],
     invalidDeclaration: 'border-style: dotted',
-    expected: { style: { borderStyle: 'dashed' } },
+    expected: { style: { borderStyle: 'dashed', borderWidth: 3 } },
   },
   'border-width': {
     validDeclarations: ['border-width: 2px'],
     invalidDeclaration: 'border-width: -1px',
-    expected: { style: { borderWidth: 2 } },
+    expected: { style: { borderWidth: 2, borderStyle: 'none' } },
   },
   'border-top-width': {
     validDeclarations: ['border-top-width: 1px'],
     invalidDeclaration: 'border-top-width: -1px',
-    expected: { style: { borderTopWidth: 1 } },
+    expected: { style: { borderTopWidth: 1, borderStyle: 'none' } },
   },
   'border-right-width': {
     validDeclarations: ['border-right-width: 1px'],
     invalidDeclaration: 'border-right-width: -1px',
-    expected: { style: { borderRightWidth: 1 } },
+    expected: { style: { borderRightWidth: 1, borderStyle: 'none' } },
   },
   'border-bottom-width': {
     validDeclarations: ['border-bottom-width: 1px'],
     invalidDeclaration: 'border-bottom-width: -1px',
-    expected: { style: { borderBottomWidth: 1 } },
+    expected: { style: { borderBottomWidth: 1, borderStyle: 'none' } },
   },
   'border-left-width': {
     validDeclarations: ['border-left-width: 1px'],
     invalidDeclaration: 'border-left-width: -1px',
-    expected: { style: { borderLeftWidth: 1 } },
+    expected: { style: { borderLeftWidth: 1, borderStyle: 'none' } },
   },
   'bottom': {
     validDeclarations: ['bottom: 12px'],
@@ -199,11 +199,12 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     },
   },
   'box-sizing': {
-    validDeclarations: ['width: 20px', 'padding: 4px 6px', 'border-width: 1px', 'box-sizing: content-box'],
+    validDeclarations: ['width: 20px', 'padding: 4px 6px', 'border-width: 1px', 'border-style: solid', 'box-sizing: content-box'],
     invalidDeclaration: 'box-sizing: padding-box',
     expected: {
       bounds: { width: 34 },
       style: {
+        borderStyle: 'solid',
         borderWidth: 1,
         padding: { top: 4, right: 6, bottom: 4, left: 6 },
       },

@@ -311,6 +311,7 @@ Button {
   max-width: 140px;
   padding: 5px 10px;
   border-width: 2px;
+  border-style: solid;
   box-sizing: content-box;
 }
 `)
@@ -323,6 +324,7 @@ Button {
       },
       style: {
         borderWidth: 2,
+        borderStyle: 'solid',
         padding: { top: 5, right: 10, bottom: 5, left: 10 },
       },
     })

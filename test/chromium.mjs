@@ -57,6 +57,29 @@ try {
   assert.equal(hits[0][0], 'raised')
   assert.deepEqual(hits[0], ['raised', 'raised'])
   assert.deepEqual(hits[1], ['raised', 'raised'])
+  const borderBoxes = await page.evaluate(async () => {
+    const { Box } = await import('/dist/jsx/index.js')
+    const { analyzeQssSource, compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const marker = document.createElement('section')
+    document.body.append(marker)
+    const tree = createDomSurface({ container: marker })
+    const results = []
+    for (const css of ['width:20px;height:12px;border-width:8px', 'width:20px;height:12px;border-style:solid',
+      'width:2px;height:2px;padding:5px;border:3px solid;box-sizing:border-box']) {
+      const oracle = document.createElement('div')
+      oracle.style.cssText = 'all:initial;position:absolute;display:block;' + css
+      document.body.append(oracle)
+      const root = compileQuiTsxProjection(Box({ id: 'case' }), { qss: analyzeQssSource('Box {' + css.replace('border:3px solid', 'border-width:3px;border-style:solid') + ';}') }).root
+      tree.update(root)
+      results.push([oracle.offsetWidth, oracle.offsetHeight, ...[root.bounds.width, root.bounds.height], marker.firstChild.offsetWidth, marker.firstChild.offsetHeight])
+      oracle.remove()
+    }
+    tree.dispose()
+    marker.remove()
+    return results
+  })
+  for (const [w,h,rw,rh,pw,ph] of borderBoxes) assert.deepEqual([rw,rh,pw,ph], [w,h,w,h])
   const shot = await page.screenshot()
   const samples = await page.evaluate(async (data) => {
     const img = new Image()
@@ -82,7 +105,7 @@ try {
     window.surface.dispose()
     return retained && video.paused && audio.paused && !video.hasAttribute('src') && !audio.hasAttribute('src')
   }, root), true)
-  console.log(`Chromium ${browser.version()} matched ${bounds.length} CSS boxes and ${samples.length} paint samples. Image decode, audio/video playback and teardown passed.`)
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length} CSS boxes and ${samples.length} paint samples. Image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

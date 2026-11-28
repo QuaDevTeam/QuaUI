@@ -19,6 +19,6 @@ it('resolves absolute legacy tree geometry against the same parent padding box',
     name, children, kind: 'component', props: [], classes: [], actions: [], nameRange: range, range,
   })
   const doc: NativeQuiDocument = { kind: 'qui', tree: [box('Panel', [box('Box')])], actions: [], diagnostics: [], imports: [], props: [], source: '', nodes: [] }
-  const qss = analyzeQssSource('Panel { left: 12px; width: 80px; height: 40px; padding: 6px; border-width: 2px; } Box { position: absolute; bottom: 4px; right: 3px; width: 12px; height: 10px; }')
+  const qss = analyzeQssSource('Panel { left: 12px; width: 80px; height: 40px; padding: 6px; border-width: 2px; border-style: solid; } Box { position: absolute; bottom: 4px; right: 3px; width: 12px; height: 10px; }')
   expect(compileNativeUiSurfaceProjection(doc, { qss }).root?.children?.[0].bounds).toEqual({ x: 91, y: 40, width: 12, height: 10 })
 })

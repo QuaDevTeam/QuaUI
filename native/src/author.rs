@@ -75,7 +75,14 @@ impl Element {
         if paint.border_style == Some(crate::UiSurfaceBorderStyleProjection::None) {
             style.border = taffy::geometry::Rect::zero();
         } else {
-            let border = |side: Option<f64>| side.or(paint.border_width).unwrap_or(0.0);
+            let border = |side: Option<f64>| {
+                side.or(paint.border_width)
+                    .unwrap_or(if paint.border_style.is_some() {
+                        3.0
+                    } else {
+                        0.0
+                    })
+            };
             edge(&mut style.border.left, border(paint.border_left_width));
             edge(&mut style.border.right, border(paint.border_right_width));
             edge(&mut style.border.top, border(paint.border_top_width));
