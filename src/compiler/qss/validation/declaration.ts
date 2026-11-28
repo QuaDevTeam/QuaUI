@@ -327,7 +327,7 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
         ? undefined
         : 'white-space supports normal, nowrap, pre, pre-line, or pre-wrap.'
     case 'z-index':
-      return parseNativeQssInteger(value) !== undefined
+      return value === 'auto' || parseNativeQssInteger(value) !== undefined
         ? undefined
         : 'z-index must be a safe integer.'
     case 'backdrop-filter':

@@ -17,15 +17,16 @@ import type {
   NativeUiSurfaceVideoProjection,
 } from '../model/types.js'
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
-import { parseNativeQssObjectFit } from '../qss/style/values.js'
+import { parseNativeQssBackgroundPosition, parseNativeQssObjectFit } from '../qss/style/values.js'
 import { isSafeNativeAssetType, isSafePackageAssetName } from '../shared/assets.js'
 import { canProjectNativeUiIntent } from '../shared/surface-intents.js'
 import {
   applyNativeQssStructuralLayout,
+  nativeQssPaddingBounds,
 
   stripNativeQssCompilerLayout,
 } from './layout.js'
-import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
+import { authoredBounds, pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
 import { resolveStyleForNode } from './selectors.js'
 
 // Custom JSX factories may also supply a component kind for fallback projection.
@@ -84,23 +85,13 @@ function boundsFromQuiNode(
   props: Readonly<Record<string, unknown>>,
   resolvedBounds: { x?: number, y?: number, right?: number, bottom?: number, width?: number, height?: number } | undefined,
   parentBounds: NativeUiSurfaceRect | undefined,
+  layout?: NativeQssResolvedLayout,
 ): NativeUiSurfaceRect {
   const num = (key: string) => {
     const v = props[key]
     return typeof v === 'number' ? v : undefined
   }
-  const width = num('width') ?? resolvedBounds?.width ?? 0
-  const height = num('height') ?? resolvedBounds?.height ?? 0
-  // Mirrors rectFromProps: `right` / `bottom` resolve against the parent rect.
-  const x = num('x') ?? resolvedBounds?.x
-    ?? (resolvedBounds?.right !== undefined && parentBounds
-      ? parentBounds.x + parentBounds.width - width - resolvedBounds.right
-      : 0)
-  const y = num('y') ?? resolvedBounds?.y
-    ?? (resolvedBounds?.bottom !== undefined && parentBounds
-      ? parentBounds.y + parentBounds.height - height - resolvedBounds.bottom
-      : 0)
-  return { x, y, width, height }
+  return authoredBounds(num, resolvedBounds, parentBounds, layout)
 }
 
 /** Mirror of projection.ts — applies the resolved QSS transform to a rect. */
@@ -120,13 +111,9 @@ function applyResolvedTransform(
   }
 }
 
-/**
- * The Rust `UiSurfaceNodeKind` enum does not know the composite control and
- * media kinds yet. Project them as `Box` (control semantics still travel via
- * the `control` field) so a surface using them cannot fail frame validation.
- */
+// Composite widgets lower to painted parts and a semantic control descriptor.
 function projectedSurfaceKind(kind: string): NativeUiSurfaceNodeKind {
-  if (kind === 'Slider' || kind === 'Switch' || kind === 'Select' || kind === 'Video')
+  if (kind === 'Slider' || kind === 'Switch' || kind === 'Select')
     return 'Box'
   return kind as NativeUiSurfaceNodeKind
 }
@@ -142,40 +129,28 @@ function intentFromAction(action: unknown): NativeUiSurfaceIntentProjection | un
   }
 }
 
-function imageFromQuiProps(props: Readonly<Record<string, unknown>>): { assetName: string, assetType: string } | undefined {
-  const src = props.src
-  if (typeof src !== 'string' || !src || !isSafePackageAssetName(src))
-    return undefined
-  const assetType = typeof props.assetType === 'string' && props.assetType
-    ? props.assetType
-    : 'images'
-  if (!isSafeNativeAssetType(assetType))
-    return undefined
-  return { assetName: src, assetType }
+function assetFromProps(props: Readonly<Record<string, unknown>>, defaultType: string) {
+  const assetName = props.src
+  const assetType = typeof props.assetType === 'string' && props.assetType ? props.assetType : defaultType
+  return typeof assetName === 'string' && isSafePackageAssetName(assetName) && isSafeNativeAssetType(assetType)
+    ? { assetName, assetType } : undefined
 }
 
-function videoFromQuiProps(props: Readonly<Record<string, unknown>>): NativeUiSurfaceVideoProjection | undefined {
-  const src = props.src
-  if (typeof src !== 'string' || !src || !isSafePackageAssetName(src))
+function mediaFromProps(props: Readonly<Record<string, unknown>>, kind: 'audio' | 'video'): NativeUiSurfaceVideoProjection | undefined {
+  const asset = assetFromProps(props, kind)
+  if (!asset)
     return undefined
-  const assetType = typeof props.assetType === 'string' && props.assetType
-    ? props.assetType
-    : 'videos'
-  if (!isSafeNativeAssetType(assetType))
-    return undefined
-  const result: NativeUiSurfaceVideoProjection = { assetName: src, assetType }
-  if (props.looped === true)
-    result.looped = true
-  if (props.muted === true)
-    result.muted = true
-  if (typeof props.playbackRate === 'number' && props.playbackRate !== 1)
-    result.playbackRate = props.playbackRate
-  const fit = typeof props.objectFit === 'string'
-    ? parseNativeQssObjectFit(props.objectFit)
-    : undefined
-  if (fit)
-    result.objectFit = fit
-  return result
+  const { volume, playbackRate } = props
+  const objectFit = kind === 'video' && typeof props.objectFit === 'string' ? parseNativeQssObjectFit(props.objectFit) : undefined
+  return {
+    ...asset,
+    ...(props.autoplay === true ? { autoplay: true } : {}),
+    ...(props.looped === true || props.loop === true ? { looped: true } : {}),
+    ...(props.muted === true ? { muted: true } : {}),
+    ...(typeof volume === 'number' && volume >= 0 && volume <= 1 ? { volume } : {}),
+    ...(typeof playbackRate === 'number' && Number.isFinite(playbackRate) && playbackRate > 0 && playbackRate <= 16 && playbackRate !== 1 ? { playbackRate } : {}),
+    ...(objectFit ? { objectFit } : {}),
+  }
 }
 
 interface QuiRawControlOption { label: string, intent: unknown }
@@ -344,11 +319,11 @@ function surfaceNodeFromQuiNode(
 
   const astAdapter = makeAstAdapter(node)
   const resolvedStyle = resolveStyleForNode({ node: astAdapter, ancestors, disabled: node.props.disabled === true }, qssDocs)
-  const untransformedBounds = boundsFromQuiNode(node.props, resolvedStyle.bounds, parentBounds)
+  const untransformedBounds = boundsFromQuiNode(node.props, resolvedStyle.bounds, parentBounds, resolvedStyle.layout)
   const bounds = applyResolvedTransform(untransformedBounds, resolvedStyle.layout?.transform)
 
   const childAncestors = [...ancestors, astAdapter]
-  const rawChildren = surfaceNodesFromQuiChildren(node.children, childAncestors, qssDocs, provenance, state, bounds)
+  const rawChildren = surfaceNodesFromQuiChildren(node.children, childAncestors, qssDocs, provenance, state, nativeQssPaddingBounds(bounds, resolvedStyle.style))
   const children = applyNativeQssStructuralLayout(
     projectedSurfaceKind(node.kind),
     bounds,
@@ -364,8 +339,15 @@ function surfaceNodeFromQuiNode(
   const scrollOffsetX = typeof props.scrollX === 'number' ? (props.scrollX as number) : undefined
   const scrollOffsetY = typeof props.scrollY === 'number' ? (props.scrollY as number) : undefined
   const text = typeof props.text === 'string' ? props.text : undefined
-  const image = node.kind === 'Image' ? imageFromQuiProps(props) : undefined
-  const video = node.kind === 'Video' ? videoFromQuiProps(props) : undefined
+  const image = node.kind === 'Image' ? assetFromProps(props, 'images') : undefined
+  const video = node.kind === 'Video' ? mediaFromProps(props, 'video') : undefined
+  const audio = node.kind === 'Audio' ? mediaFromProps(props, 'audio') : undefined
+  if (node.kind === 'Image' || node.kind === 'Video') {
+    const fit = typeof props.objectFit === 'string' ? parseNativeQssObjectFit(props.objectFit) : undefined
+    const position = typeof props.objectPosition === 'string' ? parseNativeQssBackgroundPosition(props.objectPosition) : undefined
+    if (fit) resolvedStyle.style.objectFit = fit
+    if (position) resolvedStyle.style.objectPosition = position
+  }
   // Button uses onClick, Backdrop uses onDismiss; accept either
   const intent = props.disabled === true || resolvedStyle.interactive === false || !canProjectNativeUiIntent(node.kind)
     ? undefined
@@ -384,8 +366,9 @@ function surfaceNodeFromQuiNode(
     id,
     kind: projectedSurfaceKind(node.kind),
     ...(typeof props.role === 'string' ? { role: props.role } : {}),
-    ...(props.ariaLabel !== undefined || props.ariaPressed !== undefined || props.disabled !== undefined
+    ...(props.alt !== undefined || props.ariaLabel !== undefined || props.ariaPressed !== undefined || props.disabled !== undefined
       ? { accessibility: {
+          ...(typeof props.alt === 'string' ? { label: props.alt } : {}),
           ...(typeof props.ariaLabel === 'string' ? { label: props.ariaLabel } : {}),
           ...(typeof props.ariaPressed === 'boolean' ? { pressed: props.ariaPressed } : {}),
           ...(typeof props.disabled === 'boolean' ? { disabled: props.disabled } : {}),
@@ -395,12 +378,14 @@ function surfaceNodeFromQuiNode(
     visible: show ?? resolvedStyle.visible ?? true,
     clipChildren: resolvedStyle.clipChildren,
     zIndex: resolvedStyle.zIndex,
+    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform ? { stackingContext: true } : {}),
     ...(opacity !== undefined ? { opacity } : {}),
     ...(scrollOffsetX !== undefined ? { scrollOffsetX } : {}),
     ...(scrollOffsetY !== undefined ? { scrollOffsetY } : {}),
     ...(text !== undefined ? { text } : {}),
     ...(image ? { image } : {}),
     ...(video ? { video } : {}),
+    ...(audio ? { audio } : {}),
     ...(intent ? { intent } : {}),
     ...(control ? { control } : {}),
     style: resolveGradientGeometry(resolvedStyle.style ?? {}, bounds),

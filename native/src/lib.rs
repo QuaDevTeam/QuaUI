@@ -1,7 +1,23 @@
 //! Serializable QuaUI surface trees and native paint calculations.
+pub mod author;
 mod common;
 mod intent;
 pub mod paint;
+pub mod renderer;
+pub mod stacking;
+
+/// Compiled TSX and Rust-authored elements produce the same render input.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Surface {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<UiSurfaceNodeProjection>,
+}
+
+impl From<UiSurfaceNodeProjection> for Surface {
+    fn from(root: UiSurfaceNodeProjection) -> Self {
+        Self { root: Some(root) }
+    }
+}
 mod surface;
 
 pub use common::{

@@ -6,6 +6,7 @@ import type {
   NativeQuiAstNode,
   NativeQuiDocument,
   NativeUiSurfaceNodeKind,
+  NativeUiSurfaceIntentProjection,
   NativeUiSurfaceProjection,
   NativeUiSurfaceRect,
 } from '../model/types.js'
@@ -26,6 +27,7 @@ import {
 } from './directives.js'
 import {
   applyNativeQssStructuralLayout,
+  nativeQssPaddingBounds,
 
   stripNativeQssCompilerLayout,
 } from './layout.js'
@@ -54,10 +56,12 @@ export interface CompileNativeUiSurfaceProjectionOptions {
   context?: Record<string, unknown>
   qss?: NativeQssDocument | readonly NativeQssDocument[]
   requiredRuntimePackages?: readonly string[]
+  mapIntent?: (intent: NativeUiSurfaceIntentProjection) => NativeUiSurfaceIntentProjection
   rootId?: string
 }
 
 interface QuiProjectionContext {
+  mapIntent?: CompileNativeUiSurfaceProjectionOptions['mapIntent']
   ancestors: readonly NativeQuiAstNode[]
   componentStack: readonly string[]
   components: Readonly<Record<string, NativeQuiDocument>>
@@ -79,6 +83,7 @@ export function compileNativeUiSurfaceProjection(
     ancestors: [],
     componentStack: [],
     components: options.components || {},
+    mapIntent: options.mapIntent,
     scope: {
       context: options.context,
       hasContext: options.context !== undefined,
@@ -143,6 +148,7 @@ function surfaceNodeFromQuiNode(
     resolvedStyle.bounds,
     context.parentBounds,
     resolveNumberProp,
+    resolvedStyle.layout,
   )
   const rect = applyResolvedTransform(
     untransformedRect,
@@ -151,7 +157,7 @@ function surfaceNodeFromQuiNode(
   const childContext: QuiProjectionContext = {
     ...context,
     ancestors: [...context.ancestors, node],
-    parentBounds: rect,
+    parentBounds: nativeQssPaddingBounds(rect, resolvedStyle.style),
     scope: {
       ...context.scope,
       currentLoopKey: undefined,
@@ -165,7 +171,15 @@ function surfaceNodeFromQuiNode(
     resolvedStyle.style,
   )
   const text = textFromNode(source, node, context.scope)
-  const image = imageFromProps(node.props)
+  const mediaKind = node.name === 'Video' ? 'video' : node.name === 'Audio' ? 'audio' : undefined
+  const image = mediaKind ? undefined : imageFromProps(node.props)
+  const asset = mediaKind && imageFromProps(node.props, mediaKind)
+  const media = asset ? {
+    ...asset,
+    autoplay: templateBooleanProp(node.props, 'autoplay', context.scope),
+    looped: templateBooleanProp(node.props, 'loop', context.scope),
+    muted: templateBooleanProp(node.props, 'muted', context.scope),
+  } : undefined
   const intent = resolvedStyle.interactive === false || !canProjectNativeUiIntent(node.name)
     ? undefined
     : intentFromNode(node, context.scope)
@@ -178,12 +192,14 @@ function surfaceNodeFromQuiNode(
     clipChildren: resolvedStyle.clipChildren,
     visible: templateBooleanProp(node.props, 'show', context.scope) ?? resolvedStyle.visible ?? true,
     zIndex: resolvedStyle.zIndex,
+    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform ? { stackingContext: true } : {}),
     opacity: resolveNumberProp(node.props, 'opacity'),
     scrollOffsetX: resolveNumberProp(node.props, 'scroll-x'),
     scrollOffsetY: resolveNumberProp(node.props, 'scroll-y'),
     text,
     image,
-    intent,
+    ...(mediaKind && media ? { [mediaKind]: media } : {}),
+    intent: intent && context.mapIntent ? context.mapIntent(intent) : intent,
     style: resolveGradientGeometry(resolvedStyle.style, rect),
     stateStyles: resolvedStyle.stateStyles
       ? Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([state, stateStyle]) => [

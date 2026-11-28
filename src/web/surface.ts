@@ -4,12 +4,18 @@ import type {
 } from '../compiler/model/surface.js'
 import { applyQuiStyle } from './style.js'
 
+function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
+  if (!element || element.style[`border${side}Style`] === 'none') return 0
+  return Number.parseFloat(element.style[`border${side}Width`]) || 0
+}
+
 export interface DomSurfaceOptions {
   container: HTMLElement
   onIntent?: (intent: Intent) => void
   onError?: (error: unknown) => void
-  /** Acquire one host-managed URL lease per displayed asset. */
-  acquireImage?: (
+  /** Host-managed URL leases for package assets. Standalone surfaces resolve relative URLs directly. */
+  acquireImage?: DomSurfaceOptions['acquireAsset']
+  acquireAsset?: (
     image: NonNullable<Node['image']>,
     provenance: Node['provenance'],
     revision: number,
@@ -28,8 +34,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (intent && !disposed)
       options.onIntent?.(intent)
   }
+  const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
+     node.control?.kind === 'select' ? 'select' : node.control?.kind === 'range' ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
   function createEntry(node: Node) {
-    const tag = node.control?.kind === 'select' ? 'select' : node.control?.kind === 'range' ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
+    const tag = tagFor(node)
     const element = options.container.ownerDocument.createElement(tag)
     element.dataset.quiId = node.id
     element.dataset.quaInputIgnore = ''
@@ -43,11 +51,11 @@ export function createDomSurface(options: DomSurfaceOptions) {
       pressed: false,
       focused: false,
       effectiveVisible: true,
-      assetIdentity: '',
-      assetUrl: undefined as string | undefined,
+      source: { key: '', url: undefined, lease: undefined } as AssetSlot,
+      background: { key: '', url: undefined, lease: undefined } as AssetSlot,
+      playing: false,
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
-      asset: undefined as { dispose: () => void } | undefined,
     }
     const paint = () => paintEntry(entry)
     element.onpointerenter = () => {
@@ -111,12 +119,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const style = { ...node.style, ...variant?.style }
     element.style.cssText = 'all:initial;box-sizing:border-box;position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0 solid transparent;outline:none;font-family:"Noto Sans";font-size:24px;color:#fff;pointer-events:none;'
     Object.assign(element.style, {
-      left: `${bounds.x - entry.parentX - (Number.parseFloat(element.parentElement?.style.borderLeftWidth || '') || 0)}px`,
-      top: `${bounds.y - entry.parentY - (Number.parseFloat(element.parentElement?.style.borderTopWidth || '') || 0)}px`,
+      left: `${bounds.x - entry.parentX - borderInset(element.parentElement, 'Left')}px`,
+      top: `${bounds.y - entry.parentY - borderInset(element.parentElement, 'Top')}px`,
       width: `${bounds.width}px`,
       height: `${bounds.height}px`,
       display: entry.effectiveVisible ? 'block' : 'none',
-      zIndex: String(node.zIndex ?? 0),
+      zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
+      isolation: node.stackingContext || node.kind === 'Layer' || node === lastRoot ? 'isolate' : 'auto',
       overflow: node.kind === 'Scroll' ? 'auto' : node.clipChildren ? 'hidden' : 'visible',
       opacity: String((node.opacity ?? 1) * (style.opacity ?? 1)),
     })
@@ -182,23 +191,84 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (entry.focused && node.control?.kind !== 'range' && !variant)
       element.style.outline = '2px solid currentColor'
-    if (entry.assetUrl) {
-      if (node.kind === 'Image')
-        (element as HTMLImageElement).src = entry.assetUrl
-      else element.style.backgroundImage = `url(${JSON.stringify(entry.assetUrl)})`
+    if (entry.background.url)
+      element.style.backgroundImage = `url(${JSON.stringify(entry.background.url)})`
+    const media = node.audio || node.video
+    if (media) {
+      const target = element as HTMLMediaElement
+      target.loop = media.looped ?? false
+      target.muted = media.muted ?? false
+      target.volume = media.volume ?? 1
+      target.playbackRate = media.playbackRate ?? 1
+      if (element.tagName === 'VIDEO') {
+        (target as HTMLVideoElement).playsInline = true
+        if (!style.objectFit && node.video?.objectFit)
+          element.style.objectFit = node.video.objectFit
+      }
     }
-    else if (node.kind === 'Image') {
-      element.removeAttribute('src')
+    if (element.tagName === 'IMG')
+      (element as HTMLImageElement).alt = node.accessibility?.label ?? ''
+    if (element.tagName === 'IMG' || media) {
+      const previous = element.getAttribute('src')
+      if (entry.source.url && entry.source.url !== previous)
+        element.setAttribute('src', entry.source.url)
+      else if (!entry.source.url && previous !== null)
+        element.removeAttribute('src')
+      if (media) {
+        const target = element as HTMLMediaElement
+        const play = !!(entry.effectiveVisible && media.autoplay && entry.source.url)
+        if (play && (!entry.playing || previous !== entry.source.url)) {
+          target.play()?.catch((error: Error) => {
+            if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') options.onError?.(error)
+          })
+        }
+        else if (!play && entry.playing) target.pause()
+        entry.playing = play
+      }
     }
     element.style.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
-    for (const child of entries.values()) {
-      if (child.element.parentElement !== element)
+    for (const childElement of element.children) {
+      const child = entries.get((childElement as HTMLElement).dataset.quiId || '')
+      if (!child)
         continue
-      child.element.style.left = `${child.paintBounds.x - child.parentX - (Number.parseFloat(element.style.borderLeftWidth) || 0)}px`
-      child.element.style.top = `${child.paintBounds.y - child.parentY - (Number.parseFloat(element.style.borderTopWidth) || 0)}px`
+      child.element.style.left = `${child.paintBounds.x - child.parentX - borderInset(element, 'Left')}px`
+      child.element.style.top = `${child.paintBounds.y - child.parentY - borderInset(element, 'Top')}px`
     }
+  }
+  interface AssetSlot { key: string, url?: string, lease?: { dispose: () => void } }
+  function bindAsset(entry: Entry, slot: AssetSlot, asset: Node['image'], provenance: Node['provenance']) {
+    const key = JSON.stringify([asset, provenance, revision])
+    if (key === slot.key) return
+    slot.key = key
+    slot.lease?.dispose()
+    slot.lease = undefined
+    slot.url = undefined
+    if (!asset) return
+    const acquire = options.acquireAsset || options.acquireImage
+    if (!acquire) {
+      slot.url = asset.assetName
+      return
+    }
+    slot.lease = acquire(asset, provenance, revision, (url, error) => {
+      if (disposed || slot.key !== key || entries.get(entry.node.id) !== entry) return
+      slot.url = url
+      paintEntry(entry)
+      if (error) options.onError?.(error)
+    })
+  }
+  function removeEntry(entry: Entry) {
+    entries.delete(entry.node.id)
+    if (entry.element.tagName === 'AUDIO' || entry.element.tagName === 'VIDEO') {
+      const media = entry.element as HTMLMediaElement
+      media.pause()
+      media.removeAttribute('src')
+      media.load()
+    }
+    entry.source.lease?.dispose()
+    entry.background.lease?.dispose()
+    entry.element.remove()
   }
   function update(root: Node | undefined) {
     if (disposed)
@@ -211,10 +281,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
         throw new Error(`Duplicate QUI node id: ${node.id}`)
       seen.add(node.id)
       let entry = entries.get(node.id)
-      if (entry && (entry.node.kind !== node.kind || entry.node.control?.kind !== node.control?.kind)) {
-        entry.asset?.dispose()
-        entry.element.remove()
-        entries.delete(node.id)
+      if (entry && (entry.node.kind !== node.kind || tagFor(entry.node) !== tagFor(node) || entry.node.control?.kind !== node.control?.kind)) {
+        removeEntry(entry)
         entry = undefined
       }
       if (!entry) {
@@ -256,25 +324,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (!node.control && node.text !== undefined && element.textContent !== node.text)
         element.textContent = node.text
       const provenance = node.provenance || inheritedProvenance
-      const image = node.image || node.style?.backgroundImage
-      const identity = JSON.stringify([image, provenance, revision])
-      if (entry.assetIdentity !== identity) {
-        entry.assetIdentity = identity
-        entry.asset?.dispose()
-        entry.asset = undefined
-        entry.assetUrl = undefined
-        if (image) {
-          const active = entry
-          active.asset = options.acquireImage?.(image, provenance, revision, (url, error) => {
-            if (disposed || active.assetIdentity !== identity || entries.get(node.id) !== active)
-              return
-            active.assetUrl = url
-            paintEntry(active)
-            if (error)
-              options.onError?.(error)
-          })
-        }
-      }
+      bindAsset(entry, entry.source, node.audio || node.video || node.image, provenance)
+      bindAsset(entry, entry.background, node.style?.backgroundImage, provenance)
       paintEntry(entry)
       // Range controls paint their shared subparts as siblings beneath the input.
       const childHost = node.control?.kind === 'range' ? parent : element
@@ -320,9 +371,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     for (const [id, entry] of entries) {
       if (!seen.has(id)) {
-        entry.asset?.dispose()
-        entry.element.remove()
-        entries.delete(id)
+        removeEntry(entry)
       }
     }
   }
@@ -341,8 +390,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       disposed = true
       lastRoot = undefined
       for (const entry of entries.values()) {
-        entry.asset?.dispose()
-        entry.element.remove()
+        removeEntry(entry)
       }
       entries.clear()
     },

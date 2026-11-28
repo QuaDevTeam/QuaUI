@@ -119,6 +119,12 @@ function collectNativeUiSurfaceNodeRequirements(
     requirements.projectionFields.add('image')
     collectAssetKind(node.image, requirements)
   }
+  for (const field of ['audio', 'video'] as const) {
+    if (node[field]) {
+      requirements.projectionFields.add(field)
+      collectAssetKind(node[field], requirements)
+    }
+  }
   if (node.text !== undefined)
     requirements.projectionFields.add('text')
   if (node.intent?.event) {

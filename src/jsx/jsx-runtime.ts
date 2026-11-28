@@ -49,8 +49,10 @@ function createNode(
  *
  * Handles both component functions (PascalCase) and the Fragment symbol.
  */
+const mediaTags = { audio: 'Audio', video: 'Video', img: 'Image', image: 'Image' } as const
+
 export function jsx(
-  type: QuiNodeKind | ((props: Record<string, unknown>) => QuiNode | null),
+  type: QuiNodeKind | keyof typeof mediaTags | ((props: Record<string, unknown>) => QuiNode | null),
   props: Record<string, unknown> & { children?: QuiChildren },
   key?: string,
 ): QuiNode | null {
@@ -70,7 +72,8 @@ export function jsx(
 
   // Should not normally be reached because all QUI components are exported as
   // named functions, but kept as a safe fallback for string-typed JSX.
-  return createNode(type as QuiNodeKind, rest, children, key)
+  const kind = Object.hasOwn(mediaTags, type) ? mediaTags[type as keyof typeof mediaTags] : type as QuiNodeKind
+  return createNode(kind, rest, children, key)
 }
 
 /** Used when JSX element has multiple static children (jsxs vs jsx). */

@@ -3,7 +3,8 @@
  * Fragment is a virtual container that is flattened during projection.
  */
 export type QuiNodeKind
-  = | 'Backdrop'
+  = | 'Audio'
+    | 'Backdrop'
     | 'Box'
     | 'Button'
     | 'Column'
@@ -31,7 +32,7 @@ export type QuiNodeKind
  */
 export interface QuiIntent {
   readonly __quiIntent: true
-  readonly event: 'choice/select' | 'ui/intent'
+  readonly event: string
   readonly action?: string
   readonly choiceId?: string
   readonly metadata?: Readonly<Record<string, boolean | null | number | string>>
@@ -173,22 +174,27 @@ export interface RichTextProps extends QuiBaseProps {
 
 export interface ImageProps extends QuiBaseProps {
   src: string
+  assetType?: string
+  alt?: string
   objectFit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down'
   objectPosition?: string
 }
 
-export interface VideoProps extends QuiBaseProps {
-  /** Asset name as registered in the content package (e.g. `"videos/intro.gif"`). */
+export interface AudioProps extends QuiBaseProps {
   src: string
-  /** Asset type bucket. Defaults to `"videos"`. */
   assetType?: string
-  objectFit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down'
-  /** Loop playback continuously. Defaults to false. */
+  /** Start playback while this node is visible. Defaults to false. */
+  autoplay?: boolean
+  loop?: boolean
   looped?: boolean
-  /** Suppress audio track. Defaults to false. */
   muted?: boolean
-  /** Playback rate multiplier (1 = normal speed). */
+  volume?: number
   playbackRate?: number
+}
+
+export interface VideoProps extends AudioProps {
+  objectFit?: ImageProps['objectFit']
+  objectPosition?: string
 }
 
 // ─── JSX namespace ──────────────────────────────────────────────────────────
@@ -200,6 +206,12 @@ export namespace JSX {
   export type Element = QuiNode | null
   export interface ElementChildrenAttribute {
     children: object
+  }
+  export interface IntrinsicElements {
+    audio: AudioProps
+    video: VideoProps
+    img: ImageProps
+    image: ImageProps
   }
   export interface IntrinsicAttributes {
     key?: string | number | null

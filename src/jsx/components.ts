@@ -1,4 +1,5 @@
 import type {
+  AudioProps,
   BackdropProps,
   BoxProps,
   ButtonProps,
@@ -100,6 +101,10 @@ export function RichText({ class: c, id, show, opacity, children, ...rest }: Ric
 
 export function Image({ class: c, id, show, opacity, src, objectFit, objectPosition, ...rest }: ImageProps): QuiNode {
   return createNode('Image', { class: c, id, show, opacity, src, objectFit, objectPosition, ...rest }, undefined)
+}
+
+export function Audio(props: AudioProps): QuiNode {
+  return createNode('Audio', { ...props }, undefined)
 }
 
 export function Video({ class: c, id, show, opacity, src, assetType, objectFit, looped, muted, playbackRate, ...rest }: VideoProps): QuiNode {

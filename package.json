@@ -55,7 +55,8 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run build && vitest run"
+    "test": "pnpm run build && vitest run",
+    "test:chromium": "pnpm run build && node test/chromium.mjs"
   },
   "peerDependencies": {
     "sass-embedded": ">=1.70.0"
@@ -67,6 +68,7 @@
   },
   "devDependencies": {
     "happy-dom": "21.0.4",
+    "playwright": "1.59.1",
     "sass-embedded": "1.100.0",
     "typescript": "6.0.3",
     "vitest": "4.1.8"

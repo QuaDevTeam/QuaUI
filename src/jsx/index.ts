@@ -3,6 +3,7 @@
 // automatically via tsconfig "jsxImportSource": "@quajs/quaui".
 
 export {
+  Audio,
   Backdrop,
   Box,
   Button,
@@ -25,13 +26,14 @@ export {
   Video,
 } from './components.js'
 
-export { choice, isQuiIntent, save, settings, ui } from './intents.js'
+export { isQuiIntent, makeIntent, ui } from './intents.js'
 
 // Fragment is exported for explicit <Fragment> usage; the JSX transform also
 // resolves it automatically from the runtime.
 export { Fragment } from './jsx-runtime.js'
 
 export type {
+  AudioProps,
   BackdropProps,
   BoxProps,
   ButtonProps,

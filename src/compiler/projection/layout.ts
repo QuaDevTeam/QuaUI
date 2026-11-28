@@ -36,18 +36,6 @@ export function applyNativeQssStructuralLayout(
   if (children.length === 0)
     return []
 
-  const hasChildLayout = children.some(child =>
-    child.compilerLayout?.margin
-    || child.compilerLayout?.position === 'absolute'
-    || child.compilerLayout?.flexGrow !== undefined
-    || child.compilerLayout?.flexShrink !== undefined
-    || child.compilerLayout?.flexBasis !== undefined
-    || child.compilerLayout?.alignSelf !== undefined)
-  if (!layout && !hasChildLayout && !style?.padding && !style?.borderWidth
-    && !style?.borderTopWidth && !style?.borderRightWidth && !style?.borderBottomWidth && !style?.borderLeftWidth) {
-    return [...children]
-  }
-
   bounds = nativeQssContentBounds(bounds, style)
   switch (kind) {
     case 'Row':
@@ -61,17 +49,24 @@ export function applyNativeQssStructuralLayout(
   }
 }
 
-/** Structural flow uses the content box; authored projection bounds remain border-box. */
-export function nativeQssContentBounds(
-  bounds: NativeUiSurfaceRect,
-  style?: NativeQssResolvedStyle,
-): NativeUiSurfaceRect {
-  const border = (side: number | undefined) => style?.borderStyle === 'none' ? 0 : side ?? style?.borderWidth ?? 0
-  const left = (style?.padding?.left ?? 0) + border(style?.borderLeftWidth)
-  const right = (style?.padding?.right ?? 0) + border(style?.borderRightWidth)
-  const top = (style?.padding?.top ?? 0) + border(style?.borderTopWidth)
-  const bottom = (style?.padding?.bottom ?? 0) + border(style?.borderBottomWidth)
-  return { x: bounds.x + left, y: bounds.y + top, width: Math.max(0, bounds.width - left - right), height: Math.max(0, bounds.height - top - bottom) }
+/** CSS absolute positioning uses the padding box as its containing block. */
+export function nativeQssPaddingBounds(bounds: NativeUiSurfaceRect, style?: NativeQssResolvedStyle): NativeUiSurfaceRect {
+  const border = (side?: number) => style?.borderStyle === 'none' ? 0 : side ?? style?.borderWidth ?? 0
+  const left = border(style?.borderLeftWidth)
+  const top = border(style?.borderTopWidth)
+  return {
+    x: bounds.x + left, y: bounds.y + top,
+    width: Math.max(0, bounds.width - left - border(style?.borderRightWidth)),
+    height: Math.max(0, bounds.height - top - border(style?.borderBottomWidth)),
+  }
+}
+
+export function nativeQssContentBounds(bounds: NativeUiSurfaceRect, style?: NativeQssResolvedStyle): NativeUiSurfaceRect {
+  const box = nativeQssPaddingBounds(bounds, style)
+  const padding = style?.padding ?? ZERO_INSETS
+  return { x: box.x + padding.left, y: box.y + padding.top,
+    width: Math.max(0, box.width - padding.left - padding.right),
+    height: Math.max(0, box.height - padding.top - padding.bottom) }
 }
 
 export function stripNativeQssCompilerLayout(
@@ -138,7 +133,7 @@ function layoutRowChildren(
   let flowIndex = 0
   return children.map((child) => {
     if (isAbsolute(child))
-      return withBounds(child, absoluteBounds(child, bounds))
+      return child
 
     const margin = marginFor(child)
     const childWidth = adjustedWidths[flowIndex]
@@ -200,7 +195,7 @@ function layoutColumnChildren(
   let flowIndex = 0
   return children.map((child) => {
     if (isAbsolute(child))
-      return withBounds(child, absoluteBounds(child, bounds))
+      return child
 
     const margin = marginFor(child)
     const childHeight = adjustedHeights[flowIndex]
@@ -233,7 +228,7 @@ function layoutGridChildren(
 
   return children.map((child) => {
     if (isAbsolute(child))
-      return withBounds(child, absoluteBounds(child, bounds))
+      return child
 
     const margin = marginFor(child)
     const outerWidth = margin.left + child.bounds.x + child.bounds.width + margin.right
@@ -407,18 +402,6 @@ function distributeFlex(
   }
 
   return result
-}
-
-function absoluteBounds(
-  child: NativeUiCompilerSurfaceNodeProjection,
-  parentBounds: NativeUiSurfaceRect,
-): NativeUiSurfaceRect {
-  const margin = marginFor(child)
-  return {
-    ...child.bounds,
-    x: parentBounds.x + margin.left + child.bounds.x,
-    y: parentBounds.y + margin.top + child.bounds.y,
-  }
 }
 
 function withBounds(

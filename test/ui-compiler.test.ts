@@ -10,6 +10,7 @@ import {
 } from '../src/compiler/index'
 
 const EXPECTED_NATIVE_WGPU_QUI_COMPONENTS = [
+  'Audio',
   'Backdrop',
   'Box',
   'Button',
@@ -27,6 +28,7 @@ const EXPECTED_NATIVE_WGPU_QUI_COMPONENTS = [
   'Spacer',
   'Stack',
   'Text',
+  'Video',
 ]
 
 const EXPECTED_NATIVE_WGPU_QSS_FEATURES = [

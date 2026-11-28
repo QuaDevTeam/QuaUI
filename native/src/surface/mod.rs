@@ -8,7 +8,7 @@ pub use control::{
     UiSurfaceSwitchControlPartsProjection,
 };
 pub use node::{
-    UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceNodeKind,
+    UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind,
     UiSurfaceNodeProjection, UiSurfaceNodeRect, UiSurfaceNodeStateProjection,
     UiSurfacePseudoStateProjection,
 };

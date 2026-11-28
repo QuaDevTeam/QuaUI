@@ -390,7 +390,7 @@ Button.primary {
 
     expect(document.diagnostics).toEqual([])
     expect(resolveNativeQssDeclarations(document.rules[0].declarations)).toEqual({
-      bounds: { x: -12, y: 32, width: 220, height: 56, right: 10, bottom: 18 },
+      bounds: { x: -12, y: 32, width: 266, height: 82, right: 10, bottom: 18 },
       clipChildren: true,
       visible: false,
       zIndex: 12,

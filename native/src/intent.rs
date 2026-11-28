@@ -28,15 +28,6 @@ impl UiIntentProjection {
         }
     }
 
-    pub fn choice_select(choice_id: impl Into<String>) -> Self {
-        Self {
-            event: "choice/select".to_string(),
-            choice_id: Some(choice_id.into()),
-            action: Some("select".to_string()),
-            metadata: BTreeMap::new(),
-        }
-    }
-
     pub fn with_metadata(mut self, key: impl Into<String>, value: Value) -> Self {
         self.metadata.insert(key.into(), value);
         self

@@ -14,6 +14,8 @@ use crate::{default_image_asset_type, is_false, is_zero_f64, UiIntentProjection}
 pub enum UiSurfaceNodeKind {
     #[default]
     Box,
+    Audio,
+    Video,
     Backdrop,
     Button,
     Column,
@@ -51,6 +53,41 @@ pub struct UiSurfaceImageProjection {
     #[serde(default = "default_image_asset_type")]
     pub asset_type: String,
     pub asset_name: String,
+}
+
+/// A host-resolved playback request. The host owns the decoder and its lifetime.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiSurfaceMedia {
+    pub asset_type: String,
+    pub asset_name: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub autoplay: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub looped: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_rate: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_fit: Option<super::UiSurfaceObjectFitProjection>,
+}
+
+impl UiSurfaceMedia {
+    pub fn new(asset_type: impl Into<String>, asset_name: impl Into<String>) -> Self {
+        Self {
+            asset_type: asset_type.into(),
+            asset_name: asset_name.into(),
+            autoplay: false,
+            looped: false,
+            muted: false,
+            volume: None,
+            playback_rate: None,
+            object_fit: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -104,8 +141,10 @@ pub struct UiSurfaceNodeProjection {
     pub clip_children: bool,
     #[serde(default)]
     pub bounds: UiSurfaceNodeRect,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_index")]
     pub z_index: i32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stacking_context: bool,
     #[serde(default = "default_one_f32")]
     pub opacity: f32,
     #[serde(default, skip_serializing_if = "is_zero_f64")]
@@ -116,6 +155,10 @@ pub struct UiSurfaceNodeProjection {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<UiSurfaceImageProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<UiSurfaceMedia>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<UiSurfaceMedia>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<UiIntentProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,6 +177,21 @@ pub struct UiSurfaceNodeProjection {
     pub children: Vec<UiSurfaceNodeProjection>,
 }
 
+impl UiSurfaceNodeRect {
+    pub fn inset(self, left: f64, top: f64, right: f64, bottom: f64) -> Self {
+        Self {
+            x: self.x + left,
+            y: self.y + top,
+            width: (self.width - left - right).max(0.0),
+            height: (self.height - top - bottom).max(0.0),
+        }
+    }
+}
+
+fn is_zero_index(value: &i32) -> bool {
+    *value == 0
+}
+
 impl UiSurfaceNodeProjection {
     pub fn new(id: impl Into<String>, kind: UiSurfaceNodeKind, bounds: UiSurfaceNodeRect) -> Self {
         Self {
@@ -144,11 +202,14 @@ impl UiSurfaceNodeProjection {
             clip_children: false,
             bounds,
             z_index: 0,
+            stacking_context: false,
             opacity: 1.0,
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
             text: None,
             image: None,
+            video: None,
+            audio: None,
             intent: None,
             control: None,
             role: None,
@@ -157,6 +218,50 @@ impl UiSurfaceNodeProjection {
             transitions: Vec::new(),
             provenance: PackageProvenance::default(),
             children: Vec::new(),
+        }
+    }
+
+    /// The padding edge clips overflow and establishes the containing block.
+    pub fn padding_box(&self) -> UiSurfaceNodeRect {
+        let style = &self.style;
+        let edge = |side: Option<f64>| {
+            if style.border_style == Some(super::UiSurfaceBorderStyleProjection::None) {
+                0.0
+            } else {
+                side.or(style.border_width).unwrap_or(0.0)
+            }
+        };
+        self.bounds.inset(
+            edge(style.border_left_width),
+            edge(style.border_top_width),
+            edge(style.border_right_width),
+            edge(style.border_bottom_width),
+        )
+    }
+
+    pub fn content_box(&self) -> UiSurfaceNodeRect {
+        let padding = self.style.padding.unwrap_or_default();
+        self.padding_box()
+            .inset(padding.left, padding.top, padding.right, padding.bottom)
+    }
+
+    pub fn with_z_index(mut self, z_index: i32) -> Self {
+        self.z_index = z_index;
+        self.stacking_context = z_index == 0;
+        self
+    }
+
+    pub fn audio(id: impl Into<String>, media: UiSurfaceMedia) -> Self {
+        Self {
+            audio: Some(media),
+            ..Self::new(id, UiSurfaceNodeKind::Audio, Default::default())
+        }
+    }
+
+    pub fn video(id: impl Into<String>, bounds: UiSurfaceNodeRect, media: UiSurfaceMedia) -> Self {
+        Self {
+            video: Some(media),
+            ..Self::new(id, UiSurfaceNodeKind::Video, bounds)
         }
     }
 

@@ -101,6 +101,7 @@ function matchingSpecificities(
 }
 
 function parseSelectorChain(selector: string): SelectorChain | undefined {
+  if (selector === '*') return { segments: [{ classes: [] }], direct: [], specificity: 0 }
   if (!selector || selector.includes('::') || selector.includes('['))
     return undefined
 
@@ -149,11 +150,11 @@ function parseSelectorChain(selector: string): SelectorChain | undefined {
 }
 
 function parseSelectorSegment(source: string): SelectorSegment | undefined {
-  const component = /^[A-Z]\w*/.exec(source)?.[0]
+  const component = /^(?:[A-Z]\w*|audio|video|image|img)/.exec(source)?.[0]
   let cursor = component?.length ?? 0
   const segment: SelectorSegment = { classes: [] }
   if (component)
-    segment.component = component
+    segment.component = ({ img: 'Image', image: 'Image', video: 'Video', audio: 'Audio' } as Record<string, string>)[component] ?? component
 
   while (cursor < source.length) {
     const prefix = source[cursor]

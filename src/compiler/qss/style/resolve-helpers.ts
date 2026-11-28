@@ -182,7 +182,7 @@ function applyNativeQssBoxSizing(
   style: NativeQssResolvedStyle,
   boxSizing: NativeQssBoxSizingValue | undefined,
 ): NativeQssResolvedBounds | undefined {
-  if (!bounds || boxSizing !== 'content-box')
+  if (!bounds)
     return bounds
 
   const padding = style.padding
@@ -196,10 +196,12 @@ function applyNativeQssBoxSizing(
     = (padding?.top ?? 0) + (padding?.bottom ?? 0)
       + sideBorderWidth(style.borderTopWidth) + sideBorderWidth(style.borderBottomWidth)
 
+  const outer = (value: number | undefined, inset: number) => value === undefined ? undefined
+    : boxSizing === 'border-box' ? Math.max(inset, value) : value + inset
   return {
     ...bounds,
-    width: bounds.width === undefined ? undefined : bounds.width + horizontalInset,
-    height: bounds.height === undefined ? undefined : bounds.height + verticalInset,
+    width: outer(bounds.width, horizontalInset),
+    height: outer(bounds.height, verticalInset),
   }
 }
 

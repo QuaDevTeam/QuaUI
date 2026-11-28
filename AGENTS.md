@@ -1,12 +1,19 @@
 # QuaUI
 
-QuaUI is a cross-platform UI renderer. Authors describe a component tree in TypeScript JSX (TSX) and style it with QSS, a documented subset of W3C CSS. QuaUI resolves both into a serializable surface in logical coordinates that different hosts can draw and interact with. QuaEngine is one consumer. A standalone application can use the same public entries.
+QuaUI is a cross-platform UI renderer with two first-class authoring paths. Authors can compile TypeScript JSX (TSX) with QSS, a subset of W3C CSS, or construct a UI entirely in Rust. Both paths must express the same surface features and use the same rendering path on each backend. Broader CSS support, potentially the full standard, is a long-term goal.
 
 ## Scope
 
-- Keep the TSX runtime, component props, CSS parsing and validation, selector matching, layout, and resolved surface contract in this repository. Keep browser APIs in the DOM backend. Native hosts can implement the scene drawing interface or deserialize the surface with the Rust crate.
+- Keep the TSX runtime, component props, CSS parsing and validation, selector matching, layout, and resolved surface contract in this repository. Keep browser APIs in the DOM backend. Native applications can build a typed surface with `quaui::author::Element`, consume an already resolved tree, and implement `quaui::renderer::NativePaintHost`.
 - The application supplies state and handles intents. Backends own transient resources such as DOM elements, focus, scroll positions, image leases, and native drawing handles. Package provenance travels with the surface so a host can resolve the correct asset.
 - Keep game progression, persistence, asset transport, target selection, and engine event buses in the consuming application. Every public entry must build in a checkout of QuaUI alone.
+
+## Authoring and rendering parity
+
+- Represent every paint, accessibility, interaction, media and animation feature in the shared surface contract. Keep both its TypeScript and Rust representations in sync. Rust callers must be able to supply the typed tree directly without starting JavaScript or serializing a frame.
+- Resolve authoring layout at compilation or when inputs change. Use the resulting tree in the backend's common paint, hit-test and resource paths. Evaluate frame time separately from authoring or deserialization time.
+- Support images, audio and video with host-supplied asset resolution and stable player identity. Enforce lifetime and playback changes in each backend. Keep audio mixing policy, game soundtracks and narrative timing in the consuming application.
+- Use independently authored HTML and CSS in Chromium as the reference for the supported box model, overflow and stacking. Test explicit zero, negative and positive stack levels, nested contexts, neutral ancestors, and paint versus hit order. Compare the native paint output as well as the resolved boxes.
 
 ## CSS coverage
 
@@ -18,5 +25,5 @@ Broader CSS coverage, potentially including the full standard, is a future direc
 
 - `src/jsx` supplies components, serializable intents, and the automatic production and development JSX runtimes.
 - `src/compiler` owns QSS, optional build-time Sass, language tooling, projection, and logical layout. Keep the `/runtime` entry usable in browser and embedded JavaScript runtimes.
-- `src/web` reconciles resolved surfaces with real DOM elements. `src/scene` paints the same surfaces through a host's drawing operations. `native` contains Rust surface types and paint calculations consumed by native renderers.
-- Run `pnpm install --frozen-lockfile`, `pnpm test`, and `cargo test --locked --manifest-path native/Cargo.toml`. When changing the surface wire format, check both languages and the consuming host. When changing package exports, test a consumer through the built entries.
+- `src/web` reconciles resolved surfaces with real DOM elements. `src/scene` paints the same surfaces through a host's drawing operations. `native` contains pure-Rust authoring, typed surface nodes, native paint traversal, stacking and paint geometry. A host supplies its drawing primitives.
+- Run `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm test:chromium`, and `cargo test --locked --manifest-path native/Cargo.toml`. Install the test browser with `pnpm exec playwright install chromium`. When changing the surface wire format, check both languages and the consuming host. When changing package exports, test a consumer through the built entries.

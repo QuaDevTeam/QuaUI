@@ -19,7 +19,8 @@ export interface NativePackageProvenance {
 }
 
 export type NativeUiSurfaceNodeKind
-  = | 'Backdrop'
+  = | 'Audio'
+    | 'Backdrop'
     | 'Box'
     | 'Button'
     | 'Column'
@@ -98,18 +99,26 @@ export type NativeUiSurfaceControlProjection
     | NativeUiSurfaceSelectControlProjection
     | NativeUiSurfaceSwitchControlProjection
 
-/** Video asset reference with playback parameters. */
-export interface NativeUiSurfaceVideoProjection {
+/** Host-resolved media asset and declarative playback properties. */
+export interface NativeUiSurfaceMediaProjection {
+  autoplay?: boolean
+  volume?: number
   assetName: string
   assetType: string
   looped?: boolean
   muted?: boolean
   /** Playback rate multiplier (1 = normal speed). Omitted when 1. */
   playbackRate?: number
+}
+
+export interface NativeUiSurfaceVideoProjection extends NativeUiSurfaceMediaProjection {
   objectFit?: import('./qss.js').NativeQssObjectFitValue
 }
 
 export interface NativeUiSurfaceNodeProjection {
+  audio?: NativeUiSurfaceMediaProjection
+  /** An explicit zero z-index or a resolved transform establishes a stacking context. */
+  stackingContext?: boolean
   accessibility?: { label?: string, pressed?: boolean, disabled?: boolean }
   bounds: NativeUiSurfaceRect
   children?: NativeUiSurfaceNodeProjection[]

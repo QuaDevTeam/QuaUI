@@ -50,13 +50,13 @@ function collectQuiNodeCompatibilityInputs(
       for (const action of node.actions)
         intentEvents.add(action.event)
     }
-    collectQuiAssetKinds(node.props, assetKinds)
+    collectQuiAssetKinds(node.props, assetKinds, node.name)
   }
   for (const child of node.children)
     collectQuiNodeCompatibilityInputs(child, assetKinds, intentEvents, quiComponents)
 }
 
-function collectQuiAssetKinds(props: readonly NativeQuiProp[], assetKinds: Set<string>): void {
+function collectQuiAssetKinds(props: readonly NativeQuiProp[], assetKinds: Set<string>, kind: string): void {
   const assetName = props
     .filter(prop => prop.name === 'src' || prop.name === 'image')
     .map(prop => literalStringValue(prop.value))
@@ -65,7 +65,7 @@ function collectQuiAssetKinds(props: readonly NativeQuiProp[], assetKinds: Set<s
     return
 
   const assetTypeProp = props.find(prop => prop.name === 'asset-type')
-  const assetType = literalStringValue(assetTypeProp?.value) || 'images'
+  const assetType = literalStringValue(assetTypeProp?.value) || (kind === 'Audio' ? 'audio' : kind === 'Video' ? 'video' : 'images')
   if (isSafeNativeAssetType(assetType))
     assetKinds.add(assetType)
 }

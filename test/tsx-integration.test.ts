@@ -1,4 +1,4 @@
-import { Box, Button, Column, Panel, save, Stack, Text, ui } from '../src/jsx/index'
+import { Box, Button, Column, Panel, makeIntent, Stack, Text, ui } from '../src/jsx/index'
 import { describe, expect, it } from 'vitest'
 import {
   analyzeQssSource,
@@ -68,7 +68,7 @@ Button.primary { color: #ff0000; font-size: 14px; }
   })
 
   it('resolves save.select intent from onClick prop', () => {
-    const root = Button({ id: 'slot-1', x: 0, y: 0, width: 100, height: 60, onClick: save.select('slot-1'), children: 'Slot 1' })
+    const root = Button({ id: 'slot-1', x: 0, y: 0, width: 100, height: 60, onClick: makeIntent('ui/intent', 'save.select', undefined, { arg0: 'slot-1' }), children: 'Slot 1' })
 
     const result = compileQuiTsxProjection(root)
     expect(result.root?.intent?.event).toBe('ui/intent')
@@ -194,7 +194,7 @@ Box.anchored { right: 10px; bottom: 20px; width: 50px; height: 30px; }
       key: null,
     }
     const projected = compileQuiTsxProjection(video).root
-    expect(projected?.kind).toBe('Box')
+    expect(projected?.kind).toBe('Video')
     expect(projected?.video?.assetName).toBe('clips/intro.mp4')
     expect(projected?.video?.objectFit).toBeUndefined()
   })

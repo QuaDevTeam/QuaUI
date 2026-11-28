@@ -18,6 +18,8 @@ export const nativeUiComponents: readonly NativeUiComponentDefinition[] = [
   component('Button', 'base', 'Interactive surface that emits declarative action intents.', ['default'], ['label', 'icon']),
   component('Text', 'base', 'Plain text leaf projection.', [], ['content'], 'text'),
   component('RichText', 'base', 'Rich text leaf projection backed by text capability.', [], ['content'], 'text'),
+  component('Audio', 'base', 'Audio playback leaf.', [], ['media'], 'none'),
+  component('Video', 'base', 'Video playback leaf.', [], ['media'], 'none'),
   component('Image', 'base', 'Image leaf projection backed by package assets.', [], ['media'], 'none'),
 ] as const
 

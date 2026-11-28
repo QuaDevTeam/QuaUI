@@ -1,5 +1,6 @@
 import type {
   NativeQssResolvedBounds,
+  NativeQssResolvedLayout,
   NativeQuiProp,
   NativeUiSurfaceNodeProjection,
   NativeUiSurfaceRect,
@@ -23,15 +24,31 @@ export function rectFromProps(
   bounds: NativeQssResolvedBounds | undefined,
   parentBounds: NativeUiSurfaceRect | undefined,
   resolveNumberProp: NativeQuiNumberPropResolver = numberProp,
+  layout?: NativeQssResolvedLayout,
 ): NativeUiSurfaceRect {
-  const width = resolveNumberProp(props, 'width') ?? bounds?.width ?? 0
-  const height = resolveNumberProp(props, 'height') ?? bounds?.height ?? 0
-  return {
-    x: resolveNumberProp(props, 'x') ?? resolveNativeQssBoundX(bounds, parentBounds, width),
-    y: resolveNumberProp(props, 'y') ?? resolveNativeQssBoundY(bounds, parentBounds, height),
-    width,
-    height,
+  return authoredBounds(name => resolveNumberProp(props, name), bounds, parentBounds, layout)
+}
+
+export function authoredBounds(
+  number: (name: string) => number | undefined,
+  bounds?: NativeQssResolvedBounds,
+  parent?: NativeUiSurfaceRect,
+  layout?: NativeQssResolvedLayout,
+): NativeUiSurfaceRect {
+  const axis = (origin: number | undefined, extent: number, start: number | undefined, end: number | undefined,
+    size: number | undefined, before = 0, after = 0) => {
+    if (origin !== undefined && layout?.position === 'absolute') {
+      const length = size ?? (start !== undefined && end !== undefined ? Math.max(0, extent - start - end - before - after) : 0)
+      const offset = start !== undefined ? start + before : end !== undefined ? extent - end - length - after : before
+      return [origin + offset, length] as const
+    }
+    return [start ?? (end !== undefined && origin !== undefined ? origin + extent - (size ?? 0) - end : 0), size ?? 0] as const
   }
+  const [x, width] = axis(parent?.x, parent?.width ?? 0, number('x') ?? bounds?.x, bounds?.right,
+    number('width') ?? bounds?.width, layout?.margin?.left, layout?.margin?.right)
+  const [y, height] = axis(parent?.y, parent?.height ?? 0, number('y') ?? bounds?.y, bounds?.bottom,
+    number('height') ?? bounds?.height, layout?.margin?.top, layout?.margin?.bottom)
+  return { x, y, width, height }
 }
 
 export function pruneSurfaceNode(node: NativeUiSurfaceNodeProjection): NativeUiSurfaceNodeProjection {
@@ -64,28 +81,4 @@ export function pruneSurfaceNode(node: NativeUiSurfaceNodeProjection): NativeUiS
   if (!node.children || node.children.length === 0)
     delete node.children
   return node
-}
-
-function resolveNativeQssBoundX(
-  bounds: NativeQssResolvedBounds | undefined,
-  parentBounds: NativeUiSurfaceRect | undefined,
-  width: number,
-): number {
-  if (bounds?.x !== undefined)
-    return bounds.x
-  if (bounds?.right !== undefined && parentBounds)
-    return parentBounds.x + parentBounds.width - width - bounds.right
-  return 0
-}
-
-function resolveNativeQssBoundY(
-  bounds: NativeQssResolvedBounds | undefined,
-  parentBounds: NativeUiSurfaceRect | undefined,
-  height: number,
-): number {
-  if (bounds?.y !== undefined)
-    return bounds.y
-  if (bounds?.bottom !== undefined && parentBounds)
-    return parentBounds.y + parentBounds.height - height - bounds.bottom
-  return 0
 }

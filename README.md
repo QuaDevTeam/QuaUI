@@ -1,6 +1,6 @@
 # QuaUI
 
-QuaUI renders TypeScript JSX components styled with QSS, a CSS subset, on multiple platforms. The compiler resolves layout once in logical units. The DOM and scene backends consume that surface, and the Rust crate exposes it to native renderers.
+QuaUI is a cross-platform UI renderer. Write TSX with a CSS subset called QSS, or build the same UI entirely in Rust. Both produce a typed surface in logical units. The selected backend receives the same geometry, paint properties, controls, media and hit targets from either author.
 
 ## A TSX surface
 
@@ -29,13 +29,50 @@ export function mountConfirm(stage: HTMLElement, accept: () => void) {
 
 Use a positioned stage element as the containing block. Call `update` with the next resolved root when application state changes. Call `dispose` when unmounting. The host can supply image URL leases through `acquireImage`.
 
+## A pure Rust surface
+
+The `quaui` crate is under `native/`. A native application can depend on it by path or Git. Compile the element tree when layout inputs change, then hand the typed root directly to the native host.
+
+```rust
+use quaui::author::{taffy::prelude::*, Element};
+use quaui::{Surface, UiIntentProjection, UiSurfaceNodeKind};
+
+fn confirm() -> Result<Surface, taffy::TaffyError> {
+    let mut button = Element::new("accept", UiSurfaceNodeKind::Button);
+    button.layout.size = Size { width: length(160.0), height: length(48.0) };
+    button.node = button.node.with_text("Accept").with_intent(UiIntentProjection::new("accept"));
+    button.node.style.color = Some("#123456".into());
+    button.compile(160.0, 48.0)
+}
+```
+
+A Rust backend implements `quaui::renderer::NativePaintHost` and passes a root to `quaui::renderer::paint_surface`. QuaUI supplies each box, its stage offset, ancestor clips, package metadata and stack rank. The host supplies its graphics primitives and input delivery. The QuaEngine wgpu backend consumes this API. A native application with resolved rectangles can construct a `Surface` directly. Serde is available when a backend needs a transport format.
+
+## Media
+
+Use `<img>` (also `<image>`), `<audio>`, and `<video>` or the `Image`, `Audio`, and `Video` components. The Rust equivalents are `UiSurfaceImageProjection` and `UiSurfaceMedia`. Specify a source, a stable node ID and the desired playback state. Audio and video share autoplay, loop, mute, volume and playback rate. Images and video support object fit and position. The host supplies codecs and audio output.
+
+```tsx
+<Panel>
+  <img id="portrait" src="media/portrait.png" width={80} height={80} alt="Portrait" />
+  <video id="preview" src="media/preview.mp4" width={320} height={180} objectFit="contain" autoplay muted loop />
+  <audio id="ambient" src="media/ambient.wav" autoplay volume={0.4} />
+</Panel>
+```
+
+The DOM backend leases asset URLs through its host or uses safe relative URLs. Scene backends resolve opaque assets through `resolveImage` and bind players through `presentMedia`. Playback identity follows the mounted node across updates. Applications own state, asset transport and the meaning of emitted intents.
+
+## Box geometry and paint order
+
+QSS sizes use the content box by default. `box-sizing: border-box` includes padding and border. Explicit absolute positioning resolves against the parent padding box. The stage-space `x` and `y` authoring props remain available for pre-positioned artwork. The resolved tree carries border-box rectangles. Native paint and picking share a stable CSS stack order. An explicit zero creates a context, a neutral parent allows stacked descendants to participate in the surrounding context, and negative descendants paint above their context's background. See the [box sizing specification](https://www.w3.org/TR/css-sizing-3/#box-sizing) and [CSS painting order](https://www.w3.org/TR/CSS22/zindex.html).
+
 ## Other entry points
 
 | Entry | Purpose |
 | --- | --- |
 | `@quajs/quaui/scene` | Render into a scene graph with host-provided node, paint, and resource operations. The host owns the created nodes and their teardown. |
 | `@quajs/quaui/compiler` | Validate, format, and inspect QSS, collect surface requirements, or compile SCSS with the optional `sass-embedded` peer. |
-| `native/Cargo.toml` | Read surface JSON with Serde and use native paint helpers for corners, filters, transforms, and typography. |
+| `native/Cargo.toml` | Author native UI, traverse paints, compute stacking and clips, and exchange surface JSON when needed. |
 
 The supported CSS properties and values are defined in [the QSS registry](src/compiler/registry/qss.ts) and exercised by [the acceptance suite](test/qss-acceptance.test.ts). See [AGENTS.md](AGENTS.md) for the project's goals and extension guidelines.
 
@@ -44,5 +81,9 @@ The supported CSS properties and values are defined in [the QSS registry](src/co
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
+pnpm exec playwright install chromium
+pnpm test:chromium
 cargo test --locked --manifest-path native/Cargo.toml
 ```
+
+The [TSX fixture](test/fixtures/authoring.tsx) and [Rust fixture](native/examples/support/parity.rs) must produce the same typed tree. The Chromium test uses a separately laid-out HTML reference, samples pixels and hit targets, and exercises real image, audio and video elements.

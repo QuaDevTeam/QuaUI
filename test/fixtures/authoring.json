@@ -1,0 +1,204 @@
+{
+  "root": {
+    "id": "root",
+    "kind": "Box",
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 184,
+      "height": 144
+    },
+    "visible": true,
+    "style": {
+      "borderWidth": 4,
+      "borderStyle": "solid",
+      "padding": {
+        "top": 8,
+        "right": 8,
+        "bottom": 8,
+        "left": 8
+      },
+      "backgroundColor": "#ffffff"
+    },
+    "children": [
+      {
+        "id": "plain",
+        "kind": "Box",
+        "bounds": {
+          "x": 14,
+          "y": 12,
+          "width": 86,
+          "height": 42
+        },
+        "visible": true,
+        "style": {
+          "padding": {
+            "top": 3,
+            "right": 3,
+            "bottom": 3,
+            "left": 3
+          },
+          "backgroundColor": "#aaaaaa"
+        },
+        "children": [
+          {
+            "id": "raised",
+            "kind": "Box",
+            "bounds": {
+              "x": 14,
+              "y": 12,
+              "width": 80,
+              "height": 36
+            },
+            "visible": true,
+            "zIndex": 3,
+            "intent": {
+              "event": "ui/intent",
+              "action": "hit"
+            },
+            "style": {
+              "backgroundColor": "#0066cc"
+            }
+          },
+          {
+            "id": "negative",
+            "kind": "Box",
+            "bounds": {
+              "x": 14,
+              "y": 12,
+              "width": 80,
+              "height": 36
+            },
+            "visible": true,
+            "zIndex": -1,
+            "style": {
+              "backgroundColor": "#660099"
+            }
+          }
+        ]
+      },
+      {
+        "id": "group",
+        "kind": "Box",
+        "bounds": {
+          "x": 14,
+          "y": 12,
+          "width": 80,
+          "height": 36
+        },
+        "visible": true,
+        "zIndex": 0,
+        "stackingContext": true,
+        "style": {
+          "backgroundColor": "#dd3333"
+        },
+        "children": [
+          {
+            "id": "nested",
+            "kind": "Box",
+            "bounds": {
+              "x": 14,
+              "y": 12,
+              "width": 80,
+              "height": 36
+            },
+            "visible": true,
+            "zIndex": 99,
+            "style": {
+              "backgroundColor": "#dd8800"
+            }
+          }
+        ]
+      },
+      {
+        "id": "peer",
+        "kind": "Box",
+        "bounds": {
+          "x": 14,
+          "y": 12,
+          "width": 80,
+          "height": 36
+        },
+        "visible": true,
+        "zIndex": 2,
+        "style": {
+          "backgroundColor": "#339933"
+        }
+      },
+      {
+        "id": "badge",
+        "kind": "Box",
+        "bounds": {
+          "x": 124,
+          "y": 112,
+          "width": 50,
+          "height": 24
+        },
+        "visible": true,
+        "style": {
+          "padding": {
+            "top": 2,
+            "right": 2,
+            "bottom": 2,
+            "left": 2
+          }
+        }
+      },
+      {
+        "id": "thumbnail",
+        "kind": "Image",
+        "accessibility": {
+          "label": "Preview"
+        },
+        "bounds": {
+          "x": 4,
+          "y": 4,
+          "width": 4,
+          "height": 3
+        },
+        "visible": true,
+        "image": {
+          "assetName": "media/picture.png",
+          "assetType": "images"
+        }
+      },
+      {
+        "id": "movie",
+        "kind": "Video",
+        "bounds": {
+          "x": 4,
+          "y": 4,
+          "width": 6,
+          "height": 4
+        },
+        "visible": true,
+        "video": {
+          "assetName": "media/movie.mp4",
+          "assetType": "video",
+          "autoplay": true,
+          "looped": true,
+          "muted": true
+        }
+      },
+      {
+        "id": "sound",
+        "kind": "Audio",
+        "bounds": {
+          "x": 4,
+          "y": 4,
+          "width": 0,
+          "height": 0
+        },
+        "visible": true,
+        "audio": {
+          "assetName": "media/tone.wav",
+          "assetType": "audio",
+          "autoplay": true,
+          "muted": true,
+          "volume": 0.25,
+          "playbackRate": 1.25
+        }
+      }
+    ]
+  }
+}

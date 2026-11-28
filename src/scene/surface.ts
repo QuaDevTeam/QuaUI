@@ -1,4 +1,5 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
+import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 
 type Point = Pick<Rect, 'x' | 'y'>
@@ -29,7 +30,7 @@ export interface SceneSurfaceHost<Handle, Image extends ImageSize> extends Scene
 }
 
 export function paintSceneNode<Handle>(
-  nodes: ScenePaintHost<Handle>, node: Node, handle: Handle, origin: Point, state?: ScenePaintState,
+  nodes: ScenePaintHost<Handle>, node: Node, handle: Handle, origin: Point, state?: ScenePaintState, paintZ = node.zIndex ?? 0,
 ): Style {
   const variants = node.stateStyles
   const variant = state === 'focus-visible' ? variants?.['focus-visible'] || variants?.focus || variants?.hover : state ? variants?.[state] : undefined
@@ -39,7 +40,7 @@ export function paintSceneNode<Handle>(
     style.borderWidth = Math.max(2, style.borderWidth || 0)
   }
   const bounds = variant?.bounds || node.bounds
-  nodes.setNodeTransform(handle, { x: bounds.x - origin.x, y: bounds.y - origin.y, width: bounds.width, height: bounds.height, zIndex: node.zIndex ?? 0, opacity: (node.opacity ?? 1) * (style.opacity ?? 1) })
+  nodes.setNodeTransform(handle, { x: bounds.x - origin.x, y: bounds.y - origin.y, width: bounds.width, height: bounds.height, zIndex: paintZ, opacity: (node.opacity ?? 1) * (style.opacity ?? 1) })
   if (nodes.setNodeBoxStyle)
     nodes.setNodeBoxStyle(handle, { ...style, ...(node.role === 'ui-select-chevron-down' ? { shape: 'chevron-down' as const } : {}) })
   else
@@ -62,11 +63,60 @@ export function paintSceneNode<Handle>(
 
 export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   nodes: SceneSurfaceHost<Handle, Image>
-  resolveImage?: (image: NonNullable<Node['image']>, node: Node) => Promise<Image | undefined>
+  resolveImage?: (image: NonNullable<Node['image']>, node: Node, provenance: Node['provenance']) => Promise<Image | undefined>
+  /** Bind the host's player to this node. The host reconciles playback by stable node ID. */
+  presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
-  onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style) => void
+  onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style, placement: { z: number, lifted: boolean, logicalOrigin: Point }) => void
   scrollOffset?: (node: Node, extent: Point) => Point
+}
+
+function createsContext(node: Node) {
+  return node.zIndex !== undefined || node.stackingContext || node.kind === 'Layer'
+    || (node.opacity ?? 1) * (node.style?.opacity ?? 1) < 1
+    || !!(node.style?.filter || node.style?.backdropFilter || node.style?.rotateDeg !== undefined)
+}
+
+/** Stable CSS paint levels within each context. A negative child stays above its context background. */
+function paintRanks(root: Node) {
+  const ranks = new Map<Node, number>()
+  function context(node: Node) {
+    ranks.set(node, ranks.size)
+    const participants: Node[] = []
+    function collect(parent: Node) {
+      for (const child of parent.children || []) {
+        if (!child.visible) continue
+        participants.push(child)
+        if (!createsContext(child)) collect(child)
+      }
+    }
+    collect(node)
+    participants.sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
+    for (const child of participants) {
+      if (createsContext(child)) context(child)
+      else ranks.set(child, ranks.size)
+    }
+  }
+  context(root)
+  return ranks
+}
+
+export function sceneMediaBox(node: Node, resource: ImageSize, background = false) {
+  const style = node.style
+  const bounds = background ? nativeQssPaddingBounds(node.bounds, style) : nativeQssContentBounds(node.bounds, style)
+  const clip = { ...bounds, x: bounds.x - node.bounds.x, y: bounds.y - node.bounds.y }
+  const fit = background ? style?.backgroundSize ?? 'fill' : style?.objectFit ?? node.video?.objectFit ?? 'fill'
+  const position = (background ? style?.backgroundPosition : style?.objectPosition) ?? { x: 0.5, y: 0.5 }
+  const tiled = background && fit === 'none'
+  const width = resource.width ?? 0, height = resource.height ?? 0
+  if (fit === 'fill' || tiled || width <= 0 || height <= 0) return { clip, rect: clip, tiled }
+  const contain = Math.min(clip.width / width, clip.height / height)
+  const scale = fit === 'cover' ? Math.max(clip.width / width, clip.height / height)
+    : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, contain) : contain
+  const rect = { x: clip.x + (clip.width - width * scale) * position.x, y: clip.y + (clip.height - height * scale) * position.y,
+    width: width * scale, height: height * scale }
+  return { clip, rect, tiled }
 }
 
 /** Draw one resolved tree into a host-owned parent. The host owns the created handles and leases. */
@@ -74,12 +124,34 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
   root: Node, parent: Handle, options: SceneSurfaceOptions<Handle, Image>, origin: Point = { x: 0, y: 0 },
 ): Promise<void> {
   const { nodes } = options
-  async function visit(node: Node, parent: Handle, origin: Point) {
+  const ranks = paintRanks(root)
+  type Level = { handle: Handle, screen: Point, rank: number }
+  // A neutral ancestor cannot trap an explicitly stacked descendant. Move its
+  // paint handle to the owning context and carry over ancestor overflow clips.
+  async function visit(node: Node, parent: Level, context: Level, scroll: Point, clips: Rect[], inherited?: Node['provenance']) {
     if (!node.visible)
       return
-    const handle = nodes.createNode(node.kind, { parent, name: node.id })
-    const style = paintSceneNode(nodes, node, handle, origin, options.stateFor?.(node))
-    options.onNode?.(node, handle, parent, origin, style)
+    const provenance = node.provenance ?? inherited
+    const rank = ranks.get(node)!
+    const lifted = !!node.zIndex && parent !== context
+    const owner = lifted ? context : parent
+    let physicalParent = owner.handle
+    let parentScreen = owner.screen
+    let parentRank = owner.rank
+    if (lifted && clips.length) {
+      const left = Math.max(...clips.map(r => r.x)), top = Math.max(...clips.map(r => r.y))
+      const width = Math.max(0, Math.min(...clips.map(r => r.x + r.width)) - left)
+      const height = Math.max(0, Math.min(...clips.map(r => r.y + r.height)) - top)
+      physicalParent = nodes.createNode('clip', { parent: owner.handle })
+      nodes.setNodeTransform(physicalParent, { x: left - parentScreen.x, y: top - parentScreen.y, width, height, zIndex: rank - owner.rank, clip: { x: 0, y: 0, width, height } })
+      parentScreen = { x: left, y: top }
+      parentRank = rank
+    }
+    const origin = { x: parentScreen.x + scroll.x, y: parentScreen.y + scroll.y }
+    const handle = nodes.createNode(node.kind, { parent: physicalParent, name: node.id })
+    const z = rank - parentRank
+    const style = paintSceneNode(nodes, node, handle, origin, options.stateFor?.(node), z)
+    options.onNode?.(node, handle, parent.handle, origin, style, { z, lifted, logicalOrigin: { x: parent.screen.x + scroll.x, y: parent.screen.y + scroll.y } })
 
     if (node.style?.backdropFilter?.blurRadius && options.captureBackdrop) {
       nodes.setNodeBoxStyle?.(handle, { ...node.style, backgroundColor: 'transparent' })
@@ -92,30 +164,32 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       nodes.setNodeColor?.(tint, node.style.backgroundColor)
     }
     const clip = { x: 0, y: 0, width: node.bounds.width, height: node.bounds.height }
-    if (node.clipChildren || node.kind === 'Scroll')
-      nodes.setNodeTransform(handle, { clip })
-    const image = node.image || node.style?.backgroundImage
-    if (image && options.resolveImage) {
-      const resource = await options.resolveImage(image, node)
-      if (resource) {
-        const fit = node.style?.objectFit ?? node.style?.backgroundSize ?? 'fill'
-        if (fit === 'cover' || fit === 'contain' || fit === 'none') {
-          const width = resource.width ?? node.bounds.width
-          const height = resource.height ?? node.bounds.height
-          const scale = fit === 'none' ? 1 : (fit === 'cover' ? Math.max : Math.min)(node.bounds.width / width, node.bounds.height / height)
-          const position = node.style?.objectPosition ?? node.style?.backgroundPosition ?? { x: 0.5, y: 0.5 }
-          const px = position.x
-          const py = position.y
-          const imageNode = nodes.createNode('image', { parent: handle, name: `${node.id}:image` })
-          const tiled = !!node.style?.backgroundImage && fit === 'none'
-          nodes.setNodeTransform(imageNode, { x: tiled ? 0 : (node.bounds.width - width * scale) * px, y: tiled ? 0 : (node.bounds.height - height * scale) * py, width: tiled ? node.bounds.width : width * scale, height: tiled ? node.bounds.height : height * scale })
-          nodes.setNodeSprite(imageNode, resource, { mode: tiled ? 'tiled' : 'sprite' })
-          nodes.setNodeTransform(handle, { clip })
-        }
-        else {
-          nodes.setNodeSprite(handle, resource, { mode: 'sprite' })
-        }
+    const overflow = node.clipChildren || node.kind === 'Scroll' || node.kind === 'SafeArea'
+    const padding = nativeQssPaddingBounds(node.bounds, style)
+    if (overflow)
+      nodes.setNodeTransform(handle, { clip: { ...padding, x: padding.x - node.bounds.x, y: padding.y - node.bounds.y } })
+    async function paintImage(image: Node['image'], background: boolean) {
+      if (!image || !options.resolveImage) return
+      const resource = await options.resolveImage(image, node, provenance)
+      if (!resource) return
+      const box = sceneMediaBox(node, resource, background)
+      if (!node.image && box.rect === box.clip && box.rect.x === 0 && box.rect.y === 0
+        && box.rect.width === clip.width && box.rect.height === clip.height && !box.tiled) {
+        nodes.setNodeSprite(handle, resource, { mode: 'sprite' })
+        return
       }
+      const mask = nodes.createNode('clip', { parent: handle })
+      nodes.setNodeTransform(mask, { ...box.clip, clip: { ...box.clip, x: 0, y: 0 } })
+      const imageNode = nodes.createNode('image', { parent: mask, name: `${node.id}:${background ? 'background' : 'image'}` })
+      nodes.setNodeTransform(imageNode, { ...box.rect, x: box.rect.x - box.clip.x, y: box.rect.y - box.clip.y })
+      nodes.setNodeSprite(imageNode, resource, { mode: box.tiled ? 'tiled' : 'sprite' })
+    }
+    await paintImage(node.style?.backgroundImage, true)
+    await paintImage(node.image, false)
+    const media = node.video || node.audio
+    if (media) {
+      if (!options.presentMedia) throw new Error(`Missing media host for ${node.id}`)
+      await options.presentMedia(node.video ? 'video' : 'audio', media, node, handle, provenance)
     }
     let offset: Point = { x: 0, y: 0 }
     if (node.kind === 'Scroll') {
@@ -129,9 +203,15 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       const requested = options.scrollOffset?.(node, extent) ?? { x: node.scrollOffsetX ?? 0, y: node.scrollOffsetY ?? 0 }
       offset = { x: Math.max(0, Math.min(extent.x, requested.x)), y: Math.max(0, Math.min(extent.y, requested.y)) }
     }
-    const childOrigin = { x: node.bounds.x + offset.x, y: node.bounds.y + offset.y }
+    const level = { handle, screen: { x: node.bounds.x - scroll.x, y: node.bounds.y - scroll.y }, rank }
+    const childContext = node === root || createsContext(node) ? level : context
+    let childClips = childContext === level ? [] : clips
+    if (overflow)
+      childClips = [...childClips, { ...padding, x: padding.x - scroll.x, y: padding.y - scroll.y }]
+    const childScroll = { x: scroll.x + offset.x, y: scroll.y + offset.y }
     for (const child of node.children || [])
-      await visit(child, handle, childOrigin)
+      await visit(child, level, childContext, childScroll, childClips, provenance)
   }
-  await visit(root, parent, origin)
+  const stage = { handle: parent, screen: origin, rank: 0 }
+  await visit(root, stage, stage, { x: 0, y: 0 }, [])
 }

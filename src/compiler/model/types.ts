@@ -87,9 +87,9 @@ export interface NativeQuiProp {
   valueRange?: NativeUiRange
 }
 
-export type NativeQuiActionNamespace = 'choice' | 'save' | 'settings' | 'ui'
+export type NativeQuiActionNamespace = string
 
-export type NativeQuiActionEvent = 'choice/select' | 'ui/intent'
+export type NativeQuiActionEvent = string
 
 export type NativeQuiActionArgumentValue = boolean | null | number | string
 
@@ -194,6 +194,7 @@ export type {
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
   NativeUiSurfaceIntentProjection,
+  NativeUiSurfaceMediaProjection,
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceNodeProjection,
   NativeUiSurfaceNodeStateProjection,

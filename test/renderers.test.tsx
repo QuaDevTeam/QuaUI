@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { Button, Panel, ui } from '@quajs/quaui'
+import { Box, Button, Panel, Row, ui } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
 import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
@@ -35,4 +35,39 @@ it('renders the same styled TSX button through DOM and scene host entries', asyn
   surface.dispose()
   expect(container.children).toHaveLength(0)
   expect(jsxDEV('Text', { id: 'dev' })?.id).toBe('dev')
+})
+
+it('carries stacked descendants, clips and media provenance through scene hosts', async () => {
+  const tree = <Box id="root"><Box id="neutral"><Box id="overlay" /></Box>
+    <Box id="group"><Box id="nested" /></Box><video id="player" src="movie.mp4" /></Box>
+  const qss = analyzeQssSource('#neutral { overflow: hidden; } #overlay { z-index: 3; } #group { z-index: 0; } #nested { z-index: 99; } video { width: 48px; }')
+  const root = compileQuiTsxProjection(tree, { qss }).root!
+  root.provenance = { contentPackageId: 'fixture' }
+  const parents = new Map<string, string>()
+  const placement = new Map<string, { lifted: boolean, z: number }>()
+  const nodes = {
+    createNode: (kind: string, { parent, name }: { parent: string, name?: string }) => {
+      const id = name ?? `${kind}-${parents.size}`
+      parents.set(id, parent)
+      return id
+    },
+    setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+  }
+  const presentMedia = vi.fn()
+  await renderSceneSurface(root, 'stage', { nodes, presentMedia,
+    onNode(node, _host, _parent, _origin, _style, order) { placement.set(node.id, order) },
+  })
+  expect(placement.get('overlay')!.lifted).toBe(true)
+  expect(parents.get(parents.get('overlay')!)).toBe('root')
+  expect(parents.get('nested')).toBe('group')
+  const mask = parents.get('overlay')!
+  const groupZ = placement.get('group')!.z
+  const maskZ = nodes.setNodeTransform.mock.calls.find(([id]) => id === mask)![1].zIndex
+  expect(maskZ).toBeGreaterThan(groupZ)
+  expect(presentMedia).toHaveBeenCalledWith('video', expect.anything(), expect.objectContaining({ bounds: expect.objectContaining({ width: 48 }) }), 'player', root.provenance)
+})
+
+it('lays out a simple flex row without extra declarations', () => {
+  const root = compileQuiTsxProjection(<Row id="row" width={80} height={24}><Box width={16} /><Box width={20} /></Row>).root!
+  expect(root.children?.map(child => child.bounds.x)).toEqual([0, 16])
 })

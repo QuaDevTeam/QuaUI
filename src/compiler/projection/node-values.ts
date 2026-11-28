@@ -29,6 +29,8 @@ interface NativeProjectionProvenanceOptions {
 }
 
 export const BASE_NODE_KINDS = new Set<NativeUiSurfaceNodeKind>([
+  'Audio',
+  'Video',
   'Backdrop',
   'Box',
   'Button',
@@ -115,12 +117,12 @@ function textContentFromBody(
   return text || undefined
 }
 
-export function imageFromProps(props: readonly NativeQuiProp[]) {
+export function imageFromProps(props: readonly NativeQuiProp[], defaultType = 'images') {
   const src = propLiteralString(props, 'src') || propLiteralString(props, 'image')
   if (!src || !isSafePackageAssetName(src))
     return undefined
 
-  const assetType = propLiteralString(props, 'asset-type') || 'images'
+  const assetType = propLiteralString(props, 'asset-type') || defaultType
   if (!isSafeNativeAssetType(assetType))
     return undefined
 
@@ -136,17 +138,8 @@ export function intentFromNode(
     return undefined
 
   const metadata = literalActionMetadata(action.arguments, scope)
-  const firstArgument = action.arguments[0]
-  const resolvedFirstArgument = firstArgument
-    ? resolvedActionArgument(firstArgument, scope)
-    : undefined
-  const choiceId = action.event === 'choice/select' && typeof resolvedFirstArgument === 'string'
-    ? resolvedFirstArgument
-    : undefined
-
   return {
     event: action.event,
-    ...(choiceId ? { choiceId } : {}),
     action: action.action,
     metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
   }
