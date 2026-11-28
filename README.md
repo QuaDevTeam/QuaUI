@@ -14,7 +14,7 @@ import { createDomSurface } from '@quajs/quaui/web'
 
 export function mountConfirm(stage: HTMLElement, accept: () => void) {
   const qss = analyzeQssSource('Button.primary { width: 160px; height: 48px; color: #123456; }')
-  const tree = <Button class="primary" onClick={ui.confirm('accept')}>Accept</Button>
+  const tree = <Button id="accept" class="primary" onClick={ui.confirm('accept')}>Accept</Button>
   const surface = createDomSurface({
     container: stage,
     onIntent(intent) {
@@ -39,8 +39,9 @@ use quaui::{Surface, UiIntentProjection, UiSurfaceNodeKind};
 
 fn confirm() -> Result<Surface, taffy::TaffyError> {
     let mut button = Element::new("accept", UiSurfaceNodeKind::Button);
-    button.layout.size = Size { width: length(160.0), height: length(48.0) };
-    button.node = button.node.with_text("Accept").with_intent(UiIntentProjection::new("accept"));
+    button.layout.size = Size { width: length(160.0_f32), height: length(48.0_f32) };
+    let intent = UiIntentProjection::new("confirm").with_metadata("arg0", "accept".into());
+    button.node = button.node.with_text("Accept").with_intent(intent);
     button.node.style.color = Some("#123456".into());
     button.compile(160.0, 48.0)
 }
