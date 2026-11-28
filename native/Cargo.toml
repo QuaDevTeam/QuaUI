@@ -1,0 +1,10 @@
+[package]
+name = "quaui"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "QuaUI surface model and paint primitives for native renderers"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

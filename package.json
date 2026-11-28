@@ -1,0 +1,70 @@
+{
+  "name": "@quajs/quaui",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Cross-platform TSX and CSS subset renderer",
+  "license": "Apache-2.0",
+  "author": "QuaDevTeam",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/jsx/index.d.ts",
+      "import": "./dist/jsx/index.js"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx/jsx-runtime.d.ts",
+      "import": "./dist/jsx/jsx-runtime.js"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx/jsx-dev-runtime.d.ts",
+      "import": "./dist/jsx/jsx-dev-runtime.js"
+    },
+    "./runtime": {
+      "types": "./dist/compiler/runtime.d.ts",
+      "import": "./dist/compiler/runtime.js"
+    },
+    "./compiler": {
+      "types": "./dist/compiler/index.d.ts",
+      "import": "./dist/compiler/index.js"
+    },
+    "./web": {
+      "types": "./dist/web/surface.d.ts",
+      "import": "./dist/web/surface.js"
+    },
+    "./scene": {
+      "types": "./dist/scene/surface.d.ts",
+      "import": "./dist/scene/surface.js"
+    },
+    "./asset-references": {
+      "types": "./dist/asset-references.d.ts",
+      "import": "./dist/asset-references.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run build && vitest run"
+  },
+  "peerDependencies": {
+    "sass-embedded": ">=1.70.0"
+  },
+  "peerDependenciesMeta": {
+    "sass-embedded": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4",
+    "sass-embedded": "1.100.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.8"
+  }
+}
