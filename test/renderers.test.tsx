@@ -71,3 +71,9 @@ it('lays out a simple flex row without extra declarations', () => {
   const root = compileQuiTsxProjection(<Row id="row" width={80} height={24}><Box width={16} /><Box width={20} /></Row>).root!
   expect(root.children?.map(child => child.bounds.x)).toEqual([0, 16])
 })
+
+it('keeps hidden flex space and drops display-none items from gap distribution', () => {
+  const tree = <Row width={100}><Box id="absent" width={8}/><Box id="hidden" width={20}/><Box id="shown" width={14}/></Row>
+  const qss = analyzeQssSource('Row { gap: 3px; } #absent { display: none; } #hidden { visibility: hidden; }')
+  expect(compileQuiTsxProjection(tree, { qss }).root?.children?.at(-1)?.bounds.x).toBe(23)
+})

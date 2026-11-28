@@ -95,7 +95,7 @@ function layoutRowChildren(
   const parentAlign = layout?.alignItems
 
   // Split absolute vs. flow children
-  const flowChildren = children.filter(child => !isAbsolute(child))
+  const flowChildren = children.filter(child => !outsideFlow(child))
 
   // Resolve flex-basis natural main-axis sizes
   const naturalWidths = flowChildren.map(child =>
@@ -132,7 +132,7 @@ function layoutRowChildren(
   let cursorX = startOffset
   let flowIndex = 0
   return children.map((child) => {
-    if (isAbsolute(child))
+    if (outsideFlow(child))
       return child
 
     const margin = marginFor(child)
@@ -160,7 +160,7 @@ function layoutColumnChildren(
   const gap = layout?.rowGap ?? 0
   const parentAlign = layout?.alignItems
 
-  const flowChildren = children.filter(child => !isAbsolute(child))
+  const flowChildren = children.filter(child => !outsideFlow(child))
 
   const naturalHeights = flowChildren.map(child =>
     flexBasisMainSize(child, child.bounds.height))
@@ -194,7 +194,7 @@ function layoutColumnChildren(
   let cursorY = startOffset
   let flowIndex = 0
   return children.map((child) => {
-    if (isAbsolute(child))
+    if (outsideFlow(child))
       return child
 
     const margin = marginFor(child)
@@ -227,7 +227,7 @@ function layoutGridChildren(
   let rowHeight = 0
 
   return children.map((child) => {
-    if (isAbsolute(child))
+    if (outsideFlow(child))
       return child
 
     const margin = marginFor(child)
@@ -333,8 +333,8 @@ function marginFor(child: NativeUiCompilerSurfaceNodeProjection): NativeQssEdgeI
   return child.compilerLayout?.margin ?? ZERO_INSETS
 }
 
-function isAbsolute(child: NativeUiCompilerSurfaceNodeProjection): boolean {
-  return child.compilerLayout?.position === 'absolute'
+function outsideFlow(child: NativeUiCompilerSurfaceNodeProjection): boolean {
+  return child.compilerLayout?.position === 'absolute' || (!child.visible && child.compilerLayout?.displayNone === true)
 }
 
 /** Return the flex-basis as a main-axis size; falls back to the resolved QSS dimension. */

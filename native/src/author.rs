@@ -51,15 +51,15 @@ impl Element {
         Ok(resolve(&mut tree, root, 0.0, 0.0)?.into())
     }
 
-    fn insert(self, tree: &mut TaffyTree<Option<Node>>) -> Result<NodeId, taffy::TaffyError> {
+    fn insert(mut self, tree: &mut TaffyTree<Option<Node>>) -> Result<NodeId, taffy::TaffyError> {
         let children = self
             .children
             .into_iter()
             .map(|child| child.insert(tree))
             .collect::<Result<Vec<_>, _>>()?;
         let mut style = self.layout;
-        if !self.node.visible {
-            style.display = Display::None;
+        if style.display == Display::None {
+            self.node.visible = false;
         }
         let paint = &self.node.style;
         let padding = paint.padding.unwrap_or_default();

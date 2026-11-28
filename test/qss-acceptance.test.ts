@@ -223,7 +223,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   'display': {
     validDeclarations: ['display: none'],
     invalidDeclaration: 'display: block',
-    expected: { style: {}, visible: false },
+    expected: { layout: { displayNone: true }, style: {}, visible: false },
   },
   'filter': {
     validDeclarations: [

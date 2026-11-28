@@ -34,7 +34,7 @@ Use a positioned stage element as the containing block. Call `update` with the n
 The `quaui` crate is under `native/`. A native application can depend on it by path or Git. Compile the element tree when layout inputs change, then hand the typed root directly to the native host.
 
 ```rust
-use quaui::author::{taffy::prelude::*, Element};
+use quaui::author::{taffy::{self, prelude::*}, Element};
 use quaui::{Surface, UiIntentProjection, UiSurfaceNodeKind};
 
 fn confirm() -> Result<Surface, taffy::TaffyError> {
@@ -64,7 +64,7 @@ The DOM backend leases asset URLs through its host or uses safe relative URLs. S
 
 ## Box geometry and paint order
 
-QSS sizes use the content box by default. `box-sizing: border-box` includes padding and border. Explicit absolute positioning resolves against the parent padding box. The stage-space `x` and `y` authoring props remain available for pre-positioned artwork. The resolved tree carries border-box rectangles. Native paint and picking share a stable CSS stack order. An explicit zero creates a context, a neutral parent allows stacked descendants to participate in the surrounding context, and negative descendants paint above their context's background. See the [box sizing specification](https://www.w3.org/TR/css-sizing-3/#box-sizing) and [CSS painting order](https://www.w3.org/TR/CSS22/zindex.html).
+QSS sizes use the content box by default. `box-sizing: border-box` includes padding and border. Explicit absolute positioning resolves against the parent padding box. A hidden box retains its flex slot. Set `display: none` in QSS or `Display::None` in Rust to remove it from flow. The stage-space `x` and `y` authoring props remain available for pre-positioned artwork. The resolved tree carries border-box rectangles. Native paint and picking share a stable CSS stack order. An explicit zero creates a context, a neutral parent allows stacked descendants to participate in the surrounding context, and negative descendants paint above their context's background. See the [box sizing specification](https://www.w3.org/TR/css-sizing-3/#box-sizing) and [CSS painting order](https://www.w3.org/TR/CSS22/zindex.html).
 
 ## Other entry points
 

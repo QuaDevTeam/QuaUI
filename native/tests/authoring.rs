@@ -18,3 +18,24 @@ fn both_authors_produce_the_same_native_render_input() {
         ["negative", "plain", "group", "nested", "peer", "raised"]
     );
 }
+
+#[test]
+fn hidden_and_display_none_match_flex_occupancy() {
+    use quaui::author::{taffy::prelude::*, Element};
+    use quaui::UiSurfaceNodeKind as Kind;
+    let mut row = Element::new("row", Kind::Row);
+    row.layout.size.width = length(100.0);
+    row.layout.gap.width = length(3.0);
+    let mut hidden = Element::new("hidden", Kind::Box);
+    hidden.layout.size.width = length(20.0);
+    hidden.node.visible = false;
+    let mut absent = Element::new("absent", Kind::Box);
+    absent.layout.size.width = length(8.0);
+    absent.layout.display = Display::None;
+    row.children = vec![absent, hidden, Element::new("shown", Kind::Box)];
+    let children = row.compile(100.0, 20.0).unwrap().root.unwrap().children;
+    assert!(!children[0].visible);
+    assert_eq!(children[0].bounds.width, 0.0);
+    assert_eq!(children[1].bounds.width, 20.0);
+    assert_eq!(children[2].bounds.x, 23.0);
+}

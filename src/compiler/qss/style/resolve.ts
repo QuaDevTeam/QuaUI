@@ -466,8 +466,10 @@ export function resolveNativeQssDeclarations(
     }
   }
 
-  if (displayNone)
+  if (displayNone) {
     resolved.visible = false
+    resolved.layout = { ...resolved.layout, displayNone: true }
+  }
 
   // Merge border-image sub-properties into a single resolved value.
   if (borderImageSource && borderImageSliceResult) {

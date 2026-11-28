@@ -224,6 +224,7 @@ export interface NativeQssEdgeInsetsValue {
 }
 
 export interface NativeQssResolvedLayout {
+  displayNone?: boolean
   alignItems?: NativeQssAlignItemsValue
   /** Per-child cross-axis alignment override (child property). */
   alignSelf?: NativeQssAlignItemsValue | 'auto'
