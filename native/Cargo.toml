@@ -3,6 +3,7 @@ name = "quaui"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/QuaDevTeam/QuaUI"
 description = "QuaUI surface model and paint primitives for native renderers"
 
 [dependencies]

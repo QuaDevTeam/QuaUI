@@ -5,6 +5,10 @@
   "description": "Cross-platform TSX and CSS subset renderer",
   "license": "Apache-2.0",
   "author": "QuaDevTeam",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/QuaDevTeam/QuaUI.git"
+  },
   "packageManager": "pnpm@12.3.4",
   "engines": {
     "node": ">=22.12.0"
