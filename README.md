@@ -101,4 +101,4 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 }
 ```
 
-Coordinates run from zero at the top left to one at the bottom right of the element. Input and output use premultiplied RGBA. The host supplies normalized `progress` and four numeric `params` and blends the result over the parent. WGSL execution requires a wgpu host. The DOM and scene adapters currently paint the ordinary element.
+Coordinates run from zero at the top left to one at the bottom right of the element. Input and output use premultiplied RGBA. The host supplies normalized `progress` and four numeric `params` and blends the result over the parent. A host can compile `ShaderKind::LayerWithRoundedClips(n)` and append two four-float vectors for each ancestor overflow shape to the regular uniform buffer. Supply the physical rectangle followed by the four CSS-adjusted corner radii in clockwise order from the top left. This clips colors generated outside a rounded ancestor on the GPU. WGSL execution requires a wgpu host. The DOM and scene adapters currently paint the ordinary element.
