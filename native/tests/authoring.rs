@@ -24,13 +24,13 @@ fn hidden_and_display_none_match_flex_occupancy() {
     use quaui::author::{taffy::prelude::*, Element};
     use quaui::UiSurfaceNodeKind as Kind;
     let mut row = Element::new("row", Kind::Row);
-    row.layout.size.width = length(100.0);
-    row.layout.gap.width = length(3.0);
+    row.layout.size.width = length(100.0_f32);
+    row.layout.gap.width = length(3.0_f32);
     let mut hidden = Element::new("hidden", Kind::Box);
-    hidden.layout.size.width = length(20.0);
+    hidden.layout.size.width = length(20.0_f32);
     hidden.node.visible = false;
     let mut absent = Element::new("absent", Kind::Box);
-    absent.layout.size.width = length(8.0);
+    absent.layout.size.width = length(8.0_f32);
     absent.layout.display = Display::None;
     row.children = vec![absent, hidden, Element::new("shown", Kind::Box)];
     let children = row.compile(100.0, 20.0).unwrap().root.unwrap().children;

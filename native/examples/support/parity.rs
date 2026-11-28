@@ -46,7 +46,7 @@ pub fn surface() -> Surface {
     };
     badge.layout.box_sizing = BoxSizing::BorderBox;
     badge.layout.padding = length(2.0_f32);
-    let mut image = box_at("thumbnail", 0.0, 0.0, 4.0, 3.0);
+    let mut image = box_at("thumbnail", 12.0, 0.0, 4.0, 3.0);
     image.node.kind = Kind::Image;
     image.node.image = Some(UiSurfaceImageProjection::new("media/picture.png"));
     image.node.accessibility = Some(UiSurfaceAccessibilityProjection {

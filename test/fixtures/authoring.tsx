@@ -14,6 +14,7 @@ export const sheet = `
   #raised { z-index: 3; left: 0px; top: 0px; background-color: #0066cc; }
   #negative { z-index: -1; left: 0px; top: 0px; background-color: #660099; }
   #thumbnail, #movie, #sound { position: absolute; left: 0px; top: 0px; }
+  #thumbnail { left: 12px; }
   #badge { position: absolute; right: 6px; bottom: 4px; width: 50px; height: 24px; padding: 2px; box-sizing: border-box; }
 `
 export const tree = <Box id="root">

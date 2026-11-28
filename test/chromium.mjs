@@ -15,9 +15,13 @@ const reference = `<!doctype html><style>
   #nested {z-index:99;left:0;top:0;background:#d80} #peer {z-index:2;background:#393}
   #raised {z-index:3;left:0;top:0;background:#06c} #negative {z-index:-1;left:0;top:0;background:#609}
   #badge {position:absolute;right:6px;bottom:4px;width:50px;height:24px;padding:2px;box-sizing:border-box;}
+  #thumbnail, #movie {position:absolute;top:0;left:0;}
+  #thumbnail {left:12px;}
   </style><main id="actual"></main><aside id="reference"><section id="root">
   <div id="plain"><div id="raised"></div><div id="negative"></div></div>
-  <div id="group"><div id="nested"></div></div><div id="peer"></div><div id="badge"></div></section></aside>`
+  <div id="group"><div id="nested"></div></div><div id="peer"></div><div id="badge"></div>
+  <img id="thumbnail" src="/media/picture.png" width="4" height="3" alt="Preview">
+  <video id="movie" src="/media/movie.mp4" width="6" height="4" autoplay muted loop></video></section></aside>`
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname
@@ -80,6 +84,8 @@ try {
     return results
   })
   for (const [w,h,rw,rh,pw,ph] of borderBoxes) assert.deepEqual([rw,rh,pw,ph], [w,h,w,h])
+  await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.videoWidth && v.currentTime > 0)
+    && [...document.querySelectorAll('img')].every(i => i.naturalWidth > 0) && document.querySelector('audio').currentTime > 0)
   const shot = await page.screenshot()
   const samples = await page.evaluate(async (data) => {
     const img = new Image()
@@ -88,14 +94,13 @@ try {
     const canvas = document.createElement('canvas')
     canvas.width = img.width; canvas.height = img.height
     const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0)
-    return [[16,17],[32,32],[96,46],[93,50],[10,10],[140,90]].map(([x,y]) =>
+    return [[16,17],[32,32],[96,46],[93,50],[10,10],[140,90],[17,5],[6,5]].map(([x,y]) =>
       [[...ctx.getImageData(x,y,1,1).data], [...ctx.getImageData(x+210,y,1,1).data]])
   }, shot.toString('base64'))
   for (const [actual, expected] of samples) assert.deepEqual(actual, expected)
-  await page.waitForFunction(() => {
-    const video = document.querySelector('video'), audio = document.querySelector('audio')
-    return video.videoWidth > 0 && video.currentTime > 0 && audio.currentTime > 0 && document.querySelector('img').naturalWidth > 0
-  })
+  assert.deepEqual(samples.at(-2)[0], [171, 24, 114, 255])
+  const [red, green, blue] = samples.at(-1)[0]
+  assert(green > 150 && red < 75 && blue < 130, 'expected the decoded green movie frame')
   assert.equal(await page.evaluate(root => {
     const video = document.querySelector('video'), audio = document.querySelector('audio')
     const source = video.currentSrc
