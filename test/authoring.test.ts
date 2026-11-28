@@ -8,6 +8,7 @@ import { collectNativeUiSurfaceProjectionRequirements } from '../src/compiler/pr
 describe('shared authoring contract', () => {
   it('compiles the TSX and QSS fixture consumed by the native Rust parity tests', () => {
     expect(JSON.parse(JSON.stringify(compiled))).toEqual(JSON.parse(readFileSync(new URL('./fixtures/authoring.json', import.meta.url), 'utf8')))
+    expect(collectNativeUiSurfaceProjectionRequirements(compiled).projectionFields).toContain('shaders')
     expect(collectNativeUiSurfaceProjectionRequirements(compiled).assetKinds).toEqual(['audio', 'images', 'video'])
   })
 })

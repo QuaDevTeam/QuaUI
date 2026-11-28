@@ -62,7 +62,15 @@ export interface QuiNode {
 
 // ─── Shared base props ─────────────────────────────────────────────────────
 
+/** An isolated WGSL pass over this element and its painted descendants. */
+export interface LayerShader {
+  wgsl: string
+  progress?: number
+  params?: readonly [number, number, number, number]
+}
+
 export interface QuiBaseProps {
+  shaders?: readonly LayerShader[]
   /** Resolved logical-stage geometry. Explicit values override QSS bounds. */
   x?: number
   y?: number

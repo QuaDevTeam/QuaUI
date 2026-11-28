@@ -145,6 +145,8 @@ pub struct UiSurfaceNodeProjection {
     pub z_index: i32,
     #[serde(default, skip_serializing_if = "is_false")]
     pub stacking_context: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shaders: Vec<crate::LayerShader>,
     #[serde(default = "default_one_f32")]
     pub opacity: f32,
     #[serde(default, skip_serializing_if = "is_zero_f64")]
@@ -203,6 +205,7 @@ impl UiSurfaceNodeProjection {
             bounds,
             z_index: 0,
             stacking_context: false,
+            shaders: Vec::new(),
             opacity: 1.0,
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
@@ -243,6 +246,11 @@ impl UiSurfaceNodeProjection {
         let padding = self.style.padding.unwrap_or_default();
         self.padding_box()
             .inset(padding.left, padding.top, padding.right, padding.bottom)
+    }
+
+    pub fn with_shader(mut self, shader: crate::LayerShader) -> Self {
+        self.shaders.push(shader);
+        self
     }
 
     pub fn with_z_index(mut self, z_index: i32) -> Self {

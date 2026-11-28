@@ -19,7 +19,7 @@ export const sheet = `
 `
 export const tree = <Box id="root">
   <Box id="plain"><Box id="raised" onClick={makeIntent('ui/intent', 'hit')} /><Box id="negative" /></Box>
-  <Box id="group"><Box id="nested" /></Box><Box id="peer" />
+  <Box id="group" shaders={[{ wgsl: 'fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }', progress: 0.5, params: [1, 0, 0, 0] }]}><Box id="nested" /></Box><Box id="peer" />
   <Box id="badge" />
   <img id="thumbnail" src="media/picture.png" width={4} height={3} alt="Preview" />
   <video id="movie" src="media/movie.mp4" width={6} height={4} autoplay muted loop />

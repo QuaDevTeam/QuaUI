@@ -34,6 +34,11 @@ pub fn surface() -> Surface {
     raised.node.intent = Some(UiIntentProjection::new("hit"));
     plain.children = vec![raised, painted("negative", -1, 0.0, 0.0, "#660099")];
     let mut group = painted("group", 0, 10.0, 8.0, "#dd3333");
+    group.node = group.node.with_shader(quaui::LayerShader {
+        wgsl: "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }".into(),
+        progress: 0.5,
+        params: [1.0, 0.0, 0.0, 0.0],
+    });
     group
         .children
         .push(painted("nested", 99, 0.0, 0.0, "#dd8800"));

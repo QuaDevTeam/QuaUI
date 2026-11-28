@@ -116,6 +116,7 @@ export interface NativeUiSurfaceVideoProjection extends NativeUiSurfaceMediaProj
 }
 
 export interface NativeUiSurfaceNodeProjection {
+  shaders?: readonly import('../../jsx/types.js').LayerShader[]
   audio?: NativeUiSurfaceMediaProjection
   /** An explicit zero z-index or a resolved transform establishes a stacking context. */
   stackingContext?: boolean

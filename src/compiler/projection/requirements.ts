@@ -106,6 +106,8 @@ function collectNativeUiSurfaceNodeRequirements(
   }
   if (node.visible !== undefined)
     requirements.projectionFields.add('visible')
+  if (node.shaders?.length)
+    requirements.projectionFields.add('shaders')
   if (node.opacity !== undefined)
     requirements.projectionFields.add('opacity')
   if (node.scrollOffsetX !== undefined)

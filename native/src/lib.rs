@@ -4,6 +4,18 @@ mod common;
 mod intent;
 pub mod paint;
 pub mod renderer;
+#[cfg(feature = "wgpu")]
+pub mod shader_pipeline;
+
+/// Single-input shader over an isolated, premultiplied RGBA subtree.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LayerShader {
+    pub wgsl: String,
+    #[serde(default)]
+    pub progress: f32,
+    #[serde(default)]
+    pub params: [f32; 4],
+}
 pub mod stacking;
 
 /// Compiled TSX and Rust-authored elements produce the same render input.

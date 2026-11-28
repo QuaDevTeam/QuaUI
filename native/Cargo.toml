@@ -6,7 +6,11 @@ license = "Apache-2.0"
 repository = "https://github.com/QuaDevTeam/QuaUI"
 description = "Cross-platform UI authoring, layout and native surface rendering"
 
+[features]
+wgpu = ["dep:wgpu"]
+
 [dependencies]
+wgpu = { version = "29.0.3", optional = true, default-features = false, features = ["std", "wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taffy = { version = "0.9", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }

@@ -44,6 +44,7 @@ export type {
   ImageProps,
   LayerProps,
   PanelProps,
+  LayerShader,
   QuiBaseProps,
   QuiChildren,
   QuiControlOption,

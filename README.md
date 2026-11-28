@@ -88,3 +88,17 @@ cargo test --locked --manifest-path native/Cargo.toml
 ```
 
 The [TSX fixture](test/fixtures/authoring.tsx) and [Rust fixture](native/examples/support/parity.rs) must produce the same typed tree. The Chromium test uses a separately laid-out HTML reference, samples pixels and hit targets, and exercises real image, audio and video elements.
+
+### WGSL layer effects
+
+A TSX element accepts `shaders={[{ wgsl, progress, params }]}`. Rust accepts the same inputs through `UiSurfaceNodeProjection::with_shader(LayerShader { .. })`. Each effect creates a stacking context and receives the element and its descendants as one texture. Effects run in declaration order. A host enabling the Rust `wgpu` feature can use `shader_pipeline::compile` on its existing device, attachment format and sample count.
+
+```wgsl
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let pixel = sampleLayer(uv);
+    let gray = dot(pixel.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return vec4<f32>(mix(pixel.rgb, vec3<f32>(gray), progress), pixel.a);
+}
+```
+
+Coordinates run from zero at the top left to one at the bottom right of the element. Input and output use premultiplied RGBA. The host supplies normalized `progress` and four numeric `params` and blends the result over the parent. WGSL execution requires a wgpu host. The DOM and scene adapters currently paint the ordinary element.

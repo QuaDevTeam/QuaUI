@@ -27,3 +27,5 @@ Broader CSS coverage, potentially including the full standard, is a future direc
 - `src/compiler` owns QSS, optional build-time Sass, language tooling, projection, and logical layout. Keep the `/runtime` entry usable in browser and embedded JavaScript runtimes.
 - `src/web` reconciles resolved surfaces with real DOM elements. `src/scene` paints the same surfaces through a host's drawing operations. `native` contains pure-Rust authoring, typed surface nodes, native paint traversal, stacking and paint geometry. A host supplies its drawing primitives.
 - Run `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm test:chromium`, and `cargo test --locked --manifest-path native/Cargo.toml`. Install the test browser with `pnpm exec playwright install chromium`. When changing the surface wire format, check both languages and the consuming host. When changing package exports, test a consumer through the built entries.
+
+Layer effects share the optional wgpu pipeline and the same serialized shader list for Rust and TSX. Keep animation clocks and presentation ownership in the integrating host. Exercise alpha, paint order and sibling isolation when extending effects.

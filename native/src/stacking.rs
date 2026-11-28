@@ -27,6 +27,7 @@ impl<'a> PaintOrder<'a> {
 
 fn establishes_context(n: &Node) -> bool {
     n.stacking_context
+        || !n.shaders.is_empty()
         || n.z_index != 0
         || n.kind == Kind::Layer
         || n.opacity * n.style.opacity.unwrap_or(1.0) < 1.0

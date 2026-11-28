@@ -1,4 +1,4 @@
-import type { QuiNode as JsxNode } from '../../jsx/types.js'
+import type { LayerShader, QuiNode as JsxNode } from '../../jsx/types.js'
 import { isQuiIntent } from '../../jsx/intents.js'
 import type {
   NativePackageProvenance,
@@ -40,6 +40,24 @@ export interface QuiNode extends Omit<JsxNode, 'kind' | 'children'> {
 const EMPTY_RANGE: NativeUiRange = {
   start: { line: 0, character: 0 },
   end: { line: 0, character: 0 },
+}
+
+function layerShaders(value: unknown): LayerShader[] | undefined {
+  if (value === undefined)
+    return undefined
+  if (!Array.isArray(value))
+    throw new TypeError('shaders must be an array of WGSL layer effects')
+  return value.map((shader) => {
+    if (!shader || typeof shader.wgsl !== 'string' || !shader.wgsl.trim() || shader.wgsl.length > 65536
+      || (shader.progress !== undefined && !Number.isFinite(shader.progress))
+      || (shader.params !== undefined && (!Array.isArray(shader.params) || shader.params.length !== 4 || !shader.params.every(Number.isFinite))))
+      throw new TypeError('Invalid layer shader source, progress or params')
+    return {
+      wgsl: shader.wgsl,
+      ...(shader.progress !== undefined ? { progress: shader.progress } : {}),
+      ...(shader.params ? { params: [...shader.params] as [number, number, number, number] } : {}),
+    }
+  })
 }
 
 function makeIdProp(id: string): NativeQuiProp {
@@ -365,6 +383,7 @@ function surfaceNodeFromQuiNode(
   const surfaceNode: NativeUiCompilerSurfaceNodeProjection = {
     id,
     kind: projectedSurfaceKind(node.kind),
+    ...(props.shaders !== undefined ? { shaders: layerShaders(props.shaders) } : {}),
     ...(typeof props.role === 'string' ? { role: props.role } : {}),
     ...(props.alt !== undefined || props.ariaLabel !== undefined || props.ariaPressed !== undefined || props.disabled !== undefined
       ? { accessibility: {
