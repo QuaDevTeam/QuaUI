@@ -5,9 +5,14 @@ use crate::{
 };
 pub use taffy;
 use taffy::prelude::*;
+pub use taffy::TaffyError as LayoutError;
+
+mod builders;
+pub use builders::{audio, button, column, div, grid, image, panel, row, text, video, MediaSource};
 
 /// A painted node and its CSS box layout. All surface fields (including controls,
 /// interaction variants, clips, transitions and media) are available through `node`.
+#[must_use = "compile the element or add it to a parent"]
 pub struct Element {
     pub node: Node,
     pub layout: Style,
@@ -37,7 +42,7 @@ impl Element {
         }
     }
 
-    pub fn compile(self, width: f32, height: f32) -> Result<Surface, taffy::TaffyError> {
+    pub fn compile(self, width: f32, height: f32) -> Result<Surface, LayoutError> {
         let mut tree = TaffyTree::<Option<Node>>::new();
         tree.disable_rounding();
         let root = self.insert(&mut tree)?;

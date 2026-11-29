@@ -25,8 +25,7 @@ pub async fn compile(
     let (extra_fields, coverage, clip_count) =
         if let ShaderKind::LayerWithRoundedClips(count) = kind {
             if count == 0
-                || 48 + u64::from(count) * 32
-                    > u64::from(device.limits().max_uniform_buffer_binding_size)
+                || 48 + u64::from(count) * 32 > device.limits().max_uniform_buffer_binding_size
             {
                 return Err("Rounded clip uniforms exceed the device binding limit".into());
             }
@@ -75,7 +74,7 @@ pub async fn compile(
             entry_point: Some("fs_main"),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
-                format: format,
+                format,
                 blend: (kind != ShaderKind::Transition)
                     .then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,

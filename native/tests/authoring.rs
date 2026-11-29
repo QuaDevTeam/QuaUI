@@ -39,3 +39,49 @@ fn hidden_and_display_none_match_flex_occupancy() {
     assert_eq!(children[1].bounds.width, 20.0);
     assert_eq!(children[2].bounds.x, 23.0);
 }
+
+#[test]
+fn compose_a_menu_and_paint_its_typed_intents() {
+    use quaui::prelude::*;
+    use quaui::renderer::{NativePaintHost, PaintNode};
+
+    #[derive(Default)]
+    struct Host(Vec<(String, Option<Intent>)>);
+    impl NativePaintHost for Host {
+        type Clip = ();
+        type Mark = ();
+
+        fn clip(&self, _: quaui::UiSurfaceNodeRect) {}
+        fn paint(&mut self, entry: &PaintNode<'_, ()>) {
+            self.0
+                .push((entry.node.id.clone(), entry.node.intent.clone()));
+        }
+    }
+
+    let save = Intent::new("save").with_metadata("slot", 2.into());
+    let menu = column("menu")
+        .size(140.0, 100.0)
+        .border_box()
+        .center()
+        .gap(6.0)
+        .child(text("title", "Menu").size(100.0, 20.0).font_size(16.0))
+        .children([button("save", "Save")
+            .size(80.0, 30.0)
+            .on_click(save.clone())])
+        .compile(140.0, 100.0)
+        .unwrap();
+    let root = menu.root.as_ref().unwrap();
+    assert_eq!(root.children[0].bounds.x, 20.0);
+    assert_eq!(root.children[1].bounds.y, 48.0);
+    let mut host = Host::default();
+    Surface::default().paint(&mut host);
+    menu.paint(&mut host);
+    assert_eq!(
+        host.0,
+        [
+            ("menu".into(), None),
+            ("title".into(), None),
+            ("save".into(), Some(save))
+        ]
+    );
+}

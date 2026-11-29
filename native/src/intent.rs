@@ -18,6 +18,18 @@ pub struct UiIntentProjection {
     pub metadata: BTreeMap<String, Value>,
 }
 
+impl From<&str> for UiIntentProjection {
+    fn from(action: &str) -> Self {
+        Self::new(action)
+    }
+}
+
+impl From<String> for UiIntentProjection {
+    fn from(action: String) -> Self {
+        Self::new(action)
+    }
+}
+
 impl UiIntentProjection {
     pub fn new(action: impl Into<String>) -> Self {
         Self {
