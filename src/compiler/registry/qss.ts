@@ -76,7 +76,7 @@ const pointerEventsValues = [
   value('none', 'Render this node while omitting its own pointer intent from the resolved projection.'),
 ] as const
 
-export const nativeQssProperties: readonly NativeQssPropertyDefinition[] = [
+export const nativeQssProperties = [
   property('align-items', 'p1', true, 'Static Row / Column cross-axis child alignment consumed by native UI projection compilation.', alignItemsValues),
   property('align-self', 'p1', true, 'Per-child cross-axis alignment override for Row / Column layout (child property).', alignSelfValues),
   property('background-color', 'p0', true, 'Fill color for panels, buttons, and box surfaces.'),
@@ -269,13 +269,23 @@ export const nativeQssProperties: readonly NativeQssPropertyDefinition[] = [
   property('rotate', 'p2', false, 'Transform longhand planned for native style IR.'),
 ] as const
 
-function property(
-  name: string,
+export type SupportedQssProperty = Extract<(typeof nativeQssProperties)[number], { nativeWgpu: true }>['name']
+
+/** Interactive variants repaint a laid-out node. */
+export const inlineStateProperties = [
+  'background-color', 'color', 'opacity', 'border-color', 'border-radius',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-decoration',
+  'box-shadow', 'text-shadow', 'transform', 'translate', 'scale', 'transform-origin',
+] as const satisfies readonly SupportedQssProperty[]
+
+function property<Name extends string, Supported extends boolean>(
+  name: Name,
   phase: NativeQssPropertyDefinition['phase'],
-  nativeWgpu: boolean,
+  nativeWgpu: Supported,
   description: string,
   values?: readonly NativeQssPropertyValueDefinition[],
-): NativeQssPropertyDefinition {
+): NativeQssPropertyDefinition & { name: Name, nativeWgpu: Supported } {
   return {
     name,
     phase,

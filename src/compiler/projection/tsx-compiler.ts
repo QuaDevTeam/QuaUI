@@ -137,7 +137,9 @@ function projectedSurfaceKind(kind: string): NativeUiSurfaceNodeKind {
 }
 
 function intentFromAction(action: unknown): NativeUiSurfaceIntentProjection | undefined {
-  if (!action || !isQuiIntent(action))
+  if (typeof action === 'string' && action.length > 0)
+    return { event: 'ui/intent', action }
+  if (!isQuiIntent(action))
     return undefined
   return {
     event: action.event,
@@ -336,7 +338,7 @@ function surfaceNodeFromQuiNode(
     return surfaceNodesFromQuiChildren(node.children, ancestors, qssDocs, provenance, state, parentBounds)
 
   const astAdapter = makeAstAdapter(node)
-  const resolvedStyle = resolveStyleForNode({ node: astAdapter, ancestors, disabled: node.props.disabled === true }, qssDocs)
+  const resolvedStyle = resolveStyleForNode({ node: astAdapter, ancestors, disabled: node.props.disabled === true }, qssDocs, node.props.style)
   const untransformedBounds = boundsFromQuiNode(node.props, resolvedStyle.bounds, parentBounds, resolvedStyle.layout)
   const bounds = applyResolvedTransform(untransformedBounds, resolvedStyle.layout?.transform)
 
@@ -370,7 +372,7 @@ function surfaceNodeFromQuiNode(
   const intent = props.disabled === true || resolvedStyle.interactive === false || !canProjectNativeUiIntent(node.kind)
     ? undefined
     : intentFromAction(props.onClick ?? props.onDismiss)
-  const control = props.disabled === true ? undefined : controlFromQuiProps(node.kind, props)
+  const control = controlFromQuiProps(node.kind, props)
   // Explicit id wins, then the JSX key, then a per-compile counter — two
   // idless same-kind siblings must never share a fallback id, because the
   // Rust facade rejects duplicate ids within a frame.

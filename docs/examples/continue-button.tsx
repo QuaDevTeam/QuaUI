@@ -1,14 +1,13 @@
-/** @jsxImportSource @quajs/quaui */
-import { Button, makeIntent } from '@quajs/quaui';
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime';
+import { Button, type UiStyle } from '@quajs/quaui';
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime';
 
-const qss = analyzeQssSource(`
-  Button {
-    width: 152px; height: 48px;
-    border-radius: 12px; font-size: 18px;
-    background-color: #a34161; color: #ffffff;
-  }
-`);
-const tree = <Button id="next" onClick={makeIntent('ui/intent', 'advance')}>Continue →</Button>;
+const primary = {
+  width: 152, height: 48, borderRadius: 12, fontSize: 18,
+  backgroundColor: '#a34161', color: '#ffffff',
+  ':hover': { backgroundColor: '#85344f' },
+  ':active': { backgroundColor: '#69223a' },
+  ':focus-visible': { backgroundColor: '#573361' },
+} satisfies UiStyle;
 
-export const surface = compileQuiTsxProjection(tree, { qss });
+const tree = <Button id="next" onClick="advance" style={primary}>Continue →</Button>;
+export const surface = compileQuiTsxProjection(tree);

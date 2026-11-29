@@ -13,9 +13,11 @@
   $effect(() => {
     const surface = createDomSurface({
       container: stage,
-      onIntent(intent) {
-        lastAction = intent.action ?? intent.event;
-        received++;
+      actions: {
+        advance() {
+          lastAction = 'advance';
+          received++;
+        }
       }
     });
     surface.update(examples[language].root as NativeUiSurfaceNodeProjection);

@@ -26,13 +26,14 @@ export {
   Video,
 } from './components.js'
 
-export { isQuiIntent, makeIntent, ui } from './intents.js'
+export { action, isQuiIntent, makeIntent, ui } from './intents.js'
 
 // Fragment is exported for explicit <Fragment> usage; the JSX transform also
 // resolves it automatically from the runtime.
 export { Fragment } from './jsx-runtime.js'
 
 export type {
+  ActionBinding,
   AudioProps,
   BackdropProps,
   BoxProps,
@@ -61,5 +62,6 @@ export type {
   StackProps,
   SwitchProps,
   TextProps,
+  UiStyle,
   VideoProps,
 } from './types.js'

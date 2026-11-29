@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { Box, Button, Panel, Row, ui } from '@quajs/quaui'
+import { action, Backdrop, Box, Button, makeIntent, Panel, Row, Select, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
 import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
@@ -76,4 +76,80 @@ it('keeps hidden flex space and drops display-none items from gap distribution',
   const tree = <Row width={100}><Box id="absent" width={8}/><Box id="hidden" width={20}/><Box id="shown" width={14}/></Row>
   const qss = analyzeQssSource('Row { gap: 3px; } #absent { display: none; } #hidden { visibility: hidden; }')
   expect(compileQuiTsxProjection(tree, { qss }).root?.children?.at(-1)?.bounds.x).toBe(23)
+})
+
+it('resolves reusable inline style, stylesheet rules and sparse interaction overrides together', () => {
+  const qss = analyzeQssSource('Button { height: 24px; color: #112233; } #save:hover { background-color: #111111; color: #778899; }')
+  const primary = {
+    width: 90, backgroundColor: '#334455', ':hover': { opacity: 0.5 },
+    ':focus-visible': { backgroundColor: '#654321' }, ':disabled': { opacity: 0.25 },
+  } satisfies UiStyle
+  const button = (disabled = false) => compileQuiTsxProjection(
+    <Button id="save" style={primary} disabled={disabled} onClick="save">Save</Button>, { qss },
+  ).root!
+  const node = button()
+  expect(node.bounds).toMatchObject({ width: 90, height: 24 })
+  expect(node.style).toEqual({ color: '#112233', backgroundColor: '#334455' })
+  expect(node.stateStyles?.hover).toEqual({
+    bounds: node.bounds, style: { backgroundColor: '#334455', color: '#778899', opacity: 0.5 },
+  })
+  expect(node.stateStyles?.['focus-visible']?.style).toEqual({ ...node.style, backgroundColor: '#654321' })
+  const disabled = button(true)
+  expect(disabled.style).toEqual({ ...node.style, opacity: 0.25 })
+  expect(disabled.intent).toBeUndefined()
+  expect(disabled.stateStyles).toBeUndefined()
+  expect(() => compileQuiTsxProjection(<Box style={{ width: '2vh' }} />)).toThrow(/width.*vh/)
+  // Untyped consumers receive actionable diagnostics for unsupported layout changes.
+  expect(() => compileQuiTsxProjection(<Box style={{ ':hover': { width: 20 } } as UiStyle} />)).toThrow(/hover.*width/)
+})
+
+it('dispatches named actions, parameters and control options once with fallback for custom events', () => {
+  const save = vi.fn(), dismiss = vi.fn(), fallback = vi.fn()
+  const container = document.createElement('div')
+  const dom = createDomSurface({ container, actions: { save, dismiss }, onIntent: fallback })
+  dom.update(compileQuiTsxProjection(<Panel>
+    <Button id="save" onClick={action('save', { slot: 2 })}>Save</Button>
+    <Button id="custom" onClick={makeIntent('app/saved', 'save')}>Custom</Button>
+    <Button id="unknown" onClick="toString">Unknown</Button>
+    <Button id="disabled" disabled onClick="save">Disabled</Button>
+    <Backdrop id="back" onDismiss="dismiss" />
+    <Select id="slot" selectedIndex={0} options={[{ label: 'Back', intent: 'dismiss' }, { label: 'Three', intent: action('save', { slot: 3 }) }]} />
+  </Panel>).root)
+  const byId = (id: string) => container.querySelector<HTMLElement>(`[data-qui-id="${id}"]`)!
+  byId('save').click()
+  byId('custom').click()
+  byId('unknown').click()
+  byId('disabled').click()
+  byId('back').click()
+  const select = byId('slot') as HTMLSelectElement
+  select.value = '1'
+  select.dispatchEvent(new Event('input'))
+  expect(save.mock.calls).toEqual([[{ event: 'ui/intent', action: 'save', metadata: { slot: 2 } }], [{ event: 'ui/intent', action: 'save', metadata: { slot: 3 } }]])
+  expect(dismiss.mock.calls).toEqual([[{ event: 'ui/intent', action: 'dismiss' }]])
+  expect(fallback.mock.calls).toEqual([[{ event: 'app/saved', action: 'save' }], [{ event: 'ui/intent', action: 'toString' }]])
+  dom.dispose()
+})
+
+it('keeps a disabled select visible with its options and restores its action on re-enable', () => {
+  const choose = vi.fn()
+  const container = document.createElement('div')
+  const dom = createDomSurface({ container, actions: { choose } })
+  const render = (disabled: boolean) => dom.update(compileQuiTsxProjection(
+    <Select id="choice" disabled={disabled} selectedIndex={1} options={[
+      { label: 'One', intent: 'choose' }, { label: 'Two', intent: 'choose' },
+    ]} style={{ ':disabled': { opacity: 0.4 } }} />,
+  ).root)
+  render(true)
+  const select = container.querySelector('select')!
+  expect(select.disabled).toBe(true)
+  expect(select.selectedOptions[0]?.text).toBe('Two')
+  expect(select.style.opacity).toBe('0.4')
+  select.dispatchEvent(new Event('input'))
+  expect(choose).not.toHaveBeenCalled()
+  render(false)
+  expect(container.querySelector('select')).toBe(select)
+  expect(select.disabled).toBe(false)
+  select.dispatchEvent(new Event('input'))
+  expect(choose).toHaveBeenCalledOnce()
+  dom.dispose()
 })

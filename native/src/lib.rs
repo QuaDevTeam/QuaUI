@@ -17,7 +17,9 @@ pub mod prelude {
     pub use crate::author::{
         audio, button, column, div, grid, image, panel, row, text, video, Element, LayoutError,
     };
-    pub use crate::{Surface, UiIntentProjection as Intent};
+    pub use crate::{
+        action, Actions, Surface, UiIntentProjection as Intent, UiSurfaceResolvedStyle as Paint,
+    };
 }
 mod common;
 mod intent;
@@ -63,7 +65,7 @@ mod surface;
 pub use common::{
     is_safe_native_package_id, FontFamilyProjection, FontWeightProjection, PackageProvenance,
 };
-pub use intent::UiIntentProjection;
+pub use intent::{action, Actions, UiIntentProjection};
 pub use surface::*;
 
 fn default_one_f32() -> f32 {

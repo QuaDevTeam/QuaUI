@@ -7,6 +7,9 @@ fn continue_button() -> Result<Surface, LayoutError> {
         .font_size(18.0)
         .bg("#a34161")
         .color("#ffffff")
+        .hover(|s| s.bg("#85344f"))
+        .active(|s| s.bg("#69223a"))
+        .focus_visible(|s| s.bg("#573361"))
         .on_click("advance")
         .compile(152.0, 48.0)
 }

@@ -38,6 +38,20 @@ export interface QuiIntent {
   readonly metadata?: Readonly<Record<string, boolean | null | number | string>>
 }
 
+/** A named ui/intent action or an explicit event descriptor. */
+export type ActionBinding = string | QuiIntent
+
+/** Typed inline QSS. Paint overrides use the familiar CSS pseudo-class names. */
+type CamelCase<Key extends string> = Key extends `${infer Head}-${infer Tail}`
+  ? `${Head}${Capitalize<CamelCase<Tail>>}` : Key
+type QssKey = import('../compiler/registry/qss.js').SupportedQssProperty
+type StateKey = (typeof import('../compiler/registry/qss.js').inlineStateProperties)[number]
+type InlineProperties = Partial<Record<CamelCase<QssKey>, string | number>>
+type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>>
+export type UiStyle = InlineProperties & {
+  readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled']?: StateProperties
+}
+
 /** Recursive child type accepted by JSX expressions. */
 export type QuiChildren
   = | QuiNode
@@ -70,6 +84,7 @@ export interface LayerShader {
 }
 
 export interface QuiBaseProps {
+  style?: UiStyle
   shaders?: readonly LayerShader[]
   /** Resolved logical-stage geometry. Explicit values override QSS bounds. */
   x?: number
@@ -98,13 +113,13 @@ export interface ContainerProps extends QuiBaseProps {
 
 export type StackProps = ContainerProps
 export interface BoxProps extends ContainerProps {
-  onClick?: QuiIntent
+  onClick?: ActionBinding
 }
 export type RowProps = ContainerProps
 export type ColumnProps = ContainerProps
 export type LayerProps = ContainerProps
 export interface PanelProps extends ContainerProps {
-  onClick?: QuiIntent
+  onClick?: ActionBinding
 }
 
 export interface GridProps extends QuiBaseProps {
@@ -130,7 +145,7 @@ export type DividerProps = QuiBaseProps
 
 export interface BackdropProps extends QuiBaseProps {
   /** Intent fired when the backdrop is tapped/clicked. */
-  onDismiss?: QuiIntent
+  onDismiss?: ActionBinding
   children?: QuiChildren
 }
 
@@ -141,7 +156,7 @@ export interface ButtonProps extends QuiBaseProps {
    */
   children?: string | number
   /** Intent fired when the button is activated. */
-  onClick?: QuiIntent
+  onClick?: ActionBinding
   disabled?: boolean
 }
 
@@ -150,22 +165,25 @@ export interface ButtonProps extends QuiBaseProps {
 /** A labelled option in a Slider or Select control. */
 export interface QuiControlOption {
   label: string
-  intent: QuiIntent
+  intent: ActionBinding
 }
 
 export interface SliderProps extends QuiBaseProps {
+  disabled?: boolean
   selectedIndex: number
   options: readonly QuiControlOption[]
   parts?: { progress?: string, thumb?: string, thumbHalo?: string, value?: string }
 }
 
 export interface SwitchProps extends QuiBaseProps {
+  disabled?: boolean
   selectedIndex: number
   options: readonly [QuiControlOption, QuiControlOption]
   parts?: { track?: string, thumb?: string, value?: string }
 }
 
 export interface SelectProps extends QuiBaseProps {
+  disabled?: boolean
   selectedIndex: number
   options: readonly QuiControlOption[]
   parts?: { value?: string, chevron?: string }

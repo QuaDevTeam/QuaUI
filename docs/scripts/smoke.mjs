@@ -54,13 +54,32 @@ try {
       assert.equal(await page.locator('html').getAttribute('data-theme'), mode);
       assert.ok(await page.locator('.artboard img').evaluate(img => img.complete && img.naturalWidth > 0));
       await capture(page, `home-${lang}-${mode}`);
-      await preview.click();
-      await page.locator('output').filter({ hasText: 'advance × 1' }).waitFor();
-      await page.getByRole('button', { name: 'TSX', exact: true }).click();
-      await page.locator('.source-code').filter({ hasText: 'analyzeQssSource' }).waitFor();
-      await preview.focus();
-      await page.keyboard.press('Enter');
-      await page.locator('output').filter({ hasText: 'advance × 2' }).waitFor();
+      const color = () => preview.evaluate(button => getComputedStyle(button).backgroundColor);
+      let activations = 0;
+      const received = async () => {
+        const output = await page.locator('output').innerText();
+        assert.ok(output.endsWith('advance × ' + (++activations)), output);
+      };
+      for (const author of ['Rust', 'TSX']) {
+        await page.getByRole('button', { name: author, exact: true }).click();
+        await page.locator('.source-code').filter({ hasText: author === 'Rust' ? '.hover(' : 'onClick="advance"' }).waitFor();
+        assert.equal(await color(), 'rgb(163, 65, 97)');
+        await preview.hover();
+        assert.equal(await color(), 'rgb(133, 52, 79)');
+        await page.mouse.down();
+        assert.equal(await color(), 'rgb(105, 34, 58)');
+        await page.mouse.up();
+        await received();
+        // The scrollable code sample precedes the preview in keyboard navigation.
+        await page.locator('.source-code pre').focus();
+        await page.keyboard.press('Tab');
+        assert.ok(await preview.evaluate(button => button.matches(':focus-visible')));
+        assert.equal(await color(), 'rgb(87, 51, 97)');
+        await page.keyboard.press('Enter');
+        await received();
+        await page.keyboard.press('Space');
+        await received();
+      }
 
       await page.locator('.primary-action').click();
       await page.locator('.sd-prose').waitFor();
@@ -99,7 +118,7 @@ try {
   }
   await mobile.close();
   assert.deepEqual(errors, []);
-  console.log(`Verified 14 prerendered pages, live Rust/TSX actions, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
+  console.log(`Verified 14 prerendered pages, Rust/TSX pointer and keyboard actions and state colors, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
 } finally {
   await browser.close();
 }

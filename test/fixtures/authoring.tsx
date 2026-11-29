@@ -1,5 +1,5 @@
 /** @jsxImportSource @quajs/quaui */
-import { Box, makeIntent } from '../../src/jsx/index.js'
+import { Box } from '../../src/jsx/index.js'
 import { analyzeQssSource, compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 export const sheet = `
@@ -18,7 +18,11 @@ export const sheet = `
   #badge { position: absolute; right: 6px; bottom: 4px; width: 50px; height: 24px; padding: 2px; box-sizing: border-box; }
 `
 export const tree = <Box id="root">
-  <Box id="plain"><Box id="raised" onClick={makeIntent('ui/intent', 'hit')} /><Box id="negative" /></Box>
+  <Box id="plain"><Box id="raised" onClick="hit" style={{
+    ':hover': { backgroundColor: '#223344' },
+    ':active': { backgroundColor: '#102030' },
+    ':focus-visible': { backgroundColor: '#663399' },
+  }} /><Box id="negative" /></Box>
   <Box id="group" shaders={[{ wgsl: 'fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }', progress: 0.5, params: [1, 0, 0, 0] }]}><Box id="nested" /></Box><Box id="peer" />
   <Box id="badge" />
   <img id="thumbnail" src="media/picture.png" width={4} height={3} alt="Preview" />

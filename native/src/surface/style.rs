@@ -303,95 +303,73 @@ pub struct UiSurfaceTransitionProjection {
     pub delay_ms: f64,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UiSurfaceResolvedStyle {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_image: Option<UiSurfaceBorderImageProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_gradient: Option<UiSurfaceGradientProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_image: Option<UiSurfaceImageProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_position: Option<UiSurfaceBackgroundPositionProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_size: Option<UiSurfaceObjectFitProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub filter: Option<UiSurfaceFilterProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backdrop_filter: Option<UiSurfaceBackdropFilterProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_top_left_radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_top_right_radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_bottom_right_radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_bottom_left_radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_top_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_right_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_bottom_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_left_color: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_style: Option<UiSurfaceBorderStyleProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_width: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_top_width: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_right_width: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_bottom_width: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub border_left_width: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub box_shadow: Option<UiSurfaceShadowProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub font_family: Option<FontFamilyProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub font_size: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub font_style: Option<UiSurfaceFontStyleProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub font_weight: Option<FontWeightProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub letter_spacing: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_height: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_align: Option<UiSurfaceTextAlignProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_decoration: Option<UiSurfaceTextDecorationProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_overflow: Option<UiSurfaceTextOverflowProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_transform: Option<UiSurfaceTextTransformProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_shadow: Option<UiSurfaceShadowProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub white_space: Option<UiSurfaceWhiteSpaceProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub object_fit: Option<UiSurfaceObjectFitProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub object_position: Option<UiSurfaceBackgroundPositionProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opacity: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub padding: Option<UiSurfaceEdgeInsetsProjection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rotate_deg: Option<f64>,
+// Each paint property is optional on the wire. During Rust authoring the same
+// fields also describe a sparse pseudo-state override of the final base paint.
+macro_rules! paint_properties {
+    ($($field:ident: $ty:ty),+ $(,)?) => {
+        #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+        #[serde(rename_all = "camelCase")]
+        pub struct UiSurfaceResolvedStyle {
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $field: Option<$ty>,
+            )+
+        }
+
+        impl UiSurfaceResolvedStyle {
+            pub(crate) fn inherit_missing(&mut self, base: &Self) {
+                $(if self.$field.is_none() {
+                    self.$field.clone_from(&base.$field);
+                })+
+            }
+        }
+    };
+}
+
+paint_properties! {
+    border_image: UiSurfaceBorderImageProjection,
+    background_color: String,
+    background_gradient: UiSurfaceGradientProjection,
+    background_image: UiSurfaceImageProjection,
+    background_position: UiSurfaceBackgroundPositionProjection,
+    background_size: UiSurfaceObjectFitProjection,
+    color: String,
+    filter: UiSurfaceFilterProjection,
+    backdrop_filter: UiSurfaceBackdropFilterProjection,
+    border_radius: f64,
+    border_top_left_radius: f64,
+    border_top_right_radius: f64,
+    border_bottom_right_radius: f64,
+    border_bottom_left_radius: f64,
+    border_color: String,
+    border_top_color: String,
+    border_right_color: String,
+    border_bottom_color: String,
+    border_left_color: String,
+    border_style: UiSurfaceBorderStyleProjection,
+    border_width: f64,
+    border_top_width: f64,
+    border_right_width: f64,
+    border_bottom_width: f64,
+    border_left_width: f64,
+    box_shadow: UiSurfaceShadowProjection,
+    font_family: FontFamilyProjection,
+    font_size: f64,
+    font_style: UiSurfaceFontStyleProjection,
+    font_weight: FontWeightProjection,
+    letter_spacing: f64,
+    line_height: f64,
+    text_align: UiSurfaceTextAlignProjection,
+    text_decoration: UiSurfaceTextDecorationProjection,
+    text_overflow: UiSurfaceTextOverflowProjection,
+    text_transform: UiSurfaceTextTransformProjection,
+    text_shadow: UiSurfaceShadowProjection,
+    white_space: UiSurfaceWhiteSpaceProjection,
+    object_fit: UiSurfaceObjectFitProjection,
+    object_position: UiSurfaceBackgroundPositionProjection,
+    opacity: f32,
+    padding: UiSurfaceEdgeInsetsProjection,
+    rotate_deg: f64,
 }
 
 #[cfg(test)]

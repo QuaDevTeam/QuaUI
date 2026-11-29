@@ -5,6 +5,7 @@ QuaUI is a cross-platform UI renderer with two first-class authoring paths. Auth
 ## Scope
 
 - Keep the TSX runtime, component props, CSS parsing and validation, selector matching, layout, and resolved surface contract in this repository. Keep browser APIs in the DOM backend. Prefer the constructors and chainable modifiers in `quaui::prelude` for Rust examples. They configure the same `author::Element`, Taffy layout and typed paint nodes available to advanced callers. Native hosts implement `renderer::NativePaintHost` and can call `surface.paint(&mut host)`.
+- For a local Rust callback, use `on_click_with(&mut actions, callback)` and dispatch the incoming intent through that screen’s `Actions`. For shared or parameterized actions use `on_click("name")` or `action("name").param(key, value)`. Reuse element styles with `.style(function)` and specify only changed paint in `.hover`, `.active` or `.focus_visible`. TSX takes action names and typed inline QSS styles, including pseudo-state overrides.
 - The application supplies state and handles intents. Backends own transient resources such as DOM elements, focus, scroll positions, image leases, and native drawing handles. Package provenance travels with the surface so a host can resolve the correct asset.
 - Keep game progression, persistence, asset transport, target selection, and engine event buses in the consuming application. Every public entry must build in a checkout of QuaUI alone.
 

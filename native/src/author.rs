@@ -8,6 +8,7 @@ use taffy::prelude::*;
 pub use taffy::TaffyError as LayoutError;
 
 mod builders;
+mod style;
 pub use builders::{audio, button, column, div, grid, image, panel, row, text, video, MediaSource};
 
 /// A painted node and its CSS box layout. All surface fields (including controls,
@@ -62,6 +63,10 @@ impl Element {
             .into_iter()
             .map(|child| child.insert(tree))
             .collect::<Result<Vec<_>, _>>()?;
+        if self.node.accessibility.as_ref().is_some_and(|a| a.disabled) {
+            self.node.intent = None;
+            self.node.state_styles.clear();
+        }
         let mut style = self.layout;
         if style.display == Display::None {
             self.node.visible = false;
@@ -117,13 +122,6 @@ fn resolve(
         width: layout.size.width.into(),
         height: layout.size.height.into(),
     };
-    for state in node.state_styles.values_mut() {
-        state.bounds.x += bounds.x - node.bounds.x;
-        state.bounds.y += bounds.y - node.bounds.y;
-        state.bounds.width += bounds.width - node.bounds.width;
-        state.bounds.height += bounds.height - node.bounds.height;
-    }
-    node.bounds = bounds;
     let p = layout.padding;
     if p.left != 0.0 || p.right != 0.0 || p.top != 0.0 || p.bottom != 0.0 {
         node.style.padding = Some(Insets {
@@ -144,6 +142,14 @@ fn resolve(
         node.style.border_top_width = Some(b.top.into());
         node.style.border_bottom_width = Some(b.bottom.into());
     }
+    for state in node.state_styles.values_mut() {
+        state.style.inherit_missing(&node.style);
+        state.bounds.x += bounds.x - node.bounds.x;
+        state.bounds.y += bounds.y - node.bounds.y;
+        state.bounds.width += bounds.width - node.bounds.width;
+        state.bounds.height += bounds.height - node.bounds.height;
+    }
+    node.bounds = bounds;
     for child in tree.children(id)? {
         node.children
             .push(resolve(tree, child, bounds.x, bounds.y)?);

@@ -9,9 +9,14 @@ export function makeIntent(
   return { __quiIntent: true, event, action, choiceId, metadata }
 }
 
+/** A named application action with optional serializable parameters. */
+export function action(name: string, metadata?: QuiIntent['metadata']): QuiIntent {
+  return makeIntent('ui/intent', name, undefined, metadata)
+}
+
 /**
  * Actions for the `ui` namespace (screen / overlay navigation).
- * Pass the result to a component's `action` prop.
+ * Pass the result to onClick, onDismiss or a control option.
  *
  * The navigation target travels in `metadata.arg0`: the canonical payload
  * fields `action` / `choiceId` / `elementId` are reserved and any metadata key

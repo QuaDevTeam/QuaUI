@@ -40,8 +40,64 @@ impl UiIntentProjection {
         }
     }
 
+    /// Add one application parameter using ordinary Rust strings, numbers or booleans.
+    pub fn param(self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.with_metadata(key, value.into())
+    }
+
     pub fn with_metadata(mut self, key: impl Into<String>, value: Value) -> Self {
         self.metadata.insert(key.into(), value);
         self
+    }
+}
+
+/// A named application action. Use a plain string when it has no parameters.
+pub fn action(name: impl Into<String>) -> UiIntentProjection {
+    UiIntentProjection::new(name)
+}
+
+type Handler<'a> = Box<dyn FnMut(&UiIntentProjection) + 'a>;
+
+/// Application-owned bindings for incoming ui/intent actions.
+#[derive(Default)]
+pub struct Actions<'a> {
+    handlers: BTreeMap<String, Handler<'a>>,
+}
+
+impl<'a> Actions<'a> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register (or replace) a handler. The returned action can be used in on_click.
+    pub fn bind(
+        &mut self,
+        name: impl Into<String>,
+        handler: impl FnMut(&UiIntentProjection) + 'a,
+    ) -> UiIntentProjection {
+        let name = name.into();
+        self.handlers.insert(name.clone(), Box::new(handler));
+        action(name)
+    }
+
+    /// Release a handler when removing a control from a long-lived action table.
+    pub fn unbind(&mut self, name: &str) -> bool {
+        self.handlers.remove(name).is_some()
+    }
+
+    /// Run the matching handler once. False leaves the intent to the caller.
+    pub fn dispatch(&mut self, intent: &UiIntentProjection) -> bool {
+        if intent.event != "ui/intent" {
+            return false;
+        }
+        let Some(handler) = intent
+            .action
+            .as_ref()
+            .and_then(|name| self.handlers.get_mut(name))
+        else {
+            return false;
+        };
+        handler(intent);
+        true
     }
 }

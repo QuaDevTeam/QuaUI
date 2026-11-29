@@ -34,7 +34,7 @@ deepStrictEqual(
 const examples = {};
 for (const [lang, source, surface] of [
   ['rust', rust.split('\nfn main()')[0], rustSurface],
-  ['tsx', tsx.slice(tsx.indexOf('const qss')), tsxSurface]
+  ['tsx', tsx, tsxSurface]
 ]) {
   if (!surface.root) throw new Error(`The ${lang} example produced an empty surface`);
   const html = await codeToHtml(source.trim(), {

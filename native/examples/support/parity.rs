@@ -11,7 +11,13 @@ pub fn surface() -> Surface {
         .size(80.0, 36.0)
         .padding(3.0)
         .bg("#aaaaaa")
-        .child(swatch("raised", 3, 0.0, 0.0, "#0066cc").on_click("hit"))
+        .child(
+            swatch("raised", 3, 0.0, 0.0, "#0066cc")
+                .hover(|s| s.bg("#223344"))
+                .active(|s| s.bg("#102030"))
+                .focus_visible(|s| s.bg("#663399"))
+                .on_click("hit"),
+        )
         .child(swatch("negative", -1, 0.0, 0.0, "#660099"));
 
     let group = swatch("group", 0, 10.0, 8.0, "#dd3333")

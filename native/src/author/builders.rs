@@ -1,8 +1,8 @@
 //! Element constructors and modifiers for the most common authoring operations.
 use super::{Element, Kind};
 use crate::{
-    LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection, UiSurfaceImageProjection,
-    UiSurfaceMedia,
+    Actions, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
+    UiSurfaceImageProjection, UiSurfaceMedia,
 };
 use taffy::prelude::*;
 
@@ -132,22 +132,22 @@ impl Element {
     }
 
     pub fn bg(mut self, color: impl Into<String>) -> Self {
-        self.node.style.background_color = Some(color.into());
+        self.node.style = self.node.style.bg(color);
         self
     }
 
     pub fn color(mut self, color: impl Into<String>) -> Self {
-        self.node.style.color = Some(color.into());
+        self.node.style = self.node.style.color(color);
         self
     }
 
     pub fn font_size(mut self, size: f64) -> Self {
-        self.node.style.font_size = Some(size);
+        self.node.style = self.node.style.font_size(size);
         self
     }
 
     pub fn rounded(mut self, radius: f64) -> Self {
-        self.node.style.border_radius = Some(radius);
+        self.node.style = self.node.style.rounded(radius);
         self
     }
 
@@ -160,7 +160,20 @@ impl Element {
     }
 
     pub fn border_color(mut self, color: impl Into<String>) -> Self {
-        self.node.style.border_color = Some(color.into());
+        self.node.style = self.node.style.border_color(color);
+        self
+    }
+
+    pub fn opacity(mut self, opacity: f32) -> Self {
+        self.node.style = self.node.style.opacity(opacity);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .disabled = disabled;
         self
     }
 
@@ -179,6 +192,17 @@ impl Element {
             .accessibility
             .get_or_insert_with(Default::default)
             .label = Some(label.into());
+        self
+    }
+
+    /// Bind a local callback using the element ID as its action name.
+    /// The application owns the binding and dispatches intents after input.
+    pub fn on_click_with<'a>(
+        mut self,
+        actions: &mut Actions<'a>,
+        mut handler: impl FnMut() + 'a,
+    ) -> Self {
+        self.node.intent = Some(actions.bind(self.node.id.as_str(), move |_| handler()));
         self
     }
 

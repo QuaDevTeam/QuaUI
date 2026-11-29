@@ -11,6 +11,9 @@ function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
 
 export interface DomSurfaceOptions {
   container: HTMLElement
+  /** Handlers for named ui/intent actions. Each activation calls one matching handler. */
+  actions?: Readonly<Record<string, (intent: Intent) => void>>
+  /** Receives unbound actions and custom events. */
   onIntent?: (intent: Intent) => void
   onError?: (error: unknown) => void
   /** Host-managed URL leases for package assets. Standalone surfaces resolve relative URLs directly. */
@@ -31,8 +34,16 @@ export function createDomSurface(options: DomSurfaceOptions) {
   let revision = 0
   let lastRoot: Node | undefined
   const dispatch = (intent: Intent | undefined) => {
-    if (intent && !disposed)
-      options.onIntent?.(intent)
+    if (!intent || disposed) return
+    const { actions } = options
+    if (intent.event === 'ui/intent' && intent.action && actions && Object.hasOwn(actions, intent.action)) {
+      const handler = actions[intent.action]
+      if (typeof handler === 'function') {
+        handler(intent)
+        return
+      }
+    }
+    options.onIntent?.(intent)
   }
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
      node.control?.kind === 'select' ? 'select' : node.control?.kind === 'range' ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
@@ -95,10 +106,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
         dispatch(entry.node.intent)
       }
     }
-    element.onkeydown = (event) => {
-      if (event.target === element && tag === 'div' && (entry.node.intent || entry.node.control?.kind === 'switch') && ['Enter', ' '].includes(event.key)) {
-        event.preventDefault()
-        element.click()
+    if (tag === 'div') {
+      element.onkeydown = (event) => {
+        if (event.target === element && (entry.node.intent || entry.node.control?.kind === 'switch') && ['Enter', ' '].includes(event.key)) {
+          event.preventDefault()
+          element.click()
+        }
       }
     }
     element.oninput = () => {
@@ -112,8 +125,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
   function paintEntry(entry: Entry) {
     const { element, node } = entry
-    const state = entry.pressed ? 'active' : entry.focused && element.matches(':focus-visible') ? 'focus-visible' : entry.focused ? 'focus' : entry.hover ? 'hover' : undefined
-    const variant = state ? node.stateStyles?.[state] : undefined
+    const states = node.stateStyles
+    const variant = (entry.pressed && states?.active)
+      || (entry.focused && element.matches(':focus-visible') && states?.['focus-visible'])
+      || (entry.focused && states?.focus) || (entry.hover && states?.hover) || undefined
     const bounds = variant?.bounds || node.bounds
     entry.paintBounds = bounds
     const style = { ...node.style, ...variant?.style }
@@ -140,7 +155,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel')
       element.style.pointerEvents = 'auto'
     if (node.intent || node.control)
-      element.style.cursor = 'pointer'
+      element.style.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
     if (node.kind === 'Scroll')
       element.tabIndex = 0
     if (node.intent && element.tagName === 'DIV' && node.kind !== 'Backdrop') {
@@ -148,7 +163,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       element.setAttribute('role', 'button')
     }
     if (node.control?.kind === 'switch') {
-      element.tabIndex = 0
+      element.tabIndex = node.accessibility?.disabled ? -1 : 0
       element.setAttribute('role', 'switch')
       element.setAttribute('aria-checked', String(node.control.selectedIndex === 1))
     }

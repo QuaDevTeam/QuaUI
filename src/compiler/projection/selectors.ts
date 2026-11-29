@@ -7,6 +7,7 @@ import type {
 } from '../model/types.js'
 import { resolveNativeQssDeclarations } from '../qss/style/resolve.js'
 import { splitTopLevel } from '../shared/source.js'
+import { interactiveStates, readInlineStyle } from './inline-style.js'
 import { propString } from './props.js'
 
 export interface NativeQuiProjectionStyleContext {
@@ -36,29 +37,27 @@ interface MatchedRule {
   specificity: number
 }
 
-const NATIVE_INTERACTIVE_PSEUDO_STATES: readonly NativeQssInteractivePseudoState[] = [
-  'hover',
-  'active',
-  'focus',
-  'focus-visible',
-]
-
 export function resolveStyleForNode(
   context: NativeQuiProjectionStyleContext,
   qssDocuments: readonly NativeQssDocument[],
+  style?: unknown,
 ): NativeQssResolvedNodeStyle {
   const rules = qssDocuments.flatMap(document => document.rules)
   const baseMatched = [...matchingRules(context, rules), ...(context.disabled ? matchingRules(context, rules, 'disabled') : [])].sort(compareMatchedRules)
-  const resolved = resolveNativeQssDeclarations(baseMatched.flatMap(item => item.rule.declarations))
+  const inline = style === undefined ? undefined : readInlineStyle(style)
+  const base = baseMatched.flatMap(item => item.rule.declarations)
+  const resolved = resolveNativeQssDeclarations(inline ? base.concat(inline.base, context.disabled ? inline.states.disabled ?? [] : []) : base)
 
-  for (const state of context.disabled ? [] : NATIVE_INTERACTIVE_PSEUDO_STATES) {
+  for (const state of context.disabled ? [] : interactiveStates) {
     const stateMatched = matchingRules(context, rules, state)
-    if (stateMatched.length === 0)
+    const overrides = inline?.states[state]
+    if (stateMatched.length === 0 && !overrides?.length)
       continue
     const stateResolved = resolveNativeQssDeclarations(
       [...baseMatched, ...stateMatched]
         .sort(compareMatchedRules)
-        .flatMap(item => item.rule.declarations),
+        .flatMap(item => item.rule.declarations)
+        .concat(inline?.base ?? [], overrides ?? []),
     )
     resolved.stateStyles ||= {}
     resolved.stateStyles[state] = {
