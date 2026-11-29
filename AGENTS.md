@@ -4,7 +4,7 @@ QuaUI is a cross-platform UI renderer with two first-class authoring paths. Auth
 
 ## Scope
 
-- Keep the TSX runtime, component props, CSS parsing and validation, selector matching, layout, and resolved surface contract in this repository. Keep browser APIs in the DOM backend. Native applications can build a typed surface with `quaui::author::Element`, consume an already resolved tree, and implement `quaui::renderer::NativePaintHost`.
+- Keep the TSX runtime, component props, CSS parsing and validation, selector matching, layout, and resolved surface contract in this repository. Keep browser APIs in the DOM backend. Prefer the constructors and chainable modifiers in `quaui::prelude` for Rust examples. They configure the same `author::Element`, Taffy layout and typed paint nodes available to advanced callers. Native hosts implement `renderer::NativePaintHost` and can call `surface.paint(&mut host)`.
 - The application supplies state and handles intents. Backends own transient resources such as DOM elements, focus, scroll positions, image leases, and native drawing handles. Package provenance travels with the surface so a host can resolve the correct asset.
 - Keep game progression, persistence, asset transport, target selection, and engine event buses in the consuming application. Every public entry must build in a checkout of QuaUI alone.
 
@@ -29,3 +29,5 @@ Broader CSS coverage, potentially including the full standard, is a future direc
 - Run `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm test:chromium`, and `cargo test --locked --manifest-path native/Cargo.toml`. Install the test browser with `pnpm exec playwright install chromium`. When changing the surface wire format, check both languages and the consuming host. When changing package exports, test a consumer through the built entries.
 
 Layer effects share the optional wgpu pipeline and the same serialized shader list for Rust and TSX. Keep animation clocks and presentation ownership in the integrating host. Exercise alpha, paint order and sibling isolation when extending effects.
+
+The standalone bilingual svedocs site lives in `docs/`. Keep both locales, the README examples and the two live homepage examples aligned with the public API. The site compiles the real Rust and TSX examples before building. See `docs/README.md` for local validation and the dedicated Worker at `ui.quaengine.com`.
