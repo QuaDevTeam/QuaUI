@@ -17,39 +17,45 @@
 ```rust
 use quaui::prelude::*;
 
-fn menu() -> Result<Surface, LayoutError> {
-    column("menu")
-        .size(240.0, 100.0)
-        .gap(8.0)
+fn menu(actions: &mut Actions<'_>, resume: fn()) -> Result<Surface, LayoutError> {
+    let resume = button("resume", "Continue")
+        .size(160.0, 44.0).bg("#a34161").color("#ffffff")
+        .hover(|s| s.bg("#85344f"))
+        .focus_visible(|s| s.bg("#573361"))
+        .on_click_with(actions, resume);
+
+    column("menu").size(240.0, 100.0).gap(8.0)
         .child(text("title", "Paused").size(240.0, 24.0))
-        .child(button("resume", "Continue").size(160.0, 44.0).on_click("resume"))
+        .child(resume)
         .compile(240.0, 100.0)
 }
 ```
 
-`quaui` crate 位于 [native/](native)。导入一个 prelude 就能构造控件、设置样式并绑定意图。调用 `surface.paint(&mut host)` 将结果交给宿主，宿主负责绘制并处理 `resume`。内容或布局输入改变时，重新编译一次即可。
+应用为当前界面创建一个 `Actions::new()`。原生宿主绘制 `surface.paint(&mut host)`，输入命中控件时调用 `actions.dispatch(intent)`，就会执行传入的 `resume` 函数。多个按钮可以共用动作名，如 `.on_click("resume")`。复用样式时，将链式调用提取成函数并传给 `.style(primary)`。 [Rust 入门](https://ui.quaengine.com/docs/rust/)
 
-## 用 TSX 与 QSS 表达同一组控件
+## 用 TSX 写同一个菜单
 
 ```tsx
-import { Button, Column, Text, makeIntent } from '@quajs/quaui'
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { Button, Column, Text } from '@quajs/quaui'
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { createDomSurface } from '@quajs/quaui/web'
 
-const tree = (
-  <Column id="menu">
-    <Text id="title">Paused</Text>
-    <Button id="resume" onClick={makeIntent('ui/intent', 'resume')}>Continue</Button>
+function mountMenu(stage: HTMLElement, resume: () => void) {
+  const menu = <Column style={{ width: 240, height: 100, gap: 8 }}>
+    <Text width={240} height={24}>Paused</Text>
+    <Button id="resume" onClick="resume" style={{
+      width: 160, height: 44, backgroundColor: '#a34161', color: '#ffffff',
+      ':hover': { backgroundColor: '#85344f' },
+      ':focus-visible': { backgroundColor: '#573361' },
+    }}>Continue</Button>
   </Column>
-)
-const qss = analyzeQssSource(`
-  Column { width: 240px; height: 100px; gap: 8px; }
-  Text { width: 240px; height: 24px; }
-  Button { width: 160px; height: 44px; }
-`)
-const surface = compileQuiTsxProjection(tree, { qss })
+  const dom = createDomSurface({ container: stage, actions: { resume } })
+  dom.update(compileQuiTsxProjection(menu).root)
+  return dom.dispose
+}
 ```
 
-在 TypeScript 配置中设置 `jsx: "react-jsx"` 和 `jsxImportSource: "@quajs/quaui"`。使用 `@quajs/quaui/web` 的 `createDomSurface` 挂载 `surface.root`，状态变化后更新，卸载时释放。[TSX 入门](https://ui.quaengine.com/docs/tsx/) 提供安装命令与完整的浏览器示例。
+`style` 接受逻辑像素数值，交互态只填写变化的属性。复用时把对象提取为 `const primary = { … } satisfies UiStyle`。跨页面的选择器规则仍可放在 QSS 样式表。安装说明、带参数的动作与完整挂载示例见 [TSX 入门](https://ui.quaengine.com/docs/tsx/)。
 
 ## 选择后端
 

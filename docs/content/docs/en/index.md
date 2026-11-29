@@ -5,7 +5,7 @@ image: "/brand/quaui.png"
 order: 0
 ---
 
-QuaUI embeds in an existing application or engine. Compose controls as Rust functions, or describe structure in TSX and styles in QSS. Both paths produce a tree with stable node IDs, logical bounds and paint properties.
+QuaUI embeds in an existing application or engine. Compose controls as Rust functions, or compose them in TSX with a `style` object or shared QSS. Both paths produce a tree with stable node IDs, logical bounds and paint properties.
 
 ## Start with a button
 

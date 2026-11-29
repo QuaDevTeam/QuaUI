@@ -31,27 +31,43 @@ In the application directory, install the resulting file with `pnpm add /absolut
 ## Mount the button
 
 ```tsx
-import { Button, makeIntent } from '@quajs/quaui'
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { Button, type UiStyle } from '@quajs/quaui'
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { createDomSurface } from '@quajs/quaui/web'
 
+const primary = {
+  width: 152, height: 48, borderRadius: 12, fontSize: 18,
+  backgroundColor: '#a34161', color: '#ffffff',
+  ':hover': { backgroundColor: '#85344f' },
+  ':focus-visible': { backgroundColor: '#573361' },
+  ':disabled': { opacity: 0.45 },
+} satisfies UiStyle
+
 export function mountButton(stage: HTMLElement, advance: () => void) {
-  const qss = analyzeQssSource(
-    'Button { width: 152px; height: 48px; border-radius: 12px; background-color: #a34161; color: #ffffff; }'
-  )
-  const tree = <Button id="next" onClick={makeIntent('ui/intent', 'advance')}>Continue →</Button>
-  const dom = createDomSurface({
-    container: stage,
-    onIntent(intent) {
-      if (intent.action === 'advance') advance()
-    }
-  })
-  dom.update(compileQuiTsxProjection(tree, { qss }).root)
+  const tree = <Button id="next" style={primary} onClick="advance">Continue →</Button>
+  const dom = createDomSurface({ container: stage, actions: { advance } })
+  dom.update(compileQuiTsxProjection(tree).root)
   return dom.dispose
 }
 ```
 
-Pass a stage with `position: relative` and at least 152 × 48 CSS pixels. Supply the application's own `advance` function. Recompile the tree and call `dom.update` when state changes. Call the returned disposer when unmounting the page.
+Use a relatively positioned stage at least 152 × 48 CSS pixels in size. A click, Enter or Space calls the supplied `advance` function. Recompile and call `dom.update` when application state changes. Call the returned function on unmount.
+
+## Pass an action parameter
+
+Import `action` from `@quajs/quaui` and write `onClick={action('save', { slot: 2 })}`. The `actions.save` function receives the slot as `intent.metadata?.slot`. The same names work with `onDismiss="close"` on a backdrop and `intent: "mute"` on a select or switch option. Custom events and unbound actions reach the optional `onIntent` callback.
+
+## Share a style
+
+Write `style` beside the component or reuse the `primary` object above. Numeric lengths are logical pixels. Inline properties override matching QSS declarations and the current inline state applies last. Supplying `disabled` applies the `:disabled` style and prevents activation. Use QSS for selector rules shared across components.
+
+```ts
+import { analyzeQssSource } from '@quajs/quaui/runtime'
+
+const qss = analyzeQssSource('Button.primary { font-weight: 600; }')
+```
+
+Give the button `class="primary"` and pass the sheet to `compileQuiTsxProjection(tree, { qss })`.
 
 ## Styles and tooling
 

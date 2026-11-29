@@ -7,7 +7,7 @@ order: 5
 
 ## DOM
 
-`createDomSurface({ container, onIntent, acquireAsset })` 创建一次挂载。对同一实例调用 `update(root)` 会按节点 ID 复用 DOM 元素和媒体。资源提供者返回具有 `dispose()` 的租约；相对资源路径也可直接使用。离开页面时调用 `dispose()`。[完整 TSX 示例](/docs/tsx)
+`createDomSurface({ container, actions: { advance }, acquireAsset })` 创建一次挂载，把名为 `advance` 的按钮动作交给应用函数。其他动作和自定义事件可由 `onIntent` 接收。对同一实例调用 `update(root)` 会按节点 ID 复用 DOM 元素和媒体。资源提供者返回具有 `dispose()` 的租约；相对资源路径也可直接使用。离开页面时调用 `dispose()`。[完整 TSX 示例](/docs/tsx)
 
 ## 场景图
 
@@ -48,4 +48,4 @@ fn main() -> Result<(), LayoutError> {
 
 实际后端从 `entry.node` 读取绘制属性，用 `entry.offset.rect(entry.node.bounds)` 取得带宿主偏移的边界，应用 `entry.clips` 祖先裁剪并传递 `entry.provenance` 进行资源查找。`finish` 回调可在子树关闭时合成图层。需要非零起始偏移时，直接调用 `quaui::renderer::paint_surface`。
 
-主应用持有状态、处理意图，再决定下一次更新的内容。QuaEngine 的 wgpu 渲染器是一个原生使用方。[QuaEngine 文档](https://quaengine.com)
+原生输入宿主命中控件后，将它的意图交给 `actions.dispatch(intent)`。若返回 `false`，应用可以自行处理这个事件。主应用持有状态并决定下一次更新的内容。QuaEngine 的 wgpu 渲染器是一个原生使用方。[QuaEngine 文档](https://quaengine.com)

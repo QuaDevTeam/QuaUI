@@ -17,39 +17,45 @@ Compose a typed surface in logical pixels and render it in the DOM, a scene grap
 ```rust
 use quaui::prelude::*;
 
-fn menu() -> Result<Surface, LayoutError> {
-    column("menu")
-        .size(240.0, 100.0)
-        .gap(8.0)
+fn menu(actions: &mut Actions<'_>, resume: fn()) -> Result<Surface, LayoutError> {
+    let resume = button("resume", "Continue")
+        .size(160.0, 44.0).bg("#a34161").color("#ffffff")
+        .hover(|s| s.bg("#85344f"))
+        .focus_visible(|s| s.bg("#573361"))
+        .on_click_with(actions, resume);
+
+    column("menu").size(240.0, 100.0).gap(8.0)
         .child(text("title", "Paused").size(240.0, 24.0))
-        .child(button("resume", "Continue").size(160.0, 44.0).on_click("resume"))
+        .child(resume)
         .compile(240.0, 100.0)
 }
 ```
 
-The `quaui` crate lives in [native/](native). Its constructors, styles and intents come from one prelude. Pass a typed surface directly to `surface.paint(&mut host)`. The host draws the controls and handles `resume`. Recompile when content or layout inputs change.
+Create one `Actions::new()` for the screen. The native host draws with `surface.paint(&mut host)` and calls `actions.dispatch(intent)` on input to run the supplied `resume` function. Multiple buttons can share `.on_click("resume")`. To reuse a style, move its modifiers into a function and call `.style(primary)`. [Rust guide](https://ui.quaengine.com/docs/en/rust/)
 
-## Or use TSX and QSS
+## Write the same menu in TSX
 
 ```tsx
-import { Button, Column, Text, makeIntent } from '@quajs/quaui'
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { Button, Column, Text } from '@quajs/quaui'
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { createDomSurface } from '@quajs/quaui/web'
 
-const tree = (
-  <Column id="menu">
-    <Text id="title">Paused</Text>
-    <Button id="resume" onClick={makeIntent('ui/intent', 'resume')}>Continue</Button>
+function mountMenu(stage: HTMLElement, resume: () => void) {
+  const menu = <Column style={{ width: 240, height: 100, gap: 8 }}>
+    <Text width={240} height={24}>Paused</Text>
+    <Button id="resume" onClick="resume" style={{
+      width: 160, height: 44, backgroundColor: '#a34161', color: '#ffffff',
+      ':hover': { backgroundColor: '#85344f' },
+      ':focus-visible': { backgroundColor: '#573361' },
+    }}>Continue</Button>
   </Column>
-)
-const qss = analyzeQssSource(`
-  Column { width: 240px; height: 100px; gap: 8px; }
-  Text { width: 240px; height: 24px; }
-  Button { width: 160px; height: 44px; }
-`)
-const surface = compileQuiTsxProjection(tree, { qss })
+  const dom = createDomSurface({ container: stage, actions: { resume } })
+  dom.update(compileQuiTsxProjection(menu).root)
+  return dom.dispose
+}
 ```
 
-Set TypeScript's `jsx` to `react-jsx` and `jsxImportSource` to `@quajs/quaui`. Mount `surface.root` with `createDomSurface` from `@quajs/quaui/web`, update it when state changes and dispose it when unmounting. The [TSX guide](https://ui.quaengine.com/docs/en/tsx/) includes installation and a complete browser example.
+Numeric lengths in `style` use logical pixels. Each interaction state lists only what changes. Extract a reusable object with `const primary = { … } satisfies UiStyle`, or share selector rules in QSS. The TSX guide covers installation, mounting and actions with parameters. [TSX guide](https://ui.quaengine.com/docs/en/tsx/)
 
 ## Choose a backend
 

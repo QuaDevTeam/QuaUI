@@ -31,27 +31,43 @@ pnpm pack --pack-destination ../packages
 ## 挂载按钮
 
 ```tsx
-import { Button, makeIntent } from '@quajs/quaui'
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { Button, type UiStyle } from '@quajs/quaui'
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { createDomSurface } from '@quajs/quaui/web'
 
+const primary = {
+  width: 152, height: 48, borderRadius: 12, fontSize: 18,
+  backgroundColor: '#a34161', color: '#ffffff',
+  ':hover': { backgroundColor: '#85344f' },
+  ':focus-visible': { backgroundColor: '#573361' },
+  ':disabled': { opacity: 0.45 },
+} satisfies UiStyle
+
 export function mountButton(stage: HTMLElement, advance: () => void) {
-  const qss = analyzeQssSource(
-    'Button { width: 152px; height: 48px; border-radius: 12px; background-color: #a34161; color: #ffffff; }'
-  )
-  const tree = <Button id="next" onClick={makeIntent('ui/intent', 'advance')}>Continue →</Button>
-  const dom = createDomSurface({
-    container: stage,
-    onIntent(intent) {
-      if (intent.action === 'advance') advance()
-    }
-  })
-  dom.update(compileQuiTsxProjection(tree, { qss }).root)
+  const tree = <Button id="next" style={primary} onClick="advance">Continue →</Button>
+  const dom = createDomSurface({ container: stage, actions: { advance } })
+  dom.update(compileQuiTsxProjection(tree).root)
   return dom.dispose
 }
 ```
 
-传入一个 `position: relative`、至少 152 × 48 CSS 像素的容器。`advance` 是你的应用函数。应用状态改变时，编译新的元素树并调用 `dom.update`；卸载页面时调用返回的释放函数。
+容器使用 `position: relative`，至少留出 152 × 48 CSS 像素。点击、Enter 或空格会调用传入的 `advance` 函数。应用状态改变时重新编译并调用 `dom.update`，卸载时调用返回的函数。
+
+## 带参数的动作
+
+从 `@quajs/quaui` 导入 `action` 后可以写 `onClick={action('save', { slot: 2 })}`。在 `actions.save` 函数中通过 `intent.metadata?.slot` 取参数。遮罩的 `onDismiss="close"`、选择器和开关选项的 `intent: "mute"` 也使用同一套动作名。自定义事件和未绑定的动作交给可选的 `onIntent`。
+
+## 复用样式
+
+`style` 可以直接写在组件旁边，也可复用上例的 `primary`。数值长度是逻辑像素。内联样式覆盖匹配的 QSS 声明，当前交互态的内联属性最后生效。传入 `disabled` 会应用 `:disabled` 样式并关闭按钮动作。组件之间共用的选择器规则可以写在 QSS 里。
+
+```ts
+import { analyzeQssSource } from '@quajs/quaui/runtime'
+
+const qss = analyzeQssSource('Button.primary { font-weight: 600; }')
+```
+
+将 `class="primary"` 加到按钮，然后调用 `compileQuiTsxProjection(tree, { qss })`。
 
 ## 样式与工具
 

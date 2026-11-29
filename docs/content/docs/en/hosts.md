@@ -7,7 +7,7 @@ order: 5
 
 ## DOM
 
-Create a mount with `createDomSurface({ container, onIntent, acquireAsset })`. Repeated calls to `update(root)` on that instance reuse DOM elements and players by node ID. An asset provider returns a lease with `dispose()`. Safe relative URLs also work directly. Call `dispose()` when unmounting. [Complete TSX example](/docs/en/tsx)
+Mount with `createDomSurface({ container, actions: { advance }, acquireAsset })` to connect the `advance` action to the application function. Supply `onIntent` to receive other actions and custom events. Repeated calls to `update(root)` on that instance reuse DOM elements and players by node ID. An asset provider returns a lease with `dispose()`. Safe relative URLs also work directly. Call `dispose()` when unmounting. [Complete TSX example](/docs/en/tsx)
 
 ## Scene graph
 
@@ -48,4 +48,4 @@ fn main() -> Result<(), LayoutError> {
 
 A drawing backend reads paint properties from `entry.node`, obtains offset bounds with `entry.offset.rect(entry.node.bounds)`, applies ancestor `entry.clips` and resolves resources with `entry.provenance`. The `finish` callback can composite a subtree when it closes. Call `quaui::renderer::paint_surface` directly for a nonzero starting offset.
 
-Keep state and intent handling in the application, then submit its next surface. QuaEngine's wgpu renderer is one such native consumer. [QuaEngine documentation](https://quaengine.com)
+When input hits a control, call `actions.dispatch(intent)` with its intent. A return value of `false` lets the application handle that event itself. The application owns state and supplies the next surface. QuaEngine's wgpu renderer is one such native consumer. [QuaEngine documentation](https://quaengine.com)
