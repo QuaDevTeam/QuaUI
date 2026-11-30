@@ -1,0 +1,799 @@
+{
+ "root": {
+  "id": "app",
+  "kind": "Column",
+  "bounds": {
+   "x": 0,
+   "y": 0,
+   "width": 960,
+   "height": 640
+  },
+  "visible": true,
+  "style": {
+   "padding": {
+    "top": 16,
+    "right": 16,
+    "bottom": 16,
+    "left": 16
+   },
+   "backgroundColor": "#f6f1ec"
+  },
+  "children": [
+   {
+    "id": "toolbar",
+    "kind": "Row",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "width": 928,
+     "height": 40
+    },
+    "visible": true,
+    "children": [
+     {
+      "id": "title",
+      "kind": "Text",
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "width": 824,
+       "height": 40
+      },
+      "visible": true,
+      "text": "Inbox",
+      "style": {
+       "fontSize": 20,
+       "lineHeight": 40,
+       "color": "#3b2a33"
+      }
+     },
+     {
+      "id": "refresh",
+      "kind": "Button",
+      "bounds": {
+       "x": 848,
+       "y": 20,
+       "width": 96,
+       "height": 32
+      },
+      "visible": true,
+      "text": "Refresh",
+      "intent": {
+       "event": "ui/intent",
+       "action": "refresh"
+      },
+      "style": {
+       "borderRadius": 8,
+       "backgroundColor": "#a34161",
+       "color": "#ffffff",
+       "fontSize": 14,
+       "textAlign": "center"
+      },
+      "stateStyles": {
+       "hover": {
+        "bounds": {
+         "x": 848,
+         "y": 20,
+         "width": 96,
+         "height": 32
+        },
+        "style": {
+         "borderRadius": 8,
+         "backgroundColor": "#85344f",
+         "color": "#ffffff",
+         "fontSize": 14,
+         "textAlign": "center"
+        }
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "list",
+    "kind": "Scroll",
+    "bounds": {
+     "x": 16,
+     "y": 68,
+     "width": 928,
+     "height": 556
+    },
+    "visible": true,
+    "style": {
+     "borderWidth": 1,
+     "borderStyle": "solid",
+     "borderColor": "#eadfe4",
+     "borderRadius": 12,
+     "backgroundColor": "#ffffff"
+    },
+    "children": [
+     {
+      "id": "rows",
+      "kind": "Column",
+      "bounds": {
+       "x": 17,
+       "y": 69,
+       "width": 926,
+       "height": 264
+      },
+      "visible": true,
+      "children": [
+       {
+        "id": "Row:0",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 69,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#ffffff"
+        },
+        "children": [
+         {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 79,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#a34161"
+          }
+         },
+         {
+          "id": "Text:2",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 69,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 0",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:3",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 81,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-0",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 77,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 0
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 77,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "Row:1",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 113,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#faf6f8"
+        },
+        "children": [
+         {
+          "id": "Box:4",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 123,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#2b6cb0"
+          }
+         },
+         {
+          "id": "Text:5",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 113,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 1",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:6",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 125,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-1",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 121,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 1
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 121,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "Row:2",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 157,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#ffffff"
+        },
+        "children": [
+         {
+          "id": "Box:7",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 167,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#2f855a"
+          }
+         },
+         {
+          "id": "Text:8",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 157,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 2",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:9",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 169,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-2",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 165,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 2
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 165,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "Row:3",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 201,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#faf6f8"
+        },
+        "children": [
+         {
+          "id": "Box:10",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 211,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#b7791f"
+          }
+         },
+         {
+          "id": "Text:11",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 201,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 3",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:12",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 213,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-3",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 209,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 3
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 209,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "Row:4",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 245,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#ffffff"
+        },
+        "children": [
+         {
+          "id": "Box:13",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 255,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#6b46c1"
+          }
+         },
+         {
+          "id": "Text:14",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 245,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 4",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:15",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 257,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-4",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 253,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 4
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 253,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "Row:5",
+        "kind": "Row",
+        "bounds": {
+         "x": 17,
+         "y": 289,
+         "width": 926,
+         "height": 44
+        },
+        "visible": true,
+        "style": {
+         "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+         },
+         "backgroundColor": "#faf6f8"
+        },
+        "children": [
+         {
+          "id": "Box:16",
+          "kind": "Box",
+          "bounds": {
+           "x": 29,
+           "y": 299,
+           "width": 24,
+           "height": 24
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 12,
+           "backgroundColor": "#a34161"
+          }
+         },
+         {
+          "id": "Text:17",
+          "kind": "Text",
+          "bounds": {
+           "x": 65,
+           "y": 289,
+           "width": 718,
+           "height": 44
+          },
+          "visible": true,
+          "text": "Message 5",
+          "style": {
+           "fontSize": 14,
+           "lineHeight": 44,
+           "color": "#3b2a33"
+          }
+         },
+         {
+          "id": "Box:18",
+          "kind": "Box",
+          "bounds": {
+           "x": 795,
+           "y": 301,
+           "width": 48,
+           "height": 20
+          },
+          "visible": true,
+          "style": {
+           "borderRadius": 10,
+           "backgroundColor": "#efe6ea"
+          }
+         },
+         {
+          "id": "Button:open-5",
+          "kind": "Button",
+          "bounds": {
+           "x": 855,
+           "y": 297,
+           "width": 64,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "id": 5
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 855,
+             "y": 297,
+             "width": 64,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,1138 @@
+{
+ "grow": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 50,
+      "y": 0,
+      "width": 200,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 250,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "grow-basis-0": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 150,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 150,
+      "y": 0,
+      "width": 150,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "grow-max": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 80,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 80,
+      "y": 0,
+      "width": 220,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "shrink": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 20
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 50,
+      "y": 0,
+      "width": 50,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "shrink-min": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 20
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 70,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 70,
+      "y": 0,
+      "width": 30,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "shrink-none": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 20
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 80,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 80,
+      "y": 0,
+      "width": 20,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "justify-between": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 125,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 250,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "justify-around": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 50,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 200,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "justify-center-gap": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 95,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 155,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "align-end": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 80,
+      "width": 50,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 50,
+      "y": 60,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "stretch-column": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "stretch-row": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 20,
+      "height": 100
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "content-column": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 68
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 24,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 48,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "content-row-in-column": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Row:3",
+     "kind": "Row",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 300,
+      "height": 30
+     },
+     "visible": true,
+     "children": [
+      {
+       "id": "Box:1",
+       "kind": "Box",
+       "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 30
+       },
+       "visible": true
+      },
+      {
+       "id": "Box:2",
+       "kind": "Box",
+       "bounds": {
+        "x": 50,
+        "y": 0,
+        "width": 40,
+        "height": 30
+       },
+       "visible": true
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "margins": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 10,
+      "y": 10,
+      "width": 100,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 30,
+      "y": 40,
+      "width": 100,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "padding-border-content-box": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 124,
+      "height": 64
+     },
+     "visible": true,
+     "style": {
+      "padding": {
+       "top": 10,
+       "right": 10,
+       "bottom": 10,
+       "left": 10
+      },
+      "borderWidth": 2,
+      "borderStyle": "solid"
+     }
+    }
+   ]
+  }
+ },
+ "border-box": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 40
+     },
+     "visible": true,
+     "style": {
+      "padding": {
+       "top": 10,
+       "right": 10,
+       "bottom": 10,
+       "left": 10
+      }
+     }
+    }
+   ]
+  }
+ },
+ "absolute-right-bottom": {
+  "root": {
+   "id": "probe",
+   "kind": "Box",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 240,
+      "y": 150,
+      "width": 50,
+      "height": 30
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "absolute-left-right": {
+  "root": {
+   "id": "probe",
+   "kind": "Box",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 200
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 10,
+      "y": 0,
+      "width": 280,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "scroll-flow": {
+  "root": {
+   "id": "probe",
+   "kind": "Scroll",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 50
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 50,
+      "width": 200,
+      "height": 50
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 100,
+      "width": 200,
+      "height": 50
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "display-none": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0
+     },
+     "visible": false
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "nested-grow-stretch": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Column:3",
+     "kind": "Column",
+     "bounds": {
+      "x": 50,
+      "y": 0,
+      "width": 250,
+      "height": 40
+     },
+     "visible": true,
+     "children": [
+      {
+       "id": "Box:2",
+       "kind": "Box",
+       "bounds": {
+        "x": 50,
+        "y": 0,
+        "width": 250,
+        "height": 10
+       },
+       "visible": true
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "wrap": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 60
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 40,
+      "y": 0,
+      "width": 40,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 30,
+      "width": 40,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "percent-width": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 150,
+      "height": 40
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 150,
+      "y": 0,
+      "width": 150,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "grid-2-cols": {
+  "root": {
+   "id": "probe",
+   "kind": "Grid",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 210,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 45
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 110,
+      "y": 0,
+      "width": 100,
+      "height": 45
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:3",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 55,
+      "width": 100,
+      "height": 45
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "margin-auto": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 250,
+      "y": 0,
+      "width": 50,
+      "height": 40
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "block-flow-collapse": {
+  "root": {
+   "id": "probe",
+   "kind": "Box",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 55
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 35,
+      "width": 200,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "min-height-column": {
+  "root": {
+   "id": "probe",
+   "kind": "Column",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 80
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "stack-overlay": {
+  "root": {
+   "id": "probe",
+   "kind": "Stack",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 100
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Box:1",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 50,
+      "height": 50
+     },
+     "visible": true
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 30,
+      "height": 30
+     },
+     "visible": true
+    }
+   ]
+  }
+ },
+ "text-auto-width": {
+  "root": {
+   "id": "probe",
+   "kind": "Row",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 300,
+    "height": 40
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "Text:1",
+     "kind": "Text",
+     "bounds": {
+      "x": 0,
+      "y": 10.3984375,
+      "width": 84,
+      "height": 19.203125
+     },
+     "visible": true,
+     "text": "Hello world",
+     "style": {
+      "fontSize": 16
+     }
+    },
+    {
+     "id": "Box:2",
+     "kind": "Box",
+     "bounds": {
+      "x": 84,
+      "y": 10,
+      "width": 20,
+      "height": 20
+     },
+     "visible": true
+    }
+   ]
+  }
+ }
+}

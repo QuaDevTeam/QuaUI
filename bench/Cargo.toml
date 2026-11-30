@@ -1,0 +1,32 @@
+[package]
+name = "quaui-bench"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Frame-time comparison between QuaUI and GPUI on equivalent scenes, plus TSX/Rust parity checks"
+publish = false
+
+# Standalone, like examples/todo/native: never picked up by another workspace.
+[workspace]
+
+[features]
+default = ["gpui"]
+# The GPUI side of the comparison. `cargo test --no-default-features` checks parity without it.
+gpui = ["dep:gpui"]
+
+[dependencies]
+quaui = { path = "../native" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# GPUI's headless test platform runs the full CPU frame (render, Taffy layout,
+# prepaint, paint into a Scene) and skips only GPU submission, as QuaUI's host
+# measurement below does.
+gpui = { version = "=0.2.2", optional = true, features = ["test-support"] }
+
+[[bin]]
+name = "compare"
+path = "src/bin/compare.rs"
+required-features = ["gpui"]
+
+[profile.release]
+debug = "line-tables-only"

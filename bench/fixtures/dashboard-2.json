@@ -1,0 +1,1920 @@
+{
+ "root": {
+  "id": "board",
+  "kind": "Column",
+  "bounds": {
+   "x": 0,
+   "y": 0,
+   "width": 960,
+   "height": 308
+  },
+  "visible": true,
+  "style": {
+   "padding": {
+    "top": 16,
+    "right": 16,
+    "bottom": 16,
+    "left": 16
+   },
+   "backgroundColor": "#f6f1ec"
+  },
+  "children": [
+   {
+    "id": "Row:0",
+    "kind": "Row",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "width": 928,
+     "height": 132
+    },
+    "visible": true,
+    "children": [
+     {
+      "id": "Column:0-0",
+      "kind": "Column",
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:1",
+        "kind": "Text",
+        "bounds": {
+         "x": 29,
+         "y": 29,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 0-0",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:2",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 55,
+         "width": 40,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Box:3",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 71,
+         "width": 69,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Box:4",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 87,
+         "width": 98,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Row:5",
+        "kind": "Row",
+        "bounds": {
+         "x": 29,
+         "y": 103,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-0-0",
+          "kind": "Button",
+          "bounds": {
+           "x": 29,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "0-0"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 29,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-0-0",
+          "kind": "Button",
+          "bounds": {
+           "x": 107,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "0-0"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 107,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:0-1",
+      "kind": "Column",
+      "bounds": {
+       "x": 204,
+       "y": 16,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:6",
+        "kind": "Text",
+        "bounds": {
+         "x": 217,
+         "y": 29,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 0-1",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:7",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 55,
+         "width": 53,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Box:8",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 71,
+         "width": 82,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Box:9",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 87,
+         "width": 111,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Row:10",
+        "kind": "Row",
+        "bounds": {
+         "x": 217,
+         "y": 103,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-0-1",
+          "kind": "Button",
+          "bounds": {
+           "x": 217,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "0-1"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 217,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-0-1",
+          "kind": "Button",
+          "bounds": {
+           "x": 295,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "0-1"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 295,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:0-2",
+      "kind": "Column",
+      "bounds": {
+       "x": 392,
+       "y": 16,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:11",
+        "kind": "Text",
+        "bounds": {
+         "x": 405,
+         "y": 29,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 0-2",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:12",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 55,
+         "width": 66,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Box:13",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 71,
+         "width": 95,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Box:14",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 87,
+         "width": 124,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Row:15",
+        "kind": "Row",
+        "bounds": {
+         "x": 405,
+         "y": 103,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-0-2",
+          "kind": "Button",
+          "bounds": {
+           "x": 405,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "0-2"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 405,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-0-2",
+          "kind": "Button",
+          "bounds": {
+           "x": 483,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "0-2"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 483,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:0-3",
+      "kind": "Column",
+      "bounds": {
+       "x": 580,
+       "y": 16,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:16",
+        "kind": "Text",
+        "bounds": {
+         "x": 593,
+         "y": 29,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 0-3",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:17",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 55,
+         "width": 79,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Box:18",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 71,
+         "width": 108,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Box:19",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 87,
+         "width": 137,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Row:20",
+        "kind": "Row",
+        "bounds": {
+         "x": 593,
+         "y": 103,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-0-3",
+          "kind": "Button",
+          "bounds": {
+           "x": 593,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "0-3"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 593,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-0-3",
+          "kind": "Button",
+          "bounds": {
+           "x": 671,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "0-3"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 671,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:0-4",
+      "kind": "Column",
+      "bounds": {
+       "x": 768,
+       "y": 16,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:21",
+        "kind": "Text",
+        "bounds": {
+         "x": 781,
+         "y": 29,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 0-4",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:22",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 55,
+         "width": 92,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Box:23",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 71,
+         "width": 121,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Box:24",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 87,
+         "width": 40,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Row:25",
+        "kind": "Row",
+        "bounds": {
+         "x": 781,
+         "y": 103,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-0-4",
+          "kind": "Button",
+          "bounds": {
+           "x": 781,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "0-4"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 781,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-0-4",
+          "kind": "Button",
+          "bounds": {
+           "x": 859,
+           "y": 103,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "0-4"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 859,
+             "y": 103,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "Row:1",
+    "kind": "Row",
+    "bounds": {
+     "x": 16,
+     "y": 160,
+     "width": 928,
+     "height": 132
+    },
+    "visible": true,
+    "children": [
+     {
+      "id": "Column:1-0",
+      "kind": "Column",
+      "bounds": {
+       "x": 16,
+       "y": 160,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:26",
+        "kind": "Text",
+        "bounds": {
+         "x": 29,
+         "y": 173,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 1-0",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:27",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 199,
+         "width": 47,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Box:28",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 215,
+         "width": 76,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Box:29",
+        "kind": "Box",
+        "bounds": {
+         "x": 29,
+         "y": 231,
+         "width": 105,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Row:30",
+        "kind": "Row",
+        "bounds": {
+         "x": 29,
+         "y": 247,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-1-0",
+          "kind": "Button",
+          "bounds": {
+           "x": 29,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "1-0"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 29,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-1-0",
+          "kind": "Button",
+          "bounds": {
+           "x": 107,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "1-0"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 107,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:1-1",
+      "kind": "Column",
+      "bounds": {
+       "x": 204,
+       "y": 160,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:31",
+        "kind": "Text",
+        "bounds": {
+         "x": 217,
+         "y": 173,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 1-1",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:32",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 199,
+         "width": 60,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Box:33",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 215,
+         "width": 89,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Box:34",
+        "kind": "Box",
+        "bounds": {
+         "x": 217,
+         "y": 231,
+         "width": 118,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Row:35",
+        "kind": "Row",
+        "bounds": {
+         "x": 217,
+         "y": 247,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-1-1",
+          "kind": "Button",
+          "bounds": {
+           "x": 217,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "1-1"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 217,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-1-1",
+          "kind": "Button",
+          "bounds": {
+           "x": 295,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "1-1"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 295,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:1-2",
+      "kind": "Column",
+      "bounds": {
+       "x": 392,
+       "y": 160,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:36",
+        "kind": "Text",
+        "bounds": {
+         "x": 405,
+         "y": 173,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 1-2",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:37",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 199,
+         "width": 73,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#b7791f"
+        }
+       },
+       {
+        "id": "Box:38",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 215,
+         "width": 102,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Box:39",
+        "kind": "Box",
+        "bounds": {
+         "x": 405,
+         "y": 231,
+         "width": 131,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Row:40",
+        "kind": "Row",
+        "bounds": {
+         "x": 405,
+         "y": 247,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-1-2",
+          "kind": "Button",
+          "bounds": {
+           "x": 405,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "1-2"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 405,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-1-2",
+          "kind": "Button",
+          "bounds": {
+           "x": 483,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "1-2"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 483,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:1-3",
+      "kind": "Column",
+      "bounds": {
+       "x": 580,
+       "y": 160,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:41",
+        "kind": "Text",
+        "bounds": {
+         "x": 593,
+         "y": 173,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 1-3",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:42",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 199,
+         "width": 86,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#6b46c1"
+        }
+       },
+       {
+        "id": "Box:43",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 215,
+         "width": 115,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Box:44",
+        "kind": "Box",
+        "bounds": {
+         "x": 593,
+         "y": 231,
+         "width": 144,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Row:45",
+        "kind": "Row",
+        "bounds": {
+         "x": 593,
+         "y": 247,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-1-3",
+          "kind": "Button",
+          "bounds": {
+           "x": 593,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "1-3"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 593,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-1-3",
+          "kind": "Button",
+          "bounds": {
+           "x": 671,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "1-3"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 671,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Column:1-4",
+      "kind": "Column",
+      "bounds": {
+       "x": 768,
+       "y": 160,
+       "width": 176,
+       "height": 132
+      },
+      "visible": true,
+      "style": {
+       "borderWidth": 1,
+       "borderStyle": "solid",
+       "borderColor": "#eadfe4",
+       "borderRadius": 10,
+       "padding": {
+        "top": 12,
+        "right": 12,
+        "bottom": 12,
+        "left": 12
+       },
+       "backgroundColor": "#ffffff"
+      },
+      "children": [
+       {
+        "id": "Text:46",
+        "kind": "Text",
+        "bounds": {
+         "x": 781,
+         "y": 173,
+         "width": 150,
+         "height": 18
+        },
+        "visible": true,
+        "text": "Card 1-4",
+        "style": {
+         "fontSize": 13,
+         "lineHeight": 18,
+         "color": "#3b2a33"
+        }
+       },
+       {
+        "id": "Box:47",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 199,
+         "width": 99,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#a34161"
+        }
+       },
+       {
+        "id": "Box:48",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 215,
+         "width": 128,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2b6cb0"
+        }
+       },
+       {
+        "id": "Box:49",
+        "kind": "Box",
+        "bounds": {
+         "x": 781,
+         "y": 231,
+         "width": 47,
+         "height": 8
+        },
+        "visible": true,
+        "style": {
+         "borderRadius": 4,
+         "backgroundColor": "#2f855a"
+        }
+       },
+       {
+        "id": "Row:50",
+        "kind": "Row",
+        "bounds": {
+         "x": 781,
+         "y": 247,
+         "width": 150,
+         "height": 28
+        },
+        "visible": true,
+        "children": [
+         {
+          "id": "Button:open-1-4",
+          "kind": "Button",
+          "bounds": {
+           "x": 781,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Open",
+          "intent": {
+           "event": "ui/intent",
+           "action": "open",
+           "metadata": {
+            "card": "1-4"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 781,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         },
+         {
+          "id": "Button:hide-1-4",
+          "kind": "Button",
+          "bounds": {
+           "x": 859,
+           "y": 247,
+           "width": 72,
+           "height": 28
+          },
+          "visible": true,
+          "text": "Hide",
+          "intent": {
+           "event": "ui/intent",
+           "action": "hide",
+           "metadata": {
+            "card": "1-4"
+           }
+          },
+          "style": {
+           "borderRadius": 6,
+           "backgroundColor": "#efe6ea",
+           "color": "#3b2a33",
+           "fontSize": 13,
+           "textAlign": "center"
+          },
+          "stateStyles": {
+           "hover": {
+            "bounds": {
+             "x": 859,
+             "y": 247,
+             "width": 72,
+             "height": 28
+            },
+            "style": {
+             "borderRadius": 6,
+             "backgroundColor": "#e6d9df",
+             "color": "#3b2a33",
+             "fontSize": 13,
+             "textAlign": "center"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
