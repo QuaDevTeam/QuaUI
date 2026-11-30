@@ -10,6 +10,7 @@ import type {
   NativeUiRange,
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
+  NativeUiSurfaceEventsProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceProjection,
@@ -19,15 +20,16 @@ import type {
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
 import { parseNativeQssBackgroundPosition, parseNativeQssObjectFit } from '../qss/style/values.js'
 import { isSafeNativeAssetType, isSafePackageAssetName } from '../shared/assets.js'
-import { canProjectNativeUiIntent } from '../shared/surface-intents.js'
+import { nativeUiSurfaceEvents } from '../shared/surface-events.js'
 import {
-  applyNativeQssStructuralLayout,
-  nativeQssPaddingBounds,
 
   stripNativeQssCompilerLayout,
 } from './layout.js'
-import { authoredBounds, pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
+import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
 import { resolveStyleForNode } from './selectors.js'
+import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
+import { placeNode } from './flow.js'
+import { estimateTextSize, type NativeUiTextMeasure } from './text-measure.js'
 
 // Custom JSX factories may also supply a component kind for fallback projection.
 export interface QuiNode extends Omit<JsxNode, 'kind' | 'children'> {
@@ -97,19 +99,6 @@ function provenanceFromOptions(options: CompileQuiTsxProjectionOptions): NativeP
       ? [...new Set(options.requiredRuntimePackages)]
       : undefined,
   }
-}
-
-function boundsFromQuiNode(
-  props: Readonly<Record<string, unknown>>,
-  resolvedBounds: { x?: number, y?: number, right?: number, bottom?: number, width?: number, height?: number } | undefined,
-  parentBounds: NativeUiSurfaceRect | undefined,
-  layout?: NativeQssResolvedLayout,
-): NativeUiSurfaceRect {
-  const num = (key: string) => {
-    const v = props[key]
-    return typeof v === 'number' ? v : undefined
-  }
-  return authoredBounds(num, resolvedBounds, parentBounds, layout)
 }
 
 /** Mirror of projection.ts — applies the resolved QSS transform to a rect. */
@@ -195,10 +184,58 @@ function controlOptionsFromProps(
   return result
 }
 
+function textFieldFromQuiProps(props: Readonly<Record<string, unknown>>, multiline: boolean): NativeUiSurfaceControlProjection {
+  const { placeholder, maxLength } = props
+  const change = intentFromAction(props.onChange)
+  const submit = multiline ? undefined : intentFromAction(props.onSubmit)
+  return {
+    kind: 'textField',
+    value: typeof props.value === 'string' ? props.value : '',
+    ...(typeof placeholder === 'string' && placeholder ? { placeholder } : {}),
+    ...(typeof maxLength === 'number' && Number.isInteger(maxLength) && maxLength >= 0 ? { maxLength } : {}),
+    ...(multiline ? { multiline: true as const } : {}),
+    ...(change ? { change } : {}),
+    ...(submit ? { submit } : {}),
+  }
+}
+
+/** Base form tags carry their state in a control, like the matching HTML input. */
+function baseControlFromQuiProps(kind: string, props: Readonly<Record<string, unknown>>): NativeUiSurfaceControlProjection | undefined {
+  const change = intentFromAction(props.onChange)
+  const checked = props.checked === true
+  if (kind === 'Checkbox')
+    return { kind: 'checkbox', checked, ...(props.indeterminate === true ? { indeterminate: true as const } : {}), ...(change ? { change } : {}) }
+  if (kind === 'Radio') {
+    const name = typeof props.name === 'string' && props.name ? props.name : undefined
+    return { kind: 'radio', checked, ...(name ? { name } : {}), ...(change ? { change } : {}) }
+  }
+  if (kind === 'Progress') {
+    const max = typeof props.max === 'number' && props.max > 0 && Number.isFinite(props.max) ? props.max : 1
+    const value = typeof props.value === 'number' && Number.isFinite(props.value) ? props.value : undefined
+    return { kind: 'progress', max, ...(value !== undefined ? { value } : {}) }
+  }
+  return undefined
+}
+
+/** `onKeyDown`, `onPointerDown`, … become the node's keyboard, pointer and scroll intents. */
+function eventsFromProps(props: Readonly<Record<string, unknown>>): NativeUiSurfaceEventsProjection | undefined {
+  const events: NativeUiSurfaceEventsProjection = {}
+  for (const name of nativeUiSurfaceEvents) {
+    const intent = intentFromAction(props[`on${name[0].toUpperCase()}${name.slice(1)}`])
+    if (intent)
+      events[name] = intent
+  }
+  return Object.keys(events).length ? events : undefined
+}
+
 function controlFromQuiProps(
   kind: string,
   props: Readonly<Record<string, unknown>>,
 ): NativeUiSurfaceControlProjection | undefined {
+  if (kind === 'TextField' || kind === 'TextArea')
+    return textFieldFromQuiProps(props, kind === 'TextArea')
+  if (kind === 'Checkbox' || kind === 'Radio' || kind === 'Progress')
+    return baseControlFromQuiProps(kind, props)
   const selectedIndex = typeof props.selectedIndex === 'number' ? props.selectedIndex : undefined
   if (selectedIndex === undefined)
     return undefined
@@ -261,7 +298,8 @@ function resolveGradientGeometry(
   const aspect = bounds.width > 0 && bounds.height > 0 ? bounds.height / bounds.width : 1
   const h = Math.max(centerX, 1 - centerX)
   const v = Math.max(centerY, 1 - centerY) * aspect
-  return { ...style, backgroundGradient: { ...gradient, radius: Math.hypot(h, v) } }
+  // sqrt rather than Math.hypot, so Rust computes the same bits.
+  return { ...style, backgroundGradient: { ...gradient, radius: Math.sqrt(h * h + v * v) } }
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────
@@ -271,6 +309,18 @@ export interface CompileQuiTsxProjectionOptions {
   contentPackageId?: string
   requiredRuntimePackages?: readonly string[]
   rootId?: string
+  /**
+   * Measures Text, Button and Label content without an explicit size. Pass
+   * `createDomTextMeasure()` from `@quajs/quaui/web` in a browser, or the
+   * host's font measurement. Defaults to `estimateTextSize`.
+   */
+  measureText?: NativeUiTextMeasure
+  /**
+   * Lay out in a stage of this logical size, like Rust `compile_in`. The root
+   * fills its width and percentages resolve against it. Without a viewport
+   * the root takes its own size or shrinks to fit, like Rust `compile`.
+   */
+  viewport?: { width: number, height: number }
 }
 
 /**
@@ -287,8 +337,15 @@ export function compileQuiTsxProjection(
 
   const qssDocs = normaliseQssDocs(options.qss)
   const provenance = provenanceFromOptions(options)
-  const state: TsxTraversalState = { fallbackCounter: 0 }
-  const nodes = surfaceNodesFromQuiChildren([root], [], qssDocs, provenance, state, undefined)
+  const state: TsxTraversalState = { fallbackCounter: 0, measureText: options.measureText ?? estimateTextSize }
+  const viewport = options.viewport
+  const rootConstraint: TsxLayoutConstraint = viewport
+    ? { availableWidth: viewport.width, percentBase: viewport, fillWidth: viewport.width }
+    : {}
+  const stage = viewport && { x: 0, y: 0, width: viewport.width, height: viewport.height }
+  // Roots have no parent to place them, so apply their offsets and transforms here.
+  const nodes = surfaceNodesFromQuiChildren([root], [], qssDocs, provenance, state, stage, rootConstraint)
+    .map(node => node.intrinsic ? placeNode(node, node.intrinsic.box) : node)
 
   if (nodes.length === 0)
     return {}
@@ -312,6 +369,7 @@ export function compileQuiTsxProjection(
 interface TsxTraversalState {
   /** Per-compile counter for idless nodes, so fallback ids stay unique. */
   fallbackCounter: number
+  measureText: NativeUiTextMeasure
 }
 
 function surfaceNodesFromQuiChildren(
@@ -321,9 +379,10 @@ function surfaceNodesFromQuiChildren(
   provenance: NativePackageProvenance | undefined,
   state: TsxTraversalState,
   parentBounds: NativeUiSurfaceRect | undefined,
+  constraint: TsxLayoutConstraint = {},
 ): NativeUiCompilerSurfaceNodeProjection[] {
   return children.flatMap(child =>
-    surfaceNodeFromQuiNode(child, ancestors, qssDocs, provenance, state, parentBounds))
+    surfaceNodeFromQuiNode(child, ancestors, qssDocs, provenance, state, parentBounds, constraint))
 }
 
 function surfaceNodeFromQuiNode(
@@ -333,24 +392,40 @@ function surfaceNodeFromQuiNode(
   provenance: NativePackageProvenance | undefined,
   state: TsxTraversalState,
   parentBounds: NativeUiSurfaceRect | undefined,
+  constraint: TsxLayoutConstraint = {},
 ): NativeUiCompilerSurfaceNodeProjection[] {
   if (node.kind === 'Fragment')
-    return surfaceNodesFromQuiChildren(node.children, ancestors, qssDocs, provenance, state, parentBounds)
+    return surfaceNodesFromQuiChildren(node.children, ancestors, qssDocs, provenance, state, parentBounds, constraint)
+  // Fallback ids of this subtree start here; a relayout replays them.
+  const counterStart = state.fallbackCounter
 
   const astAdapter = makeAstAdapter(node)
-  const resolvedStyle = resolveStyleForNode({ node: astAdapter, ancestors, disabled: node.props.disabled === true }, qssDocs, node.props.style)
-  const untransformedBounds = boundsFromQuiNode(node.props, resolvedStyle.bounds, parentBounds, resolvedStyle.layout)
-  const bounds = applyResolvedTransform(untransformedBounds, resolvedStyle.layout?.transform)
-
+  const resolvedStyle = resolveStyleForNode({ node: astAdapter, ancestors, disabled: node.props.disabled === true,
+    checked: (node.kind === 'Checkbox' || node.kind === 'Radio') && node.props.checked === true }, qssDocs, node.props.style)
+  const transform = resolvedStyle.layout?.transform
   const childAncestors = [...ancestors, astAdapter]
-  const rawChildren = surfaceNodesFromQuiChildren(node.children, childAncestors, qssDocs, provenance, state, nativeQssPaddingBounds(bounds, resolvedStyle.style))
-  const children = applyNativeQssStructuralLayout(
-    projectedSurfaceKind(node.kind),
-    bounds,
-    rawChildren,
-    resolvedStyle.layout,
-    resolvedStyle.style,
-  )
+  // CSS layout gives the untransformed box; the parent places it and applies
+  // the relative offset and transforms (see flow.ts placeNode).
+  const laid = layoutTsxNode({
+    kind: node.kind,
+    projectedKind: projectedSurfaceKind(node.kind),
+    props: node.props,
+    resolved: resolvedStyle.bounds,
+    layout: resolvedStyle.layout,
+    style: resolvedStyle.style,
+    parentBounds,
+    constraint,
+    measure: state.measureText,
+    text: typeof node.props.text === 'string' ? node.props.text : undefined,
+    transform,
+    stateTransforms: resolvedStyle.stateStyles
+      && Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([name, ss]) => [name, ss?.layout?.transform])),
+    children: (paddingBox, childConstraint) =>
+      surfaceNodesFromQuiChildren(node.children, childAncestors, qssDocs, provenance, state, paddingBox, childConstraint),
+  })
+  const untransformedBounds = laid.bounds
+  const bounds = untransformedBounds
+  const children = laid.children
 
   const props = node.props
   const show = typeof props.show === 'boolean' ? props.show : undefined
@@ -369,9 +444,11 @@ function surfaceNodeFromQuiNode(
     if (position) resolvedStyle.style.objectPosition = position
   }
   // Button uses onClick, Backdrop uses onDismiss; accept either
-  const intent = props.disabled === true || resolvedStyle.interactive === false || !canProjectNativeUiIntent(node.kind)
+  // Any kind may take an activation intent, as in the Rust builder.
+  const intent = props.disabled === true || resolvedStyle.interactive === false
     ? undefined
     : intentFromAction(props.onClick ?? props.onDismiss)
+  const events = props.disabled === true || resolvedStyle.interactive === false ? undefined : eventsFromProps(props)
   const control = controlFromQuiProps(node.kind, props)
   // Explicit id wins, then the JSX key, then a per-compile counter — two
   // idless same-kind siblings must never share a fallback id, because the
@@ -385,6 +462,7 @@ function surfaceNodeFromQuiNode(
   const surfaceNode: NativeUiCompilerSurfaceNodeProjection = {
     id,
     kind: projectedSurfaceKind(node.kind),
+    ...(node.kind === 'Label' && typeof props.labelFor === 'string' && props.labelFor ? { labelFor: props.labelFor } : {}),
     ...(props.shaders !== undefined ? { shaders: layerShaders(props.shaders) } : {}),
     ...(typeof props.role === 'string' ? { role: props.role } : {}),
     ...(props.alt !== undefined || props.ariaLabel !== undefined || props.ariaPressed !== undefined || props.disabled !== undefined
@@ -408,6 +486,7 @@ function surfaceNodeFromQuiNode(
     ...(video ? { video } : {}),
     ...(audio ? { audio } : {}),
     ...(intent ? { intent } : {}),
+    ...(events ? { events } : {}),
     ...(control ? { control } : {}),
     style: resolveGradientGeometry(resolvedStyle.style ?? {}, bounds),
     stateStyles: resolvedStyle.stateStyles
@@ -427,5 +506,16 @@ function surfaceNodeFromQuiNode(
     children,
   }
 
+  surfaceNode.intrinsic = {
+    ...laid.intrinsic,
+    relayout: memoizeRelayout(({ width, height, parentBounds: box }) => {
+      const resume = state.fallbackCounter
+      state.fallbackCounter = counterStart
+      const [again] = surfaceNodeFromQuiNode(node, ancestors, qssDocs, provenance, state, box ?? parentBounds,
+        { ...constraint, fillWidth: undefined, width, height })
+      state.fallbackCounter = resume
+      return again
+    }),
+  }
   return [pruneSurfaceNode(surfaceNode) as NativeUiCompilerSurfaceNodeProjection]
 }

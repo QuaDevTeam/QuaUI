@@ -1,34 +1,104 @@
 //! Pure Rust layout and authoring. Layout runs when compiling a new surface.
+use crate::text::{EstimatedText, TextMeasure, TextSize};
 use crate::{
     Surface, UiSurfaceEdgeInsetsProjection as Insets, UiSurfaceNodeKind as Kind,
     UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect,
 };
 pub use taffy;
 use taffy::prelude::*;
+use taffy::style::Overflow;
 pub use taffy::TaffyError as LayoutError;
 
 mod builders;
+mod events;
+mod kinds;
+mod misc;
 mod style;
-pub use builders::{audio, button, column, div, grid, image, panel, row, text, video, MediaSource};
+mod styled;
+mod transform;
+mod unit;
+pub use builders::{
+    audio, button, checkbox, column, div, grid, image, label, panel, progress, radio, row, scroll,
+    text, text_area, text_field, video, MediaSource,
+};
+pub use kinds::{
+    backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+};
+pub use style::{class, ApplyClass, Class};
+pub use styled::Styled;
+pub use transform::{StateStyle, Transform, Transformable};
+pub use unit::{
+    auto, black, px, relative, rgb, rgba, transparent, white, Auto, Color, DefiniteLength, Length,
+    Margin, Pixels,
+};
 
 /// A painted node and its CSS box layout. All surface fields (including controls,
 /// interaction variants, clips, transitions and media) are available through `node`.
+///
+/// An element without an [`id`](Element::id) or [`key`](Element::key) receives
+/// `Kind:N` when compiled, numbered after its children as in the TSX compiler.
 #[must_use = "compile the element or add it to a parent"]
 pub struct Element {
     pub node: Node,
     pub layout: Style,
     pub children: Vec<Element>,
+    /// Paint from [`checked`](Element::checked), applied when compiled if the
+    /// checkbox or radio is checked, as CSS `:checked`.
+    checked_paint: Option<crate::UiSurfaceResolvedStyle>,
+    /// Stage position, transforms and the authored kind name; boxed because
+    /// most elements set none of them.
+    placement: Option<Box<Placement>>,
+}
+
+/// Authoring data applied after layout.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Placement {
+    /// `position: fixed` from [`Element::fixed`] or [`Element::at`].
+    pub fixed: bool,
+    /// Stage coordinates of a fixed element, from its `left` and `top`.
+    pub at: Option<(f64, f64)>,
+    pub transform: Transform,
+    pub states: std::collections::BTreeMap<crate::UiSurfacePseudoStateProjection, Transform>,
+    /// The TSX component name of a composite, such as `Slider`.
+    pub kind_name: Option<&'static str>,
+    /// CSS `pointer-events: none`: input passes through, so no intents are sent.
+    pub pointer_events_none: bool,
+}
+
+/// Anything accepted by `child` and `children`. Strings become text elements.
+pub trait IntoElement {
+    fn into_element(self) -> Element;
+}
+
+impl IntoElement for Element {
+    fn into_element(self) -> Element {
+        self
+    }
+}
+
+impl IntoElement for &str {
+    fn into_element(self) -> Element {
+        text(self)
+    }
+}
+
+impl IntoElement for String {
+    fn into_element(self) -> Element {
+        text(self)
+    }
 }
 
 impl Element {
-    pub fn new(id: impl Into<String>, kind: Kind) -> Self {
+    /// An element without an id. Most callers use a constructor such as `div()`.
+    pub fn new(kind: Kind) -> Self {
+        // A Stack overlays its children in one grid cell.
         let display = match kind {
             Kind::Row | Kind::Column => Display::Flex,
-            Kind::Grid => Display::Grid,
+            Kind::Grid | Kind::Stack => Display::Grid,
             _ => Display::Block,
         };
         Self {
-            node: Node::new(id, kind, Rect::default()),
+            node: Node::new(String::new(), kind, Rect::default()),
             layout: Style {
                 display,
                 box_sizing: BoxSizing::ContentBox,
@@ -37,34 +107,195 @@ impl Element {
                 } else {
                     FlexDirection::Row
                 },
+                // A scroll viewport clips its content instead of growing with it.
+                overflow: taffy::Point {
+                    x: if kind == Kind::Scroll {
+                        Overflow::Scroll
+                    } else {
+                        Overflow::Visible
+                    },
+                    y: if kind == Kind::Scroll {
+                        Overflow::Scroll
+                    } else {
+                        Overflow::Visible
+                    },
+                },
+                scrollbar_width: 0.0,
                 ..Style::default()
             },
             children: Vec::new(),
+            checked_paint: None,
+            placement: None,
         }
     }
 
-    pub fn compile(self, width: f32, height: f32) -> Result<Surface, LayoutError> {
-        let mut tree = TaffyTree::<Option<Node>>::new();
-        tree.disable_rounding();
-        let root = self.insert(&mut tree)?;
-        tree.compute_layout(
-            root,
-            Size {
-                width: AvailableSpace::Definite(width),
-                height: AvailableSpace::Definite(height),
-            },
-        )?;
-        Ok(resolve(&mut tree, root, 0.0, 0.0)?.into())
+    pub(crate) fn placement_mut(&mut self) -> &mut Placement {
+        self.placement.get_or_insert_with(Default::default)
     }
 
-    fn insert(mut self, tree: &mut TaffyTree<Option<Node>>) -> Result<NodeId, taffy::TaffyError> {
-        let children = self
-            .children
-            .into_iter()
-            .map(|child| child.insert(tree))
-            .collect::<Result<Vec<_>, _>>()?;
+    /// Name fallback ids and keys after a TSX component, such as `Slider`.
+    pub(crate) fn kind_named(mut self, name: &'static str) -> Self {
+        self.placement_mut().kind_name = Some(name);
+        self
+    }
+
+    /// The TSX component name used in `Kind:N` and `Kind:key` ids.
+    pub(crate) fn kind_name(&self) -> &'static str {
+        self.placement
+            .as_ref()
+            .and_then(|p| p.kind_name)
+            .unwrap_or_else(|| self.node.kind.name())
+    }
+
+    /// Lay out the root at its own pixel size and resolve every node. On an axis
+    /// without a pixel size, the root shrinks to fit its content. Text is
+    /// measured with [`EstimatedText`]; use [`compile_with`](Self::compile_with)
+    /// to measure with the host's fonts.
+    pub fn compile(self) -> Result<Surface, LayoutError> {
+        self.compile_with(&mut EstimatedText)
+    }
+
+    /// Lay out in a stage or viewport of the given logical size. Percentages
+    /// on the root resolve against it.
+    pub fn compile_in(
+        self,
+        width: impl Into<f64>,
+        height: impl Into<f64>,
+    ) -> Result<Surface, LayoutError> {
+        self.compile_in_with(width, height, &mut EstimatedText)
+    }
+
+    /// [`compile`](Self::compile), measuring text with the host's fonts.
+    pub fn compile_with(self, text: &mut impl TextMeasure) -> Result<Surface, LayoutError> {
+        let space = |size: Dimension| {
+            size.into_option()
+                .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite)
+        };
+        let available = Size {
+            width: space(self.layout.size.width),
+            height: space(self.layout.size.height),
+        };
+        self.layout_in(available, text)
+    }
+
+    /// [`compile_in`](Self::compile_in), measuring text with the host's fonts.
+    pub fn compile_in_with(
+        mut self,
+        width: impl Into<f64>,
+        height: impl Into<f64>,
+        text: &mut impl TextMeasure,
+    ) -> Result<Surface, LayoutError> {
+        let width = width.into() as f32;
+        // As in CSS, a root box fills the stage width whatever its display.
+        if self.layout.size.width == Dimension::auto() && self.layout.position != Position::Absolute
+        {
+            let margin = |side: LengthPercentageAuto| {
+                if side.is_auto() {
+                    0.0
+                } else {
+                    side.resolve_to_option(width, |_, _| 0.0).unwrap_or(0.0)
+                }
+            };
+            let fill = width - margin(self.layout.margin.left) - margin(self.layout.margin.right);
+            self.layout.size.width = length(fill.max(0.0));
+        }
+        let available = Size {
+            width: AvailableSpace::Definite(width),
+            height: AvailableSpace::Definite(height.into() as f32),
+        };
+        self.layout_in(available, text)
+    }
+
+    fn layout_in(
+        self,
+        available: Size<AvailableSpace>,
+        text: &mut impl TextMeasure,
+    ) -> Result<Surface, LayoutError> {
+        // Taffy keeps only an index; resolved nodes live in one presized table,
+        // so neither tree growth nor rehashing moves the large node values.
+        let count = self.count();
+        let mut tree = TaffyTree::<usize>::with_capacity(count);
+        tree.disable_rounding();
+        let mut nodes = Vec::with_capacity(count);
+        let mut placements = Vec::with_capacity(count);
+        let root = self.insert(&mut tree, &mut nodes, &mut placements, &mut 0)?;
+        tree.compute_layout_with_measure(root, available, |known, space, _, index, _| {
+            let node = index.and_then(|index| nodes[*index].as_ref());
+            measure_leaf(text, known, space, node)
+        })?;
+        Ok(resolve(&tree, &mut nodes, &mut placements, root, 0.0, 0.0)?.into())
+    }
+
+    fn count(&self) -> usize {
+        1 + self.children.iter().map(Element::count).sum::<usize>()
+    }
+
+    fn insert(
+        mut self,
+        tree: &mut TaffyTree<usize>,
+        nodes: &mut Vec<Option<Node>>,
+        placements: &mut Vec<Option<Box<Placement>>>,
+        unnamed: &mut usize,
+    ) -> Result<NodeId, taffy::TaffyError> {
+        let overlay = self.node.kind == Kind::Stack;
+        let mut children = Vec::with_capacity(self.children.len());
+        for mut child in std::mem::take(&mut self.children) {
+            if overlay && child.layout.position != Position::Absolute {
+                let cell = taffy::Line {
+                    start: line(1),
+                    end: span(1),
+                };
+                child.layout.grid_row = cell.clone();
+                child.layout.grid_column = cell;
+            }
+            children.push(child.insert(tree, nodes, placements, unnamed)?);
+        }
+        if self.node.id.is_empty() {
+            *unnamed += 1;
+            self.node.id = format!("{}:{unnamed}", self.kind_name());
+        }
+        // A fixed element's left and top are stage coordinates.
+        if let Some(placement) = self.placement.as_mut().filter(|p| p.fixed) {
+            let px = |inset: LengthPercentageAuto| {
+                if inset.is_auto() {
+                    0.0
+                } else {
+                    f64::from(inset.resolve_to_option(0.0, |_, _| 0.0).unwrap_or(0.0))
+                }
+            };
+            placement.at = Some((px(self.layout.inset.left), px(self.layout.inset.top)));
+        }
+        // Any transform creates a stacking context, as in CSS and TSX.
+        if self.node.style.rotate_deg.is_some()
+            || self
+                .placement
+                .as_ref()
+                .is_some_and(|p| p.transform.is_set())
+        {
+            self.node.stacking_context = true;
+        }
+        // `:checked` paint lies under interaction states, which inherit it below.
+        if let Some(mut checked) = self.checked_paint.take() {
+            if self.node.control.as_ref().is_some_and(|c| c.is_checked()) {
+                checked.inherit_missing(&self.node.style);
+                self.node.style = checked;
+            }
+        }
+        // TSX omits empty text, such as an icon button with no label.
+        if self.node.text.as_deref() == Some("") {
+            self.node.text = None;
+        }
+        if self
+            .placement
+            .as_ref()
+            .is_some_and(|p| p.pointer_events_none)
+        {
+            self.node.intent = None;
+            self.node.events = Default::default();
+        }
         if self.node.accessibility.as_ref().is_some_and(|a| a.disabled) {
             self.node.intent = None;
+            self.node.events = Default::default();
             self.node.state_styles.clear();
         }
         let mut style = self.layout;
@@ -100,28 +331,102 @@ impl Element {
         }
         // Set paint insets from the layout result, so percentage and asymmetric edges agree.
         let id = tree.new_with_children(style, &children)?;
-        tree.set_node_context(id, Some(Some(self.node)))?;
+        tree.set_node_context(id, Some(nodes.len()))?;
+        nodes.push(Some(self.node));
+        placements.push(self.placement);
         Ok(id)
     }
 }
 
+/// The content size of a text, button or label leaf. Other leaves, including
+/// text fields, have no intrinsic content size, like HTML form controls.
+fn measure_leaf(
+    measurer: &mut impl TextMeasure,
+    known: Size<Option<f32>>,
+    space: Size<AvailableSpace>,
+    node: Option<&Node>,
+) -> Size<f32> {
+    let text = node
+        .filter(|node| node.children.is_empty())
+        .filter(|node| matches!(node.kind.name(), "Text" | "Button" | "Label"))
+        .and_then(|node| Some((node, node.text.as_deref().filter(|t| !t.is_empty())?)));
+    let Some((node, text)) = text else {
+        return Size {
+            width: known.width.unwrap_or(0.0),
+            height: known.height.unwrap_or(0.0),
+        };
+    };
+    if let Size {
+        width: Some(width),
+        height: Some(height),
+    } = known
+    {
+        return Size { width, height };
+    }
+    let max_width = known.width.or(match space.width {
+        AvailableSpace::Definite(width) => Some(width),
+        AvailableSpace::MinContent => Some(0.0),
+        AvailableSpace::MaxContent => None,
+    });
+    let size = measure_text(measurer, node, text, max_width.map(f64::from));
+    Size {
+        width: known.width.unwrap_or(size.width as f32),
+        height: known.height.unwrap_or(size.height as f32),
+    }
+}
+
+/// Buttons keep their label on one line unless the style says otherwise,
+/// as the DOM backend paints them.
+pub(crate) fn measure_text(
+    measurer: &mut impl TextMeasure,
+    node: &Node,
+    text: &str,
+    max_width: Option<f64>,
+) -> TextSize {
+    let size = if node.kind == Kind::Button && node.style.white_space.is_none() {
+        let style = crate::UiSurfaceResolvedStyle {
+            white_space: Some(crate::UiSurfaceWhiteSpaceProjection::Nowrap),
+            ..node.style.clone()
+        };
+        measurer.measure(text, &style, max_width)
+    } else {
+        measurer.measure(text, &node.style, max_width)
+    };
+    TextSize {
+        width: crate::text::snap(size.width),
+        height: crate::text::snap(size.height),
+    }
+}
+
 fn resolve(
-    tree: &mut TaffyTree<Option<Node>>,
+    tree: &TaffyTree<usize>,
+    nodes: &mut [Option<Node>],
+    placements: &mut [Option<Box<Placement>>],
     id: NodeId,
     x: f64,
     y: f64,
 ) -> Result<Node, taffy::TaffyError> {
     let layout = *tree.layout(id)?;
-    let mut node = tree
-        .get_node_context_mut(id)
-        .and_then(Option::take)
+    let index = *tree
+        .get_node_context(id)
+        .expect("each authored node has an index");
+    let mut node = nodes[index]
+        .take()
         .expect("each authored node is resolved once");
-    let bounds = Rect {
-        x: x + f64::from(layout.location.x),
-        y: y + f64::from(layout.location.y),
+    let placement = placements[index].take().unwrap_or_default();
+    // The layout box; a stage position replaces where the parent put it.
+    let (x, y) = placement.at.unwrap_or((
+        x + f64::from(layout.location.x),
+        y + f64::from(layout.location.y),
+    ));
+    let layout_box = Rect {
+        x,
+        y,
         width: layout.size.width.into(),
         height: layout.size.height.into(),
     };
+    let base = placement.transform;
+    let bounds = base.apply(layout_box);
     let p = layout.padding;
     if p.left != 0.0 || p.right != 0.0 || p.top != 0.0 || p.bottom != 0.0 {
         node.style.padding = Some(Insets {
@@ -142,17 +447,48 @@ fn resolve(
         node.style.border_top_width = Some(b.top.into());
         node.style.border_bottom_width = Some(b.bottom.into());
     }
-    for state in node.state_styles.values_mut() {
+    fit_gradient(&mut node.style, layout_box);
+    for (name, state) in node.state_styles.iter_mut() {
         state.style.inherit_missing(&node.style);
-        state.bounds.x += bounds.x - node.bounds.x;
-        state.bounds.y += bounds.y - node.bounds.y;
-        state.bounds.width += bounds.width - node.bounds.width;
-        state.bounds.height += bounds.height - node.bounds.height;
+        // A state keeps the transform parts it does not set itself.
+        let transform = placement
+            .states
+            .get(name)
+            .copied()
+            .unwrap_or_default()
+            .over(base);
+        state.bounds = transform.apply(layout_box);
+        fit_gradient(&mut state.style, state.bounds);
     }
     node.bounds = bounds;
+    // Children follow the painted box's position, as in TSX.
+    node.children.reserve_exact(tree.child_count(id));
     for child in tree.children(id)? {
         node.children
-            .push(resolve(tree, child, bounds.x, bounds.y)?);
+            .push(resolve(tree, nodes, placements, child, bounds.x, bounds.y)?);
     }
     Ok(node)
+}
+
+/// A circular radial gradient reaches the farthest corner of its box, so its
+/// radius depends on the laid-out aspect ratio, as in TSX.
+fn fit_gradient(style: &mut crate::UiSurfaceResolvedStyle, rect: Rect) {
+    let Some(gradient) = style.background_gradient.as_mut() else {
+        return;
+    };
+    if gradient.kind != crate::UiSurfaceGradientKindProjection::Radial
+        || gradient.shape != Some(crate::UiSurfaceRadialGradientShapeProjection::Circle)
+    {
+        return;
+    }
+    let center_x = gradient.center_x.unwrap_or(0.5);
+    let center_y = gradient.center_y.unwrap_or(0.5);
+    let aspect = if rect.width > 0.0 && rect.height > 0.0 {
+        rect.height / rect.width
+    } else {
+        1.0
+    };
+    let h = center_x.max(1.0 - center_x);
+    let v = center_y.max(1.0 - center_y) * aspect;
+    gradient.radius = Some((h * h + v * v).sqrt());
 }

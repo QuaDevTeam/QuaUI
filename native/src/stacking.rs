@@ -4,28 +4,141 @@ use std::collections::HashMap;
 
 /// The same ranks drive painting and reverse-order pointer picking. `last`
 /// includes descendants, for hosts that record explicit clip boundaries.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PaintSpan {
     pub start: usize,
     pub last: usize,
 }
 
+/// Paint spans keyed by node id. When ids repeat, the first node in tree
+/// order owns the id, as in native painting.
 pub struct PaintOrder<'a>(HashMap<&'a str, PaintSpan>);
 
 impl<'a> PaintOrder<'a> {
     pub fn new(root: &'a Node) -> Self {
-        let mut spans = HashMap::new();
-        let mut next = 0;
-        context(root, &mut spans, &mut next);
-        finish(root, &mut spans);
-        Self(spans)
+        let tree = Preorder::new(root);
+        let spans = tree.spans();
+        let mut by_id = HashMap::with_capacity(spans.len());
+        for (node, span) in tree.nodes.iter().zip(spans) {
+            by_id.entry(node.id.as_str()).or_insert(span);
+        }
+        Self(by_id)
     }
     pub fn span(&self, id: &str) -> PaintSpan {
         self.0.get(id).copied().unwrap_or_default()
     }
 }
 
-fn establishes_context(n: &Node) -> bool {
+/// Every node in document order. A node's descendants follow it, so its
+/// first child is at `index + 1` and each next sibling `size` entries later.
+pub(crate) struct Preorder<'a> {
+    pub nodes: Vec<&'a Node>,
+    /// The number of entries in each node's subtree, including itself.
+    pub size: Vec<u32>,
+}
+
+impl<'a> Preorder<'a> {
+    pub fn new(root: &'a Node) -> Self {
+        fn walk<'a>(node: &'a Node, nodes: &mut Vec<&'a Node>, size: &mut Vec<u32>) {
+            let index = nodes.len();
+            nodes.push(node);
+            size.push(0);
+            for child in &node.children {
+                walk(child, nodes, size);
+            }
+            size[index] = (nodes.len() - index) as u32;
+        }
+        let mut tree = Self {
+            nodes: Vec::new(),
+            size: Vec::new(),
+        };
+        walk(root, &mut tree.nodes, &mut tree.size);
+        tree
+    }
+
+    pub fn children(&self, index: usize) -> Children<'_> {
+        Children {
+            size: &self.size,
+            next: index + 1,
+            end: index + self.size[index] as usize,
+        }
+    }
+
+    /// Paint spans by preorder index. Hidden subtrees keep the default span.
+    pub fn spans(&self) -> Vec<PaintSpan> {
+        let mut spans = vec![None; self.nodes.len()];
+        let mut next = 0;
+        self.context(0, &mut spans, &mut next);
+        let mut spans: Vec<PaintSpan> = spans.into_iter().map(Option::unwrap_or_default).collect();
+        self.finish(0, &mut spans);
+        spans
+    }
+
+    fn record(&self, index: usize, spans: &mut [Option<PaintSpan>], next: &mut usize) {
+        spans[index].get_or_insert(PaintSpan {
+            start: *next,
+            last: *next,
+        });
+        *next += 1;
+    }
+
+    fn collect(&self, index: usize, participants: &mut Vec<usize>) {
+        for child in self.children(index) {
+            if self.nodes[child].visible {
+                participants.push(child);
+                if !establishes_context(self.nodes[child]) {
+                    self.collect(child, participants);
+                }
+            }
+        }
+    }
+
+    fn context(&self, index: usize, spans: &mut [Option<PaintSpan>], next: &mut usize) {
+        self.record(index, spans, next);
+        let mut participants = Vec::new();
+        self.collect(index, &mut participants);
+        // Stable ties retain document order. A context paints its background first,
+        // even when a descendant has a negative stack level.
+        participants.sort_by_key(|&i| self.nodes[i].z_index);
+        for child in participants {
+            if establishes_context(self.nodes[child]) {
+                self.context(child, spans, next);
+            } else {
+                self.record(child, spans, next);
+            }
+        }
+    }
+
+    fn finish(&self, index: usize, spans: &mut [PaintSpan]) -> usize {
+        let mut last = spans[index].start;
+        for child in self.children(index) {
+            if self.nodes[child].visible {
+                last = last.max(self.finish(child, spans));
+            }
+        }
+        spans[index].last = last;
+        last
+    }
+}
+
+pub(crate) struct Children<'a> {
+    size: &'a [u32],
+    next: usize,
+    end: usize,
+}
+
+impl Iterator for Children<'_> {
+    type Item = usize;
+    fn next(&mut self) -> Option<usize> {
+        (self.next < self.end).then(|| {
+            let child = self.next;
+            self.next += self.size[child] as usize;
+            child
+        })
+    }
+}
+
+pub(crate) fn establishes_context(n: &Node) -> bool {
     n.stacking_context
         || !n.shaders.is_empty()
         || n.z_index != 0
@@ -34,48 +147,4 @@ fn establishes_context(n: &Node) -> bool {
         || n.style.filter.is_some()
         || n.style.backdrop_filter.is_some()
         || n.style.rotate_deg.is_some()
-}
-
-fn collect<'a>(node: &'a Node, participants: &mut Vec<&'a Node>) {
-    for child in node.children.iter().filter(|child| child.visible) {
-        participants.push(child);
-        if !establishes_context(child) {
-            collect(child, participants);
-        }
-    }
-}
-
-fn record<'a>(node: &'a Node, spans: &mut HashMap<&'a str, PaintSpan>, next: &mut usize) {
-    spans.entry(&node.id).or_insert(PaintSpan {
-        start: *next,
-        last: *next,
-    });
-    *next += 1;
-}
-
-fn context<'a>(node: &'a Node, spans: &mut HashMap<&'a str, PaintSpan>, next: &mut usize) {
-    record(node, spans, next);
-    let mut participants = Vec::new();
-    collect(node, &mut participants);
-    // Stable ties retain document order. A context paints its background first,
-    // even when a descendant has a negative stack level.
-    participants.sort_by_key(|n| n.z_index);
-    for child in participants {
-        if establishes_context(child) {
-            context(child, spans, next);
-        } else {
-            record(child, spans, next);
-        }
-    }
-}
-
-fn finish(node: &Node, spans: &mut HashMap<&str, PaintSpan>) -> usize {
-    let mut last = spans.get(node.id.as_str()).map_or(0, |s| s.start);
-    for child in node.children.iter().filter(|child| child.visible) {
-        last = last.max(finish(child, spans));
-    }
-    if let Some(span) = spans.get_mut(node.id.as_str()) {
-        span.last = last;
-    }
-    last
 }

@@ -14,9 +14,11 @@ export interface NativeQuiProjectionStyleContext {
   ancestors: readonly NativeQuiAstNode[]
   node: NativeQuiAstNode
   disabled?: boolean
+  /** A checked Checkbox or Radio. Like `:disabled`, `:checked` resolves into the base style. */
+  checked?: boolean
 }
 
-type SelectorPseudoState = NativeQssInteractivePseudoState | 'disabled'
+type SelectorPseudoState = NativeQssInteractivePseudoState | 'disabled' | 'checked'
 
 interface SelectorSegment {
   classes: string[]
@@ -43,10 +45,16 @@ export function resolveStyleForNode(
   style?: unknown,
 ): NativeQssResolvedNodeStyle {
   const rules = qssDocuments.flatMap(document => document.rules)
-  const baseMatched = [...matchingRules(context, rules), ...(context.disabled ? matchingRules(context, rules, 'disabled') : [])].sort(compareMatchedRules)
+  const baseMatched = [
+    ...matchingRules(context, rules),
+    ...(context.checked ? matchingRules(context, rules, 'checked') : []),
+    ...(context.disabled ? matchingRules(context, rules, 'disabled') : []),
+  ].sort(compareMatchedRules)
   const inline = style === undefined ? undefined : readInlineStyle(style)
   const base = baseMatched.flatMap(item => item.rule.declarations)
-  const resolved = resolveNativeQssDeclarations(inline ? base.concat(inline.base, context.disabled ? inline.states.disabled ?? [] : []) : base)
+  // Interaction states start from the checked paint and still override it.
+  const inlineBase = inline ? inline.base.concat(context.checked ? inline.states.checked ?? [] : []) : []
+  const resolved = resolveNativeQssDeclarations(base.concat(inlineBase, context.disabled ? inline?.states.disabled ?? [] : []))
 
   for (const state of context.disabled ? [] : interactiveStates) {
     const stateMatched = matchingRules(context, rules, state)
@@ -57,7 +65,7 @@ export function resolveStyleForNode(
       [...baseMatched, ...stateMatched]
         .sort(compareMatchedRules)
         .flatMap(item => item.rule.declarations)
-        .concat(inline?.base ?? [], overrides ?? []),
+        .concat(inlineBase, overrides ?? []),
     )
     resolved.stateStyles ||= {}
     resolved.stateStyles[state] = {
@@ -104,7 +112,7 @@ function parseSelectorChain(selector: string): SelectorChain | undefined {
   if (!selector || selector.includes('::') || selector.includes('['))
     return undefined
 
-  const pseudoMatch = /:(hover|active|focus-visible|focus|disabled)$/.exec(selector)
+  const pseudoMatch = /:(hover|active|focus-visible|focus|disabled|checked)$/.exec(selector)
   const pseudoState = pseudoMatch?.[1] as SelectorPseudoState | undefined
   const selectorWithoutPseudo = pseudoMatch
     ? selector.slice(0, -pseudoMatch[0].length)

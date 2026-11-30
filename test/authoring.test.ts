@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { analyzeQssSource, compileNativeUiSurfaceProjection } from '../src/compiler/runtime'
+import { analyzeQssSource, compileNativeUiSurfaceProjection, compileQuiTsxProjection } from '../src/compiler/runtime'
 import type { NativeQuiAstNode, NativeQuiDocument } from '../src/compiler/runtime'
 import { compiled } from './fixtures/authoring'
+import { Box, Button, Column, Row, Text } from '../src/jsx/index'
+import { jsx } from '../src/jsx/jsx-runtime'
 import { collectNativeUiSurfaceProjectionRequirements } from '../src/compiler/projection/requirements'
 
 describe('shared authoring contract', () => {
@@ -10,6 +12,19 @@ describe('shared authoring contract', () => {
     expect(JSON.parse(JSON.stringify(compiled))).toEqual(JSON.parse(readFileSync(new URL('./fixtures/authoring.json', import.meta.url), 'utf8')))
     expect(collectNativeUiSurfaceProjectionRequirements(compiled).projectionFields).toContain('shaders')
     expect(collectNativeUiSurfaceProjectionRequirements(compiled).assetKinds).toEqual(['audio', 'images', 'video'])
+  })
+
+  it('names idless nodes after their children, as the Rust builder does', () => {
+    // Mirrors `unnamed_elements_receive_tsx_fallback_ids_after_their_children` in native/tests/authoring.rs.
+    const root = compileQuiTsxProjection(Column({ children: [
+      Text({ children: 'Paused' }),
+      Button({ id: 'resume', children: 'Resume' }),
+      ...['a', 'b'].map(slot => jsx(Button, { children: slot }, slot)),
+      Row({ children: Box({}) }),
+    ] })).root!
+    expect(root.children!.map(child => child.id)).toEqual(['Text:1', 'resume', 'Button:a', 'Button:b', 'Row:3'])
+    expect(root.children![4].children![0].id).toBe('Box:2')
+    expect(root.id).toBe('Column:4')
   })
 })
 

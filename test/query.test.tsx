@@ -1,0 +1,61 @@
+/** @jsxImportSource @quajs/quaui */
+// Layout queries over a TSX-compiled surface. The fixture records the answers;
+// native/tests/query.rs requires the Rust functions to give the same ones.
+// Regenerate with UPDATE_QUERY_FIXTURE=1 after an intentional change.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { Box, Button, Column, Row, Scroll } from '@quajs/quaui'
+import { compileQuiTsxProjection, nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from '@quajs/quaui/runtime'
+import { expect, it } from 'vitest'
+
+function scene(version: 1 | 2) {
+  const rows = version === 1 ? 20 : 18
+  return <Column id="root" style={{ width: 400, height: 300, padding: 10, gap: 10 }}>
+    <Row id="header" style={{ width: 380, height: 40, gap: 8 }}>
+      <Button id="a" style={{ width: version === 1 ? 100 : 120, height: 40 }}>A</Button>
+      <Button id="b" style={{ width: 100, height: 40 }}>B</Button>
+    </Row>
+    <Scroll id="list" scrollY={30} style={{ width: 380, height: 150, boxSizing: 'border-box', borderWidth: 2, borderStyle: 'solid' }}>
+      <Column id="rows" style={{ position: 'absolute', left: 0, top: 0, width: 376, height: rows * 30 }}>
+        {Array.from({ length: rows }, (_, i) => <Row key={i} style={{ width: 376, height: 30 }}>
+          <Box id={`cell-${i}`} style={{ width: 50, height: 20 }} />
+        </Row>)}
+      </Column>
+      <Scroll id="inner" scrollY={10} style={{ position: 'absolute', left: 200, top: 100, width: 100, height: 60 }}>
+        <Column style={{ position: 'absolute', left: 0, top: 0, width: 100, height: 200, gap: 20 }}>
+          <Box id="first" style={{ width: 100, height: 20 }} />
+          <Box id="deep" style={{ width: 100, height: 20 }} />
+          <Box id="deeper" style={{ width: 100, height: 20 }} />
+        </Column>
+      </Scroll>
+    </Scroll>
+    <Column id="overlay" style={{ width: 380, height: 60 }}>
+      <Box id="under" style={{ position: 'absolute', left: 0, top: 0, width: 100, height: 50, zIndex: 1 }} />
+      <Box id="over" style={{ position: 'absolute', left: 50, top: 10, width: 100, height: 50 }} />
+      <Box id="faded" style={{ position: 'absolute', left: 200, top: 0, width: 60, height: 40, opacity: 0.5 }} />
+    </Column>
+  </Column>
+}
+
+it('answers layout queries the same way as the Rust surface API', () => {
+  const surface = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(1))))
+  const next = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(2))))
+  const ids = ['a', 'cell-0', 'cell-5', 'deep', 'under', 'missing']
+  const spans = nativeUiPaintOrder(surface.root)
+  const rank = (id: string) => spans.get(nativeUiSurfaceNode(surface, id)!)?.start
+  const answers = {
+    clientRect: Object.fromEntries(ids.map(id => [id, nativeUiClientRect(surface, id) ?? null])),
+    scrollMetrics: Object.fromEntries(['list', 'inner', 'rows'].map(id => [id, nativeUiScrollMetrics(surface, id) ?? null])),
+    scrollIntoView: ([['list', 'Row:12', 'start'], ['list', 'Row:12', 'center'], ['list', 'Row:12', 'end'], ['list', 'Row:12', 'nearest'],
+      ['list', 'cell-2', 'nearest'], ['list', 'Row:0', 'nearest'], ['list', 'Row:19', 'start'], ['list', 'deep', 'start'],
+      ['inner', 'deeper', 'nearest'], ['inner', 'first', 'end'], ['list', 'list', 'start'], ['a', 'b', 'start']] as const)
+      .map(([scroll, target, how]) => ({ scroll, target, how, offset: nativeUiScrollIntoView(surface, scroll, target, how) ?? null })),
+    nodeAt: [[15, 15], [205, 15], [20, 82], [20, 64], [215, 165], [215, 140], [60, 230], [120, 245], [220, 230], [390, 290], [-5, 5]]
+      .map(([x, y]) => ({ x, y, id: nativeUiNodeAt(surface, x!, y!)?.id ?? null })),
+    paintRanks: Object.fromEntries(['root', 'list', 'inner', 'deep', 'overlay', 'under', 'over', 'faded'].map(id => [id, rank(id)])),
+    layoutChanges: nativeUiLayoutChanges(next, surface),
+  }
+  const file = new URL('./fixtures/query.json', import.meta.url)
+  if (process.env.UPDATE_QUERY_FIXTURE)
+    writeFileSync(file, `${JSON.stringify({ surface, next, answers }, null, 1)}\n`)
+  expect({ surface, next, answers }).toEqual(JSON.parse(readFileSync(file, 'utf8')))
+})

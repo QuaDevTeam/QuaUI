@@ -191,7 +191,7 @@ Row {
   it('diagnoses invalid position declarations before projection', () => {
     const document = analyzeQssSource(`
 Button {
-  position: fixed;
+  position: sticky;
 }
 `)
 
@@ -322,6 +322,8 @@ Button {
         width: 144,
         height: 54,
       },
+      // Limits stay for content-sized layout, converted to border-box px.
+      layout: { minWidth: 144, maxWidth: 164 },
       style: {
         borderWidth: 2,
         borderStyle: 'solid',
@@ -394,6 +396,7 @@ Button.primary {
     expect(resolveNativeQssDeclarations(document.rules[0].declarations)).toEqual({
       bounds: { x: -12, y: 32, width: 266, height: 82, right: 10, bottom: 18 },
       clipChildren: true,
+      layout: { minWidth: 266, maxWidth: 206, minHeight: 82, maxHeight: 66 },
       visible: false,
       zIndex: 12,
       style: {

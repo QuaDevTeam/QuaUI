@@ -9,7 +9,6 @@ import {
   resolveNativeQssGap,
   resolveNativeQssInset,
   resolveNativeQssLayoutGap,
-  resolveNativeQssLayoutMargin,
   resolveNativeQssLayoutMarginEdge,
 } from './resolve-helpers.js'
 import {
@@ -108,6 +107,8 @@ export {
   parseNativeQssVisibility,
   parseNativeQssWhiteSpace,
 } from './values.js'
+import { parseNativeQssFlexWrap, parseNativeQssGridTemplate, parseNativeQssMargin, parseNativeQssPercent } from './primitives.js'
+import type { NativeQssPercentLengths, NativeQssResolvedBounds } from '../../model/qss.js'
 
 export function resolveNativeQssDeclarations(
   declarations: readonly NativeQssDeclaration[],
@@ -123,6 +124,47 @@ export function resolveNativeQssDeclarations(
   let borderImageSliceResult: ReturnType<typeof parseNativeQssBorderImageSlice> | undefined
   let borderImageWidth: ReturnType<typeof parseNativeQssBorderImageWidth> | undefined
   let borderImageRepeat: ReturnType<typeof parseNativeQssBorderImageRepeat> | undefined
+
+  // A percentage and a px length for the same property replace each other.
+  const setPercent = (key: keyof NativeQssPercentLengths, fraction: number) => {
+    resolved.layout = { ...resolved.layout, percent: { ...resolved.layout?.percent, [key]: fraction } }
+  }
+  const clearPercent = (key: keyof NativeQssPercentLengths) => {
+    if (resolved.layout?.percent?.[key] === undefined)
+      return
+    const { [key]: _cleared, ...rest } = resolved.layout.percent
+    resolved.layout = { ...resolved.layout, percent: rest }
+  }
+  const length = (
+    bound: keyof NativeQssResolvedBounds,
+    key: keyof NativeQssPercentLengths,
+    value: string,
+    parser: (value: string) => number | undefined,
+    negative = false,
+  ) => {
+    const fraction = parseNativeQssPercent(value, negative)
+    if (fraction === undefined) {
+      resolved.bounds = resolveNativeQssBound(resolved.bounds, bound, value, parser)
+      if (resolved.bounds?.[bound] !== undefined)
+        clearPercent(key)
+      return
+    }
+    setPercent(key, fraction)
+    if (resolved.bounds?.[bound] !== undefined) {
+      const { [bound]: _replaced, ...rest } = resolved.bounds
+      resolved.bounds = rest
+    }
+  }
+  const marginEdge = (edge: 'top' | 'right' | 'bottom' | 'left', value: string) => {
+    const auto = value.toLowerCase() === 'auto'
+    resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, edge, auto ? '0' : value)
+    const marginAuto = { ...resolved.layout?.marginAuto }
+    if (auto)
+      marginAuto[edge] = true
+    else
+      delete marginAuto[edge]
+    resolved.layout = { ...resolved.layout, marginAuto }
+  }
 
   for (const declaration of declarations) {
     const value = declaration.value.trim()
@@ -155,11 +197,28 @@ export function resolveNativeQssDeclarations(
         break
       }
       case 'flex-basis': {
+        const fraction = parseNativeQssPercent(value)
+        if (fraction !== undefined) {
+          setPercent('flexBasis', fraction)
+          resolved.layout = { ...resolved.layout, flexBasis: 'auto' }
+          break
+        }
         const basis = parseNativeQssFlexBasis(value)
-        if (basis !== undefined)
+        if (basis !== undefined) {
           resolved.layout = { ...resolved.layout, flexBasis: basis }
+          clearPercent('flexBasis')
+        }
         break
       }
+      case 'flex-wrap':
+        resolved.layout = { ...resolved.layout, flexWrap: parseNativeQssFlexWrap(value) }
+        break
+      case 'grid-template-columns':
+        resolved.layout = { ...resolved.layout, gridColumns: parseNativeQssGridTemplate(value) }
+        break
+      case 'grid-template-rows':
+        resolved.layout = { ...resolved.layout, gridRows: parseNativeQssGridTemplate(value) }
+        break
       case 'background-color':
         resolved.style.backgroundColor = parseNativeQssColor(value)
         break
@@ -272,23 +331,26 @@ export function resolveNativeQssDeclarations(
       case 'line-height':
         resolved.style.lineHeight = parseNativeQssLogicalNumber(value)
         break
-      case 'margin':
-        resolved.layout = resolveNativeQssLayoutMargin(resolved.layout, value)
+      case 'margin': {
+        const margin = parseNativeQssMargin(value)
+        if (margin)
+          resolved.layout = { ...resolved.layout, margin: margin.insets, marginAuto: margin.auto }
         break
+      }
       case 'margin-bottom':
-        resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, 'bottom', value)
+        marginEdge('bottom', value)
         break
       case 'margin-left':
-        resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, 'left', value)
+        marginEdge('left', value)
         break
       case 'margin-right':
-        resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, 'right', value)
+        marginEdge('right', value)
         break
       case 'margin-top':
-        resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, 'top', value)
+        marginEdge('top', value)
         break
       case 'height':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'height', value, parseNativeQssLogicalNumber)
+        length('height', 'height', value, parseNativeQssLogicalNumber)
         break
       case 'justify-content':
         resolved.layout = {
@@ -296,23 +358,33 @@ export function resolveNativeQssDeclarations(
           justifyContent: parseNativeQssJustifyContent(value),
         }
         break
-      case 'inset':
-        resolved.bounds = resolveNativeQssInset(resolved.bounds, value)
+      case 'inset': {
+        const fraction = parseNativeQssPercent(value, true)
+        if (fraction === undefined) {
+          resolved.bounds = resolveNativeQssInset(resolved.bounds, value)
+          for (const key of ['left', 'top', 'right', 'bottom'] as const)
+            clearPercent(key)
+        }
+        else {
+          for (const key of ['left', 'top', 'right', 'bottom'] as const)
+            setPercent(key, fraction)
+        }
         break
+      }
       case 'left':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'x', value, parseNativeQssCoordinateNumber)
+        length('x', 'left', value, parseNativeQssCoordinateNumber, true)
         break
       case 'max-height':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'maxHeight', value, parseNativeQssLogicalNumber)
+        length('maxHeight', 'maxHeight', value, parseNativeQssLogicalNumber)
         break
       case 'max-width':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'maxWidth', value, parseNativeQssLogicalNumber)
+        length('maxWidth', 'maxWidth', value, parseNativeQssLogicalNumber)
         break
       case 'min-height':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'minHeight', value, parseNativeQssLogicalNumber)
+        length('minHeight', 'minHeight', value, parseNativeQssLogicalNumber)
         break
       case 'min-width':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'minWidth', value, parseNativeQssLogicalNumber)
+        length('minWidth', 'minWidth', value, parseNativeQssLogicalNumber)
         break
       case 'object-fit':
         resolved.style.objectFit = parseNativeQssObjectFit(value)
@@ -354,16 +426,16 @@ export function resolveNativeQssDeclarations(
         resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'columnGap', value)
         break
       case 'right':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'right', value, parseNativeQssLogicalNumber)
+        length('right', 'right', value, parseNativeQssLogicalNumber, true)
         break
       case 'row-gap':
         resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'rowGap', value)
         break
       case 'bottom':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'bottom', value, parseNativeQssLogicalNumber)
+        length('bottom', 'bottom', value, parseNativeQssLogicalNumber, true)
         break
       case 'top':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'y', value, parseNativeQssCoordinateNumber)
+        length('y', 'top', value, parseNativeQssCoordinateNumber, true)
         break
       case 'text-align':
         resolved.style.textAlign = parseNativeQssTextAlign(value)
@@ -458,7 +530,7 @@ export function resolveNativeQssDeclarations(
         resolved.style.whiteSpace = parseNativeQssWhiteSpace(value)
         break
       case 'width':
-        resolved.bounds = resolveNativeQssBound(resolved.bounds, 'width', value, parseNativeQssLogicalNumber)
+        length('width', 'width', value, parseNativeQssLogicalNumber)
         break
       case 'z-index':
         resolved.zIndex = parseNativeQssInteger(value)

@@ -1,0 +1,103 @@
+{
+  "root": {
+    "id": "editor",
+    "kind": "Column",
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 160
+    },
+    "visible": true,
+    "events": {
+      "keyDown": {
+        "event": "ui/intent",
+        "action": "shortcut"
+      }
+    },
+    "children": [
+      {
+        "id": "canvas",
+        "kind": "Box",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 60
+        },
+        "visible": true,
+        "events": {
+          "pointerDown": {
+            "event": "ui/intent",
+            "action": "stroke",
+            "metadata": {
+              "layer": 2
+            }
+          },
+          "pointerUp": {
+            "event": "ui/intent",
+            "action": "lift"
+          },
+          "pointerMove": {
+            "event": "ui/intent",
+            "action": "hover-ink"
+          },
+          "pointerEnter": {
+            "event": "ui/intent",
+            "action": "show-cursor"
+          },
+          "pointerLeave": {
+            "event": "ui/intent",
+            "action": "hide-cursor"
+          }
+        }
+      },
+      {
+        "id": "log",
+        "kind": "Scroll",
+        "bounds": {
+          "x": 0,
+          "y": 60,
+          "width": 200,
+          "height": 60
+        },
+        "visible": true,
+        "events": {
+          "scroll": {
+            "event": "ui/intent",
+            "action": "log-scrolled"
+          }
+        },
+        "children": [
+          {
+            "id": "Text:1",
+            "kind": "Text",
+            "bounds": {
+              "x": 0,
+              "y": 60,
+              "width": 200,
+              "height": 28.796875
+            },
+            "visible": true,
+            "text": "Saved"
+          }
+        ]
+      },
+      {
+        "id": "locked",
+        "kind": "Button",
+        "accessibility": {
+          "disabled": true
+        },
+        "bounds": {
+          "x": 0,
+          "y": 120,
+          "width": 200,
+          "height": 28.796875
+        },
+        "visible": true,
+        "text": "Locked"
+      }
+    ]
+  }
+}

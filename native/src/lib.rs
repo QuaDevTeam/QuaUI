@@ -5,20 +5,32 @@ pub mod author;
 /// ```
 /// use quaui::prelude::*;
 ///
-/// let surface = row("tools")
-///     .gap(8.0)
-///     .child(button("save", "Save").size(96.0, 44.0).on_click("save"))
-///     .child(button("close", "Close").size(96.0, 44.0).on_click("close"))
-///     .compile(240.0, 64.0)?;
-/// assert_eq!(surface.root.unwrap().children[1].bounds.x, 104.0);
+/// let surface = row()
+///     .gap(8)
+///     .child(button("Save").size(96, 44).bg(rgb(0x2b6cb0)).on_click("save"))
+///     .child(button("Close").size(96, 44).hover(|s| s.bg(black().alpha(0.1))).on_click("close"))
+///     .compile()?;
+/// let tools = surface.root.unwrap();
+/// assert_eq!(tools.children[1].bounds.x, 104.0);
+/// assert_eq!(tools.children[1].id, "Button:2");
 /// # Ok::<(), LayoutError>(())
 /// ```
 pub mod prelude {
     pub use crate::author::{
-        audio, button, column, div, grid, image, panel, row, text, video, Element, LayoutError,
+        audio, auto, black, button, checkbox, class, column, div, grid, image, label, panel,
+        progress, px, radio, relative, rgb, rgba, row, scroll, text, text_area, text_field,
+        transparent, video, white, Class, Color, Element, IntoElement, LayoutError, StateStyle,
+        Styled, Transformable,
     };
+    pub use crate::author::{
+        backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+    };
+    pub use crate::text::{EstimatedText, TextMeasure, TextSize};
     pub use crate::{
-        action, Actions, Surface, UiIntentProjection as Intent, UiSurfaceResolvedStyle as Paint,
+        action, Actions, KeyModifiers, Surface, UiIntentProjection as Intent,
+        UiSurfaceEvent as Event, UiSurfaceObjectFitProjection as ObjectFit,
+        UiSurfaceResolvedStyle as Paint, UiSurfaceTransitionEasingProjection as Easing,
+        UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };
 }
 mod common;
@@ -37,7 +49,9 @@ pub struct LayerShader {
     #[serde(default)]
     pub params: [f32; 4],
 }
+pub mod query;
 pub mod stacking;
+pub mod text;
 
 /// Compiled TSX and Rust-authored elements produce the same render input.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -66,6 +80,7 @@ pub use common::{
     is_safe_native_package_id, FontFamilyProjection, FontWeightProjection, PackageProvenance,
 };
 pub use intent::{action, Actions, UiIntentProjection};
+pub use query::{LayoutChange, LayoutChangeKind, ScrollAlign, ScrollMetrics};
 pub use surface::*;
 
 fn default_one_f32() -> f32 {

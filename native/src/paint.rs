@@ -1,4 +1,97 @@
-use crate::{UiSurfaceBorderStyleProjection, UiSurfaceResolvedStyle};
+use crate::{
+    UiSurfaceBorderStyleProjection, UiSurfaceControlProjection as Control, UiSurfaceNodeProjection,
+    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle,
+};
+
+/// The mark a base control paints over its box, in stage coordinates. Every
+/// backend draws the same geometry in the node's `color`, so a checkbox or
+/// radio is styled like any other box and padding sizes its mark. Mirrors
+/// `nativeUiSurfaceIndicator` in TypeScript.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Indicator {
+    /// A checked checkbox: a polyline with round caps and joins.
+    Check {
+        points: [(f64, f64); 3],
+        stroke_width: f64,
+    },
+    /// An indeterminate checkbox: a bar with fully rounded ends.
+    Dash(Rect),
+    /// A checked radio: a circle inscribed in this square.
+    Dot(Rect),
+    /// A progress fill from the start edge of the content box.
+    Fill { rect: Rect, radius: f64 },
+}
+
+/// Check-mark vertices in a unit square centered in the content box.
+pub const CHECK_MARK_POINTS: [(f64, f64); 3] = [(0.18, 0.52), (0.42, 0.74), (0.82, 0.28)];
+/// Stroke width of the check and height of the dash, as a fraction of the square.
+pub const MARK_STROKE: f64 = 0.14;
+
+/// The mark for a checkbox, radio or progress node painted at `bounds` with
+/// `style`, which may be an interaction state's variant.
+pub fn indicator(
+    node: &UiSurfaceNodeProjection,
+    bounds: Rect,
+    style: &UiSurfaceResolvedStyle,
+) -> Option<Indicator> {
+    let border = |side: Option<f64>| {
+        if style.border_style == Some(UiSurfaceBorderStyleProjection::None) {
+            0.0
+        } else {
+            side.or(style.border_width).unwrap_or(0.0)
+        }
+    };
+    let padding = style.padding.unwrap_or_default();
+    let content = bounds
+        .inset(
+            border(style.border_left_width),
+            border(style.border_top_width),
+            border(style.border_right_width),
+            border(style.border_bottom_width),
+        )
+        .inset(padding.left, padding.top, padding.right, padding.bottom);
+    let side = content.width.min(content.height);
+    let square = Rect {
+        x: content.x + (content.width - side) / 2.0,
+        y: content.y + (content.height - side) / 2.0,
+        width: side,
+        height: side,
+    };
+    let stroke = (side * MARK_STROKE).max(1.5);
+    match node.control.as_ref()? {
+        Control::Progress {
+            value: Some(value),
+            max,
+        } if *max > 0.0 => Some(Indicator::Fill {
+            rect: Rect {
+                width: content.width * (value / max).clamp(0.0, 1.0),
+                ..content
+            },
+            radius: (style.border_radius.unwrap_or(0.0) - border(None))
+                .max(0.0)
+                .min(content.height / 2.0),
+        }),
+        _ if side <= 0.0 => None,
+        Control::Radio { checked: true, .. } => Some(Indicator::Dot(square)),
+        Control::Checkbox {
+            indeterminate: true,
+            ..
+        } => {
+            let width = side * 0.64;
+            Some(Indicator::Dash(Rect {
+                x: square.x + (side - width) / 2.0,
+                y: square.y + (side - stroke) / 2.0,
+                width,
+                height: stroke,
+            }))
+        }
+        Control::Checkbox { checked: true, .. } => Some(Indicator::Check {
+            points: CHECK_MARK_POINTS.map(|(x, y)| (square.x + x * side, square.y + y * side)),
+            stroke_width: stroke,
+        }),
+        _ => None,
+    }
+}
 
 pub const MAX_NATIVE_UI_STYLE_LOGICAL_VALUE: f64 = 1_000_000.0;
 

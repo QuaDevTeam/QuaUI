@@ -1,0 +1,1411 @@
+{
+  "borderTopColor": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderTopColor": "#ff0000"
+      }
+    }
+  },
+  "borderRightColor": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderRightColor": "#00ff00"
+      }
+    }
+  },
+  "borderBottomColor": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderBottomColor": "#0000ff"
+      }
+    }
+  },
+  "borderLeftColor": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderLeftColor": "#ffffff"
+      }
+    }
+  },
+  "borderSolid": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 46,
+        "height": 26
+      },
+      "visible": true,
+      "style": {
+        "borderStyle": "solid",
+        "borderWidth": 3
+      }
+    }
+  },
+  "pointerEventsNone": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "hoverBackgroundImage": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundImage": {
+          "assetType": "images",
+          "assetName": "ui/idle.png"
+        }
+      },
+      "stateStyles": {
+        "hover": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "backgroundImage": {
+              "assetType": "images",
+              "assetName": "ui/hover.png"
+            }
+          }
+        }
+      }
+    }
+  },
+  "cornerRadii": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderTopLeftRadius": 1,
+        "borderTopRightRadius": 2,
+        "borderBottomRightRadius": 3,
+        "borderBottomLeftRadius": 4
+      },
+      "stateStyles": {
+        "hover": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "borderTopLeftRadius": 5,
+            "borderTopRightRadius": 2,
+            "borderBottomRightRadius": 3,
+            "borderBottomLeftRadius": 4
+          }
+        }
+      }
+    }
+  },
+  "borderNone": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderWidth": 4,
+        "borderStyle": "none"
+      }
+    }
+  },
+  "borderImage": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderImage": {
+          "source": {
+            "assetType": "images",
+            "assetName": "ui/frame.png"
+          },
+          "slice": {
+            "top": 4,
+            "right": 4,
+            "bottom": 4,
+            "left": 4
+          },
+          "fill": true,
+          "width": {
+            "top": 2,
+            "right": 2,
+            "bottom": 2,
+            "left": 2
+          },
+          "repeat": "repeat"
+        }
+      }
+    }
+  },
+  "boxShadowSpread": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "boxShadow": {
+          "blurRadius": 3,
+          "color": "#000000",
+          "inset": false,
+          "offsetX": 1,
+          "offsetY": 2,
+          "spreadRadius": 4
+        }
+      }
+    }
+  },
+  "boxShadowInset": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "boxShadow": {
+          "blurRadius": 3,
+          "color": "#000000",
+          "inset": true,
+          "offsetX": 1,
+          "offsetY": 2,
+          "spreadRadius": -4
+        }
+      }
+    }
+  },
+  "textShadow": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textShadow": {
+          "blurRadius": 3,
+          "color": "#000000",
+          "inset": false,
+          "offsetX": 1,
+          "offsetY": 2,
+          "spreadRadius": 0
+        }
+      }
+    }
+  },
+  "textShadowNoBlur": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textShadow": {
+          "blurRadius": 0,
+          "color": "#000000",
+          "inset": false,
+          "offsetX": 1,
+          "offsetY": 2,
+          "spreadRadius": 0
+        }
+      }
+    }
+  },
+  "textJustify": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textAlign": "justify"
+      }
+    }
+  },
+  "notItalic": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "fontStyle": "normal"
+      }
+    }
+  },
+  "noUnderline": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textDecoration": "none"
+      }
+    }
+  },
+  "lowercase": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textTransform": "lowercase"
+      }
+    }
+  },
+  "capitalize": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textTransform": "capitalize"
+      }
+    }
+  },
+  "normalCase": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textTransform": "none"
+      }
+    }
+  },
+  "whitespaceNormal": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "whiteSpace": "normal"
+      }
+    }
+  },
+  "whitespacePre": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "whiteSpace": "pre"
+      }
+    }
+  },
+  "whitespacePreWrap": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "whiteSpace": "pre-wrap"
+      }
+    }
+  },
+  "whitespacePreLine": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "whiteSpace": "pre-line"
+      }
+    }
+  },
+  "textEllipsis": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textOverflow": "ellipsis"
+      }
+    }
+  },
+  "textClip": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "textOverflow": "clip"
+      }
+    }
+  },
+  "blur": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "blur": 4
+        }
+      }
+    }
+  },
+  "brightness": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1.5,
+          "saturate": 1
+        }
+      }
+    }
+  },
+  "saturate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 0.5
+        }
+      }
+    }
+  },
+  "contrast": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "contrast": 2
+        }
+      }
+    }
+  },
+  "grayscale": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "grayscale": 1
+        }
+      }
+    }
+  },
+  "sepia": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "sepia": 0.25
+        }
+      }
+    }
+  },
+  "hueRotate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "hueRotate": 90
+        }
+      }
+    }
+  },
+  "invert": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1,
+          "invert": 0.5
+        }
+      }
+    }
+  },
+  "filterChain": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 0.5,
+          "saturate": 2,
+          "blur": 2,
+          "contrast": 1.25,
+          "grayscale": 0.5,
+          "sepia": 1,
+          "hueRotate": 90,
+          "invert": 1
+        }
+      }
+    }
+  },
+  "filterNone": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "filter": {
+          "brightness": 1,
+          "saturate": 1
+        }
+      }
+    }
+  },
+  "backdropBlur": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backdropFilter": {
+          "blurRadius": 8
+        }
+      }
+    }
+  },
+  "backdropNone": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backdropFilter": {
+          "blurRadius": 0
+        }
+      }
+    }
+  },
+  "bgImage": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundImage": {
+          "assetType": "images",
+          "assetName": "ui/panel.png"
+        }
+      }
+    }
+  },
+  "bgImageTyped": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundImage": {
+          "assetType": "ui",
+          "assetName": "ui/panel.png"
+        }
+      }
+    }
+  },
+  "bgGradient": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundGradient": {
+          "angleDegrees": 90,
+          "kind": "linear",
+          "stops": [
+            {
+              "color": "#000000",
+              "position": 0
+            },
+            {
+              "color": "#ffffff",
+              "position": 0.25
+            },
+            {
+              "color": "#ff0000",
+              "position": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bgSize": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundSize": "contain"
+      }
+    }
+  },
+  "bgPosition": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundPosition": {
+          "x": 0.25,
+          "y": 0.75
+        }
+      }
+    }
+  },
+  "bgPositionKeywords": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundPosition": {
+          "x": 1,
+          "y": 1
+        }
+      }
+    }
+  },
+  "objectFit": {
+    "root": {
+      "id": "Image:1",
+      "kind": "Image",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "image": {
+        "assetName": "media/picture.png",
+        "assetType": "images"
+      },
+      "style": {
+        "objectFit": "cover"
+      }
+    }
+  },
+  "objectPosition": {
+    "root": {
+      "id": "Image:1",
+      "kind": "Image",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "image": {
+        "assetName": "media/picture.png",
+        "assetType": "images"
+      },
+      "style": {
+        "objectPosition": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    }
+  },
+  "rotate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "style": {
+        "rotateDeg": 45
+      }
+    }
+  },
+  "hoverRotate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stateStyles": {
+        "hover": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "rotateDeg": 10
+          }
+        }
+      }
+    }
+  },
+  "hoverPaint": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "stateStyles": {
+        "hover": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "fontFamily": [
+              "Nunito",
+              "Arial"
+            ],
+            "lineHeight": 18,
+            "textAlign": "center",
+            "textTransform": "uppercase",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          }
+        }
+      }
+    }
+  },
+  "activeImagePaint": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stateStyles": {
+        "active": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "filter": {
+              "brightness": 1,
+              "saturate": 1,
+              "grayscale": 1,
+              "blur": 1
+            },
+            "backdropFilter": {
+              "blurRadius": 2
+            },
+            "backgroundSize": "cover",
+            "backgroundPosition": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "objectFit": "contain",
+            "objectPosition": {
+              "x": 1,
+              "y": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "role": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "role": "heading",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "transition": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "durationMs": 200,
+          "easing": "ease-out",
+          "property": "opacity"
+        }
+      ]
+    }
+  },
+  "transitionList": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "durationMs": 160,
+          "easing": "ease",
+          "property": "background-color"
+        },
+        {
+          "delayMs": 50,
+          "durationMs": 220,
+          "easing": "cubic-bezier(0.19, 1, 0.22, 1)",
+          "property": "transform"
+        }
+      ]
+    }
+  },
+  "transitionAll": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "durationMs": 500,
+          "easing": "linear",
+          "property": "all"
+        }
+      ]
+    }
+  },
+  "stack": {
+    "root": {
+      "id": "Stack:1",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "layer": {
+    "root": {
+      "id": "Layer:1",
+      "kind": "Layer",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "safeArea": {
+    "root": {
+      "id": "SafeArea:1",
+      "kind": "SafeArea",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "spacer": {
+    "root": {
+      "id": "Spacer:1",
+      "kind": "Spacer",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "divider": {
+    "root": {
+      "id": "Divider:1",
+      "kind": "Divider",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundColor": "#cccccc"
+      }
+    }
+  },
+  "backdrop": {
+    "root": {
+      "id": "Backdrop:1",
+      "kind": "Backdrop",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "close"
+      }
+    }
+  },
+  "richText": {
+    "root": {
+      "id": "RichText:1",
+      "kind": "RichText",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Rich"
+    }
+  },
+  "slider": {
+    "root": {
+      "id": "volume",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "range",
+        "selectedIndex": 1,
+        "options": [
+          {
+            "label": "Low",
+            "intent": {
+              "event": "ui/intent",
+              "action": "volume-low"
+            }
+          },
+          {
+            "label": "High",
+            "intent": {
+              "event": "ui/intent",
+              "action": "volume",
+              "metadata": {
+                "level": 2
+              }
+            }
+          }
+        ],
+        "parts": {
+          "progress": "slider-progress",
+          "thumb": "slider-thumb",
+          "value": "slider-value"
+        }
+      }
+    }
+  },
+  "sliderParts": {
+    "root": {
+      "id": "brightness",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "range",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "Dim",
+            "intent": {
+              "event": "ui/intent",
+              "action": "dim"
+            }
+          }
+        ],
+        "parts": {
+          "progress": "fill",
+          "thumb": "knob",
+          "thumbHalo": "halo",
+          "value": "readout"
+        }
+      }
+    }
+  },
+  "switch": {
+    "root": {
+      "id": "music",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "switch",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "Off",
+            "intent": {
+              "event": "ui/intent",
+              "action": "music-off"
+            }
+          },
+          {
+            "label": "On",
+            "intent": {
+              "event": "ui/intent",
+              "action": "music-on"
+            }
+          }
+        ],
+        "parts": {
+          "track": "rail",
+          "thumb": "switch-thumb",
+          "value": "switch-value"
+        }
+      }
+    }
+  },
+  "select": {
+    "root": {
+      "id": "quality",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "select",
+        "selectedIndex": 2,
+        "options": [
+          {
+            "label": "Low",
+            "intent": {
+              "event": "ui/intent",
+              "action": "low"
+            }
+          },
+          {
+            "label": "Medium",
+            "intent": {
+              "event": "ui/intent",
+              "action": "medium"
+            }
+          },
+          {
+            "label": "High",
+            "intent": {
+              "event": "ui/intent",
+              "action": "high"
+            }
+          }
+        ],
+        "parts": {
+          "value": "select-value",
+          "chevron": "arrow"
+        }
+      }
+    }
+  },
+  "disabledSelect": {
+    "root": {
+      "id": "locked",
+      "kind": "Box",
+      "accessibility": {
+        "disabled": true
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "select",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "Only",
+            "intent": {
+              "event": "ui/intent",
+              "action": "only"
+            }
+          }
+        ],
+        "parts": {
+          "value": "select-value",
+          "chevron": "select-chevron"
+        }
+      }
+    }
+  }
+}

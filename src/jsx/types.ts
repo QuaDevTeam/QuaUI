@@ -7,13 +7,17 @@ export type QuiNodeKind
     | 'Backdrop'
     | 'Box'
     | 'Button'
+    | 'Checkbox'
     | 'Column'
     | 'Divider'
     | 'Fragment'
     | 'Grid'
     | 'Image'
+    | 'Label'
     | 'Layer'
     | 'Panel'
+    | 'Progress'
+    | 'Radio'
     | 'RichText'
     | 'Row'
     | 'SafeArea'
@@ -24,6 +28,8 @@ export type QuiNodeKind
     | 'Stack'
     | 'Switch'
     | 'Text'
+    | 'TextArea'
+    | 'TextField'
     | 'Video'
 
 /**
@@ -49,7 +55,7 @@ type StateKey = (typeof import('../compiler/registry/qss.js').inlineStatePropert
 type InlineProperties = Partial<Record<CamelCase<QssKey>, string | number>>
 type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>>
 export type UiStyle = InlineProperties & {
-  readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled']?: StateProperties
+  readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled' | ':checked']?: StateProperties
 }
 
 /** Recursive child type accepted by JSX expressions. */
@@ -103,6 +109,16 @@ export interface QuiBaseProps {
   scrollX?: number
   /** Vertical scroll offset in pixels (layout via QSS, offset via prop). */
   scrollY?: number
+  /** A key pressed while this node or a descendant has focus; metadata has `key`, `code` and modifiers. */
+  onKeyDown?: ActionBinding
+  /** Pointer input over this node; metadata has `x`, `y` (relative to the node) and `button`. */
+  onPointerDown?: ActionBinding
+  onPointerUp?: ActionBinding
+  onPointerMove?: ActionBinding
+  onPointerEnter?: ActionBinding
+  onPointerLeave?: ActionBinding
+  /** The host scrolled this Scroll viewport; metadata has `scrollX` and `scrollY`. */
+  onScroll?: ActionBinding
 }
 
 // ─── Per-component prop types ───────────────────────────────────────────────
@@ -187,6 +203,66 @@ export interface SelectProps extends QuiBaseProps {
   selectedIndex: number
   options: readonly QuiControlOption[]
   parts?: { value?: string, chevron?: string }
+}
+
+/**
+ * A controlled single-line text entry. Pass the current `value` from
+ * application state and update it from the `onChange` action, whose intent
+ * carries the edited text in `metadata.value`. Enter emits `onSubmit`.
+ */
+export interface TextFieldProps extends QuiBaseProps {
+  value: string
+  placeholder?: string
+  /** Maximum length in Unicode scalar values. */
+  maxLength?: number
+  disabled?: boolean
+  onChange?: ActionBinding
+  onSubmit?: ActionBinding
+}
+
+/** A controlled multi-line text entry. Enter inserts a line break; `onChange` reports each edit. */
+export type TextAreaProps = Omit<TextFieldProps, 'onSubmit'>
+
+/**
+ * A controlled checkbox, like `<input type="checkbox">`. Style it as any box;
+ * the check mark is painted in `color` inside the content box, and the
+ * `':checked'` style applies while `checked` is true. `onChange` receives the
+ * requested state in `metadata.checked`.
+ */
+export interface CheckboxProps extends QuiBaseProps {
+  checked: boolean
+  /** Show a dash instead of the check, as for a partly selected group. */
+  indeterminate?: boolean
+  disabled?: boolean
+  onChange?: ActionBinding
+}
+
+/**
+ * A controlled radio button, like `<input type="radio">`. Radios with the same
+ * `name` form a group that arrow keys move through. A checked radio paints a
+ * dot in `color` filling its content box.
+ */
+export interface RadioProps extends QuiBaseProps {
+  checked: boolean
+  name?: string
+  disabled?: boolean
+  onChange?: ActionBinding
+}
+
+/**
+ * A progress bar, like `<progress>`. The fill covers `value / max` of the
+ * content box in `color`. Omit `value` for an indeterminate bar.
+ */
+export interface ProgressProps extends QuiBaseProps {
+  value?: number
+  /** Defaults to 1. */
+  max?: number
+}
+
+/** Text that activates or focuses the control with ID `for`, like `<label for>`. */
+export interface LabelProps extends QuiBaseProps {
+  for: string
+  children?: string | number
 }
 
 export interface TextProps extends QuiBaseProps {

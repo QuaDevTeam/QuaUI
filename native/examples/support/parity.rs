@@ -1,16 +1,26 @@
 use quaui::prelude::*;
-use quaui::{author::taffy::prelude::*, LayerShader, UiSurfaceMedia};
+use quaui::{LayerShader, UiSurfaceMedia};
 
 fn swatch(id: &str, z: i32, x: f32, y: f32, color: &str) -> Element {
-    div(id).absolute(x, y).size(80.0, 36.0).bg(color).z_index(z)
+    div()
+        .id(id)
+        .absolute()
+        .left(x)
+        .top(y)
+        .size(80, 36)
+        .bg(color)
+        .z_index(z)
 }
 
 pub fn surface() -> Surface {
-    let plain = div("plain")
-        .absolute(10.0, 8.0)
-        .size(80.0, 36.0)
-        .padding(3.0)
-        .bg("#aaaaaa")
+    let plain = div()
+        .id("plain")
+        .absolute()
+        .left(10)
+        .top(8)
+        .size(80, 36)
+        .p(3)
+        .bg(rgb(0xaaaaaa))
         .child(
             swatch("raised", 3, 0.0, 0.0, "#0066cc")
                 .hover(|s| s.bg("#223344"))
@@ -28,46 +38,56 @@ pub fn surface() -> Surface {
         })
         .child(swatch("nested", 99, 0.0, 0.0, "#dd8800"));
 
-    let mut badge = div("badge").size(50.0, 24.0).padding(2.0).border_box();
-    badge.layout.position = Position::Absolute;
-    badge.layout.inset.right = length(6.0_f32);
-    badge.layout.inset.bottom = length(4.0_f32);
+    let badge = div()
+        .id("badge")
+        .absolute()
+        .right(6)
+        .bottom(4)
+        .size(50, 24)
+        .p(2)
+        .border_box();
 
-    let thumbnail = image("thumbnail", "media/picture.png")
-        .absolute(12.0, 0.0)
-        .size(4.0, 3.0)
+    let thumbnail = image("media/picture.png")
+        .id("thumbnail")
+        .absolute()
+        .left(12)
+        .top(0)
+        .size(4, 3)
         .label("Preview");
 
-    let movie = video(
-        "movie",
-        UiSurfaceMedia {
-            autoplay: true,
-            muted: true,
-            looped: true,
-            ..UiSurfaceMedia::new("video", "media/movie.mp4")
-        },
-    )
-    .absolute(0.0, 0.0)
-    .size(6.0, 4.0);
-    let sound = audio(
-        "sound",
-        UiSurfaceMedia {
-            autoplay: true,
-            muted: true,
-            volume: Some(0.25),
-            playback_rate: Some(1.25),
-            ..UiSurfaceMedia::new("audio", "media/tone.wav")
-        },
-    )
-    .absolute(0.0, 0.0)
-    .size(0.0, 0.0);
+    let movie = video(UiSurfaceMedia {
+        autoplay: true,
+        muted: true,
+        looped: true,
+        ..UiSurfaceMedia::new("video", "media/movie.mp4")
+    })
+    .id("movie")
+    .absolute()
+    .left(0)
+    .top(0)
+    .size(6, 4);
+    let sound = audio(UiSurfaceMedia {
+        autoplay: true,
+        muted: true,
+        volume: Some(0.25),
+        playback_rate: Some(1.25),
+        ..UiSurfaceMedia::new("audio", "media/tone.wav")
+    })
+    .id("sound")
+    .absolute()
+    .left(0)
+    .top(0)
+    .size(0, 0);
 
-    div("root")
-        .absolute(0.0, 0.0)
-        .size(160.0, 120.0)
-        .padding(8.0)
-        .border(4.0)
-        .bg("#ffffff")
+    div()
+        .id("root")
+        .absolute()
+        .left(0)
+        .top(0)
+        .size(160, 120)
+        .p(8)
+        .border(4)
+        .bg(white())
         .children([
             plain,
             group,
@@ -77,6 +97,6 @@ pub fn surface() -> Surface {
             movie,
             sound,
         ])
-        .compile(320.0, 240.0)
+        .compile_in(320, 240)
         .unwrap()
 }

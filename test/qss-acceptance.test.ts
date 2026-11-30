@@ -317,22 +317,57 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   'max-height': {
     validDeclarations: ['height: 80px', 'max-height: 40px'],
     invalidDeclaration: 'max-height: -1px',
-    expected: { bounds: { height: 40 }, style: {} },
+    expected: { bounds: { height: 40 }, layout: { maxHeight: 40 }, style: {} },
   },
   'max-width': {
     validDeclarations: ['width: 80px', 'max-width: 40px'],
     invalidDeclaration: 'max-width: -1px',
-    expected: { bounds: { width: 40 }, style: {} },
+    expected: { bounds: { width: 40 }, layout: { maxWidth: 40 }, style: {} },
   },
   'min-height': {
     validDeclarations: ['height: 10px', 'min-height: 20px'],
     invalidDeclaration: 'min-height: -1px',
-    expected: { bounds: { height: 20 }, style: {} },
+    expected: { bounds: { height: 20 }, layout: { minHeight: 20 }, style: {} },
   },
   'min-width': {
     validDeclarations: ['width: 10px', 'min-width: 20px'],
     invalidDeclaration: 'min-width: -1px',
-    expected: { bounds: { width: 20 }, style: {} },
+    expected: { bounds: { width: 20 }, layout: { minWidth: 20 }, style: {} },
+  },
+  'border-top-left-radius': {
+    validDeclarations: ['border-top-left-radius: 6px'],
+    invalidDeclaration: 'border-top-left-radius: -1px',
+    expected: { style: { borderTopLeftRadius: 6 } },
+  },
+  'border-top-right-radius': {
+    validDeclarations: ['border-top-right-radius: 6px'],
+    invalidDeclaration: 'border-top-right-radius: -1px',
+    expected: { style: { borderTopRightRadius: 6 } },
+  },
+  'border-bottom-right-radius': {
+    validDeclarations: ['border-bottom-right-radius: 6px'],
+    invalidDeclaration: 'border-bottom-right-radius: -1px',
+    expected: { style: { borderBottomRightRadius: 6 } },
+  },
+  'border-bottom-left-radius': {
+    validDeclarations: ['border-bottom-left-radius: 6px'],
+    invalidDeclaration: 'border-bottom-left-radius: -1px',
+    expected: { style: { borderBottomLeftRadius: 6 } },
+  },
+  'flex-wrap': {
+    validDeclarations: ['flex-wrap: wrap'],
+    invalidDeclaration: 'flex-wrap: wrap-reverse',
+    expected: { layout: { flexWrap: 'wrap' }, style: {} },
+  },
+  'grid-template-columns': {
+    validDeclarations: ['grid-template-columns: repeat(3, 1fr)'],
+    invalidDeclaration: 'grid-template-columns: 100px auto',
+    expected: { layout: { gridColumns: 3 }, style: {} },
+  },
+  'grid-template-rows': {
+    validDeclarations: ['grid-template-rows: 1fr 1fr'],
+    invalidDeclaration: 'grid-template-rows: repeat(0, 1fr)',
+    expected: { layout: { gridRows: 2 }, style: {} },
   },
   'object-fit': {
     validDeclarations: ['object-fit: contain'],
@@ -386,7 +421,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'position': {
     validDeclarations: ['position: absolute'],
-    invalidDeclaration: 'position: fixed',
+    invalidDeclaration: 'position: sticky',
     expected: { layout: { position: 'absolute' }, style: {} },
   },
   'right': {

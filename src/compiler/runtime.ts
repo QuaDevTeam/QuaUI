@@ -3,7 +3,15 @@ export { compileNativeUiSurfaceProjection } from './projection/index.js'
 export type { CompileNativeUiSurfaceProjectionOptions } from './projection/index.js'
 export { compileQuiTsxProjection } from './projection/tsx-compiler.js'
 export type { CompileQuiTsxProjectionOptions } from './projection/tsx-compiler.js'
+export { DEFAULT_FONT_SIZE, estimateTextSize, NORMAL_LINE_HEIGHT, snapTextLength } from './projection/text-measure.js'
+export type { NativeUiTextMeasure, NativeUiTextSize } from './projection/text-measure.js'
 export { analyzeQssSource, formatQssSource, getQssCompletions, getQssHover } from './qss/index.js'
 export { resolveNativeQssDeclarations } from './qss/style/resolve.js'
 /** Platform-neutral UI projection. No Sass, host bridge or target bootstrap imports. */
 export { isSafeNativeAssetType, isSafePackageAssetName, literalStringValue } from './shared/assets.js'
+/** The check, dash, dot or fill a base control paints in its `color`. */
+export { CHECK_MARK_POINTS, MARK_STROKE, nativeUiSurfaceIndicator } from './shared/indicator.js'
+export type { NativeUiSurfaceIndicator } from './shared/indicator.js'
+/** Read layout, scroll metrics, hit tests and layout changes from a compiled surface. */
+export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from './shared/query.js'
+export type { NativeUiLayoutChange, NativeUiPaintSpan, NativeUiScrollAlign, NativeUiScrollMetrics } from './shared/query.js'

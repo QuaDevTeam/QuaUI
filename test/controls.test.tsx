@@ -1,0 +1,115 @@
+// @vitest-environment happy-dom
+/** @jsxImportSource @quajs/quaui */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Checkbox, Label, Progress, Radio, TextArea } from '@quajs/quaui'
+import { compileQuiTsxProjection, nativeUiSurfaceIndicator, type NativeUiSurfaceNodeProjection as Node } from '@quajs/quaui/runtime'
+import { renderSceneSurface } from '@quajs/quaui/scene'
+import { createDomSurface } from '@quajs/quaui/web'
+import { describe, expect, it, vi } from 'vitest'
+import { compiled } from './fixtures/controls'
+
+// happy-dom replaces the global URL, so build the path from the module's file name.
+const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/controls.json')
+const find = (node: Node, id: string): Node | undefined =>
+  node.id === id ? node : node.children?.map(child => find(child, id)).find(Boolean)
+
+describe('base form tags', () => {
+  it('compiles the TSX fixture consumed by the native Rust parity test', () => {
+    const json = JSON.parse(JSON.stringify(compiled))
+    if (process.env.UPDATE_FIXTURES || !existsSync(fixture))
+      writeFileSync(fixture, `${JSON.stringify(json, null, 2)}\n`)
+    expect(json).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
+  })
+
+  it('carries state in controls and resolves :checked beneath interaction states', () => {
+    const root = compiled.root!
+    const agree = find(root, 'agree')!
+    expect(agree.kind).toBe('Checkbox')
+    expect(agree.control).toEqual({ kind: 'checkbox', checked: true, change: { event: 'ui/intent', action: 'agree', metadata: { form: 1 } } })
+    expect(agree.style).toMatchObject({ backgroundColor: '#a34161', borderColor: '#a34161' })
+    // Hover changes only the border and keeps the checked fill.
+    expect(agree.stateStyles?.hover?.style).toMatchObject({ backgroundColor: '#a34161', borderColor: '#85344f' })
+    expect(find(root, 'some')!.style?.backgroundColor).toBe('#ffffff')
+    expect(find(root, 'some')!.control).toMatchObject({ checked: false, indeterminate: true })
+    const locked = find(root, 'locked')!
+    expect([locked.style?.backgroundColor, locked.stateStyles, locked.accessibility]).toEqual(['#a34161', undefined, { disabled: true }])
+    expect(find(root, 'large')!.control).toMatchObject({ kind: 'radio', name: 'size', checked: true })
+    expect(find(root, 'pending')!.control).toEqual({ kind: 'progress', max: 1 })
+    expect(find(root, 'notes')!.control).toMatchObject({ kind: 'textField', multiline: true, value: 'Line one\nLine two' })
+    expect(find(root, 'agree-label')).toMatchObject({ kind: 'Label', labelFor: 'agree', text: 'I agree' })
+  })
+
+  it('places each mark inside the content box with shared geometry', () => {
+    const root = compiled.root!
+    const mark = (id: string) => nativeUiSurfaceIndicator(find(root, id)!)
+    // agree: a 20 px box at (8, 10) with border 2 and padding 3 has a 10 px content box at (13, 15).
+    expect(mark('agree')).toEqual({ kind: 'check', strokeWidth: 1.5, points: [[13 + 1.8, 15 + 5.2], [13 + 4.2, 15 + 7.4], [13 + 8.2, 15 + 2.8]].map(p => p.map(v => expect.closeTo(v, 9))) })
+    expect(mark('some')).toEqual({ kind: 'dash', rect: { x: expect.closeTo(14.8, 9), y: expect.closeTo(49.25, 9), width: expect.closeTo(6.4, 9), height: 1.5 } })
+    expect(mark('small')).toBeUndefined()
+    expect(mark('large')).toEqual({ kind: 'dot', rect: { x: 42, y: 102, width: 8, height: 8 } })
+    expect(mark('upload')).toEqual({ kind: 'fill', rect: { x: 8, y: 124, width: 168, height: 8 }, radius: 4 })
+    expect(mark('pending')).toBeUndefined()
+  })
+
+  it('renders real inputs whose look is authored and whose state the application owns', () => {
+    const intents = vi.fn()
+    // Inputs toggle and report changes only while connected to a document.
+    const container = document.body.appendChild(document.createElement('div'))
+    const dom = createDomSurface({ container, onIntent: intents })
+    dom.update(compiled.root)
+    const byId = <T extends HTMLElement>(id: string) => container.querySelector<T>(`[data-qui-id="${id}"]`)!
+    const agree = byId<HTMLInputElement>('agree')
+    expect([agree.tagName, agree.type, agree.checked, agree.style.appearance]).toEqual(['INPUT', 'checkbox', true, 'none'])
+    expect(agree.style.backgroundImage).toContain('polyline')
+    expect(agree.getAttribute('aria-label')).toBe('I agree')
+    expect(byId<HTMLInputElement>('some').indeterminate).toBe(true)
+
+    // Clicking requests the opposite state; the input keeps showing the application's state.
+    agree.click()
+    expect(intents).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'agree', metadata: { form: 1, checked: false } })
+    expect(agree.checked).toBe(true)
+    // A label activates its control.
+    byId('agree-label').click()
+    expect(intents).toHaveBeenCalledTimes(2)
+    byId<HTMLInputElement>('locked').click()
+    expect(intents).toHaveBeenCalledTimes(2)
+
+    const [small, large] = [byId<HTMLInputElement>('small'), byId<HTMLInputElement>('large')]
+    expect(small.name).toBe(large.name)
+    expect(small.name).toMatch(/:size$/)
+    small.click()
+    expect(intents).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'size', metadata: { size: 's', checked: true } })
+    expect([small.checked, large.checked]).toEqual([false, true])
+
+    const upload = byId('upload')
+    expect([upload.getAttribute('role'), upload.getAttribute('aria-valuenow'), upload.getAttribute('aria-valuemax')]).toEqual(['progressbar', '3', '4'])
+    expect(upload.querySelector<HTMLElement>('[data-qui-progress-fill]')!.style.width).toBe('168px')
+    expect(byId('pending').hasAttribute('aria-valuenow')).toBe(false)
+    expect(byId('pending').querySelector('[data-qui-progress-fill]')).toBeNull()
+
+    const notes = byId<HTMLTextAreaElement>('notes')
+    expect([notes.tagName, notes.value, notes.maxLength]).toEqual(['TEXTAREA', 'Line one\nLine two', 500])
+    notes.value = 'Line one\nLine two\n'
+    notes.dispatchEvent(new Event('input'))
+    expect(intents).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'notes', metadata: { value: 'Line one\nLine two\n' } })
+    dom.dispose()
+    container.remove()
+  })
+
+  it('hands marks to scene hosts in local coordinates', async () => {
+    const setNodeIndicator = vi.fn()
+    const nodes = { createNode: (_: string, { name }: { name?: string }) => name!, setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(), setNodeIndicator }
+    const root = compileQuiTsxProjection(<Radio id="r" checked style={{ width: 20, height: 20, padding: 4, boxSizing: 'border-box', color: '#123456' }} />).root!
+    await renderSceneSurface(root, 'host', { nodes })
+    expect(setNodeIndicator).toHaveBeenCalledWith('r', { kind: 'dot', rect: { x: 4, y: 4, width: 12, height: 12 } }, '#123456')
+  })
+
+  it('ignores props that do not apply and keeps defaults small', () => {
+    expect(compileQuiTsxProjection(<Progress value={2} max={-1} />).root?.control).toEqual({ kind: 'progress', value: 2, max: 1 })
+    expect(compileQuiTsxProjection(<Checkbox checked={false} />).root?.control).toEqual({ kind: 'checkbox', checked: false })
+    expect(compileQuiTsxProjection(<TextArea value="" onSubmit="ignored" {...{} as object} />).root?.control).toEqual({ kind: 'textField', value: '', multiline: true })
+    expect(compileQuiTsxProjection(<Label for="x">Name</Label>).root?.labelFor).toBe('x')
+  })
+})

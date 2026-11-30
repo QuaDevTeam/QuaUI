@@ -146,3 +146,46 @@ function isNativeQssAlphaChannel(value: string): boolean {
   const number = Number(value)
   return Number.isFinite(number) && number >= 0 && number <= 1
 }
+
+/** A CSS percentage as a fraction: `50%` → 0.5. Negative only where allowed. */
+export function parseNativeQssPercent(value: string, allowNegative = false): number | undefined {
+  const match = /^(-?(?:\d+(?:\.\d+)?|\.\d+))%$/.exec(value.trim())
+  if (!match)
+    return undefined
+  const percent = Number(match[1])
+  return Number.isFinite(percent) && (allowNegative || percent >= 0) ? percent / 100 : undefined
+}
+
+/** `margin` with logical px or `auto` on each side, in CSS shorthand order. */
+export function parseNativeQssMargin(value: string):
+  { insets: NativeQssEdgeInsetsValue, auto: Partial<Record<keyof NativeQssEdgeInsetsValue, true>> } | undefined {
+  const parts = value.split(/\s+/).map(item => item.trim()).filter(Boolean)
+  if (parts.length < 1 || parts.length > 4)
+    return undefined
+  const sides = parts.map(part => part.toLowerCase() === 'auto' ? 'auto' as const : parseNativeQssLogicalNumber(part))
+  if (sides.includes(undefined))
+    return undefined
+  const [top, right = top, bottom = top, left = right] = sides as Array<number | 'auto'>
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 }
+  const auto: Partial<Record<keyof NativeQssEdgeInsetsValue, true>> = {}
+  for (const [side, size] of [['top', top], ['right', right], ['bottom', bottom], ['left', left]] as const) {
+    if (size === 'auto')
+      auto[side] = true
+    else
+      insets[side] = size
+  }
+  return { insets, auto }
+}
+
+export function parseNativeQssFlexWrap(value: string): 'nowrap' | 'wrap' | undefined {
+  const normalized = value.trim().toLowerCase()
+  return normalized === 'wrap' || normalized === 'nowrap' ? normalized : undefined
+}
+
+/** Equal tracks: `repeat(3, 1fr)` or `1fr 1fr 1fr`. Returns the track count. */
+export function parseNativeQssGridTemplate(value: string): number | undefined {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ')
+  const repeat = /^repeat\(\s*(\d+)\s*,\s*1fr\s*\)$/.exec(normalized)
+  const count = repeat ? Number(repeat[1]) : /^1fr( 1fr)*$/.test(normalized) ? normalized.split(' ').length : undefined
+  return count !== undefined && Number.isInteger(count) && count >= 1 && count <= 64 ? count : undefined
+}

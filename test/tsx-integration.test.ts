@@ -130,7 +130,7 @@ Button.shift:hover { translate: 8px 2px; }
       Box({ class: 'anchored' }) as never,
     ] })
     const qss = analyzeQssSource(`
-Box.anchored { right: 10px; bottom: 20px; width: 50px; height: 30px; }
+Box.anchored { position: absolute; right: 10px; bottom: 20px; width: 50px; height: 30px; }
 `)
     const result = compileQuiTsxProjection(root, { qss })
     expect(result.root?.children?.[0]?.bounds).toEqual({ x: 440, y: 350, width: 50, height: 30 })
@@ -167,13 +167,16 @@ Box.anchored { right: 10px; bottom: 20px; width: 50px; height: 30px; }
     expect(ids).toContain('Box:hero')
   })
 
-  it('suppresses intents on pointer-events none and non-intent kinds', () => {
-    const root = Button({ id: 'ghost', class: 'ghost', x: 0, y: 0, width: 40, height: 20, onClick: ui.open('story'), children: 'NOPE' })
+  it('suppresses intents and events on pointer-events none, and accepts onClick on any kind', () => {
+    const root = Button({ id: 'ghost', class: 'ghost', x: 0, y: 0, width: 40, height: 20, onClick: ui.open('story'), onPointerDown: 'press', children: 'NOPE' })
     const qss = analyzeQssSource(`Button.ghost { pointer-events: none; }`)
-    expect(compileQuiTsxProjection(root, { qss }).root?.intent).toBeUndefined()
+    const ghost = compileQuiTsxProjection(root, { qss }).root
+    expect(ghost?.intent).toBeUndefined()
+    expect(ghost?.events).toBeUndefined()
 
+    // As with the Rust builder's on_click, any element may be activated.
     const text = Text({ id: 'label', x: 0, y: 0, width: 40, height: 20, onClick: ui.open('story'), children: 'L' })
-    expect(compileQuiTsxProjection(text).root?.intent).toBeUndefined()
+    expect(compileQuiTsxProjection(text).root?.intent?.action).toBe('open')
   })
 
   it('drops unsafe image sources and invalid object-fit values', () => {

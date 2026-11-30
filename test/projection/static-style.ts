@@ -73,7 +73,7 @@ Button.primary { background-color: #f0c15a; color: #18130a; font-weight: bold; p
           { id: 'close', kind: 'Button', bounds: { x: 340, y: 236, width: 120, height: 48 }, text: 'Close', intent: { event: 'ui/intent', action: 'close', metadata: { arg0: 'menu' } }, provenance, style: {
             backgroundColor: '#f0c15a',
             color: '#18130a',
-            fontWeight: 'bold',
+            fontWeight: 700,
             padding: { top: 8, right: 14, bottom: 10, left: 16 },
           } },
         ],

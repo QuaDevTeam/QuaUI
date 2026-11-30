@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { action, Backdrop, Box, Button, makeIntent, Panel, Row, Select, ui, type UiStyle } from '@quajs/quaui'
+import { action, Backdrop, Box, Button, makeIntent, Panel, Row, Select, TextField, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
 import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
@@ -152,4 +152,57 @@ it('keeps a disabled select visible with its options and restores its action on 
   select.dispatchEvent(new Event('input'))
   expect(choose).toHaveBeenCalledOnce()
   dom.dispose()
+})
+
+it('projects a controlled text field and reports edits and Enter with the typed value', () => {
+  const draft = vi.fn(), add = vi.fn()
+  const container = document.createElement('div')
+  const dom = createDomSurface({ container, actions: { draft, add } })
+  const render = (value: string, disabled = false) => {
+    const root = compileQuiTsxProjection(<TextField id="title" value={value} placeholder="What needs doing?" maxLength={80}
+      disabled={disabled} onChange="draft" onSubmit={action('add', { list: 1 })} style={{ width: 200, height: 32 }} />).root!
+    dom.update(root)
+    return root
+  }
+  const root = render('')
+  expect(root.kind).toBe('TextField')
+  expect(root.control).toEqual({ kind: 'textField', value: '', placeholder: 'What needs doing?', maxLength: 80,
+    change: { event: 'ui/intent', action: 'draft' }, submit: { event: 'ui/intent', action: 'add', metadata: { list: 1 } } })
+  const input = container.querySelector('input')!
+  expect([input.type, input.placeholder, input.maxLength, input.getAttribute('aria-label')]).toEqual(['text', 'What needs doing?', 80, 'What needs doing?'])
+
+  input.value = 'Buy milk'
+  input.dispatchEvent(new Event('input'))
+  expect(draft).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'draft', metadata: { value: 'Buy milk' } })
+  // Repainting for pointer state keeps an edit the application has not applied yet.
+  input.dispatchEvent(new Event('pointerenter'))
+  expect(input.value).toBe('Buy milk')
+  // Enter while an IME composes text commits the composition instead of submitting.
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))
+  expect(add).not.toHaveBeenCalled()
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  expect(add).toHaveBeenCalledWith({ event: 'ui/intent', action: 'add', metadata: { list: 1, value: 'Buy milk' } })
+
+  // The next surface is authoritative: clearing the draft clears the same input.
+  render('')
+  expect(container.querySelector('input')).toBe(input)
+  expect(input.value).toBe('')
+  render('Walk', true)
+  expect([input.value, input.disabled]).toEqual(['Walk', true])
+  input.dispatchEvent(new Event('input'))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  expect(draft).toHaveBeenCalledOnce()
+  expect(add).toHaveBeenCalledOnce()
+  dom.dispose()
+})
+
+it('paints a text field value or its muted placeholder through scene hosts', async () => {
+  const paint = async (value: string) => {
+    const nodes = { createNode: (_: string, { name }: { name?: string }) => name!, setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn() }
+    await renderSceneSurface(compileQuiTsxProjection(<TextField id="field" value={value} placeholder="Name" style={{ width: 120, height: 30, color: '#123456' }} />).root!, 'host', { nodes })
+    return nodes.setNodeText.mock.calls
+  }
+  expect(await paint('')).toEqual([['field', 'Name', expect.objectContaining({ placeholder: true, color: '#123456', verticalAlign: 'center' })]])
+  const [[, text, style]] = await paint('Ada')
+  expect([text, style.placeholder]).toEqual(['Ada', undefined])
 })

@@ -12,6 +12,32 @@ import type {
 export interface NativeUiCompilerSurfaceNodeProjection extends NativeUiSurfaceNodeProjection {
   children?: NativeUiCompilerSurfaceNodeProjection[]
   compilerLayout?: NativeQssResolvedLayout
+  /** Content sizing for TSX nodes. Absent on fixed-size nodes from other compilers. */
+  intrinsic?: NativeUiIntrinsicLayout
+}
+
+/** Sizes a parent may impose when it stretches, grows or shrinks a child. */
+export interface NativeUiLayoutConstraint {
+  width?: number
+  height?: number
+  parentBounds?: NativeUiSurfaceRect
+}
+
+/** How a TSX node sizes and is placed; see flow.ts. */
+export type NativeUiIntrinsicLayout = import('./flow.js').FlowItem
+
+/** Border plus padding on each side. */
+export interface NativeUiInsets { left: number, top: number, right: number, bottom: number }
+
+export function nativeQssBoxInsets(style?: NativeQssResolvedStyle): NativeUiInsets {
+  const border = (side?: number) => style?.borderStyle === 'none' ? 0 : side ?? style?.borderWidth ?? 0
+  const padding = style?.padding ?? ZERO_INSETS
+  return {
+    left: border(style?.borderLeftWidth) + padding.left,
+    top: border(style?.borderTopWidth) + padding.top,
+    right: border(style?.borderRightWidth) + padding.right,
+    bottom: border(style?.borderBottomWidth) + padding.bottom,
+  }
 }
 
 const ZERO_INSETS: NativeQssEdgeInsetsValue = {
@@ -36,12 +62,10 @@ export function applyNativeQssStructuralLayout(
   if (children.length === 0)
     return []
 
+  if (kind === 'Row' || kind === 'Column' || kind === 'Scroll')
+    return layoutFlow(kind, bounds, children, layout, style, { width: false, height: false }).children
   bounds = nativeQssContentBounds(bounds, style)
   switch (kind) {
-    case 'Row':
-      return layoutRowChildren(children, bounds, layout)
-    case 'Column':
-      return layoutColumnChildren(children, bounds, layout)
     case 'Grid':
       return layoutGridChildren(children, bounds, layout)
     default:
@@ -75,6 +99,7 @@ export function stripNativeQssCompilerLayout(
   const {
     children,
     compilerLayout: _compilerLayout,
+    intrinsic: _intrinsic,
     ...surfaceNode
   } = node
 
@@ -84,134 +109,6 @@ export function stripNativeQssCompilerLayout(
         children: children.map(stripNativeQssCompilerLayout),
       }
     : surfaceNode
-}
-
-function layoutRowChildren(
-  children: readonly NativeUiCompilerSurfaceNodeProjection[],
-  bounds: NativeUiSurfaceRect,
-  layout: NativeQssResolvedLayout | undefined,
-): NativeUiCompilerSurfaceNodeProjection[] {
-  const gap = layout?.columnGap ?? 0
-  const parentAlign = layout?.alignItems
-
-  // Split absolute vs. flow children
-  const flowChildren = children.filter(child => !outsideFlow(child))
-
-  // Resolve flex-basis natural main-axis sizes
-  const naturalWidths = flowChildren.map(child =>
-    flexBasisMainSize(child, child.bounds.width))
-  const naturalOuterWidths = flowChildren.map((child, i) => {
-    const margin = marginFor(child)
-    return margin.left + child.bounds.x + naturalWidths[i] + margin.right
-  })
-
-  const flowCount = flowChildren.length
-  const usedWidth = naturalOuterWidths.reduce((s, w) => s + w, 0)
-    + gap * Math.max(0, flowCount - 1)
-  const freeSpace = bounds.width - usedWidth
-
-  // Distribute free space via flex-grow / flex-shrink
-  const adjustedWidths = distributeFlex(
-    naturalWidths,
-    flowChildren,
-    freeSpace,
-  )
-
-  // justifyContent: recompute startOffset with adjusted sizes
-  const adjustedOuterWidths = flowChildren.map((child, i) => {
-    const margin = marginFor(child)
-    return margin.left + child.bounds.x + adjustedWidths[i] + margin.right
-  })
-  const { gap: effectiveGap, startOffset } = distributeMainAxis(
-    bounds.width,
-    adjustedOuterWidths,
-    gap,
-    layout?.justifyContent,
-  )
-
-  let cursorX = startOffset
-  let flowIndex = 0
-  return children.map((child) => {
-    if (outsideFlow(child))
-      return child
-
-    const margin = marginFor(child)
-    const childWidth = adjustedWidths[flowIndex]
-    const effectiveAlign = resolveEffectiveAlign(child.compilerLayout?.alignSelf, parentAlign)
-    const crossOffset = alignCrossAxis(
-      bounds.height,
-      margin.top + child.bounds.y + child.bounds.height + margin.bottom,
-      effectiveAlign,
-    )
-    const localX = cursorX + margin.left + child.bounds.x
-    const x = bounds.x + localX
-    const y = bounds.y + crossOffset + margin.top + child.bounds.y
-    cursorX += adjustedOuterWidths[flowIndex] + effectiveGap
-    flowIndex++
-    return withBounds(child, { ...child.bounds, width: childWidth, x, y })
-  })
-}
-
-function layoutColumnChildren(
-  children: readonly NativeUiCompilerSurfaceNodeProjection[],
-  bounds: NativeUiSurfaceRect,
-  layout: NativeQssResolvedLayout | undefined,
-): NativeUiCompilerSurfaceNodeProjection[] {
-  const gap = layout?.rowGap ?? 0
-  const parentAlign = layout?.alignItems
-
-  const flowChildren = children.filter(child => !outsideFlow(child))
-
-  const naturalHeights = flowChildren.map(child =>
-    flexBasisMainSize(child, child.bounds.height))
-  const naturalOuterHeights = flowChildren.map((child, i) => {
-    const margin = marginFor(child)
-    return margin.top + child.bounds.y + naturalHeights[i] + margin.bottom
-  })
-
-  const flowCount = flowChildren.length
-  const usedHeight = naturalOuterHeights.reduce((s, h) => s + h, 0)
-    + gap * Math.max(0, flowCount - 1)
-  const freeSpace = bounds.height - usedHeight
-
-  const adjustedHeights = distributeFlex(
-    naturalHeights,
-    flowChildren,
-    freeSpace,
-  )
-
-  const adjustedOuterHeights = flowChildren.map((child, i) => {
-    const margin = marginFor(child)
-    return margin.top + child.bounds.y + adjustedHeights[i] + margin.bottom
-  })
-  const { gap: effectiveGap, startOffset } = distributeMainAxis(
-    bounds.height,
-    adjustedOuterHeights,
-    gap,
-    layout?.justifyContent,
-  )
-
-  let cursorY = startOffset
-  let flowIndex = 0
-  return children.map((child) => {
-    if (outsideFlow(child))
-      return child
-
-    const margin = marginFor(child)
-    const childHeight = adjustedHeights[flowIndex]
-    const effectiveAlign = resolveEffectiveAlign(child.compilerLayout?.alignSelf, parentAlign)
-    const crossOffset = alignCrossAxis(
-      bounds.width,
-      margin.left + child.bounds.x + child.bounds.width + margin.right,
-      effectiveAlign,
-    )
-    const x = bounds.x + crossOffset + margin.left + child.bounds.x
-    const localY = cursorY + margin.top + child.bounds.y
-    const y = bounds.y + localY
-    cursorY += adjustedOuterHeights[flowIndex] + effectiveGap
-    flowIndex++
-    return withBounds(child, { ...child.bounds, height: childHeight, x, y })
-  })
 }
 
 function layoutGridChildren(
@@ -358,52 +255,6 @@ function resolveEffectiveAlign(
   return alignSelf
 }
 
-/**
- * Apply flex-grow / flex-shrink distribution.
- *
- * @param naturalSizes   Main-axis content sizes (from flex-basis or resolved bounds).
- * @param children       Flow children in order.
- * @param freeSpace      Remaining space: positive → grow pass, negative → shrink pass.
- * @returns Adjusted content sizes (same order as naturalSizes).
- */
-function distributeFlex(
-  naturalSizes: readonly number[],
-  children: readonly NativeUiCompilerSurfaceNodeProjection[],
-  freeSpace: number,
-): number[] {
-  const result = [...naturalSizes]
-  if (freeSpace === 0)
-    return result
-
-  if (freeSpace > 0) {
-    // Grow pass
-    const growFactors = children.map(c => Math.max(0, c.compilerLayout?.flexGrow ?? 0))
-    const totalGrow = growFactors.reduce((s, g) => s + g, 0)
-    if (totalGrow <= 0)
-      return result
-    for (let i = 0; i < result.length; i++) {
-      if (growFactors[i] > 0)
-        result[i] = Math.max(0, result[i] + freeSpace * (growFactors[i] / totalGrow))
-    }
-  }
-  else {
-    // Shrink pass
-    const shrinkFactors = children.map(c => Math.max(0, c.compilerLayout?.flexShrink ?? 1))
-    // Weighted shrink: weight = factor * naturalSize (standard CSS flex-shrink)
-    const shrinkWeights = shrinkFactors.map((f, i) => f * Math.max(0, naturalSizes[i]))
-    const totalWeight = shrinkWeights.reduce((s, w) => s + w, 0)
-    if (totalWeight <= 0)
-      return result
-    const overflow = -freeSpace
-    for (let i = 0; i < result.length; i++) {
-      if (shrinkWeights[i] > 0)
-        result[i] = Math.max(0, result[i] - overflow * (shrinkWeights[i] / totalWeight))
-    }
-  }
-
-  return result
-}
-
 function withBounds(
   child: NativeUiCompilerSurfaceNodeProjection,
   bounds: NativeUiSurfaceRect,
@@ -437,5 +288,214 @@ function withBounds(
             : style,
         ]))
       : undefined,
+  }
+}
+
+export interface NativeUiFlowLayout {
+  children: NativeUiCompilerSurfaceNodeProjection[]
+  /** Border-box size. Auto axes are resolved from the content. */
+  width: number
+  height: number
+  /** Content-based minimum border-box width (the CSS min-content size). */
+  minContentWidth: number
+  /** Content-based border-box height. */
+  contentHeight: number
+}
+
+/**
+ * Lay out the flow children of a Row or Column as a single-line CSS flexbox,
+ * or of a Scroll viewport as a vertical block stack. `bounds` is the border
+ * box; an axis marked auto is sized from the content.
+ *
+ * Main sizes follow the CSS "resolve flexible lengths" loop, including the
+ * automatic minimum size of a flex item (its min-content size). Auto cross
+ * sizes stretch unless an alignment is set. A child whose size changes is
+ * laid out again at that size, so text wraps and nested flex items
+ * redistribute as they do in a browser and in Taffy.
+ */
+export function layoutFlow(
+  kind: 'Row' | 'Column' | 'Scroll',
+  bounds: NativeUiSurfaceRect,
+  children: readonly NativeUiCompilerSurfaceNodeProjection[],
+  layout: NativeQssResolvedLayout | undefined,
+  style: NativeQssResolvedStyle | undefined,
+  auto: { width: boolean, height: boolean },
+): NativeUiFlowLayout {
+  const insets = nativeQssBoxInsets(style)
+  const row = kind === 'Row'
+  const stack = kind === 'Scroll'
+  const gap = stack ? 0 : (row ? layout?.columnGap : layout?.rowGap) ?? 0
+  const main = row ? 'width' : 'height'
+  const cross = row ? 'height' : 'width'
+  const mainOffset = (child: NativeUiCompilerSurfaceNodeProjection) => row ? child.bounds.x : child.bounds.y
+  const crossOffset = (child: NativeUiCompilerSurfaceNodeProjection) => row ? child.bounds.y : child.bounds.x
+  const mainMargins = (child: NativeUiCompilerSurfaceNodeProjection) => {
+    const m = marginFor(child)
+    return row ? m.left + m.right : m.top + m.bottom
+  }
+  const crossMargins = (child: NativeUiCompilerSurfaceNodeProjection) => {
+    const m = marginFor(child)
+    return row ? m.top + m.bottom : m.left + m.right
+  }
+  const insetX = insets.left + insets.right
+  const insetY = insets.top + insets.bottom
+  const definiteWidth = auto.width ? undefined : Math.max(0, bounds.width - insetX)
+  const definiteHeight = auto.height ? undefined : Math.max(0, bounds.height - insetY)
+  const contentMain = row ? definiteWidth : definiteHeight
+  const contentCross = row ? definiteHeight : definiteWidth
+
+  // A display: none child occupies nothing; CSS and Taffy give its subtree a
+  // zero box at the container's origin.
+  const items = children.map(child => child.compilerLayout?.displayNone && !child.visible
+    ? collapseAt(child, bounds.x, bounds.y)
+    : child)
+  const flow = items.map((child, index) => ({ child, index })).filter(({ child }) => !outsideFlow(child))
+  const constraints = flow.map(() => ({}) as NativeUiLayoutConstraint)
+  const resize = (slot: number, dimension: 'width' | 'height', size: number) => {
+    const entry = flow[slot]
+    if (entry.child.bounds[dimension] === size)
+      return
+    constraints[slot] = { ...constraints[slot], [dimension]: size }
+    const relayout = entry.child.intrinsic?.relayout
+    entry.child = relayout
+      ? relayout(constraints[slot])
+      : withBounds(entry.child, { ...entry.child.bounds, [dimension]: size })
+  }
+  const stretches = (child: NativeUiCompilerSurfaceNodeProjection) => {
+    const autoCross = row ? child.intrinsic?.autoHeight : child.intrinsic?.autoWidth
+    if (!autoCross)
+      return false
+    return stack || resolveEffectiveAlign(child.compilerLayout?.alignSelf, layout?.alignItems) === undefined
+  }
+  const outerCross = (child: NativeUiCompilerSurfaceNodeProjection) =>
+    crossMargins(child) + crossOffset(child) + child.bounds[cross]
+  const crossExtent = () => contentCross ?? Math.max(0, ...flow.map(({ child }) => outerCross(child)))
+  const stretchCross = () => {
+    const extent = crossExtent()
+    flow.forEach(({ child }, slot) => {
+      if (stretches(child))
+        resize(slot, cross, Math.max(0, extent - crossMargins(child) - crossOffset(child)))
+    })
+  }
+
+  // A column's items take their width first; their heights depend on it.
+  if (!row)
+    stretchCross()
+
+  // Main sizes: flex base size, hypothetical size, then flexible lengths.
+  const outerExtra = flow.map(({ child }) => mainMargins(child) + mainOffset(child))
+  const bases = flow.map(({ child }) => flexBasisMainSize(child, child.bounds[main]))
+  const floors = flow.map(({ child }) => automaticMinimum(child, row))
+  const hypothetical = bases.map((basis, i) => Math.max(basis, floors[i]))
+  const gaps = gap * Math.max(0, flow.length - 1)
+  const sizes = contentMain === undefined || stack
+    ? hypothetical
+    : resolveFlexibleLengths(contentMain - gaps, flow.map(({ child }) => child), bases, hypothetical, floors, outerExtra)
+  sizes.forEach((size, slot) => resize(slot, main, size))
+
+  if (row)
+    stretchCross()
+
+  const outerMain = flow.map(({ child }, i) => outerExtra[i] + child.bounds[main])
+  const usedMain = outerMain.reduce((sum, size) => sum + size, 0) + gaps
+  const mainExtent = contentMain ?? usedMain
+  const crossSize = crossExtent()
+  const { gap: effectiveGap, startOffset } = distributeMainAxis(mainExtent, outerMain, gap, stack ? undefined : layout?.justifyContent)
+
+  const width = (row ? mainExtent : crossSize) + insetX
+  const height = (row ? crossSize : mainExtent) + insetY
+  const origin = { x: bounds.x + insets.left, y: bounds.y + insets.top }
+  let cursor = startOffset
+  flow.forEach(({ child, index }, slot) => {
+    const margin = marginFor(child)
+    const align = stack ? undefined : resolveEffectiveAlign(child.compilerLayout?.alignSelf, layout?.alignItems)
+    const crossStart = alignCrossAxis(crossSize, outerCross(child), align)
+    const position = row
+      ? { x: origin.x + cursor + margin.left + child.bounds.x, y: origin.y + crossStart + margin.top + child.bounds.y }
+      : { x: origin.x + crossStart + margin.left + child.bounds.x, y: origin.y + cursor + margin.top + child.bounds.y }
+    cursor += outerMain[slot] + effectiveGap
+    items[index] = withBounds(child, { ...child.bounds, ...position })
+  })
+
+  const contribution = (child: NativeUiCompilerSurfaceNodeProjection) => {
+    const m = marginFor(child)
+    const own = child.intrinsic?.autoWidth ? child.intrinsic.minContentWidth() : child.bounds.width
+    return m.left + m.right + child.bounds.x + own
+  }
+  const contributions = flow.map(({ child }) => contribution(child))
+  const minContent = row
+    ? contributions.reduce((sum, size) => sum + size, 0) + gaps
+    : Math.max(0, ...contributions)
+  const contentHeight = row ? Math.max(0, ...flow.map(({ child }) => outerCross(child))) : usedMain
+  return { children: items, width, height, minContentWidth: minContent + insetX, contentHeight: contentHeight + insetY }
+}
+
+/** The CSS automatic minimum size of a flex item on the main axis. */
+function automaticMinimum(child: NativeUiCompilerSurfaceNodeProjection, row: boolean): number {
+  const intrinsic = child.intrinsic
+  if (!intrinsic || intrinsic.scrollContainer)
+    return 0
+  if (row)
+    return intrinsic.autoWidth ? intrinsic.minContentWidth() : Math.min(child.bounds.width, intrinsic.minContentWidth())
+  return intrinsic.autoHeight ? child.bounds.height : Math.min(child.bounds.height, intrinsic.contentHeight())
+}
+
+/** CSS Flexbox §9.7: grow or shrink unfrozen items, freezing those clamped by their minimum. */
+function resolveFlexibleLengths(
+  available: number,
+  children: readonly NativeUiCompilerSurfaceNodeProjection[],
+  bases: readonly number[],
+  hypothetical: readonly number[],
+  floors: readonly number[],
+  outerExtra: readonly number[],
+): number[] {
+  const count = children.length
+  const extra = outerExtra.reduce((sum, value) => sum + value, 0)
+  const growing = hypothetical.reduce((sum, size) => sum + size, 0) + extra < available
+  const factor = (i: number) => growing
+    ? Math.max(0, children[i].compilerLayout?.flexGrow ?? 0)
+    : Math.max(0, children[i].compilerLayout?.flexShrink ?? 1)
+  const target = [...hypothetical]
+  const frozen = hypothetical.map((size, i) =>
+    factor(i) === 0 || (growing ? bases[i] > size : bases[i] < size))
+  const freeSpace = () => available - extra - target.reduce((sum, size, i) => sum + (frozen[i] ? size : bases[i]), 0)
+  const initialFree = freeSpace()
+  for (let round = 0; round <= count && frozen.includes(false); round++) {
+    let free = freeSpace()
+    const unfrozen = target.map((_, i) => i).filter(i => !frozen[i])
+    const factors = unfrozen.reduce((sum, i) => sum + factor(i), 0)
+    if (factors < 1 && Math.abs(initialFree * factors) < Math.abs(free))
+      free = initialFree * factors
+    if (growing) {
+      for (const i of unfrozen)
+        target[i] = factors > 0 ? bases[i] + free * factor(i) / factors : bases[i]
+    }
+    else {
+      const scaled = unfrozen.reduce((sum, i) => sum + factor(i) * bases[i], 0)
+      for (const i of unfrozen)
+        target[i] = scaled > 0 ? bases[i] + free * factor(i) * bases[i] / scaled : bases[i]
+    }
+    let violation = 0
+    const clamped = new Map<number, number>()
+    for (const i of unfrozen) {
+      const size = Math.max(target[i], floors[i], 0)
+      clamped.set(i, size - target[i])
+      violation += size - target[i]
+      target[i] = size
+    }
+    for (const i of unfrozen) {
+      const delta = clamped.get(i)!
+      if (violation === 0 || (violation > 0 && delta > 0) || (violation < 0 && delta < 0))
+        frozen[i] = true
+    }
+  }
+  return target
+}
+
+function collapseAt(node: NativeUiCompilerSurfaceNodeProjection, x: number, y: number): NativeUiCompilerSurfaceNodeProjection {
+  return {
+    ...node,
+    bounds: { x, y, width: 0, height: 0 },
+    children: node.children?.map(child => collapseAt(child, x, y)),
   }
 }

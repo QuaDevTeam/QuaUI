@@ -28,10 +28,49 @@ pub enum UiSurfaceNodeKind {
     Spacer,
     Stack,
     Text,
+    TextField,
+    TextArea,
+    Checkbox,
+    Radio,
+    Progress,
+    Label,
     RichText,
     Image,
     Panel,
     Scroll,
+}
+
+impl UiSurfaceNodeKind {
+    /// The wire and TSX component name, such as `"Button"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Box => "Box",
+            Self::Audio => "Audio",
+            Self::Video => "Video",
+            Self::Backdrop => "Backdrop",
+            Self::Button => "Button",
+            Self::Column => "Column",
+            Self::Divider => "Divider",
+            Self::Fragment => "Fragment",
+            Self::Grid => "Grid",
+            Self::Layer => "Layer",
+            Self::Row => "Row",
+            Self::SafeArea => "SafeArea",
+            Self::Spacer => "Spacer",
+            Self::Stack => "Stack",
+            Self::Text => "Text",
+            Self::TextField => "TextField",
+            Self::TextArea => "TextArea",
+            Self::Checkbox => "Checkbox",
+            Self::Radio => "Radio",
+            Self::Progress => "Progress",
+            Self::Label => "Label",
+            Self::RichText => "RichText",
+            Self::Image => "Image",
+            Self::Panel => "Panel",
+            Self::Scroll => "Scroll",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -163,6 +202,16 @@ pub struct UiSurfaceNodeProjection {
     pub video: Option<UiSurfaceMedia>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<UiIntentProjection>,
+    /// Keyboard, pointer and scroll intents beyond activation.
+    #[serde(
+        default,
+        skip_serializing_if = "super::UiSurfaceEventsProjection::is_empty"
+    )]
+    pub events: super::UiSurfaceEventsProjection,
+    /// A label's target, like `<label for>`. Activating the label activates or
+    /// focuses the node with this id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control: Option<UiSurfaceControlProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,6 +263,8 @@ impl UiSurfaceNodeProjection {
             video: None,
             audio: None,
             intent: None,
+            events: Default::default(),
+            label_for: None,
             control: None,
             role: None,
             style: UiSurfaceResolvedStyle::default(),
@@ -246,6 +297,20 @@ impl UiSurfaceNodeProjection {
         let padding = self.style.padding.unwrap_or_default();
         self.padding_box()
             .inset(padding.left, padding.top, padding.right, padding.bottom)
+    }
+
+    /// The text a host paints for this node and whether it is a text field's
+    /// placeholder, which hosts paint in a muted color. An empty field shows
+    /// its placeholder; the host draws the caret.
+    pub fn painted_text(&self) -> Option<(&str, bool)> {
+        let text = match &self.control {
+            Some(UiSurfaceControlProjection::TextField {
+                value, placeholder, ..
+            }) if value.is_empty() => return placeholder.as_deref().map(|p| (p, true)),
+            Some(UiSurfaceControlProjection::TextField { value, .. }) => value.as_str(),
+            _ => self.text.as_deref()?,
+        };
+        (!text.is_empty()).then_some((text, false))
     }
 
     pub fn with_shader(mut self, shader: crate::LayerShader) -> Self {

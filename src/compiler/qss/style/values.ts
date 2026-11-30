@@ -56,9 +56,9 @@ const WHITE_SPACE_VALUES = new Set<NativeQssWhiteSpaceValue>(['normal', 'nowrap'
 const BORDER_STYLE_VALUES = new Set<NativeQssBorderStyleValue>(['none', 'solid', 'dashed'])
 const BOX_SIZING_VALUES = new Set<NativeQssBoxSizingValue>(['border-box', 'content-box'])
 const FONT_STYLE_VALUES = new Set<NativeQssFontStyleValue>(['italic', 'normal'])
-const POSITION_VALUES = new Set<NativeQssPositionValue>(['absolute', 'relative'])
+const POSITION_VALUES = new Set<NativeQssPositionValue>(['absolute', 'fixed', 'relative'])
 const POINTER_EVENTS_VALUES = new Set<NativeQssPointerEventsValue>(['auto', 'none'])
-const ALIGN_ITEMS_VALUES = new Set<NativeQssAlignItemsValue>(['center', 'flex-end', 'flex-start'])
+const ALIGN_ITEMS_VALUES = new Set<NativeQssAlignItemsValue>(['center', 'flex-end', 'flex-start', 'stretch'])
 const JUSTIFY_CONTENT_VALUES = new Set<NativeQssJustifyContentValue>([
   'center',
   'flex-end',
@@ -143,7 +143,8 @@ export function parseNativeQssFilter(value: string): NativeQssFilterValue | unde
   const seen = new Set<string>()
   let cursor = 0
   // Extend pattern to include all supported CSS filter functions.
-  const pattern = /(brightness|saturate|blur|contrast|grayscale|sepia|hue-rotate|invert)\(\s*(\d+(?:\.\d+)?(?:deg|px|%)?)\s*\)/gi
+  // Signs and angle units are parsed per function; only hue-rotate accepts negatives.
+  const pattern = /(brightness|saturate|blur|contrast|grayscale|sepia|hue-rotate|invert)\(\s*(-?\d+(?:\.\d+)?(?:deg|rad|turn|px|%)?)\s*\)/gi
   for (const match of source.matchAll(pattern)) {
     if (source.slice(cursor, match.index).trim() || seen.has(match[1].toLowerCase()))
       return undefined
@@ -976,9 +977,12 @@ export function parseNativeQssOverflow(value: string): boolean | undefined {
 }
 
 export function parseNativeQssFontWeight(value: string): NativeQssFontWeightValue | undefined {
+  // Keywords resolve to their CSS computed weights, as the Rust builder emits.
   const normalized = value.toLowerCase()
-  if (normalized === 'bold' || normalized === 'normal')
-    return normalized
+  if (normalized === 'normal')
+    return 400
+  if (normalized === 'bold')
+    return 700
 
   const number = parseNativeQssInteger(value)
   return number !== undefined ? number : undefined

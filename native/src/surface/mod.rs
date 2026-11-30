@@ -1,4 +1,5 @@
 mod control;
+mod events;
 mod node;
 mod style;
 
@@ -7,6 +8,7 @@ pub use control::{
     UiSurfaceRangeControlPartsProjection, UiSurfaceSelectControlPartsProjection,
     UiSurfaceSwitchControlPartsProjection,
 };
+pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
 pub use node::{
     UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind,
     UiSurfaceNodeProjection, UiSurfaceNodeRect, UiSurfaceNodeStateProjection,

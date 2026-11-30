@@ -1,46 +1,131 @@
-//! Element constructors and modifiers for the most common authoring operations.
-use super::{Element, Kind};
+//! Element constructors and layout, identity and interaction modifiers.
+use super::{Element, IntoElement, Kind, Length, Margin, Pixels};
 use crate::{
     Actions, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
-    UiSurfaceImageProjection, UiSurfaceMedia,
+    UiSurfaceControlProjection, UiSurfaceImageProjection, UiSurfaceMedia,
 };
 use taffy::prelude::*;
+use taffy::style_helpers::evenly_sized_tracks;
 
-/// A plain block box.
-pub fn div(id: impl Into<String>) -> Element {
-    Element::new(id, Kind::Box)
+/// A plain block box. Call `flex`, `flex_row` or `flex_col` to lay out its children.
+pub fn div() -> Element {
+    Element::new(Kind::Box)
 }
 
-pub fn panel(id: impl Into<String>) -> Element {
-    Element::new(id, Kind::Panel)
+pub fn panel() -> Element {
+    Element::new(Kind::Panel)
 }
 
-pub fn row(id: impl Into<String>) -> Element {
-    Element::new(id, Kind::Row)
+/// A horizontal flex container.
+pub fn row() -> Element {
+    Element::new(Kind::Row)
 }
 
-pub fn column(id: impl Into<String>) -> Element {
-    Element::new(id, Kind::Column)
+/// A vertical flex container.
+pub fn column() -> Element {
+    Element::new(Kind::Column)
 }
 
-pub fn grid(id: impl Into<String>) -> Element {
-    Element::new(id, Kind::Grid)
+/// A clipping viewport whose host owns the scroll position. Place content
+/// with `absolute()` and set an initial offset with `scroll_y`.
+pub fn scroll() -> Element {
+    Element::new(Kind::Scroll)
 }
 
-pub fn text(id: impl Into<String>, value: impl Into<String>) -> Element {
-    let mut element = Element::new(id, Kind::Text);
+/// A grid container. Set its tracks with `grid_cols` and `grid_rows`.
+pub fn grid() -> Element {
+    Element::new(Kind::Grid)
+}
+
+pub fn text(value: impl Into<String>) -> Element {
+    let mut element = Element::new(Kind::Text);
     element.node.text = Some(value.into());
     element
 }
 
-pub fn button(id: impl Into<String>, label: impl Into<String>) -> Element {
-    let mut element = Element::new(id, Kind::Button);
+pub fn button(label: impl Into<String>) -> Element {
+    let mut element = Element::new(Kind::Button);
     element.node.text = Some(label.into());
     element
 }
 
-pub fn image(id: impl Into<String>, asset: impl Into<String>) -> Element {
-    let mut element = Element::new(id, Kind::Image);
+/// A single-line text entry showing `value` from application state. Update
+/// the state from [`on_change`](Element::on_change), whose intent carries the
+/// edited text in [`Intent::value`](crate::UiIntentProjection::value).
+pub fn text_field(value: impl Into<String>) -> Element {
+    text_entry(Kind::TextField, value.into(), false)
+}
+
+/// A multi-line text entry, like `<textarea>`. Enter inserts a line break and
+/// [`on_change`](Element::on_change) reports each edit.
+pub fn text_area(value: impl Into<String>) -> Element {
+    text_entry(Kind::TextArea, value.into(), true)
+}
+
+fn text_entry(kind: Kind, value: String, multiline: bool) -> Element {
+    let mut element = Element::new(kind);
+    element.node.control = Some(UiSurfaceControlProjection::TextField {
+        value,
+        placeholder: None,
+        max_length: None,
+        multiline,
+        change: None,
+        submit: None,
+    });
+    element
+}
+
+/// A checkbox showing `checked` from application state, like
+/// `<input type="checkbox">`. Style it as any box: the check mark is painted in
+/// `text_color` inside the content box, so padding sizes it, and
+/// [`checked`](Element::checked) restyles the checked state.
+pub fn checkbox(checked: bool) -> Element {
+    let mut element = Element::new(Kind::Checkbox);
+    element.node.control = Some(UiSurfaceControlProjection::Checkbox {
+        checked,
+        indeterminate: false,
+        change: None,
+    });
+    element
+}
+
+/// A radio button showing `checked` from application state, like
+/// `<input type="radio">`. Group radios with [`name`](Element::name). A checked
+/// radio paints a dot in `text_color` filling its content box.
+pub fn radio(checked: bool) -> Element {
+    let mut element = Element::new(Kind::Radio);
+    element.node.control = Some(UiSurfaceControlProjection::Radio {
+        checked,
+        name: None,
+        change: None,
+    });
+    element
+}
+
+/// A progress bar, like `<progress>`, filling `value / max` of its content box
+/// in `text_color`. Use [`indeterminate`](Element::indeterminate) when the
+/// amount is unknown.
+pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element {
+    let max = Some(max.into()).filter(|max| *max > 0.0 && max.is_finite());
+    let mut element = Element::new(Kind::Progress);
+    element.node.control = Some(UiSurfaceControlProjection::Progress {
+        value: Some(value.into()),
+        max: max.unwrap_or(1.0),
+    });
+    element
+}
+
+/// Text that activates or focuses another control, like `<label>`. Name the
+/// control with [`for_id`](Element::for_id).
+pub fn label(text: impl Into<String>) -> Element {
+    let mut element = Element::new(Kind::Label);
+    element.node.text = Some(text.into());
+    element
+}
+
+/// An image resolved by the host from its asset name.
+pub fn image(asset: impl Into<String>) -> Element {
+    let mut element = Element::new(Kind::Image);
     element.node.image = Some(UiSurfaceImageProjection::new(asset));
     element
 }
@@ -62,113 +147,82 @@ impl MediaSource for UiSurfaceMedia {
     }
 }
 
-pub fn audio(id: impl Into<String>, source: impl MediaSource) -> Element {
-    let mut element = Element::new(id, Kind::Audio);
+/// A host-owned audio player. Give it an `id` so the host keeps the same player across updates.
+pub fn audio(source: impl MediaSource) -> Element {
+    let mut element = Element::new(Kind::Audio);
     element.node.audio = Some(source.into_media("audio"));
     element
 }
 
-pub fn video(id: impl Into<String>, source: impl MediaSource) -> Element {
-    let mut element = Element::new(id, Kind::Video);
+/// A host-owned video player. Give it an `id` so the host keeps the same player across updates.
+pub fn video(source: impl MediaSource) -> Element {
+    let mut element = Element::new(Kind::Video);
     element.node.video = Some(source.into_media("video"));
     element
 }
 
+/// Identity, structure and interaction.
 impl Element {
-    pub fn child(mut self, child: Element) -> Self {
-        self.children.push(child);
+    /// A stable id, unique within the surface. Hosts keep focus, players and
+    /// other transient state for an id across updates.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.node.id = id.into();
         self
     }
 
-    /// Append elements in iteration order, including any children already added.
-    pub fn children(mut self, children: impl IntoIterator<Item = Element>) -> Self {
-        self.children.extend(children);
+    /// Identify one item of a list as `Kind:key`, like a JSX `key`.
+    pub fn key(self, key: impl std::fmt::Display) -> Self {
+        let id = format!("{}:{key}", self.kind_name());
+        self.id(id)
+    }
+
+    /// Append an element or a string, which becomes a text element.
+    pub fn child(mut self, child: impl IntoElement) -> Self {
+        self.children.push(child.into_element());
         self
     }
 
-    pub fn width(mut self, width: f32) -> Self {
-        self.layout.size.width = length(width);
+    /// Append elements or strings in iteration order.
+    pub fn children<I>(mut self, children: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: IntoElement,
+    {
+        self.children
+            .extend(children.into_iter().map(IntoElement::into_element));
         self
     }
 
-    pub fn height(mut self, height: f32) -> Self {
-        self.layout.size.height = length(height);
+    /// A string emits a `ui/intent` action. Pass `action(name).param(..)` to add parameters.
+    pub fn on_click(mut self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.node.intent = Some(intent.into());
         self
     }
 
-    /// Width and height in logical pixels, using CSS content-box sizing by default.
-    pub fn size(self, width: f32, height: f32) -> Self {
-        self.width(width).height(height)
-    }
-
-    pub fn border_box(mut self) -> Self {
-        self.layout.box_sizing = BoxSizing::BorderBox;
+    /// Bind a local callback, named by the element id. An element without an id
+    /// receives one from `actions`. The application dispatches intents after input.
+    pub fn on_click_with<'a>(
+        mut self,
+        actions: &mut Actions<'a>,
+        mut handler: impl FnMut() + 'a,
+    ) -> Self {
+        if self.node.id.is_empty() {
+            self.node.id = actions.next_name();
+        }
+        self.node.intent = Some(actions.bind(self.node.id.as_str(), move |_| handler()));
         self
     }
 
-    pub fn padding(mut self, inset: f32) -> Self {
-        self.layout.padding = length(inset);
+    /// Report a toggle button's state to assistive technology, as `aria-pressed`.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .pressed = Some(pressed);
         self
     }
 
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.layout.gap = length(gap);
-        self
-    }
-
-    /// Center the children on both axes of a flex container.
-    pub fn center(mut self) -> Self {
-        self.layout.justify_content = Some(JustifyContent::Center);
-        self.layout.align_items = Some(AlignItems::Center);
-        self
-    }
-
-    /// Position the top left corner relative to the containing padding box.
-    pub fn absolute(mut self, left: f32, top: f32) -> Self {
-        self.layout.position = Position::Absolute;
-        self.layout.inset.left = length(left);
-        self.layout.inset.top = length(top);
-        self
-    }
-
-    pub fn bg(mut self, color: impl Into<String>) -> Self {
-        self.node.style = self.node.style.bg(color);
-        self
-    }
-
-    pub fn color(mut self, color: impl Into<String>) -> Self {
-        self.node.style = self.node.style.color(color);
-        self
-    }
-
-    pub fn font_size(mut self, size: f64) -> Self {
-        self.node.style = self.node.style.font_size(size);
-        self
-    }
-
-    pub fn rounded(mut self, radius: f64) -> Self {
-        self.node.style = self.node.style.rounded(radius);
-        self
-    }
-
-    /// Set a solid border on all four edges.
-    pub fn border(mut self, width: f32) -> Self {
-        self.layout.border = length(width);
-        self.node.style.border_style = Some(UiSurfaceBorderStyleProjection::Solid);
-        self.node.style.border_width = Some(width.into());
-        self
-    }
-
-    pub fn border_color(mut self, color: impl Into<String>) -> Self {
-        self.node.style = self.node.style.border_color(color);
-        self
-    }
-
-    pub fn opacity(mut self, opacity: f32) -> Self {
-        self.node.style = self.node.style.opacity(opacity);
-        self
-    }
-
+    /// Keep the layout but skip activation and interactive styles.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.node
             .accessibility
@@ -177,6 +231,28 @@ impl Element {
         self
     }
 
+    /// The accessible name, such as the alternative text of an image.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .label = Some(label.into());
+        self
+    }
+
+    /// The vertical scroll offset a host applies to a [`scroll`] viewport.
+    pub fn scroll_y(mut self, offset: impl Into<f64>) -> Self {
+        self.node.scroll_offset_y = offset.into();
+        self
+    }
+
+    /// The horizontal scroll offset a host applies to a [`scroll`] viewport.
+    pub fn scroll_x(mut self, offset: impl Into<f64>) -> Self {
+        self.node.scroll_offset_x = offset.into();
+        self
+    }
+
+    /// A CSS stack level. `z_index(0)` explicitly creates a stacking context.
     pub fn z_index(mut self, level: i32) -> Self {
         self.node = self.node.with_z_index(level);
         self
@@ -186,29 +262,512 @@ impl Element {
         self.node = self.node.with_shader(shader);
         self
     }
+}
 
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.node
-            .accessibility
-            .get_or_insert_with(Default::default)
-            .label = Some(label.into());
+/// Box layout. Numbers are logical pixels; `relative(0.5)` is 50% and `auto()` is CSS `auto`.
+impl Element {
+    pub fn w(mut self, width: impl Into<Length>) -> Self {
+        self.layout.size.width = width.into().into();
         self
     }
 
-    /// Bind a local callback using the element ID as its action name.
-    /// The application owns the binding and dispatches intents after input.
-    pub fn on_click_with<'a>(
+    pub fn h(mut self, height: impl Into<Length>) -> Self {
+        self.layout.size.height = height.into().into();
+        self
+    }
+
+    pub fn size(self, width: impl Into<Length>, height: impl Into<Length>) -> Self {
+        self.w(width).h(height)
+    }
+
+    pub fn w_full(self) -> Self {
+        self.w(super::relative(1.0))
+    }
+
+    pub fn h_full(self) -> Self {
+        self.h(super::relative(1.0))
+    }
+
+    pub fn size_full(self) -> Self {
+        self.w_full().h_full()
+    }
+
+    pub fn min_w(mut self, width: impl Into<Length>) -> Self {
+        self.layout.min_size.width = width.into().into();
+        self
+    }
+
+    pub fn min_h(mut self, height: impl Into<Length>) -> Self {
+        self.layout.min_size.height = height.into().into();
+        self
+    }
+
+    pub fn max_w(mut self, width: impl Into<Length>) -> Self {
+        self.layout.max_size.width = width.into().into();
+        self
+    }
+
+    pub fn max_h(mut self, height: impl Into<Length>) -> Self {
+        self.layout.max_size.height = height.into().into();
+        self
+    }
+
+    /// Include padding and border in `w` and `h`. Elements use CSS content-box sizing by default.
+    pub fn border_box(mut self) -> Self {
+        self.layout.box_sizing = BoxSizing::BorderBox;
+        self
+    }
+
+    /// Padding on all four edges.
+    pub fn p(self, inset: impl Into<Pixels>) -> Self {
+        let inset = inset.into();
+        self.px(inset).py(inset)
+    }
+
+    /// Left and right padding.
+    pub fn px(self, inset: impl Into<Pixels>) -> Self {
+        let inset = inset.into();
+        self.pl(inset).pr(inset)
+    }
+
+    /// Top and bottom padding.
+    pub fn py(self, inset: impl Into<Pixels>) -> Self {
+        let inset = inset.into();
+        self.pt(inset).pb(inset)
+    }
+
+    pub fn pt(mut self, inset: impl Into<Pixels>) -> Self {
+        self.layout.padding.top = inset.into().into();
+        self
+    }
+
+    pub fn pr(mut self, inset: impl Into<Pixels>) -> Self {
+        self.layout.padding.right = inset.into().into();
+        self
+    }
+
+    pub fn pb(mut self, inset: impl Into<Pixels>) -> Self {
+        self.layout.padding.bottom = inset.into().into();
+        self
+    }
+
+    pub fn pl(mut self, inset: impl Into<Pixels>) -> Self {
+        self.layout.padding.left = inset.into().into();
+        self
+    }
+
+    /// Margin on all four edges. `mx(auto())` centers a sized block horizontally.
+    pub fn m(self, margin: impl Into<Margin>) -> Self {
+        let margin = margin.into();
+        self.mx(margin).my(margin)
+    }
+
+    pub fn mx(self, margin: impl Into<Margin>) -> Self {
+        let margin = margin.into();
+        self.ml(margin).mr(margin)
+    }
+
+    pub fn my(self, margin: impl Into<Margin>) -> Self {
+        let margin = margin.into();
+        self.mt(margin).mb(margin)
+    }
+
+    pub fn mt(mut self, margin: impl Into<Margin>) -> Self {
+        self.layout.margin.top = margin.into().into();
+        self
+    }
+
+    pub fn mr(mut self, margin: impl Into<Margin>) -> Self {
+        self.layout.margin.right = margin.into().into();
+        self
+    }
+
+    pub fn mb(mut self, margin: impl Into<Margin>) -> Self {
+        self.layout.margin.bottom = margin.into().into();
+        self
+    }
+
+    pub fn ml(mut self, margin: impl Into<Margin>) -> Self {
+        self.layout.margin.left = margin.into().into();
+        self
+    }
+
+    /// A solid border of the same width on all four edges.
+    pub fn border(mut self, width: impl Into<f64>) -> Self {
+        let width = width.into();
+        self.layout.border = length(width as f32);
+        self.node.style.border_style = Some(UiSurfaceBorderStyleProjection::Solid);
+        self.node.style.border_width = Some(width);
+        self
+    }
+
+    /// Space between adjacent flex items or grid tracks on both axes.
+    pub fn gap(self, gap: impl Into<Pixels>) -> Self {
+        let gap = gap.into();
+        self.gap_x(gap).gap_y(gap)
+    }
+
+    /// Space between columns.
+    pub fn gap_x(mut self, gap: impl Into<Pixels>) -> Self {
+        self.layout.gap.width = gap.into().into();
+        self
+    }
+
+    /// Space between rows.
+    pub fn gap_y(mut self, gap: impl Into<Pixels>) -> Self {
+        self.layout.gap.height = gap.into().into();
+        self
+    }
+}
+
+/// Flex, grid and positioning.
+impl Element {
+    /// Lay out children with flexbox, in a row unless `flex_col` is set.
+    pub fn flex(mut self) -> Self {
+        self.layout.display = Display::Flex;
+        self
+    }
+
+    pub fn flex_row(mut self) -> Self {
+        self.layout.flex_direction = FlexDirection::Row;
+        self.flex()
+    }
+
+    pub fn flex_col(mut self) -> Self {
+        self.layout.flex_direction = FlexDirection::Column;
+        self.flex()
+    }
+
+    pub fn flex_wrap(mut self) -> Self {
+        self.layout.flex_wrap = FlexWrap::Wrap;
+        self
+    }
+
+    /// Grow and shrink from a zero basis, sharing the free space with other `flex_1` items.
+    pub fn flex_1(mut self) -> Self {
+        self.layout.flex_grow = 1.0;
+        self.layout.flex_shrink = 1.0;
+        self.layout.flex_basis = Dimension::percent(0.0);
+        self
+    }
+
+    pub fn flex_grow(mut self) -> Self {
+        self.layout.flex_grow = 1.0;
+        self
+    }
+
+    /// CSS `flex-grow: n`: this item's share of free space.
+    pub fn grow(mut self, factor: impl Into<f64>) -> Self {
+        self.layout.flex_grow = factor.into().max(0.0) as f32;
+        self
+    }
+
+    /// CSS `flex-shrink: n`: this item's share of overflow. Items shrink by 1 by default.
+    pub fn shrink(mut self, factor: impl Into<f64>) -> Self {
+        self.layout.flex_shrink = factor.into().max(0.0) as f32;
+        self
+    }
+
+    /// CSS `flex: auto`: grow and shrink from the item's own size.
+    pub fn flex_auto(mut self) -> Self {
+        self.layout.flex_grow = 1.0;
+        self.layout.flex_shrink = 1.0;
+        self.layout.flex_basis = Dimension::auto();
+        self
+    }
+
+    /// CSS `flex: none`: keep the item's own size.
+    pub fn flex_none(mut self) -> Self {
+        self.layout.flex_grow = 0.0;
+        self.layout.flex_shrink = 0.0;
+        self.layout.flex_basis = Dimension::auto();
+        self
+    }
+
+    pub fn flex_shrink_0(mut self) -> Self {
+        self.layout.flex_shrink = 0.0;
+        self
+    }
+
+    /// The main-axis size before free space is shared, as CSS `flex-basis`.
+    pub fn flex_basis(mut self, basis: impl Into<Length>) -> Self {
+        self.layout.flex_basis = basis.into().into();
+        self
+    }
+
+    /// Align this item to the start of the cross axis, as CSS `align-self`.
+    pub fn self_start(mut self) -> Self {
+        self.layout.align_self = Some(AlignSelf::FlexStart);
+        self
+    }
+
+    pub fn self_center(mut self) -> Self {
+        self.layout.align_self = Some(AlignSelf::Center);
+        self
+    }
+
+    pub fn self_end(mut self) -> Self {
+        self.layout.align_self = Some(AlignSelf::FlexEnd);
+        self
+    }
+
+    /// Stretch this item across the cross axis when it has no size there (the default).
+    pub fn self_stretch(mut self) -> Self {
+        self.layout.align_self = Some(AlignSelf::Stretch);
+        self
+    }
+
+    pub fn items_start(mut self) -> Self {
+        self.layout.align_items = Some(AlignItems::FlexStart);
+        self
+    }
+
+    pub fn items_center(mut self) -> Self {
+        self.layout.align_items = Some(AlignItems::Center);
+        self
+    }
+
+    pub fn items_end(mut self) -> Self {
+        self.layout.align_items = Some(AlignItems::FlexEnd);
+        self
+    }
+
+    /// Stretch children without a cross-axis size across each line (the default).
+    pub fn items_stretch(mut self) -> Self {
+        self.layout.align_items = Some(AlignItems::Stretch);
+        self
+    }
+
+    pub fn justify_start(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::FlexStart);
+        self
+    }
+
+    pub fn justify_center(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::Center);
+        self
+    }
+
+    pub fn justify_end(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::FlexEnd);
+        self
+    }
+
+    pub fn justify_between(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::SpaceBetween);
+        self
+    }
+
+    pub fn justify_around(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::SpaceAround);
+        self
+    }
+
+    pub fn justify_evenly(mut self) -> Self {
+        self.layout.justify_content = Some(JustifyContent::SpaceEvenly);
+        self
+    }
+
+    /// Equal-width grid columns.
+    pub fn grid_cols(mut self, count: u16) -> Self {
+        self.layout.display = Display::Grid;
+        self.layout.grid_template_columns = evenly_sized_tracks(count);
+        self
+    }
+
+    /// Equal-height grid rows.
+    pub fn grid_rows(mut self, count: u16) -> Self {
+        self.layout.display = Display::Grid;
+        self.layout.grid_template_rows = evenly_sized_tracks(count);
+        self
+    }
+
+    pub fn relative(mut self) -> Self {
+        self.layout.position = Position::Relative;
+        self
+    }
+
+    /// Remove from flow and place with `top`, `right`, `bottom` and `left`
+    /// against the containing padding box.
+    pub fn absolute(mut self) -> Self {
+        self.layout.position = Position::Absolute;
+        self
+    }
+
+    pub fn top(mut self, offset: impl Into<Length>) -> Self {
+        self.layout.inset.top = offset.into().into();
+        self
+    }
+
+    pub fn right(mut self, offset: impl Into<Length>) -> Self {
+        self.layout.inset.right = offset.into().into();
+        self
+    }
+
+    pub fn bottom(mut self, offset: impl Into<Length>) -> Self {
+        self.layout.inset.bottom = offset.into().into();
+        self
+    }
+
+    pub fn left(mut self, offset: impl Into<Length>) -> Self {
+        self.layout.inset.left = offset.into().into();
+        self
+    }
+
+    /// The same offset on all four edges. `absolute().inset(0)` covers the containing block.
+    pub fn inset(self, offset: impl Into<Length>) -> Self {
+        let offset = offset.into();
+        self.top(offset).right(offset).bottom(offset).left(offset)
+    }
+
+    /// Remove from layout and paint, as CSS `display: none`.
+    pub fn hidden(mut self) -> Self {
+        self.layout.display = Display::None;
+        self
+    }
+
+    /// Keep the layout space but skip paint, as CSS `visibility: hidden`.
+    pub fn invisible(mut self) -> Self {
+        self.node.visible = false;
+        self
+    }
+
+    /// Clip descendants to the padding box.
+    pub fn overflow_hidden(mut self) -> Self {
+        self.node.clip_children = true;
+        self
+    }
+}
+
+/// Text field content and actions. These apply to elements made by [`text_field`].
+impl Element {
+    fn field(&mut self) -> Option<&mut UiSurfaceControlProjection> {
+        self.node
+            .control
+            .as_mut()
+            .filter(|control| matches!(control, UiSurfaceControlProjection::TextField { .. }))
+    }
+
+    /// Text shown while the field is empty.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        if let Some(UiSurfaceControlProjection::TextField { placeholder, .. }) = self.field() {
+            *placeholder = Some(text.into());
+        }
+        self
+    }
+
+    /// The longest accepted value, in Unicode scalar values.
+    pub fn max_length(mut self, length: u32) -> Self {
+        if let Some(UiSurfaceControlProjection::TextField { max_length, .. }) = self.field() {
+            *max_length = Some(length);
+        }
+        self
+    }
+
+    /// Emit an action after each edit. The host adds the edited text as `value`.
+    /// For a checkbox or radio, the host adds the requested state as `checked`.
+    pub fn on_change(mut self, intent: impl Into<UiIntentProjection>) -> Self {
+        if let Some(
+            UiSurfaceControlProjection::TextField { change, .. }
+            | UiSurfaceControlProjection::Checkbox { change, .. }
+            | UiSurfaceControlProjection::Radio { change, .. },
+        ) = self.node.control.as_mut()
+        {
+            *change = Some(intent.into());
+        }
+        self
+    }
+
+    /// Emit an action when Enter is pressed. The host adds the text as `value`.
+    pub fn on_submit(mut self, intent: impl Into<UiIntentProjection>) -> Self {
+        if let Some(UiSurfaceControlProjection::TextField { submit, .. }) = self.field() {
+            *submit = Some(intent.into());
+        }
+        self
+    }
+
+    /// Bind a local callback that receives each edited value, named `{id}:change`.
+    /// An element without an id receives one from `actions`.
+    pub fn on_change_with<'a>(
         mut self,
         actions: &mut Actions<'a>,
-        mut handler: impl FnMut() + 'a,
+        handler: impl FnMut(&str) + 'a,
     ) -> Self {
-        self.node.intent = Some(actions.bind(self.node.id.as_str(), move |_| handler()));
+        let intent = self.bind_text(actions, "change", handler);
+        self.on_change(intent)
+    }
+
+    /// Bind a local callback that receives the value on Enter, named `{id}:submit`.
+    pub fn on_submit_with<'a>(
+        mut self,
+        actions: &mut Actions<'a>,
+        handler: impl FnMut(&str) + 'a,
+    ) -> Self {
+        let intent = self.bind_text(actions, "submit", handler);
+        self.on_submit(intent)
+    }
+
+    fn bind_text<'a>(
+        &mut self,
+        actions: &mut Actions<'a>,
+        event: &str,
+        mut handler: impl FnMut(&str) + 'a,
+    ) -> UiIntentProjection {
+        if self.node.id.is_empty() {
+            self.node.id = actions.next_name();
+        }
+        actions.bind(format!("{}:{event}", self.node.id), move |intent| {
+            handler(intent.value().unwrap_or_default())
+        })
+    }
+}
+
+/// Checkbox, radio, progress and label state.
+impl Element {
+    /// A checkbox shows a dash instead of its check; a progress bar shows no
+    /// fill because its amount is unknown.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        match self.node.control.as_mut() {
+            Some(UiSurfaceControlProjection::Checkbox {
+                indeterminate: dash,
+                ..
+            }) => *dash = indeterminate,
+            Some(UiSurfaceControlProjection::Progress { value, .. }) if indeterminate => {
+                *value = None
+            }
+            _ => {}
+        }
         self
     }
 
-    /// A string emits a `ui/intent` action. Pass a full intent to include metadata.
-    pub fn on_click(mut self, intent: impl Into<UiIntentProjection>) -> Self {
-        self.node.intent = Some(intent.into());
+    /// The group of a radio. Arrow keys move between radios with the same name.
+    pub fn name(mut self, group: impl Into<String>) -> Self {
+        if let Some(UiSurfaceControlProjection::Radio { name, .. }) = self.node.control.as_mut() {
+            *name = Some(group.into());
+        }
         self
+    }
+
+    /// The id of the control a [`label`] activates or focuses.
+    pub fn for_id(mut self, target: impl Into<String>) -> Self {
+        self.node.label_for = Some(target.into());
+        self
+    }
+
+    /// Bind a local callback that receives a checkbox's or radio's requested
+    /// state, named `{id}:change`. An element without an id receives one from `actions`.
+    pub fn on_toggle_with<'a>(
+        mut self,
+        actions: &mut Actions<'a>,
+        mut handler: impl FnMut(bool) + 'a,
+    ) -> Self {
+        if self.node.id.is_empty() {
+            self.node.id = actions.next_name();
+        }
+        let intent = actions.bind(format!("{}:change", self.node.id), move |intent| {
+            let checked = intent.metadata.get("checked").and_then(|v| v.as_bool());
+            handler(checked == Some(true))
+        });
+        self.on_change(intent)
     }
 }

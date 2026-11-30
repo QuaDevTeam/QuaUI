@@ -59,6 +59,30 @@ impl FontFamilyProjection {
     }
 }
 
+impl From<&str> for FontFamilyProjection {
+    fn from(family: &str) -> Self {
+        Self::new([family])
+    }
+}
+
+impl From<String> for FontFamilyProjection {
+    fn from(family: String) -> Self {
+        Self::new([family])
+    }
+}
+
+impl<S: Into<String>, const N: usize> From<[S; N]> for FontFamilyProjection {
+    fn from(families: [S; N]) -> Self {
+        Self::new(families)
+    }
+}
+
+impl<S: Into<String>> From<Vec<S>> for FontFamilyProjection {
+    fn from(families: Vec<S>) -> Self {
+        Self::new(families)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum FontWeightProjection {

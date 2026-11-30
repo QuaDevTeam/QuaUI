@@ -3,13 +3,17 @@ import type {
   BackdropProps,
   BoxProps,
   ButtonProps,
+  CheckboxProps,
   ColumnProps,
   DividerProps,
   GridProps,
   ImageProps,
+  LabelProps,
   LayerProps,
   PanelProps,
+  ProgressProps,
   QuiNode,
+  RadioProps,
   RichTextProps,
   RowProps,
   SafeAreaProps,
@@ -19,6 +23,8 @@ import type {
   SpacerProps,
   StackProps,
   SwitchProps,
+  TextAreaProps,
+  TextFieldProps,
   TextProps,
   VideoProps,
 } from './types.js'
@@ -123,4 +129,29 @@ export function Switch({ class: c, id, show, opacity, selectedIndex, options, pa
 
 export function Select({ class: c, id, show, opacity, selectedIndex, options, parts, ...rest }: SelectProps): QuiNode {
   return createNode('Select', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, undefined)
+}
+
+export function TextField({ class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, onSubmit, ...rest }: TextFieldProps): QuiNode {
+  return createNode('TextField', { class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, onSubmit, ...rest }, undefined)
+}
+
+export function TextArea({ class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, ...rest }: TextAreaProps): QuiNode {
+  return createNode('TextArea', { class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, ...rest }, undefined)
+}
+
+export function Checkbox({ class: c, id, show, opacity, checked, indeterminate, disabled, onChange, ...rest }: CheckboxProps): QuiNode {
+  return createNode('Checkbox', { class: c, id, show, opacity, checked, indeterminate, disabled, onChange, ...rest }, undefined)
+}
+
+export function Radio({ class: c, id, show, opacity, checked, name, disabled, onChange, ...rest }: RadioProps): QuiNode {
+  return createNode('Radio', { class: c, id, show, opacity, checked, name, disabled, onChange, ...rest }, undefined)
+}
+
+export function Progress({ class: c, id, show, opacity, value, max, ...rest }: ProgressProps): QuiNode {
+  return createNode('Progress', { class: c, id, show, opacity, value, max, ...rest }, undefined)
+}
+
+export function Label({ class: c, id, show, opacity, for: target, children, ...rest }: LabelProps): QuiNode {
+  const text = children !== undefined && children !== null ? String(children) : undefined
+  return createNode('Label', { class: c, id, show, opacity, labelFor: target, text, ...rest }, undefined)
 }

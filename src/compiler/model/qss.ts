@@ -99,6 +99,7 @@ export type NativeQssBoxSizingValue
 
 export type NativeQssPositionValue
   = | 'absolute'
+    | 'fixed'
     | 'relative'
 
 export type NativeQssPointerEventsValue
@@ -109,9 +110,12 @@ export type NativeQssAlignItemsValue
   = | 'center'
     | 'flex-end'
     | 'flex-start'
+    | 'stretch'
 
 export type NativeQssJustifyContentValue
-  = | NativeQssAlignItemsValue
+  = | 'center'
+    | 'flex-end'
+    | 'flex-start'
     | 'space-around'
     | 'space-between'
     | 'space-evenly'
@@ -240,6 +244,35 @@ export interface NativeQssResolvedLayout {
   position?: NativeQssPositionValue
   rowGap?: number
   transform?: NativeQssTransformValue
+  flexWrap?: 'nowrap' | 'wrap'
+  /** Equal `1fr` tracks from grid-template-columns / grid-template-rows. */
+  gridColumns?: number
+  gridRows?: number
+  /** Border-box limits in logical px. */
+  minWidth?: number
+  maxWidth?: number
+  minHeight?: number
+  maxHeight?: number
+  /** Percentage lengths as fractions of the containing block. */
+  percent?: NativeQssPercentLengths
+  /** Padding and border added to a percentage size of a content-box element. */
+  percentInset?: { x: number, y: number }
+  /** Margins set to `auto`. */
+  marginAuto?: Partial<Record<keyof NativeQssEdgeInsetsValue, true>>
+}
+
+export interface NativeQssPercentLengths {
+  width?: number
+  height?: number
+  minWidth?: number
+  maxWidth?: number
+  minHeight?: number
+  maxHeight?: number
+  left?: number
+  top?: number
+  right?: number
+  bottom?: number
+  flexBasis?: number
 }
 
 export interface NativeQssResolvedBounds {

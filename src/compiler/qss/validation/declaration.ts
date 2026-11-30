@@ -52,6 +52,7 @@ import {
   parseNativeQssVisibility,
   parseNativeQssWhiteSpace,
 } from '../style/resolve.js'
+import { parseNativeQssFlexWrap, parseNativeQssGridTemplate, parseNativeQssMargin, parseNativeQssPercent } from '../style/primitives.js'
 
 const UNSUPPORTED_UNIT_PATTERN = /(?:^|[^\w-])-?(?:\d+(?:\.\d+)?|\.\d+)(em|rem|vw|vh|vmin|vmax|dvh|svh|lvh|cm|mm|in|pt|pc)\b/g
 
@@ -125,11 +126,11 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
     case 'align-items':
       return parseNativeQssAlignItems(value)
         ? undefined
-        : 'align-items supports flex-start, center, or flex-end.'
+        : 'align-items supports flex-start, center, flex-end, or stretch.'
     case 'align-self':
       return parseNativeQssAlignSelf(value)
         ? undefined
-        : 'align-self supports auto, flex-start, center, or flex-end.'
+        : 'align-self supports auto, flex-start, center, flex-end, or stretch.'
     case 'flex-grow':
       return parseNativeQssFlexGrow(value) !== undefined
         ? undefined
@@ -139,9 +140,18 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
         ? undefined
         : 'flex-shrink must be a non-negative number.'
     case 'flex-basis':
-      return parseNativeQssFlexBasis(value) !== undefined
+      return parseNativeQssFlexBasis(value) !== undefined || parseNativeQssPercent(value) !== undefined
         ? undefined
-        : 'flex-basis supports auto or a non-negative logical px or unitless number.'
+        : 'flex-basis supports auto, a percentage, or a non-negative logical px or unitless number.'
+    case 'flex-wrap':
+      return parseNativeQssFlexWrap(value)
+        ? undefined
+        : 'flex-wrap supports nowrap or wrap.'
+    case 'grid-template-columns':
+    case 'grid-template-rows':
+      return parseNativeQssGridTemplate(value) !== undefined
+        ? undefined
+        : `${declaration.name} supports equal tracks: repeat(N, 1fr) or 1fr 1fr ….`
     case 'background-color':
     case 'border-color':
     case 'border-top-color':
@@ -187,42 +197,56 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
         ? undefined
         : 'gap supports one or two non-negative logical px or unitless numbers.'
     case 'border-radius':
+    case 'border-top-left-radius':
+    case 'border-top-right-radius':
+    case 'border-bottom-right-radius':
+    case 'border-bottom-left-radius':
     case 'border-width':
     case 'border-top-width':
     case 'border-right-width':
     case 'border-bottom-width':
     case 'border-left-width':
     case 'font-size':
-    case 'height':
     case 'line-height':
+      return parseNativeQssLogicalNumber(value) !== undefined
+        ? undefined
+        : `${declaration.name} must be a non-negative logical px or unitless number.`
+    case 'height':
     case 'max-height':
     case 'max-width':
     case 'min-height':
     case 'min-width':
     case 'width':
-      return parseNativeQssLogicalNumber(value) !== undefined
+      return parseNativeQssLogicalNumber(value) !== undefined || parseNativeQssPercent(value) !== undefined
         ? undefined
-        : `${declaration.name} must be a non-negative logical px or unitless number.`
+        : `${declaration.name} must be a non-negative logical px, unitless number, or percentage.`
     case 'bottom':
     case 'right':
-      return parseNativeQssLogicalNumber(value) !== undefined
+      return parseNativeQssLogicalNumber(value) !== undefined || parseNativeQssPercent(value, true) !== undefined
         ? undefined
-        : `${declaration.name} must be a non-negative logical px or unitless inset.`
+        : `${declaration.name} must be a non-negative logical px or unitless inset, or a percentage.`
     case 'inset':
-      return parseNativeQssEdgeInsets(value) !== undefined
+      return parseNativeQssEdgeInsets(value) !== undefined || parseNativeQssPercent(value, true) !== undefined
         ? undefined
-        : 'inset supports one to four non-negative logical px or unitless numbers.'
+        : 'inset supports one to four non-negative logical px or unitless numbers, or one percentage.'
     case 'justify-content':
       return parseNativeQssJustifyContent(value)
         ? undefined
         : 'justify-content supports flex-start, center, flex-end, space-between, space-around, or space-evenly.'
     case 'margin':
-      return parseNativeQssEdgeInsets(value) !== undefined
+      return parseNativeQssMargin(value) !== undefined
         ? undefined
-        : 'margin supports one to four non-negative logical px or unitless numbers.'
+        : 'margin supports one to four non-negative logical px, unitless numbers, or auto.'
+    case 'margin-bottom':
+    case 'margin-left':
+    case 'margin-right':
+    case 'margin-top':
+      return parseNativeQssLogicalNumber(value) !== undefined || value.toLowerCase() === 'auto'
+        ? undefined
+        : `${declaration.name} must be a non-negative logical px or unitless number, or auto.`
     case 'left':
     case 'top':
-      return parseNativeQssCoordinateNumber(value) !== undefined
+      return parseNativeQssCoordinateNumber(value) !== undefined || parseNativeQssPercent(value, true) !== undefined
         ? undefined
         : `${declaration.name} must be a finite logical px or unitless coordinate.`
     case 'display':
@@ -268,15 +292,11 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
     case 'position':
       return parseNativeQssPosition(value) !== undefined
         ? undefined
-        : 'position supports relative or absolute in native QSS static layout.'
+        : 'position supports relative, absolute, or fixed (stage coordinates).'
     case 'padding-bottom':
     case 'padding-left':
     case 'padding-right':
     case 'padding-top':
-    case 'margin-bottom':
-    case 'margin-left':
-    case 'margin-right':
-    case 'margin-top':
     case 'row-gap':
     case 'column-gap':
       return parseNativeQssLogicalNumber(value) !== undefined

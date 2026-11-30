@@ -1,6 +1,10 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
+import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
+import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
+
+export type { NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 
 type Point = Pick<Rect, 'x' | 'y'>
 type ImageSize = Partial<Pick<Rect, 'width' | 'height'>>
@@ -11,6 +15,11 @@ export interface ScenePaintHost<Handle> {
   setNodeTransform: (handle: Handle, transform: Partial<Rect> & { zIndex?: number, opacity?: number, clip?: Rect }) => void
   setNodeBoxStyle?: (handle: Handle, style: Style & { shape?: 'chevron-down' }) => void
   setNodeColor?: (handle: Handle, color?: string) => void
+  /**
+   * A checkbox's check or dash, a radio's dot or a progress fill, in the
+   * node's local coordinates and `color`. Called with no mark to clear it.
+   */
+  setNodeIndicator?: (handle: Handle, mark: NativeUiSurfaceIndicator | undefined, color: string) => void
   setNodeText: (handle: Handle, text: string, style: {
     fontSize: number
     fontFamily: string
@@ -21,6 +30,8 @@ export interface ScenePaintHost<Handle> {
     fontWeight?: Style['fontWeight']
     padding?: Style['padding']
     verticalAlign: 'center' | 'top'
+    /** An empty text field's placeholder. Hosts paint it in a muted color. */
+    placeholder?: boolean
   }) => void
 }
 
@@ -45,8 +56,11 @@ export function paintSceneNode<Handle>(
     nodes.setNodeBoxStyle(handle, { ...style, ...(node.role === 'ui-select-chevron-down' ? { shape: 'chevron-down' as const } : {}) })
   else
     nodes.setNodeColor?.(handle, style.backgroundColor)
-  if (node.text) {
-    nodes.setNodeText(handle, node.text, {
+  // A text field paints its value, or its placeholder while empty. The host owns the caret.
+  const field = node.control?.kind === 'textField' ? node.control : undefined
+  const text = field ? field.value || field.placeholder : node.text
+  if (text) {
+    nodes.setNodeText(handle, text, {
       fontSize: style.fontSize ?? 24,
       fontFamily: style.fontFamily?.join(',') ?? 'Noto Sans',
       color: style.color ?? '#ffffff',
@@ -55,8 +69,16 @@ export function paintSceneNode<Handle>(
       letterSpacing: style.letterSpacing,
       fontWeight: style.fontWeight,
       padding: style.padding,
-      verticalAlign: node.kind === 'Button' || (bounds.height <= (style.lineHeight ?? 0) * 1.1 && !node.text.includes('\n')) ? 'center' : 'top',
+      verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (bounds.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
+      ...(field && !field.value ? { placeholder: true } : {}),
     })
+  }
+  if (nodes.setNodeIndicator && node.control && ['checkbox', 'radio', 'progress'].includes(node.control.kind)) {
+    const mark = nativeUiSurfaceIndicator(node, bounds, style)
+    const local = (rect: Rect) => ({ ...rect, x: rect.x - bounds.x, y: rect.y - bounds.y })
+    nodes.setNodeIndicator(handle, mark && (mark.kind === 'check'
+      ? { ...mark, points: mark.points.map(([x, y]) => [x - bounds.x, y - bounds.y] as [number, number]) }
+      : { ...mark, rect: local(mark.rect) }), style.color ?? '#ffffff')
   }
   return style
 }
@@ -73,33 +95,7 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
 }
 
 function createsContext(node: Node) {
-  return node.zIndex !== undefined || node.stackingContext || node.kind === 'Layer'
-    || (node.opacity ?? 1) * (node.style?.opacity ?? 1) < 1
-    || !!(node.style?.filter || node.style?.backdropFilter || node.style?.rotateDeg !== undefined)
-}
-
-/** Stable CSS paint levels within each context. A negative child stays above its context background. */
-function paintRanks(root: Node) {
-  const ranks = new Map<Node, number>()
-  function context(node: Node) {
-    ranks.set(node, ranks.size)
-    const participants: Node[] = []
-    function collect(parent: Node) {
-      for (const child of parent.children || []) {
-        if (!child.visible) continue
-        participants.push(child)
-        if (!createsContext(child)) collect(child)
-      }
-    }
-    collect(node)
-    participants.sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
-    for (const child of participants) {
-      if (createsContext(child)) context(child)
-      else ranks.set(child, ranks.size)
-    }
-  }
-  context(root)
-  return ranks
+  return establishesStackingContext(node)
 }
 
 export function sceneMediaBox(node: Node, resource: ImageSize, background = false) {
@@ -124,7 +120,7 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
   root: Node, parent: Handle, options: SceneSurfaceOptions<Handle, Image>, origin: Point = { x: 0, y: 0 },
 ): Promise<void> {
   const { nodes } = options
-  const ranks = paintRanks(root)
+  const ranks = nativeUiPaintOrder(root)
   type Level = { handle: Handle, screen: Point, rank: number }
   // A neutral ancestor cannot trap an explicitly stacked descendant. Move its
   // paint handle to the owning context and carry over ancestor overflow clips.
@@ -132,7 +128,7 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     if (!node.visible)
       return
     const provenance = node.provenance ?? inherited
-    const rank = ranks.get(node)!
+    const rank = ranks.get(node)!.start
     const lifted = !!node.zIndex && parent !== context
     const owner = lifted ? context : parent
     let physicalParent = owner.handle
@@ -193,13 +189,8 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     }
     let offset: Point = { x: 0, y: 0 }
     if (node.kind === 'Scroll') {
-      const extent = { x: 0, y: 0 }
-      for (const child of node.children || []) {
-        if (child.visible) {
-          extent.x = Math.max(extent.x, child.bounds.x + child.bounds.width - node.bounds.x - node.bounds.width)
-          extent.y = Math.max(extent.y, child.bounds.y + child.bounds.height - node.bounds.y - node.bounds.height)
-        }
-      }
+      const metrics = nativeUiNodeScrollMetrics(node)
+      const extent = { x: metrics.maxScrollX, y: metrics.maxScrollY }
       const requested = options.scrollOffset?.(node, extent) ?? { x: node.scrollOffsetX ?? 0, y: node.scrollOffsetY ?? 0 }
       offset = { x: Math.max(0, Math.min(extent.x, requested.x)), y: Math.max(0, Math.min(extent.y, requested.y)) }
     }

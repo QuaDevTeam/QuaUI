@@ -1,0 +1,409 @@
+{
+  "root": {
+    "id": "form",
+    "kind": "Column",
+    "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 240,
+      "height": 220
+    },
+    "visible": true,
+    "style": {
+      "padding": {
+        "top": 8,
+        "right": 8,
+        "bottom": 8,
+        "left": 8
+      }
+    },
+    "children": [
+      {
+        "id": "agree-row",
+        "kind": "Row",
+        "bounds": {
+          "x": 8,
+          "y": 8,
+          "width": 224,
+          "height": 24
+        },
+        "visible": true,
+        "children": [
+          {
+            "id": "agree",
+            "kind": "Checkbox",
+            "bounds": {
+              "x": 8,
+              "y": 10,
+              "width": 20,
+              "height": 20
+            },
+            "visible": true,
+            "control": {
+              "kind": "checkbox",
+              "checked": true,
+              "change": {
+                "event": "ui/intent",
+                "action": "agree",
+                "metadata": {
+                  "form": 1
+                }
+              }
+            },
+            "style": {
+              "padding": {
+                "top": 3,
+                "right": 3,
+                "bottom": 3,
+                "left": 3
+              },
+              "borderWidth": 2,
+              "borderStyle": "solid",
+              "borderColor": "#a34161",
+              "borderRadius": 6,
+              "backgroundColor": "#a34161",
+              "color": "#ffffff"
+            },
+            "stateStyles": {
+              "hover": {
+                "bounds": {
+                  "x": 8,
+                  "y": 10,
+                  "width": 20,
+                  "height": 20
+                },
+                "style": {
+                  "padding": {
+                    "top": 3,
+                    "right": 3,
+                    "bottom": 3,
+                    "left": 3
+                  },
+                  "borderWidth": 2,
+                  "borderStyle": "solid",
+                  "borderColor": "#85344f",
+                  "borderRadius": 6,
+                  "backgroundColor": "#a34161",
+                  "color": "#ffffff"
+                }
+              },
+              "focus-visible": {
+                "bounds": {
+                  "x": 8,
+                  "y": 10,
+                  "width": 20,
+                  "height": 20
+                },
+                "style": {
+                  "padding": {
+                    "top": 3,
+                    "right": 3,
+                    "bottom": 3,
+                    "left": 3
+                  },
+                  "borderWidth": 2,
+                  "borderStyle": "solid",
+                  "borderColor": "#573361",
+                  "borderRadius": 6,
+                  "backgroundColor": "#a34161",
+                  "color": "#ffffff"
+                }
+              }
+            }
+          },
+          {
+            "id": "agree-label",
+            "kind": "Label",
+            "labelFor": "agree",
+            "bounds": {
+              "x": 36,
+              "y": 8,
+              "width": 120,
+              "height": 24
+            },
+            "visible": true,
+            "text": "I agree",
+            "style": {
+              "fontSize": 14,
+              "lineHeight": 24,
+              "color": "#3b2a33"
+            }
+          }
+        ]
+      },
+      {
+        "id": "some",
+        "kind": "Checkbox",
+        "bounds": {
+          "x": 8,
+          "y": 40,
+          "width": 20,
+          "height": 20
+        },
+        "visible": true,
+        "control": {
+          "kind": "checkbox",
+          "checked": false,
+          "indeterminate": true,
+          "change": {
+            "event": "ui/intent",
+            "action": "some"
+          }
+        },
+        "style": {
+          "padding": {
+            "top": 3,
+            "right": 3,
+            "bottom": 3,
+            "left": 3
+          },
+          "borderWidth": 2,
+          "borderStyle": "solid",
+          "borderColor": "#cdbcc4",
+          "borderRadius": 6,
+          "backgroundColor": "#ffffff",
+          "color": "#ffffff"
+        },
+        "stateStyles": {
+          "hover": {
+            "bounds": {
+              "x": 8,
+              "y": 40,
+              "width": 20,
+              "height": 20
+            },
+            "style": {
+              "padding": {
+                "top": 3,
+                "right": 3,
+                "bottom": 3,
+                "left": 3
+              },
+              "borderWidth": 2,
+              "borderStyle": "solid",
+              "borderColor": "#85344f",
+              "borderRadius": 6,
+              "backgroundColor": "#ffffff",
+              "color": "#ffffff"
+            }
+          },
+          "focus-visible": {
+            "bounds": {
+              "x": 8,
+              "y": 40,
+              "width": 20,
+              "height": 20
+            },
+            "style": {
+              "padding": {
+                "top": 3,
+                "right": 3,
+                "bottom": 3,
+                "left": 3
+              },
+              "borderWidth": 2,
+              "borderStyle": "solid",
+              "borderColor": "#573361",
+              "borderRadius": 6,
+              "backgroundColor": "#ffffff",
+              "color": "#ffffff"
+            }
+          }
+        }
+      },
+      {
+        "id": "locked",
+        "kind": "Checkbox",
+        "accessibility": {
+          "disabled": true
+        },
+        "bounds": {
+          "x": 8,
+          "y": 68,
+          "width": 20,
+          "height": 20
+        },
+        "visible": true,
+        "control": {
+          "kind": "checkbox",
+          "checked": true,
+          "change": {
+            "event": "ui/intent",
+            "action": "locked"
+          }
+        },
+        "style": {
+          "padding": {
+            "top": 3,
+            "right": 3,
+            "bottom": 3,
+            "left": 3
+          },
+          "borderWidth": 2,
+          "borderStyle": "solid",
+          "borderColor": "#a34161",
+          "borderRadius": 6,
+          "backgroundColor": "#a34161",
+          "color": "#ffffff"
+        }
+      },
+      {
+        "id": "sizes",
+        "kind": "Row",
+        "bounds": {
+          "x": 8,
+          "y": 96,
+          "width": 224,
+          "height": 20
+        },
+        "visible": true,
+        "children": [
+          {
+            "id": "small",
+            "kind": "Radio",
+            "bounds": {
+              "x": 8,
+              "y": 96,
+              "width": 20,
+              "height": 20
+            },
+            "visible": true,
+            "control": {
+              "kind": "radio",
+              "checked": false,
+              "name": "size",
+              "change": {
+                "event": "ui/intent",
+                "action": "size",
+                "metadata": {
+                  "size": "s"
+                }
+              }
+            },
+            "style": {
+              "padding": {
+                "top": 4,
+                "right": 4,
+                "bottom": 4,
+                "left": 4
+              },
+              "borderWidth": 2,
+              "borderStyle": "solid",
+              "borderColor": "#cdbcc4",
+              "borderRadius": 10,
+              "color": "#a34161"
+            }
+          },
+          {
+            "id": "large",
+            "kind": "Radio",
+            "bounds": {
+              "x": 36,
+              "y": 96,
+              "width": 20,
+              "height": 20
+            },
+            "visible": true,
+            "control": {
+              "kind": "radio",
+              "checked": true,
+              "name": "size",
+              "change": {
+                "event": "ui/intent",
+                "action": "size",
+                "metadata": {
+                  "size": "l"
+                }
+              }
+            },
+            "style": {
+              "padding": {
+                "top": 4,
+                "right": 4,
+                "bottom": 4,
+                "left": 4
+              },
+              "borderWidth": 2,
+              "borderStyle": "solid",
+              "borderColor": "#a34161",
+              "borderRadius": 10,
+              "color": "#a34161"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upload",
+        "kind": "Progress",
+        "bounds": {
+          "x": 8,
+          "y": 124,
+          "width": 224,
+          "height": 8
+        },
+        "visible": true,
+        "control": {
+          "kind": "progress",
+          "max": 4,
+          "value": 3
+        },
+        "style": {
+          "borderRadius": 4,
+          "backgroundColor": "#efe6ea",
+          "color": "#a34161"
+        }
+      },
+      {
+        "id": "pending",
+        "kind": "Progress",
+        "bounds": {
+          "x": 8,
+          "y": 140,
+          "width": 224,
+          "height": 8
+        },
+        "visible": true,
+        "control": {
+          "kind": "progress",
+          "max": 1
+        },
+        "style": {
+          "borderRadius": 4,
+          "backgroundColor": "#efe6ea",
+          "color": "#a34161"
+        }
+      },
+      {
+        "id": "notes",
+        "kind": "TextArea",
+        "bounds": {
+          "x": 8,
+          "y": 156,
+          "width": 224,
+          "height": 48
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "Line one\nLine two",
+          "placeholder": "Notes",
+          "maxLength": 500,
+          "multiline": true,
+          "change": {
+            "event": "ui/intent",
+            "action": "notes"
+          }
+        },
+        "style": {
+          "padding": {
+            "top": 6,
+            "right": 6,
+            "bottom": 6,
+            "left": 6
+          },
+          "fontSize": 14
+        }
+      }
+    ]
+  }
+}

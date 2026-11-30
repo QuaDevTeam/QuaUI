@@ -95,7 +95,7 @@ Text#choice-c { width: 50px; }
     ] })
 
     const qss = analyzeQssSource(`
-Button { left: 20px; width: 100px; height: 40px; padding: 5px 10px; border-width: 2px; border-style: solid; }
+Button { position: absolute; left: 20px; width: 100px; height: 40px; padding: 5px 10px; border-width: 2px; border-style: solid; }
 Button.content { top: 20px; box-sizing: content-box; }
 Button.border  { top: 90px; box-sizing: border-box; }
 Button.override { top: 150px; box-sizing: content-box; padding: 10px; border-width: 5px; }

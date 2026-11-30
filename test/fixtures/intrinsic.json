@@ -1,0 +1,561 @@
+{
+  "columnStretchesAndWraps": {
+    "root": {
+      "id": "Column:2",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 48
+          },
+          "visible": true,
+          "text": "Save game now",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "rowShrinksText": {
+    "root": {
+      "id": "Row:2",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 48
+          },
+          "visible": true,
+          "text": "Save game now please",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "rowSharesShrink": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 50,
+            "height": 48
+          },
+          "visible": true,
+          "text": "Save game",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Text:2",
+          "kind": "Text",
+          "bounds": {
+            "x": 50,
+            "y": 0,
+            "width": 50,
+            "height": 48
+          },
+          "visible": true,
+          "text": "Load slot",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "columnFitsContent": {
+    "root": {
+      "id": "Column:3",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 70.796875
+      },
+      "visible": true,
+      "style": {
+        "padding": {
+          "top": 4,
+          "right": 4,
+          "bottom": 4,
+          "left": 4
+        }
+      },
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 4,
+            "y": 4,
+            "width": 112,
+            "height": 24
+          },
+          "visible": true,
+          "text": "Paused",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Button:2",
+          "kind": "Button",
+          "bounds": {
+            "x": 4,
+            "y": 30,
+            "width": 112,
+            "height": 36.796875
+          },
+          "visible": true,
+          "text": "Continue",
+          "style": {
+            "padding": {
+              "bottom": 4,
+              "left": 8,
+              "right": 8,
+              "top": 4
+            }
+          }
+        }
+      ]
+    }
+  },
+  "rowFitsContent": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 28.796875
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "A",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Button:2",
+          "kind": "Button",
+          "bounds": {
+            "x": 16,
+            "y": 0,
+            "width": 40,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "Go",
+          "style": {
+            "padding": {
+              "bottom": 0,
+              "left": 8,
+              "right": 8,
+              "top": 0
+            }
+          }
+        }
+      ]
+    }
+  },
+  "rowCentersItems": {
+    "root": {
+      "id": "Row:4",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 8,
+            "width": 20,
+            "height": 24
+          },
+          "visible": true,
+          "text": "Hi",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 20,
+            "y": 18,
+            "width": 156,
+            "height": 4
+          },
+          "visible": true
+        },
+        {
+          "id": "Button:3",
+          "kind": "Button",
+          "bounds": {
+            "x": 176,
+            "y": 5.6015625,
+            "width": 24,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "OK"
+        }
+      ]
+    }
+  },
+  "rowShrinksNestedColumn": {
+    "root": {
+      "id": "Row:4",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Column:2",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 140,
+            "height": 48
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "Text:1",
+              "kind": "Text",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 140,
+                "height": 48
+              },
+              "visible": true,
+              "text": "one two three four",
+              "style": {
+                "fontSize": 20
+              }
+            }
+          ]
+        },
+        {
+          "id": "Text:3",
+          "kind": "Text",
+          "bounds": {
+            "x": 140,
+            "y": 0,
+            "width": 10,
+            "height": 48
+          },
+          "visible": true,
+          "text": "x",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "rowKeepsMinContent": {
+    "root": {
+      "id": "Row:2",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 30,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 80,
+            "height": 48
+          },
+          "visible": true,
+          "text": "abcdefgh ij",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "scrollStacksChildren": {
+    "root": {
+      "id": "Scroll:4",
+      "kind": "Scroll",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 24
+          },
+          "visible": true,
+          "text": "aa",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Text:2",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 24,
+            "width": 100,
+            "height": 24
+          },
+          "visible": true,
+          "text": "bb",
+          "style": {
+            "fontSize": 20
+          }
+        },
+        {
+          "id": "Text:3",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 48,
+            "width": 100,
+            "height": 24
+          },
+          "visible": true,
+          "text": "cc",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "wideCharactersWrap": {
+    "root": {
+      "id": "Column:2",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 45,
+        "height": 48
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 45,
+            "height": 48
+          },
+          "visible": true,
+          "text": "继续游戏",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "alignSelfAndSpaceEvenly": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 220,
+        "height": 40
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 60,
+            "y": 15,
+            "width": 20,
+            "height": 10
+          },
+          "visible": true
+        },
+        {
+          "id": "Text:2",
+          "kind": "Text",
+          "bounds": {
+            "x": 140,
+            "y": 0,
+            "width": 20,
+            "height": 40
+          },
+          "visible": true,
+          "text": "Hi",
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "flexBasisGrows": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 10
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 110,
+            "height": 10
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 110,
+            "y": 0,
+            "width": 90,
+            "height": 10
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "hiddenChildCollapses": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 40
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visible": false
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 50,
+            "height": 40
+          },
+          "visible": true
+        }
+      ]
+    }
+  }
+}

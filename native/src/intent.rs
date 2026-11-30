@@ -45,6 +45,11 @@ impl UiIntentProjection {
         self.with_metadata(key, value.into())
     }
 
+    /// The text of a text field's `change` or `submit` intent.
+    pub fn value(&self) -> Option<&str> {
+        self.metadata.get("value").and_then(Value::as_str)
+    }
+
     pub fn with_metadata(mut self, key: impl Into<String>, value: Value) -> Self {
         self.metadata.insert(key.into(), value);
         self
@@ -62,6 +67,7 @@ type Handler<'a> = Box<dyn FnMut(&UiIntentProjection) + 'a>;
 #[derive(Default)]
 pub struct Actions<'a> {
     handlers: BTreeMap<String, Handler<'a>>,
+    unnamed: usize,
 }
 
 impl<'a> Actions<'a> {
@@ -78,6 +84,12 @@ impl<'a> Actions<'a> {
         let name = name.into();
         self.handlers.insert(name.clone(), Box::new(handler));
         action(name)
+    }
+
+    /// A fresh action name for a callback bound to an element without an id.
+    pub(crate) fn next_name(&mut self) -> String {
+        self.unnamed += 1;
+        format!("action:{}", self.unnamed)
     }
 
     /// Release a handler when removing a control from a long-lived action table.

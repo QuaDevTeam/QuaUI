@@ -133,6 +133,26 @@ export function pruneUndefinedResolvedNodeStyle(
     paint.borderStyle = 'none'
   style.bounds = clampNativeQssBounds(style.bounds)
   style.bounds = applyNativeQssBoxSizing(style.bounds, style.style, boxSizing)
+  // Layout clamps content-sized boxes, so keep the limits as border-box px.
+  const limits = style.bounds
+  if (limits && (limits.minWidth !== undefined || limits.maxWidth !== undefined
+    || limits.minHeight !== undefined || limits.maxHeight !== undefined)) {
+    style.layout = {
+      ...style.layout,
+      minWidth: limits.minWidth,
+      maxWidth: limits.maxWidth,
+      minHeight: limits.minHeight,
+      maxHeight: limits.maxHeight,
+    }
+  }
+  if (style.layout?.percent && Object.keys(style.layout.percent).length > 0 && boxSizing !== 'border-box') {
+    const insets = nativeQssBoxInsets(style.style)
+    style.layout = { ...style.layout, percentInset: { x: insets.x, y: insets.y } }
+  }
+  if (style.layout?.percent && Object.keys(style.layout.percent).length === 0)
+    delete style.layout.percent
+  if (style.layout?.marginAuto && Object.keys(style.layout.marginAuto).length === 0)
+    delete style.layout.marginAuto
 
   for (const key of Object.keys(style.style) as Array<keyof typeof style.style>) {
     if (style.style[key] === undefined)
@@ -208,6 +228,21 @@ function applyNativeQssBoxSizing(
     ...bounds,
     width: outer(bounds.width, horizontalInset),
     height: outer(bounds.height, verticalInset),
+    minWidth: outer(bounds.minWidth, horizontalInset),
+    maxWidth: outer(bounds.maxWidth, horizontalInset),
+    minHeight: outer(bounds.minHeight, verticalInset),
+    maxHeight: outer(bounds.maxHeight, verticalInset),
+  }
+}
+
+/** Padding plus border on each axis, as box-sizing adds them. */
+function nativeQssBoxInsets(style: NativeQssResolvedStyle): { x: number, y: number } {
+  const padding = style.padding
+  const base = style.borderStyle === 'none' ? 0 : style.borderWidth ?? 0
+  const side = (value: number | undefined) => style.borderStyle === 'none' ? 0 : value ?? base
+  return {
+    x: (padding?.left ?? 0) + (padding?.right ?? 0) + side(style.borderLeftWidth) + side(style.borderRightWidth),
+    y: (padding?.top ?? 0) + (padding?.bottom ?? 0) + side(style.borderTopWidth) + side(style.borderBottomWidth),
   }
 }
 

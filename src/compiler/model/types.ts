@@ -191,17 +191,22 @@ export type {
 
 export type {
   NativePackageProvenance,
+  NativeUiSurfaceCheckboxControlProjection,
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
+  NativeUiSurfaceEventsProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceMediaProjection,
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceNodeProjection,
   NativeUiSurfaceNodeStateProjection,
+  NativeUiSurfaceProgressControlProjection,
   NativeUiSurfaceProjection,
+  NativeUiSurfaceRadioControlProjection,
   NativeUiSurfaceRangeControlProjection,
   NativeUiSurfaceRect,
   NativeUiSurfaceSelectControlProjection,
   NativeUiSurfaceSwitchControlProjection,
+  NativeUiSurfaceTextFieldControlProjection,
   NativeUiSurfaceVideoProjection,
 } from './surface.js'

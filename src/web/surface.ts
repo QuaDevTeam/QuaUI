@@ -2,7 +2,22 @@ import type {
   NativeUiSurfaceIntentProjection as Intent,
   NativeUiSurfaceNodeProjection as Node,
 } from '../compiler/model/surface.js'
+import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { applyQuiStyle } from './style.js'
+import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
+
+export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
+
+/** An SVG of a base control's mark in its border-box coordinates, used as a background. */
+function indicatorImage(mark: NativeUiSurfaceIndicator, origin: { x: number, y: number }, width: number, height: number, color: string) {
+  const fill = `fill="${color}"`
+  const shape = mark.kind === 'check'
+    ? `<polyline points="${mark.points.map(([x, y]) => `${x - origin.x},${y - origin.y}`).join(' ')}" fill="none" stroke="${color}" stroke-width="${mark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/>`
+    : mark.kind === 'dot'
+      ? `<circle cx="${mark.rect.x - origin.x + mark.rect.width / 2}" cy="${mark.rect.y - origin.y + mark.rect.height / 2}" r="${mark.rect.width / 2}" ${fill}/>`
+      : `<rect x="${mark.rect.x - origin.x}" y="${mark.rect.y - origin.y}" width="${mark.rect.width}" height="${mark.rect.height}" rx="${mark.rect.height / 2}" ${fill}/>`
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${shape}</svg>`)}")`
+}
 
 function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
   if (!element || element.style[`border${side}Style`] === 'none') return 0
@@ -33,6 +48,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
   let disposed = false
   let revision = 0
   let lastRoot: Node | undefined
+  // Radio names are scoped to this surface so separate mounts never share a group.
+  const radioScope = `qui-${Math.random().toString(36).slice(2)}`
   const dispatch = (intent: Intent | undefined) => {
     if (!intent || disposed) return
     const { actions } = options
@@ -46,7 +63,17 @@ export function createDomSurface(options: DomSurfaceOptions) {
     options.onIntent?.(intent)
   }
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
-     node.control?.kind === 'select' ? 'select' : node.control?.kind === 'range' ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
+     node.control?.kind === 'select' ? 'select' : node.control?.kind === 'textField' && node.control.multiline ? 'textarea'
+       : ['range', 'textField', 'checkbox', 'radio'].includes(node.control?.kind ?? '') ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
+  /** Checkbox and radio inputs always show the application's state, even after a native toggle. */
+  const syncChecked = () => {
+    for (const { element, node } of entries.values()) {
+      if (node.control?.kind === 'checkbox' || node.control?.kind === 'radio') {
+        (element as HTMLInputElement).checked = node.control.checked
+        ;(element as HTMLInputElement).indeterminate = node.control.kind === 'checkbox' && node.control.indeterminate === true
+      }
+    }
+  }
   function createEntry(node: Node) {
     const tag = tagFor(node)
     const element = options.container.ownerDocument.createElement(tag)
@@ -65,10 +92,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
       source: { key: '', url: undefined, lease: undefined } as AssetSlot,
       background: { key: '', url: undefined, lease: undefined } as AssetSlot,
       playing: false,
+      provenance: undefined as Node['provenance'],
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
     }
     const paint = () => paintEntry(entry)
+    bindSurfaceEvents(element, entry, dispatch)
     element.onpointerenter = () => {
       entry.hover = true
       paint()
@@ -99,7 +128,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
       event.stopPropagation()
       if (!entry.effectiveVisible || entry.node.accessibility?.disabled)
         return
-      if (entry.node.control?.kind === 'switch') {
+      const target = entry.node.labelFor ? entries.get(entry.node.labelFor) : undefined
+      if (target) {
+        // A label activates its control as `<label for>` does, or focuses a text entry.
+        if (target.node.control?.kind === 'textField') target.element.focus()
+        else target.element.click()
+      }
+      else if (entry.node.control?.kind === 'switch') {
         dispatch(entry.node.control.options[entry.node.control.selectedIndex === 1 ? 0 : 1]?.intent)
       }
       else if (!entry.node.control) {
@@ -114,12 +149,39 @@ export function createDomSurface(options: DomSurfaceOptions) {
         }
       }
     }
+    // A text field reports its edited text with each intent. The application
+    // decides the next value; the browser keeps the caret and IME composition.
+    const withValue = (intent: Intent | undefined) => intent && {
+      ...intent, metadata: { ...intent.metadata, value: (element as HTMLInputElement).value },
+    }
     element.oninput = () => {
       const control = entry.node.control
       if (!entry.effectiveVisible || entry.node.accessibility?.disabled)
         return
-      if (control && control.kind !== 'switch')
+      if (control?.kind === 'textField')
+        dispatch(withValue(control.change))
+      else if (control?.kind === 'range' || control?.kind === 'select')
         dispatch(control.options[Number((element as HTMLInputElement).value)]?.intent)
+    }
+    // The browser toggles the input first; report the requested state, then show the application's.
+    element.onchange = () => {
+      const control = entry.node.control
+      if ((control?.kind === 'checkbox' || control?.kind === 'radio') && entry.effectiveVisible && !entry.node.accessibility?.disabled) {
+        const checked = (element as HTMLInputElement).checked
+        if (control.change && (control.kind === 'checkbox' || checked))
+          dispatch({ ...control.change, metadata: { ...control.change.metadata, checked } })
+      }
+      syncChecked()
+    }
+    if (tag === 'input') {
+      element.onkeydown = (event) => {
+        const control = entry.node.control
+        if (control?.kind !== 'textField' || event.key !== 'Enter' || event.isComposing)
+          return
+        event.preventDefault()
+        if (entry.effectiveVisible && !entry.node.accessibility?.disabled)
+          dispatch(withValue(control.submit))
+      }
     }
     return entry
   }
@@ -131,6 +193,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       || (entry.focused && states?.focus) || (entry.hover && states?.hover) || undefined
     const bounds = variant?.bounds || node.bounds
     entry.paintBounds = bounds
+    // An interaction state may show its own background asset.
+    bindAsset(entry, entry.background, variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
     const style = { ...node.style, ...variant?.style }
     element.style.cssText = 'all:initial;box-sizing:border-box;position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0 solid transparent;outline:none;font-family:"Noto Sans";font-size:24px;color:#fff;pointer-events:none;'
     Object.assign(element.style, {
@@ -148,7 +212,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (element.tagName === 'BUTTON') {
       Object.assign(element.style, { cursor: node.intent ? 'pointer' : 'default', pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
       ;
-      (element as HTMLButtonElement).disabled = (!node.intent && !node.control) || node.accessibility?.disabled === true
+      (element as HTMLButtonElement).disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
       ;
       (element as HTMLButtonElement).type = 'button'
     }
@@ -158,6 +222,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       element.style.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
     if (node.kind === 'Scroll')
       element.tabIndex = 0
+    exposeSurfaceEvents(element, node)
     if (node.intent && element.tagName === 'DIV' && node.kind !== 'Backdrop') {
       element.tabIndex = 0
       element.setAttribute('role', 'button')
@@ -167,7 +232,61 @@ export function createDomSurface(options: DomSurfaceOptions) {
       element.setAttribute('role', 'switch')
       element.setAttribute('aria-checked', String(node.control.selectedIndex === 1))
     }
-    if (node.control && ['INPUT', 'SELECT'].includes(element.tagName))
+    if (node.control?.kind === 'textField') {
+      const input = element as HTMLInputElement
+      if (element.tagName === 'INPUT') input.type = 'text'
+      else element.style.resize = 'none'
+      input.placeholder = node.control.placeholder ?? ''
+      if (node.control.maxLength === undefined) input.removeAttribute('maxlength')
+      else input.maxLength = node.control.maxLength
+      input.autocomplete = 'off'
+      Object.assign(element.style, { pointerEvents: 'auto', cursor: node.accessibility?.disabled ? 'default' : 'text' })
+    }
+    if (node.control?.kind === 'checkbox' || node.control?.kind === 'radio') {
+      const input = element as HTMLInputElement
+      input.type = node.control.kind
+      if (node.control.kind === 'radio' && node.control.name) input.name = `${radioScope}:${node.control.name}`
+      else input.removeAttribute('name')
+      input.checked = node.control.checked
+      input.indeterminate = node.control.kind === 'checkbox' && node.control.indeterminate === true
+      // The author's style is the whole look, as with CSS `appearance: none`.
+      Object.assign(element.style, { appearance: 'none', pointerEvents: 'auto', cursor: node.accessibility?.disabled ? 'default' : 'pointer' })
+    }
+    const mark = nativeUiSurfaceIndicator(node, bounds, style)
+    if (mark && mark.kind !== 'fill') {
+      Object.assign(element.style, {
+        backgroundImage: indicatorImage(mark, bounds, bounds.width, bounds.height, style.color ?? '#ffffff'),
+        backgroundOrigin: 'border-box', backgroundClip: 'border-box', backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat',
+      })
+    }
+    if (node.control?.kind === 'progress') {
+      const { value, max } = node.control
+      element.setAttribute('role', 'progressbar')
+      element.setAttribute('aria-valuemin', '0')
+      element.setAttribute('aria-valuemax', String(max))
+      if (value === undefined) element.removeAttribute('aria-valuenow')
+      else element.setAttribute('aria-valuenow', String(value))
+      // The fill is a backend-owned element inside the padding box, not a surface node.
+      let fill = element.querySelector<HTMLElement>(':scope > [data-qui-progress-fill]')
+      if (mark?.kind === 'fill') {
+        if (!fill) {
+          fill = options.container.ownerDocument.createElement('div')
+          fill.dataset.quiProgressFill = ''
+          element.prepend(fill)
+        }
+        fill.style.cssText = 'position:absolute;pointer-events:none;'
+        Object.assign(fill.style, {
+          left: `${mark.rect.x - bounds.x - borderInset(element, 'Left')}px`,
+          top: `${mark.rect.y - bounds.y - borderInset(element, 'Top')}px`,
+          width: `${mark.rect.width}px`, height: `${mark.rect.height}px`,
+          borderRadius: `${mark.radius}px`, backgroundColor: style.color ?? '#ffffff',
+        })
+      }
+      else fill?.remove()
+    }
+    if (node.labelFor)
+      Object.assign(element.style, { pointerEvents: 'auto', cursor: 'default' })
+    if (node.control && ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName))
       (element as HTMLInputElement | HTMLSelectElement).disabled = node.accessibility?.disabled === true
     if (node.control?.kind === 'range') {
       const input = element as HTMLInputElement
@@ -188,7 +307,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       select.value = String(node.control.selectedIndex)
       // Native paints the selected label as a child. A semantic HTML select
       // paints its own label, so consume that same authored text style.
-      const label = node.children?.find(child => child.id === node.control?.parts.value)
+      const parts = node.control.parts
+      const label = node.children?.find(child => child.id === parts.value)
       const labelStyle = label?.style
       if (labelStyle)
         applyQuiStyle(element.style, labelStyle)
@@ -338,9 +458,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
       else element.removeAttribute('aria-pressed')
       if (!node.control && node.text !== undefined && element.textContent !== node.text)
         element.textContent = node.text
+      // Only a new surface sets the field's text, so repaints keep in-progress edits.
+      if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
+        (element as HTMLInputElement).value = node.control.value
       const provenance = node.provenance || inheritedProvenance
       bindAsset(entry, entry.source, node.audio || node.video || node.image, provenance)
-      bindAsset(entry, entry.background, node.style?.backgroundImage, provenance)
+      entry.provenance = provenance
       paintEntry(entry)
       // Range controls paint their shared subparts as siblings beneath the input.
       const childHost = node.control?.kind === 'range' ? parent : element
@@ -361,11 +484,18 @@ export function createDomSurface(options: DomSurfaceOptions) {
       }
       if (node.control && !node.accessibility?.label) {
         const labelId = node.id.replace(/-(slider-control|select|switch-track)$/, '-label')
-        element.setAttribute('aria-label', entries.get(labelId)?.node.text || node.text || node.id)
+        element.setAttribute('aria-label', entries.get(labelId)?.node.text || node.text
+          || (node.control.kind === 'textField' ? node.control.placeholder : undefined) || node.id)
       }
     }
     if (root)
       visit(root, options.container, 0, 0)
+    // A label names its control for assistive technology, as `<label for>` does.
+    for (const { node } of entries.values()) {
+      const target = node.labelFor && seen.has(node.id) ? entries.get(node.labelFor) : undefined
+      if (target && !target.node.accessibility?.label && node.text)
+        target.element.setAttribute('aria-label', node.text)
+    }
     for (const [parent, children] of order) {
       for (let index = 0; index < children.length; index++) {
         const child = children[index]!

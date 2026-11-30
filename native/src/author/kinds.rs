@@ -1,0 +1,164 @@
+//! Constructors for the structural, text and composite control kinds that
+//! match the TSX components of the same name.
+use super::{Element, Kind};
+use crate::{
+    UiIntentProjection, UiSurfaceControlOptionProjection as ControlOption,
+    UiSurfaceControlProjection as Control, UiSurfaceImageProjection,
+    UiSurfaceRangeControlPartsProjection, UiSurfaceSelectControlPartsProjection,
+    UiSurfaceSwitchControlPartsProjection,
+};
+
+/// A structural overlay group, as TSX `<Stack>`.
+pub fn stack() -> Element {
+    Element::new(Kind::Stack)
+}
+
+/// A structural z-index group with no paint of its own, as TSX `<Layer>`.
+pub fn layer() -> Element {
+    Element::new(Kind::Layer)
+}
+
+/// A structural container for the host's safe area, as TSX `<SafeArea>`.
+pub fn safe_area() -> Element {
+    Element::new(Kind::SafeArea)
+}
+
+/// Structural spacing with no paint, as TSX `<Spacer>`.
+pub fn spacer() -> Element {
+    Element::new(Kind::Spacer)
+}
+
+/// A visual separator, as TSX `<Divider>`. Size and paint it like any box.
+pub fn divider() -> Element {
+    Element::new(Kind::Divider)
+}
+
+/// An overlay backdrop, as TSX `<Backdrop>`. Its TSX `onDismiss` action is
+/// [`on_click`](Element::on_click).
+pub fn backdrop() -> Element {
+    Element::new(Kind::Backdrop)
+}
+
+/// A rich text leaf, as TSX `<RichText>`. Unlike [`text`](super::text), it has
+/// no content size, so give it one.
+pub fn rich_text(value: impl Into<String>) -> Element {
+    let mut element = Element::new(Kind::RichText);
+    element.node.text = Some(value.into());
+    element
+}
+
+/// A labelled choice of a [`slider`], [`switch`] or [`select`]: `("Low", "volume-low")`
+/// or `("Low", action("volume").param("level", 0))`.
+impl<L: Into<String>, I: Into<UiIntentProjection>> From<(L, I)> for ControlOption {
+    fn from((label, intent): (L, I)) -> Self {
+        Self {
+            label: label.into(),
+            intent: intent.into(),
+        }
+    }
+}
+
+/// An asset name of the `images` type, as QSS `asset("name")`.
+impl From<&str> for UiSurfaceImageProjection {
+    fn from(asset_name: &str) -> Self {
+        Self::new(asset_name)
+    }
+}
+
+impl From<String> for UiSurfaceImageProjection {
+    fn from(asset_name: String) -> Self {
+        Self::new(asset_name)
+    }
+}
+
+fn composite(
+    name: &'static str,
+    options: impl IntoIterator<Item = impl Into<ControlOption>>,
+    control: impl FnOnce(Vec<ControlOption>) -> Control,
+) -> Element {
+    let options: Vec<ControlOption> = options.into_iter().map(Into::into).collect();
+    // TSX projects a composite as a box and omits a control without options.
+    // Fallback ids and keys keep the authored name, such as `Slider:1`.
+    let mut element = Element::new(Kind::Box).kind_named(name);
+    if !options.is_empty() {
+        element.node.control = Some(control(options));
+    }
+    element
+}
+
+/// A stepped range, as TSX `<Slider selectedIndex options>`. The host sends the
+/// chosen option's intent. Its painted parts are the elements with the ids
+/// `slider-progress`, `slider-thumb` and `slider-value` unless renamed with
+/// [`part`](Element::part).
+///
+/// Give it an [`id`](Element::id): an unnamed composite is numbered `Box:N`,
+/// where TSX numbers it `Slider:N`.
+pub fn slider(
+    selected_index: usize,
+    options: impl IntoIterator<Item = impl Into<ControlOption>>,
+) -> Element {
+    composite("Slider", options, |options| Control::Range {
+        options,
+        parts: UiSurfaceRangeControlPartsProjection {
+            progress: "slider-progress".into(),
+            thumb: "slider-thumb".into(),
+            thumb_halo: None,
+            value: "slider-value".into(),
+        },
+        selected_index,
+    })
+}
+
+/// A two-state switch, as TSX `<Switch selectedIndex options>`, where option
+/// `1` is on. Its parts default to `switch-track`, `switch-thumb` and `switch-value`.
+pub fn switch(selected_index: usize, options: [impl Into<ControlOption>; 2]) -> Element {
+    composite("Switch", options, |options| Control::Switch {
+        options,
+        parts: UiSurfaceSwitchControlPartsProjection {
+            track: "switch-track".into(),
+            thumb: "switch-thumb".into(),
+            value: "switch-value".into(),
+        },
+        selected_index,
+    })
+}
+
+/// A drop-down choice, as TSX `<Select selectedIndex options>`. Its parts
+/// default to `select-value` and `select-chevron`.
+pub fn select(
+    selected_index: usize,
+    options: impl IntoIterator<Item = impl Into<ControlOption>>,
+) -> Element {
+    composite("Select", options, |options| Control::Select {
+        options,
+        parts: UiSurfaceSelectControlPartsProjection {
+            chevron: "select-chevron".into(),
+            value: "select-value".into(),
+        },
+        selected_index,
+    })
+}
+
+/// Composite control parts.
+impl Element {
+    /// Rename one painted part of a [`slider`], [`switch`] or [`select`], as
+    /// one key of the TSX `parts` prop: `progress`, `thumb`, `thumbHalo` or
+    /// `value` for a slider, `track`, `thumb` or `value` for a switch, and
+    /// `value` or `chevron` for a select. Other names are ignored.
+    pub fn part(mut self, name: &str, id: impl Into<String>) -> Self {
+        let id = id.into();
+        match (self.node.control.as_mut(), name) {
+            (Some(Control::Range { parts, .. }), "progress") => parts.progress = id,
+            (Some(Control::Range { parts, .. }), "thumb") => parts.thumb = id,
+            (Some(Control::Range { parts, .. }), "thumbHalo") => parts.thumb_halo = Some(id),
+            (Some(Control::Range { parts, .. }), "value") => parts.value = id,
+            (Some(Control::Switch { parts, .. }), "track") => parts.track = id,
+            (Some(Control::Switch { parts, .. }), "thumb") => parts.thumb = id,
+            (Some(Control::Switch { parts, .. }), "value") => parts.value = id,
+            (Some(Control::Select { parts, .. }), "value") => parts.value = id,
+            (Some(Control::Select { parts, .. }), "chevron") => parts.chevron = id,
+            _ => {}
+        }
+        self
+    }
+}

@@ -1,10 +1,10 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
-use crate::stacking::{PaintOrder, PaintSpan};
+use crate::stacking::{PaintSpan, Preorder};
 use crate::{
-    PackageProvenance, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
-    UiSurfaceNodeRect as Rect,
+    PackageProvenance, Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
+    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style, UiSurfaceWhiteSpaceProjection,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Offset {
@@ -61,70 +61,571 @@ pub trait NativePaintHost {
 
 /// Walk a typed surface without serialization. Geometry and clips are in stage coordinates.
 /// Explicit ranks allow draw lists to interleave descendants of neutral boxes as CSS requires.
+///
+/// This resolves paint order on every call. A host that repaints the same
+/// surface, for example while scrolling or hovering, keeps a [`PreparedSurface`].
 pub fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H) {
-    fn visit<'a, H: NativePaintHost>(
-        node: &'a Node,
+    PaintPlan::new(root, |_| Ink::EMPTY).walk(root, offset, None, host);
+}
+
+/// The area a node or subtree may paint, in surface coordinates before any
+/// scroll offset. Infinite edges mean the extent is unknown on that side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ink {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+impl Ink {
+    pub const EMPTY: Ink = Ink {
+        left: f64::INFINITY,
+        top: f64::INFINITY,
+        right: f64::NEG_INFINITY,
+        bottom: f64::NEG_INFINITY,
+    };
+    pub const UNBOUNDED: Ink = Ink {
+        left: f64::NEG_INFINITY,
+        top: f64::NEG_INFINITY,
+        right: f64::INFINITY,
+        bottom: f64::INFINITY,
+    };
+
+    pub fn rect(rect: Rect) -> Self {
+        Ink {
+            left: rect.x,
+            top: rect.y,
+            right: rect.x + rect.width,
+            bottom: rect.y + rect.height,
+        }
+    }
+
+    pub fn union(self, o: Ink) -> Ink {
+        Ink {
+            left: self.left.min(o.left),
+            top: self.top.min(o.top),
+            right: self.right.max(o.right),
+            bottom: self.bottom.max(o.bottom),
+        }
+    }
+
+    pub fn intersect(self, o: Ink) -> Ink {
+        Ink {
+            left: self.left.max(o.left),
+            top: self.top.max(o.top),
+            right: self.right.min(o.right),
+            bottom: self.bottom.min(o.bottom),
+        }
+    }
+
+    /// Positive-area overlap. Touching edges do not paint each other.
+    pub fn overlaps(self, o: Ink) -> bool {
+        self.left.max(o.left) < self.right.min(o.right)
+            && self.top.max(o.top) < self.bottom.min(o.bottom)
+    }
+
+    pub fn outset(self, left: f64, top: f64, right: f64, bottom: f64) -> Ink {
+        Ink {
+            left: self.left - left,
+            top: self.top - top,
+            right: self.right + right,
+            bottom: self.bottom + bottom,
+        }
+    }
+
+    fn translate(self, offset: Offset) -> Ink {
+        self.outset(-offset.x, -offset.y, offset.x, offset.y)
+    }
+}
+
+/// Room around every box for anti-aliasing and a host-drawn focus ring.
+pub const INK_MARGIN: f64 = 4.0;
+
+/// A conservative bound on what a node paints by itself, without its
+/// children: its border box in every interaction state, shadow outsets and
+/// an upper bound for overflowing text. Filters and rotation, which also
+/// move descendants, are applied to the whole subtree afterwards.
+///
+/// Text that a control, `text-overflow` or `clip_children` does not clip may
+/// overflow its box as in CSS. Without glyph metrics, its width is unbounded,
+/// and its height is limited to one line per break opportunity. A host that
+/// measures text can pass tighter ink to [`PreparedSurface::with_ink`].
+pub fn default_ink(node: &Node) -> Ink {
+    let mut ink = own_ink(&node.style, node.bounds);
+    for state in node.state_styles.values() {
+        ink = ink.union(own_ink(&state.style, state.bounds));
+    }
+    if let Some((text, _)) = node.painted_text() {
+        let clipped = matches!(node.kind, Kind::Button | Kind::TextField)
+            || node.control.is_some()
+            || node.clip_children
+            || node.style.text_overflow.is_some();
+        if !clipped {
+            ink = ink.union(text_ink(node, text));
+        }
+    }
+    ink
+}
+
+fn own_ink(style: &Style, bounds: Rect) -> Ink {
+    let mut ink = Ink::rect(bounds).outset(INK_MARGIN, INK_MARGIN, INK_MARGIN, INK_MARGIN);
+    for shadow in [&style.box_shadow, &style.text_shadow]
+        .into_iter()
+        .flatten()
+    {
+        if !shadow.inset {
+            let reach = shadow.blur_radius.max(0.0) + shadow.spread_radius.max(0.0);
+            let shadow_ink = Ink::rect(bounds).translate(Offset {
+                x: shadow.offset_x,
+                y: shadow.offset_y,
+            });
+            ink = ink.union(shadow_ink.outset(reach, reach, reach, reach));
+        }
+    }
+    ink
+}
+
+/// Filters and rotation apply to a node together with its descendants.
+/// Returns whether they move descendants, and the subtree's ink afterwards.
+fn transformed(node: &Node, mut ink: Ink) -> (bool, Ink) {
+    let styles = std::iter::once(&node.style).chain(node.state_styles.values().map(|s| &s.style));
+    let mut blur: f64 = 0.0;
+    let mut rotated = false;
+    for style in styles {
+        blur = blur.max(style.filter.map_or(0.0, |f| f.blur.max(0.0)));
+        rotated |= style.rotate_deg.is_some_and(|deg| deg % 360.0 != 0.0);
+    }
+    // A Gaussian blur's visible tail ends within three standard deviations.
+    ink = ink.outset(3.0 * blur, 3.0 * blur, 3.0 * blur, 3.0 * blur);
+    if rotated && ink.left <= ink.right {
+        // Rotation about the border box center stays within the circle
+        // through the farthest corner of the unrotated ink.
+        let b = node.bounds;
+        let (cx, cy) = (b.x + b.width / 2.0, b.y + b.height / 2.0);
+        let r = (cx - ink.left)
+            .abs()
+            .max((ink.right - cx).abs())
+            .hypot((cy - ink.top).abs().max((ink.bottom - cy).abs()));
+        ink = Ink {
+            left: cx - r,
+            top: cy - r,
+            right: cx + r,
+            bottom: cy + r,
+        };
+    }
+    (blur > 0.0 || rotated, ink)
+}
+
+fn text_ink(node: &Node, text: &str) -> Ink {
+    let font = crate::paint::resolve_font_size(&node.style, 16.0);
+    // `normal` line height depends on the font; 1.5em covers common UI faces.
+    let line = crate::paint::resolve_line_height(&node.style, 1.5 * font).max(font);
+    let breaks = |c: char| c.is_whitespace() || !c.is_ascii() || c == '-' || c == '/';
+    let lines = match node.style.white_space {
+        Some(UiSurfaceWhiteSpaceProjection::Nowrap | UiSurfaceWhiteSpaceProjection::Pre) => {
+            1 + text.matches('\n').count()
+        }
+        _ => 1 + text.chars().filter(|&c| breaks(c)).count(),
+    };
+    let content = node.content_box();
+    Ink {
+        left: f64::NEG_INFINITY,
+        top: content.y - font,
+        right: f64::INFINITY,
+        bottom: content.y + lines as f64 * line + font,
+    }
+}
+
+/// Paint order, duplicate suppression and subtree ink for one surface tree,
+/// indexed in document order so painting needs no lookups by id.
+struct PaintPlan {
+    spans: Vec<PaintSpan>,
+    size: Vec<u32>,
+    /// Hidden nodes and repeated ids, whose subtrees do not paint.
+    skip: Vec<bool>,
+    /// Each subtree's ink, used to skip subtrees outside the visible area.
+    ink: Vec<Ink>,
+}
+
+fn clips_children(node: &Node) -> bool {
+    node.clip_children || matches!(node.kind, Kind::SafeArea | Kind::Scroll)
+}
+
+impl PaintPlan {
+    fn new(root: &Node, mut ink_of: impl FnMut(&Node) -> Ink) -> Self {
+        let tree = Preorder::new(root);
+        let spans = tree.spans();
+        let count = tree.nodes.len();
+        let mut skip = vec![true; count];
+        let mut ink = vec![Ink::EMPTY; count];
+        // The first visible node with an id paints; later copies are dropped.
+        fn mark<'a>(
+            tree: &Preorder<'a>,
+            index: usize,
+            seen: &mut HashSet<&'a str>,
+            skip: &mut [bool],
+            ink: &mut [Ink],
+            ink_of: &mut impl FnMut(&Node) -> Ink,
+        ) {
+            let node = tree.nodes[index];
+            if !node.visible || !seen.insert(&node.id) {
+                return;
+            }
+            skip[index] = false;
+            let mut subtree = ink_of(node);
+            if node.kind != Kind::Spacer {
+                for child in tree.children(index) {
+                    mark(tree, child, seen, skip, ink, ink_of);
+                    // Clipped descendants stay inside this box's own ink.
+                    if !skip[child] && !clips_children(node) {
+                        subtree = subtree.union(ink[child]);
+                    }
+                }
+            }
+            let (moved, subtree) = transformed(node, subtree);
+            ink[index] = subtree;
+            if moved {
+                // Descendants no longer paint at their layout boxes. Their
+                // ancestor's bound above decides whether any of them show.
+                let end = index + tree.size[index] as usize;
+                ink[index + 1..end].fill(Ink::UNBOUNDED);
+            }
+        }
+        mark(
+            &tree,
+            0,
+            &mut HashSet::with_capacity(count),
+            &mut skip,
+            &mut ink,
+            &mut ink_of,
+        );
+        PaintPlan {
+            spans,
+            size: tree.size,
+            skip,
+            ink,
+        }
+    }
+
+    /// With `visible`, skip subtrees whose ink misses it or their clips.
+    fn walk<H: NativePaintHost>(
+        &self,
+        root: &Node,
         offset: Offset,
-        inherited: &'a PackageProvenance,
-        order: &PaintOrder<'_>,
-        seen: &mut HashSet<&'a str>,
-        clips: &mut Vec<H::Clip>,
+        visible: Option<Ink>,
         host: &mut H,
     ) {
-        if !node.visible || !host.accepts(node, offset) || !seen.insert(&node.id) {
-            return;
+        struct Walk<'p, H: NativePaintHost> {
+            plan: &'p PaintPlan,
+            cull: bool,
+            clips: Vec<H::Clip>,
         }
-        let provenance = if node.provenance.is_empty() {
-            inherited
-        } else {
-            &node.provenance
+        impl<H: NativePaintHost> Walk<'_, H> {
+            fn visit<'a>(
+                &mut self,
+                node: &'a Node,
+                index: usize,
+                offset: Offset,
+                inherited: &'a PackageProvenance,
+                area: Ink,
+                host: &mut H,
+            ) {
+                let plan = self.plan;
+                if plan.skip[index]
+                    || (self.cull && !plan.ink[index].translate(offset).overlaps(area))
+                    || !host.accepts(node, offset)
+                {
+                    return;
+                }
+                let provenance = if node.provenance.is_empty() {
+                    inherited
+                } else {
+                    &node.provenance
+                };
+                let span = plan.spans[index];
+                let mark = host.paint(&PaintNode {
+                    node,
+                    offset,
+                    span,
+                    clips: &self.clips,
+                    provenance,
+                });
+                let clipped = clips_children(node);
+                let mut area = area;
+                if clipped {
+                    let padding = offset.rect(node.padding_box());
+                    self.clips.push(host.clip(padding));
+                    area = area.intersect(Ink::rect(padding));
+                }
+                let child_offset = if node.kind == Kind::Scroll {
+                    Offset {
+                        x: offset.x - node.scroll_offset_x,
+                        y: offset.y - node.scroll_offset_y,
+                    }
+                } else {
+                    offset
+                };
+                if node.kind != Kind::Spacer {
+                    let mut child = index + 1;
+                    for child_node in &node.children {
+                        self.visit(child_node, child, child_offset, provenance, area, host);
+                        child += plan.size[child] as usize;
+                    }
+                }
+                if clipped {
+                    self.clips.pop();
+                }
+                host.finish(
+                    &PaintNode {
+                        node,
+                        offset,
+                        span,
+                        clips: &self.clips,
+                        provenance,
+                    },
+                    mark,
+                );
+            }
+        }
+        let mut walk = Walk::<H> {
+            plan: self,
+            cull: visible.is_some(),
+            clips: Vec::new(),
         };
-        let span = order.span(&node.id);
-        let mark = host.paint(&PaintNode {
-            node,
+        walk.visit(
+            root,
+            0,
             offset,
-            span,
-            clips,
-            provenance,
-        });
-        let clipped = node.clip_children || matches!(node.kind, Kind::SafeArea | Kind::Scroll);
-        if clipped {
-            clips.push(host.clip(offset.rect(node.padding_box())));
-        }
-        let child_offset = if node.kind == Kind::Scroll {
-            Offset {
-                x: offset.x - node.scroll_offset_x,
-                y: offset.y - node.scroll_offset_y,
-            }
-        } else {
-            offset
-        };
-        if node.kind != Kind::Spacer {
-            for child in &node.children {
-                visit(child, child_offset, provenance, order, seen, clips, host);
-            }
-        }
-        if clipped {
-            clips.pop();
-        }
-        host.finish(
-            &PaintNode {
-                node,
-                offset,
-                span,
-                clips,
-                provenance,
-            },
-            mark,
+            &root.provenance,
+            visible.unwrap_or(Ink::UNBOUNDED),
+            host,
         );
     }
-    visit(
-        root,
-        offset,
-        &root.provenance,
-        &PaintOrder::new(root),
-        &mut HashSet::new(),
-        &mut Vec::new(),
-        host,
-    );
+}
+
+/// A surface with its paint order resolved once, for hosts that repaint it
+/// many times. Scroll offsets, which the host owns, change without
+/// re-resolving anything; to change anything else, prepare a new surface.
+pub struct PreparedSurface {
+    surface: Surface,
+    plan: Option<PaintPlan>,
+    /// The child index path to each scroll node by id.
+    scrollers: HashMap<String, Vec<u32>>,
+}
+
+impl PreparedSurface {
+    pub fn new(surface: Surface) -> Self {
+        Self::with_ink(surface, default_ink)
+    }
+
+    /// Use the host's own bound on what each node paints by itself, such as
+    /// one that measures text. Return [`Ink::UNBOUNDED`] when it is unknown.
+    pub fn with_ink(surface: Surface, ink: impl FnMut(&Node) -> Ink) -> Self {
+        let plan = surface.root.as_ref().map(|root| PaintPlan::new(root, ink));
+        let mut scrollers = HashMap::new();
+        fn find(node: &Node, path: &mut Vec<u32>, out: &mut HashMap<String, Vec<u32>>) {
+            if node.kind == Kind::Scroll {
+                out.entry(node.id.clone()).or_insert_with(|| path.clone());
+            }
+            for (i, child) in node.children.iter().enumerate() {
+                path.push(i as u32);
+                find(child, path, out);
+                path.pop();
+            }
+        }
+        if let Some(root) = &surface.root {
+            find(root, &mut Vec::new(), &mut scrollers);
+        }
+        Self {
+            surface,
+            plan,
+            scrollers,
+        }
+    }
+
+    pub fn surface(&self) -> &Surface {
+        &self.surface
+    }
+
+    pub fn into_surface(self) -> Surface {
+        self.surface
+    }
+
+    fn scroller_mut(&mut self, id: &str) -> Option<&mut Node> {
+        let path = self.scrollers.get(id)?;
+        let mut node = self.surface.root.as_mut()?;
+        for &i in path {
+            node = &mut node.children[i as usize];
+        }
+        Some(node)
+    }
+
+    /// The `(x, y)` offset of the scroll node with this id.
+    pub fn scroll_offset(&self, id: &str) -> Option<(f64, f64)> {
+        let path = self.scrollers.get(id)?;
+        let mut node = self.surface.root.as_ref()?;
+        for &i in path {
+            node = &node.children[i as usize];
+        }
+        Some((node.scroll_offset_x, node.scroll_offset_y))
+    }
+
+    /// Move a scroll node's content. Returns `false` for an unknown id.
+    pub fn set_scroll_offset(&mut self, id: &str, x: f64, y: f64) -> bool {
+        self.scroller_mut(id)
+            .map(|node| {
+                node.scroll_offset_x = x;
+                node.scroll_offset_y = y;
+            })
+            .is_some()
+    }
+
+    /// Paint every node, as [`Surface::paint`] does.
+    pub fn paint(&self, host: &mut impl NativePaintHost) {
+        if let (Some(root), Some(plan)) = (&self.surface.root, &self.plan) {
+            plan.walk(root, Offset::default(), None, host);
+        }
+    }
+
+    /// Paint only subtrees that can appear inside `viewport` (in stage
+    /// coordinates) and their clipping ancestors. Ranks are the same as in a
+    /// full paint. Nodes scrolled or clipped out of view are not reported, so
+    /// a host that collects focus order or accessibility nodes during paint
+    /// should use [`paint`](Self::paint) for that.
+    pub fn paint_visible(&self, viewport: Rect, host: &mut impl NativePaintHost) {
+        if let (Some(root), Some(plan)) = (&self.surface.root, &self.plan) {
+            plan.walk(root, Offset::default(), Some(Ink::rect(viewport)), host);
+        }
+    }
+}
+
+impl From<Surface> for PreparedSurface {
+    fn from(surface: Surface) -> Self {
+        Self::new(surface)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prelude::*;
+
+    #[derive(Default)]
+    struct Ids(Vec<(String, usize)>);
+    impl NativePaintHost for Ids {
+        type Clip = ();
+        type Mark = ();
+        fn clip(&self, _: Rect) {}
+        fn paint(&mut self, entry: &PaintNode<'_, ()>) {
+            self.0.push((entry.node.id.clone(), entry.span.start));
+        }
+    }
+
+    fn list(rows: usize, scroll_y: f64) -> Surface {
+        column()
+            .id("root")
+            .size(200, 300)
+            .child(
+                scroll().id("list").size(200, 100).scroll_y(scroll_y).child(
+                    column()
+                        .id("rows")
+                        .absolute()
+                        .left(0)
+                        .top(0)
+                        .size(200, rows as f32 * 20.0)
+                        .children((0..rows).map(|i| div().key(i).size(200, 20).bg(white()))),
+                ),
+            )
+            .child(div().id("below").size(200, 50).bg(black()))
+            .compile()
+            .unwrap()
+    }
+
+    fn painted(surface: &PreparedSurface, viewport: Option<Rect>) -> Vec<(String, usize)> {
+        let mut ids = Ids::default();
+        match viewport {
+            Some(v) => surface.paint_visible(v, &mut ids),
+            None => surface.paint(&mut ids),
+        }
+        ids.0
+    }
+
+    #[test]
+    fn rotation_extends_the_ink_of_descendants() {
+        let mut spinner = div()
+            .id("spinner")
+            .absolute()
+            .left(0)
+            .top(0)
+            .size(100, 10)
+            .child(
+                div()
+                    .id("needle")
+                    .absolute()
+                    .left(0)
+                    .top(0)
+                    .size(100, 10)
+                    .bg(black()),
+            );
+        spinner.node.style.rotate_deg = Some(45.0);
+        let surface = div()
+            .id("root")
+            .size(200, 200)
+            .child(spinner)
+            .compile()
+            .unwrap();
+        // The needle turns about (50, 5) and reaches about y = 40 on screen.
+        let band = Rect {
+            x: 0.0,
+            y: 30.0,
+            width: 200.0,
+            height: 20.0,
+        };
+        let ids: Vec<_> = painted(&PreparedSurface::new(surface), Some(band))
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert!(ids.contains(&"needle".to_string()), "{ids:?}");
+    }
+
+    #[test]
+    fn prepared_painting_matches_a_direct_paint() {
+        let surface = list(50, 130.0);
+        let mut direct = Ids::default();
+        surface.paint(&mut direct);
+        assert_eq!(painted(&PreparedSurface::new(surface), None), direct.0);
+    }
+
+    #[test]
+    fn visible_painting_skips_scrolled_out_rows_and_keeps_ranks() {
+        let mut prepared = PreparedSurface::new(list(1000, 0.0));
+        let all = painted(&prepared, None);
+        let stage = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 300.0,
+        };
+        let rank = |id: &str| all.iter().find(|(i, _)| i == id).unwrap().1;
+
+        assert!(prepared.set_scroll_offset("list", 0.0, 410.0));
+        assert_eq!(prepared.scroll_offset("list"), Some((0.0, 410.0)));
+        let visible = painted(&prepared, Some(stage));
+        let rows: Vec<_> = visible
+            .iter()
+            .filter(|(id, _)| id.starts_with("Box:"))
+            .map(|(id, _)| id.as_str())
+            .collect();
+        // Rows 20..=25 meet the 100px viewport at 410. The 4px ink margin
+        // does not reach rows 19 or 26, which end 10px outside it.
+        assert_eq!(
+            rows,
+            ["Box:20", "Box:21", "Box:22", "Box:23", "Box:24", "Box:25"]
+        );
+        for (id, start) in &visible {
+            assert_eq!(*start, rank(id), "{id} keeps its full-paint rank");
+        }
+        assert!(visible.iter().any(|(id, _)| id == "below"));
+    }
 }

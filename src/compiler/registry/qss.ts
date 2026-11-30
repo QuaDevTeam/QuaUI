@@ -48,6 +48,7 @@ const alignItemsValues = [
   value('flex-start', 'Align structural children to the cross-axis start edge.'),
   value('center', 'Center structural children on the cross axis.'),
   value('flex-end', 'Align structural children to the cross-axis end edge.'),
+  value('stretch', 'Stretch children without a cross-axis size to fill the line (default).'),
 ] as const
 
 const alignSelfValues = [
@@ -55,6 +56,7 @@ const alignSelfValues = [
   value('flex-start', 'Align this child to the cross-axis start edge.'),
   value('center', 'Center this child on the cross axis.'),
   value('flex-end', 'Align this child to the cross-axis end edge.'),
+  value('stretch', 'Stretch this child across the line when it has no cross-axis size.'),
 ] as const
 
 const justifyContentValues = [
@@ -86,6 +88,10 @@ export const nativeQssProperties = [
   property('border-bottom-color', 'p0', true, 'Bottom edge border color; overrides border-color for that side.'),
   property('border-left-color', 'p0', true, 'Left edge border color; overrides border-color for that side.'),
   property('border-radius', 'p0', true, 'Corner radius in logical stage pixels.'),
+  property('border-top-left-radius', 'p0', true, 'Top-left corner radius; overrides border-radius for that corner.'),
+  property('border-top-right-radius', 'p0', true, 'Top-right corner radius; overrides border-radius for that corner.'),
+  property('border-bottom-right-radius', 'p0', true, 'Bottom-right corner radius; overrides border-radius for that corner.'),
+  property('border-bottom-left-radius', 'p0', true, 'Bottom-left corner radius; overrides border-radius for that corner.'),
   property('border-width', 'p0', true, 'Border width in logical stage pixels.'),
   property('border-top-width', 'p0', true, 'Top edge border width in logical stage pixels; overrides border-width for that side.'),
   property('border-right-width', 'p0', true, 'Right edge border width in logical stage pixels; overrides border-width for that side.'),
@@ -116,6 +122,7 @@ export const nativeQssProperties = [
   property('position', 'p1', true, 'Static native structural layout positioning subset.', [
     value('relative', 'Participate in Row / Column / Grid structural flow.'),
     value('absolute', 'Use resolved bounds relative to the structural parent without advancing flow.'),
+    value('fixed', 'Place at stage coordinates with left / top, out of flow, as the x / y props do.'),
   ]),
   property('inset', 'p1', true, 'Static logical inset shorthand used to derive native surface bounds when parent bounds are known.'),
   property('left', 'p1', true, 'Resolved logical x coordinate for static native surface bounds.'),
@@ -154,6 +161,16 @@ export const nativeQssProperties = [
     value('auto', 'Use the resolved QSS bounds width or height (default).'),
     value('0', 'Treat the initial main size as zero before distribution.'),
     value('120px', 'Set an explicit logical initial main size.', '$1px'),
+  ]),
+  property('flex-wrap', 'p1', true, 'Whether a Row or Column breaks its children onto several lines.', [
+    value('nowrap', 'Keep all children on one line (default).'),
+    value('wrap', 'Start a new line when the next child does not fit.'),
+  ]),
+  property('grid-template-columns', 'p1', true, 'Equal grid columns for a Grid.', [
+    value('repeat(3, 1fr)', 'Three equal columns.', 'repeat(${1:3}, 1fr)'),
+  ]),
+  property('grid-template-rows', 'p1', true, 'Equal grid rows for a Grid with a definite height.', [
+    value('repeat(2, 1fr)', 'Two equal rows.', 'repeat(${1:2}, 1fr)'),
   ]),
   property('column-gap', 'p1', true, 'Static horizontal child spacing consumed by native UI projection compilation.', spacingValues),
   property('overflow', 'p1', true, 'Child clipping mode emitted as resolved native UI projection metadata.', [
@@ -274,9 +291,13 @@ export type SupportedQssProperty = Extract<(typeof nativeQssProperties)[number],
 /** Interactive variants repaint a laid-out node. */
 export const inlineStateProperties = [
   'background-color', 'color', 'opacity', 'border-color', 'border-radius',
+  'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
   'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
-  'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-decoration',
-  'box-shadow', 'text-shadow', 'transform', 'translate', 'scale', 'transform-origin',
+  'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'line-height', 'text-decoration',
+  'text-align', 'text-transform', 'text-overflow', 'white-space',
+  'box-shadow', 'text-shadow', 'filter', 'backdrop-filter',
+  'background-image', 'background-size', 'background-position', 'object-fit', 'object-position',
+  'transform', 'translate', 'scale', 'transform-origin',
 ] as const satisfies readonly SupportedQssProperty[]
 
 function property<Name extends string, Supported extends boolean>(

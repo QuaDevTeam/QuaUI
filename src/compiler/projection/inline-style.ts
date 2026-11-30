@@ -20,24 +20,41 @@ function declaration(key: string, value: unknown, state?: string): NativeQssDecl
   if (typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value)))
     throw new TypeError(`QuaUI style "${key}" expects a string or finite number`)
   const entry = { name, value: String(value), range, nameRange: range, valueRange: range }
+  const error = validationError(entry)
+  if (error !== undefined)
+    throw new TypeError(`QuaUI style "${key}": ${error}`)
+  return entry
+}
+
+// Inline declarations validate with a fixed range and no options, so the
+// outcome depends only on the name and value. Lists repeat the same styles on
+// every row; remember recent outcomes instead of re-parsing them.
+const validated = new Map<string, string | undefined>()
+const VALIDATED_LIMIT = 4096
+
+function validationError(entry: NativeQssDeclaration): string | undefined {
+  const key = `${entry.name}\u0000${entry.value}`
+  if (validated.has(key))
+    return validated.get(key)
   const diagnostics: NativeUiDiagnostic[] = []
   validateDeclaration(entry, diagnostics, {})
-  const error = diagnostics.find(diagnostic => diagnostic.severity === 'error')
-  if (error)
-    throw new TypeError(`QuaUI style "${key}": ${error.message}`)
-  return entry
+  const error = diagnostics.find(diagnostic => diagnostic.severity === 'error')?.message
+  if (validated.size >= VALIDATED_LIMIT)
+    validated.clear()
+  validated.set(key, error)
+  return error
 }
 
 export function readInlineStyle(style: unknown) {
   const base: NativeQssDeclaration[] = []
-  const states: Partial<Record<NativeQssInteractivePseudoState | 'disabled', NativeQssDeclaration[]>> = {}
+  const states: Partial<Record<NativeQssInteractivePseudoState | 'disabled' | 'checked', NativeQssDeclaration[]>> = {}
   for (const [key, value] of properties(style)) {
     if (value === undefined) continue
     if (!key.startsWith(':')) {
       base.push(declaration(key, value))
       continue
     }
-    const state = key === ':disabled' ? 'disabled' : interactiveStates.find(name => key === ':' + name)
+    const state = key === ':disabled' ? 'disabled' : key === ':checked' ? 'checked' : interactiveStates.find(name => key === ':' + name)
     if (!state)
       throw new TypeError(`Unsupported QuaUI style state "${key}"`)
     states[state] = properties(value).filter(([, v]) => v !== undefined)

@@ -84,6 +84,56 @@ try {
     return results
   })
   for (const [w,h,rw,rh,pw,ph] of borderBoxes) assert.deepEqual([rw,rh,pw,ph], [w,h,w,h])
+  // Content sizing: text measured with the DOM's fonts must give the boxes an
+  // independently authored CSS flex layout gives, and fit what the DOM paints.
+  const contentBoxes = await page.evaluate(async () => {
+    const { Button, Column, Row, Text } = await import('/dist/jsx/index.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { createDomSurface, createDomTextMeasure } = await import('/dist/web/surface.js')
+    const font = "font-family:'Noto Sans';font-size:24px;"
+    const oracle = document.createElement('div')
+    oracle.style.cssText = 'all:initial;position:absolute;left:0;top:300px;'
+    oracle.innerHTML = `<div id="o-panel" style="all:initial;display:flex;flex-direction:column;width:180px;padding:6px;gap:4px;${font}">
+      <div id="o-title" style="${font}font-size:18px">A long title that has to wrap twice here</div>
+      <div id="o-bar" style="display:flex;gap:6px">
+        <div id="o-label" style="${font}font-size:16px">Volume</div>
+        <div id="o-ok" style="${font}white-space:nowrap;padding:4px 10px">OK</div>
+        <div id="o-name" style="${font}font-size:14px">Player one</div>
+      </div></div>`
+    document.body.append(oracle)
+    const measureText = createDomTextMeasure()
+    const root = compileQuiTsxProjection(Column({ id: 'panel', style: { width: 180, padding: 6, gap: 4 }, children: [
+      Text({ id: 'title', style: { fontSize: 18 }, children: 'A long title that has to wrap twice here' }),
+      Row({ id: 'bar', style: { gap: 6 }, children: [
+        Text({ id: 'label', style: { fontSize: 16 }, children: 'Volume' }),
+        Button({ id: 'ok', style: { paddingTop: 4, paddingBottom: 4, paddingLeft: 10, paddingRight: 10 }, children: 'OK' }),
+        Text({ id: 'name', style: { fontSize: 14 }, children: 'Player one' }),
+      ] }),
+    ] }), { measureText }).root
+    const origin = oracle.firstElementChild.getBoundingClientRect()
+    const find = (node, id) => node.id === id ? node : node.children?.map(child => find(child, id)).find(Boolean)
+    const boxes = ['panel', 'title', 'bar', 'label', 'ok', 'name'].map((id) => {
+      const r = oracle.querySelector('#o-' + id).getBoundingClientRect()
+      const b = find(root, id).bounds
+      return [id, [r.x - origin.x, r.y - origin.y, r.width, r.height], [b.x, b.y, b.width, b.height]]
+    })
+    const stage = document.createElement('section')
+    stage.style.cssText = 'position:absolute;left:0;top:500px;'
+    document.body.append(stage)
+    const surface = createDomSurface({ container: stage })
+    surface.update(root)
+    const painted = ['title', 'ok', 'name'].map(id => stage.querySelector(`[data-qui-id="${id}"]`))
+    const fits = painted.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)
+    surface.dispose()
+    measureText.dispose()
+    oracle.remove()
+    stage.remove()
+    return { boxes, fits, wrapped: find(root, 'title').bounds.height >= 2 * 18 }
+  })
+  for (const [id, expected, observed] of contentBoxes.boxes)
+    observed.forEach((value, i) => assert(Math.abs(value - expected[i]) < 0.05, `${id}: ${observed} vs CSS ${expected}`))
+  assert(contentBoxes.fits, 'measured text fits the boxes the DOM paints')
+  assert(contentBoxes.wrapped, 'the title wraps onto at least two lines inside its column')
   await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.videoWidth && v.currentTime > 0)
     && [...document.querySelectorAll('img')].every(i => i.naturalWidth > 0) && document.querySelector('audio').currentTime > 0)
   const shot = await page.screenshot()
@@ -110,7 +160,7 @@ try {
     window.surface.dispose()
     return retained && video.paused && audio.paused && !video.hasAttribute('src') && !audio.hasAttribute('src')
   }, root), true)
-  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length} CSS boxes and ${samples.length} paint samples. Image decode, audio/video playback and teardown passed.`)
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

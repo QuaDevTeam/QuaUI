@@ -23,13 +23,17 @@ export type NativeUiSurfaceNodeKind
     | 'Backdrop'
     | 'Box'
     | 'Button'
+    | 'Checkbox'
     | 'Column'
     | 'Divider'
     | 'Fragment'
     | 'Grid'
     | 'Image'
+    | 'Label'
     | 'Layer'
     | 'Panel'
+    | 'Progress'
+    | 'Radio'
     | 'RichText'
     | 'Row'
     | 'SafeArea'
@@ -40,6 +44,8 @@ export type NativeUiSurfaceNodeKind
     | 'Stack'
     | 'Switch'
     | 'Text'
+    | 'TextArea'
+    | 'TextField'
     | 'Video'
 
 export interface NativeUiSurfaceRect {
@@ -94,10 +100,86 @@ export interface NativeUiSurfaceSwitchControlProjection {
   selectedIndex: number
 }
 
+/**
+ * A single-line text entry. The application owns `value` and receives each
+ * edit as the `change` intent and Enter as the `submit` intent, both with
+ * `metadata.value` set to the current text. Hosts own focus, caret, selection
+ * and IME composition.
+ */
+export interface NativeUiSurfaceTextFieldControlProjection {
+  kind: 'textField'
+  value: string
+  placeholder?: string
+  /** Maximum length in Unicode scalar values. */
+  maxLength?: number
+  /** A TextArea: Enter inserts a line break and text wraps from the top. */
+  multiline?: true
+  change?: NativeUiSurfaceIntentProjection
+  submit?: NativeUiSurfaceIntentProjection
+}
+
+/**
+ * A checkbox, like `<input type="checkbox">`. Activation sends `change` with
+ * `metadata.checked` set to the requested state. The host paints a check mark,
+ * or a dash while indeterminate, in the node's `color` inside its content box.
+ */
+export interface NativeUiSurfaceCheckboxControlProjection {
+  kind: 'checkbox'
+  checked: boolean
+  indeterminate?: true
+  change?: NativeUiSurfaceIntentProjection
+}
+
+/**
+ * A radio button, like `<input type="radio">`. Radios sharing a `name` form a
+ * group that arrow keys move through. Selecting an unchecked radio sends
+ * `change` with `metadata.checked: true`. The host paints a dot in `color`
+ * filling the content box while checked.
+ */
+export interface NativeUiSurfaceRadioControlProjection {
+  kind: 'radio'
+  checked: boolean
+  name?: string
+  change?: NativeUiSurfaceIntentProjection
+}
+
+/**
+ * A progress bar, like `<progress>`. The host fills `value / max` of the
+ * content box from the start edge in `color`. Without a value it is
+ * indeterminate and paints no fill.
+ */
+export interface NativeUiSurfaceProgressControlProjection {
+  kind: 'progress'
+  value?: number
+  max: number
+}
+
 export type NativeUiSurfaceControlProjection
   = | NativeUiSurfaceRangeControlProjection
     | NativeUiSurfaceSelectControlProjection
     | NativeUiSurfaceSwitchControlProjection
+    | NativeUiSurfaceTextFieldControlProjection
+    | NativeUiSurfaceCheckboxControlProjection
+    | NativeUiSurfaceRadioControlProjection
+    | NativeUiSurfaceProgressControlProjection
+
+/**
+ * Intents a host sends for input on a node, with the event's data in
+ * `metadata`. Key events carry `key`, `code`, `shift`, `ctrl`, `alt`, `meta`
+ * and `repeat` and go to the innermost focused node with a binding. Pointer
+ * events carry `x` and `y` relative to the node's border box and `button`.
+ * Scroll carries a scroll viewport's `scrollX` and `scrollY`. A disabled node
+ * sends none of them. Mirrors Rust `UiSurfaceEventsProjection`.
+ */
+export interface NativeUiSurfaceEventsProjection {
+  keyDown?: NativeUiSurfaceIntentProjection
+  pointerDown?: NativeUiSurfaceIntentProjection
+  pointerUp?: NativeUiSurfaceIntentProjection
+  pointerMove?: NativeUiSurfaceIntentProjection
+  pointerEnter?: NativeUiSurfaceIntentProjection
+  pointerLeave?: NativeUiSurfaceIntentProjection
+  scroll?: NativeUiSurfaceIntentProjection
+}
 
 /** Host-resolved media asset and declarative playback properties. */
 export interface NativeUiSurfaceMediaProjection {
@@ -128,7 +210,11 @@ export interface NativeUiSurfaceNodeProjection {
   id: string
   image?: NativeQssBackgroundImageValue
   intent?: NativeUiSurfaceIntentProjection
+  /** Keyboard, pointer and scroll intents beyond activation. */
+  events?: NativeUiSurfaceEventsProjection
   kind: NativeUiSurfaceNodeKind
+  /** A Label's target, like `<label for>`. Activating the label activates or focuses that node. */
+  labelFor?: string
   opacity?: number
   provenance?: NativePackageProvenance
   role?: string
