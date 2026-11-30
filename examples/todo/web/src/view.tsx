@@ -1,0 +1,132 @@
+import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Text, TextField, type UiStyle } from '@quajs/quaui'
+import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { admits, allDone, filters, MAX_TITLE, remaining, type Todo, type Todos } from './model.js'
+
+/** The stage shared with the Rust version and the parity fixture, in logical pixels. */
+export const WIDTH = 480
+export const HEIGHT = 640
+export const MIN_WIDTH = 360
+export const MIN_HEIGHT = 480
+
+const PAD = 24, GAP = 16, HEADER = 40, ENTRY = 44, FILTERS = 36, FOOTER = 36, PROGRESS = 6
+const ROW = 52, ROW_GAP = 6, ITEM_INSET = 8
+
+const PAPER = '#f6f1ec', CARD = '#ffffff', ROW_BG = '#faf6f8', INK = '#3b2a33', MUTED = '#8a7480'
+const FAINT = '#b3a1aa', DONE = '#a8979f', LINE = '#eadfe4', CHECK = '#cdbcc4', CHIP = '#efe6ea'
+const CHIP_HOVER = '#e6d9df', DANGER = '#f6e8ee', ACCENT = '#a34161', ACCENT_HOVER = '#85344f'
+const ACCENT_ACTIVE = '#69223a', ACCENT_FOCUS = '#573361'
+
+/** Surface paint is not inherited, so every text element names the font stack. */
+const typeFace = { fontFamily: '"Avenir Next", "Segoe UI", "Helvetica Neue", Arial' } satisfies UiStyle
+
+/** A pill-shaped secondary button. */
+const chip = {
+  ...typeFace, height: 36, borderRadius: 18, backgroundColor: CHIP,
+  fontSize: 14, fontWeight: 600, textAlign: 'center',
+  ':hover': { backgroundColor: CHIP_HOVER },
+  ':focus-visible': { backgroundColor: CHIP_HOVER },
+} satisfies UiStyle
+
+const dimmed = (disabled: boolean) => disabled ? { opacity: 0.45 } : {}
+
+/** Describe the app. Every box has a definite size, so TSX and Rust resolve identical geometry. */
+export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT) {
+  const width = Math.max(stageWidth, MIN_WIDTH)
+  const height = Math.max(stageHeight, MIN_HEIGHT)
+  const content = width - 2 * PAD
+  const list = height - 2 * PAD - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5 * GAP
+  const emptyDraft = !todos.draft.trim()
+  const left = remaining(todos)
+  const done = todos.items.length - left
+  const visible = todos.items.filter(todo => admits(todos.filter, todo))
+  const inner = content - 2
+
+  return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding: PAD, gap: GAP, backgroundColor: PAPER }}>
+    <Row id="header" style={{ width: content, height: HEADER, justifyContent: 'space-between', alignItems: 'center' }}>
+      <Text id="title" style={{ ...typeFace, width: content - 128, height: HEADER, fontSize: 28, fontWeight: 700, lineHeight: HEADER, color: INK }}>Todos</Text>
+      <Button id="toggle-all" onClick="toggle-all" disabled={!todos.items.length}
+        style={{ ...chip, width: 128, color: ACCENT, ...dimmed(!todos.items.length) }}>
+        {allDone(todos) ? 'Reopen all' : 'Complete all'}
+      </Button>
+    </Row>
+
+    <Row id="entry" style={{ width: content, height: ENTRY, gap: 8 }}>
+      <TextField id="draft" value={todos.draft} placeholder="What needs to be done?" maxLength={MAX_TITLE}
+        onChange="draft" onSubmit="add" style={{
+          ...typeFace, width: content - 104, height: ENTRY, boxSizing: 'border-box', padding: '0 14px',
+          borderWidth: 1, borderStyle: 'solid', borderColor: LINE, borderRadius: 10,
+          backgroundColor: CARD, fontSize: 16, color: INK,
+          ':focus': { borderColor: ACCENT },
+        }} />
+      <Button id="add" onClick="add" disabled={emptyDraft} style={{
+        ...typeFace, width: 96, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
+        fontSize: 16, fontWeight: 600, textAlign: 'center',
+        ':hover': { backgroundColor: ACCENT_HOVER },
+        ':active': { backgroundColor: ACCENT_ACTIVE },
+        ':focus-visible': { backgroundColor: ACCENT_FOCUS },
+        ...dimmed(emptyDraft),
+      }}>Add</Button>
+    </Row>
+
+    <Row id="filters" style={{ width: content, height: FILTERS, gap: 8 }}>
+      {filters.map(([key, label]) => {
+        const selected = key === todos.filter
+        return <Button id={`filter-${key}`} onClick={action('filter', { filter: key })} ariaPressed={selected} style={{
+          ...chip, width: 84,
+          ...(selected
+            ? { backgroundColor: INK, color: '#ffffff', ':hover': { backgroundColor: INK }, ':focus-visible': { backgroundColor: ACCENT_FOCUS } }
+            : { color: MUTED }),
+        }}>{label}</Button>
+      })}
+    </Row>
+
+    <Progress id="progress" value={done} max={Math.max(1, todos.items.length)} ariaLabel={`${done} of ${todos.items.length} done`}
+      style={{ width: content, height: PROGRESS, borderRadius: 3, backgroundColor: CHIP, color: ACCENT }} />
+
+    <Scroll id="list" style={{ width: content, height: list, boxSizing: 'border-box', borderWidth: 1, borderStyle: 'solid', borderColor: LINE, borderRadius: 14, backgroundColor: CARD }}>
+      {visible.length
+        ? <Column id="items" style={{
+            position: 'absolute', left: ITEM_INSET, top: ITEM_INSET, gap: ROW_GAP,
+            width: inner - 2 * ITEM_INSET, height: visible.length * ROW + (visible.length - 1) * ROW_GAP + ITEM_INSET,
+          }}>{visible.map(todo => item(todo, inner - 2 * ITEM_INSET))}</Column>
+        : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
+            {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : 'Nothing to do yet. Add a task above.'}
+          </Text>}
+    </Scroll>
+
+    <Row id="footer" style={{ width: content, height: FOOTER, justifyContent: 'space-between', alignItems: 'center' }}>
+      <Text id="remaining" style={{ ...typeFace, width: content - 150, height: FOOTER, fontSize: 14, lineHeight: FOOTER, color: MUTED }}>
+        {`${left} ${left === 1 ? 'item' : 'items'} left`}
+      </Text>
+      <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: 150, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
+    </Row>
+  </Column>
+}
+
+function item(todo: Todo, width: number) {
+  return <Row key={todo.id} style={{ width, height: ROW, boxSizing: 'border-box', padding: '0 12px', gap: 12, alignItems: 'center', borderRadius: 10, backgroundColor: ROW_BG }}>
+    {/* A round checkbox: the padding sizes the check, painted in `color`. */}
+    <Checkbox id={`toggle-${todo.id}`} checked={todo.done} onChange={action('toggle', { id: todo.id })} style={{
+      width: 28, height: 28, boxSizing: 'border-box', padding: 6, borderWidth: 2, borderStyle: 'solid',
+      borderColor: CHECK, borderRadius: 14, backgroundColor: CARD, color: '#ffffff',
+      ':checked': { backgroundColor: ACCENT, borderColor: ACCENT },
+      ':hover': { borderColor: ACCENT },
+      ':focus-visible': { borderColor: ACCENT_FOCUS },
+    }} />
+    {/* Clicking the title toggles the task, and names the checkbox for assistive technology. */}
+    <Label id={`title-${todo.id}`} for={`toggle-${todo.id}`} style={{
+      ...typeFace, width: width - 104, height: ROW, fontSize: 16, lineHeight: ROW,
+      textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: todo.done ? DONE : INK,
+      ...(todo.done ? { textDecoration: 'line-through' } : {}),
+    }}>{todo.title}</Label>
+    <Button id={`remove-${todo.id}`} onClick={action('remove', { id: todo.id })} ariaLabel={`Delete ${todo.title}`} style={{
+      ...typeFace, width: 28, height: 28, borderRadius: 8, fontSize: 14, textAlign: 'center', color: FAINT,
+      ':hover': { backgroundColor: DANGER, color: ACCENT },
+      ':focus-visible': { backgroundColor: DANGER, color: ACCENT },
+    }}>✕</Button>
+  </Row>
+}
+
+/** Resolve the next frame for a stage of the given logical size. */
+export const todoSurface = (todos: Todos, width = WIDTH, height = HEIGHT) =>
+  compileQuiTsxProjection(todoView(todos, width, height))

@@ -1,0 +1,64 @@
+import type { NativeUiSurfaceIntentProjection as Intent, NativeUiSurfaceProjection } from '@quajs/quaui/runtime'
+import { initialTodos, update } from './model.js'
+import { HEIGHT, todoSurface, WIDTH } from './view.js'
+
+const intent = (action: string, metadata?: Intent['metadata']): Intent =>
+  ({ event: 'ui/intent', action, ...(metadata ? { metadata } : {}) })
+const typed = (value: string) => intent('draft', { value })
+
+/** One host report and, optionally, the frame expected after it at a stage size. */
+export interface SessionStep {
+  intent?: Intent
+  stage?: { width: number, height: number }
+  surface?: NativeUiSurfaceProjection
+}
+
+/**
+ * The intents a host would report during a short session. Both apps replay it:
+ * the TSX test writes the frames to `examples/todo/fixtures/session.json`, and
+ * the Rust test checks that its own frames match them.
+ */
+export const session: readonly (Omit<SessionStep, 'surface'> & { snapshot?: true })[] = [
+  { snapshot: true },
+  { intent: typed('Buy oat milk') },
+  // Enter reports the field's text with the submit intent.
+  { intent: intent('add', { value: 'Buy oat milk' }) },
+  { intent: typed('Water the plants') },
+  // The Add button uses the draft.
+  { intent: intent('add') },
+  { intent: typed('  Book the dentist  ') },
+  { intent: intent('add', { value: '  Book the dentist  ' }) },
+  { intent: intent('add', { value: '   ' }) },
+  { intent: intent('toggle', { id: 2, checked: true }) },
+  { intent: typed('Call grandma'), snapshot: true },
+  { intent: intent('filter', { filter: 'active' }), snapshot: true },
+  { intent: intent('filter', { filter: 'done' }), snapshot: true },
+  { intent: intent('toggle-all') },
+  { intent: intent('filter', { filter: 'all' }) },
+  // The layout never goes below its minimum stage, and grows with a larger one.
+  { stage: { width: 300, height: 400 }, snapshot: true },
+  { stage: { width: 720, height: 900 }, snapshot: true },
+  { intent: intent('toggle-all') },
+  { intent: intent('remove', { id: 1 }) },
+  { intent: intent('filter', { filter: 'done' }), snapshot: true },
+  { intent: intent('clear-done') },
+  { intent: intent('filter', { filter: 'all' }) },
+  { intent: intent('clear-done') },
+  { intent: intent('toggle-all') },
+  { intent: intent('clear-done'), snapshot: true },
+]
+
+/** Replay the session and record each snapshot frame. */
+export function replaySession(): SessionStep[] {
+  let todos = initialTodos()
+  let stage = { width: WIDTH, height: HEIGHT }
+  return session.map(({ intent, stage: next, snapshot }) => {
+    if (intent) todos = update(todos, intent)
+    if (next) stage = next
+    return {
+      ...(intent ? { intent } : {}),
+      ...(next ? { stage: next } : {}),
+      ...(snapshot ? { surface: todoSurface(todos, stage.width, stage.height) } : {}),
+    }
+  })
+}

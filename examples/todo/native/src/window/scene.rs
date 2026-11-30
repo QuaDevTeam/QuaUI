@@ -1,0 +1,697 @@
+//! A display list built by walking the surface with QuaUI's native paint
+//! traversal. The same pass records the pointer targets, so painting and hit
+//! testing agree on geometry, clips and stacking order.
+use glyphon::Buffer;
+use quaui::paint::{indicator, resolve_border_radius, resolve_border_width, Indicator};
+use quaui::renderer::{NativePaintHost, PaintNode};
+use quaui::{
+    Surface, UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceControlProjection as Control,
+    UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect,
+    UiSurfaceNodeStateProjection as Variant, UiSurfacePseudoStateProjection as Pseudo,
+    UiSurfaceResolvedStyle as Style, UiSurfaceTextDecorationProjection as Decoration,
+    UiSurfaceTextOverflowProjection as Overflow, UiSurfaceWhiteSpaceProjection as WhiteSpace,
+};
+
+use super::input::Interaction;
+use super::text::{self, Line, Text};
+
+/// Logical pixels in stage coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self { x, y, w, h }
+    }
+
+    pub fn right(self) -> f32 {
+        self.x + self.w
+    }
+
+    pub fn bottom(self) -> f32 {
+        self.y + self.h
+    }
+
+    pub fn intersect(self, other: Rect) -> Rect {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        Rect::new(
+            x,
+            y,
+            (self.right().min(other.right()) - x).max(0.0),
+            (self.bottom().min(other.bottom()) - y).max(0.0),
+        )
+    }
+
+    pub fn contains(self, x: f32, y: f32) -> bool {
+        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    }
+
+    pub fn overlaps(self, other: Rect) -> bool {
+        self.x < other.right()
+            && other.x < self.right()
+            && self.y < other.bottom()
+            && other.y < self.bottom()
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.w <= 0.0 || self.h <= 0.0
+    }
+
+    fn inflate(self, by: f32) -> Rect {
+        Rect::new(
+            self.x - by,
+            self.y - by,
+            self.w + 2.0 * by,
+            self.h + 2.0 * by,
+        )
+    }
+
+    fn inset(self, left: f32, top: f32, right: f32, bottom: f32) -> Rect {
+        Rect::new(
+            self.x + left,
+            self.y + top,
+            (self.w - left - right).max(0.0),
+            (self.h - top - bottom).max(0.0),
+        )
+    }
+}
+
+impl From<UiSurfaceNodeRect> for Rect {
+    fn from(rect: UiSurfaceNodeRect) -> Self {
+        Rect::new(
+            rect.x as f32,
+            rect.y as f32,
+            rect.width as f32,
+            rect.height as f32,
+        )
+    }
+}
+
+/// Straight-alpha sRGB components in `0..=1`.
+pub type Rgba = [f32; 4];
+
+/// A rounded box with an inside border, clipped to `clip`, or a round-capped
+/// stroke of half-width `radius` along `segment` covering `rect`.
+pub struct Quad {
+    pub rect: Rect,
+    pub radius: f32,
+    pub border: f32,
+    pub fill: Rgba,
+    pub stroke: Rgba,
+    pub clip: Rect,
+    pub segment: Option<[f32; 4]>,
+}
+
+impl Quad {
+    fn solid(rect: Rect, color: Rgba, clip: Rect) -> Self {
+        Self::rounded(rect, 0.0, color, clip)
+    }
+
+    fn rounded(rect: Rect, radius: f32, color: Rgba, clip: Rect) -> Self {
+        Quad {
+            rect,
+            radius,
+            border: 0.0,
+            fill: color,
+            stroke: [0.0; 4],
+            clip,
+            segment: None,
+        }
+    }
+
+    fn line(from: (f64, f64), to: (f64, f64), width: f64, color: Rgba, clip: Rect) -> Self {
+        let half = (width / 2.0) as f32;
+        let [x0, y0, x1, y1] = [from.0, from.1, to.0, to.1].map(|v| v as f32);
+        let rect =
+            Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs()).inflate(half);
+        Quad {
+            segment: Some([x0, y0, x1, y1]),
+            ..Self::rounded(rect, half, color, clip)
+        }
+    }
+}
+
+/// A shaped run whose buffer origin sits at `(x, y)`.
+pub struct TextRun {
+    pub buffer: Buffer,
+    pub x: f32,
+    pub y: f32,
+    pub color: Rgba,
+    pub clip: Rect,
+}
+
+pub enum Item {
+    Quad(Quad),
+    Text(TextRun),
+}
+
+/// A node that takes the pointer: a button, a node with an intent or a text field.
+pub struct Target {
+    pub id: String,
+    pub rect: Rect,
+    pub clip: Rect,
+    pub rank: usize,
+    pub disabled: bool,
+    pub field: bool,
+    pub button: bool,
+    pub focusable: bool,
+    /// The nearest scrolling ancestor, so keyboard focus can reveal the node.
+    pub scroller: Option<String>,
+}
+
+impl Target {
+    fn hit(&self, x: f32, y: f32) -> bool {
+        self.rect.contains(x, y) && self.clip.contains(x, y)
+    }
+}
+
+pub struct Scroller {
+    pub id: String,
+    pub viewport: Rect,
+    pub clip: Rect,
+    pub rank: usize,
+    /// The largest offset that still shows content at the bottom edge.
+    pub max: f32,
+}
+
+/// Where the focused text field's characters landed, for caret placement.
+pub struct Field {
+    pub id: String,
+    /// The x of the caret slot before each character, and one past the end.
+    pub stops: Vec<f32>,
+    /// The caret in stage coordinates, for the IME candidate window.
+    pub caret: Rect,
+}
+
+#[derive(Default)]
+pub struct Scene {
+    /// Paint order.
+    pub items: Vec<Item>,
+    /// Paint order; the last hit is the topmost.
+    pub targets: Vec<Target>,
+    pub scrollers: Vec<Scroller>,
+    pub field: Option<Field>,
+}
+
+impl Scene {
+    /// Build the frame for the current interaction state. A focused text field
+    /// may update its horizontal scroll so the caret stays visible.
+    pub fn build(surface: &Surface, state: &mut Interaction, text: &mut Text, stage: Rect) -> Self {
+        let mut builder = Builder {
+            state,
+            text,
+            stage,
+            items: Vec::new(),
+            scene: Scene::default(),
+            opacity: Vec::new(),
+            scrollers: Vec::new(),
+        };
+        surface.paint(&mut builder);
+        let Builder {
+            mut items,
+            mut scene,
+            ..
+        } = builder;
+        // The traversal visits in tree order; ranks carry CSS stacking order.
+        items.sort_by_key(|(rank, _)| *rank);
+        scene.items = items.into_iter().map(|(_, item)| item).collect();
+        scene.targets.sort_by_key(|target| target.rank);
+        scene
+    }
+
+    /// The topmost interactive node under the pointer.
+    pub fn target_at(&self, x: f32, y: f32) -> Option<&Target> {
+        self.targets.iter().rev().find(|target| target.hit(x, y))
+    }
+
+    pub fn target(&self, id: &str) -> Option<&Target> {
+        self.targets.iter().find(|target| target.id == id)
+    }
+
+    pub fn scroller_at(&self, x: f32, y: f32) -> Option<&Scroller> {
+        self.scrollers
+            .iter()
+            .filter(|s| s.viewport.contains(x, y) && s.clip.contains(x, y))
+            .max_by_key(|s| s.rank)
+    }
+
+    pub fn scroller(&self, id: &str) -> Option<&Scroller> {
+        self.scrollers.iter().find(|s| s.id == id)
+    }
+}
+
+struct Builder<'a> {
+    state: &'a mut Interaction,
+    text: &'a mut Text,
+    stage: Rect,
+    items: Vec<(usize, Item)>,
+    scene: Scene,
+    /// Effective opacity of each open ancestor. Multiplying approximates CSS
+    /// group opacity, which is exact while translucent boxes do not overlap.
+    opacity: Vec<f32>,
+    scrollers: Vec<String>,
+}
+
+impl NativePaintHost for Builder<'_> {
+    type Clip = Rect;
+    type Mark = ();
+
+    fn clip(&self, bounds: UiSurfaceNodeRect) -> Rect {
+        bounds.into()
+    }
+
+    fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
+        let node = entry.node;
+        let variant = self.variant(node);
+        let (bounds, style) = variant.map_or((node.bounds, &node.style), |v| (v.bounds, &v.style));
+        let rect = Rect::from(entry.offset.rect(bounds));
+        let clip = entry
+            .clips
+            .iter()
+            .fold(self.stage, |clip, outer| clip.intersect(*outer));
+        let parent = self.opacity.last().copied().unwrap_or(1.0);
+        let opacity = parent * node.opacity * style.opacity.unwrap_or(1.0);
+        self.opacity.push(opacity);
+        let rank = entry.span.start;
+
+        if opacity > 0.0 && !clip.is_empty() {
+            if entry.paints_box() {
+                self.paint_box(rank, rect, style, opacity, clip);
+            }
+            self.paint_mark(rank, node, entry.offset.rect(bounds), style, opacity, clip);
+            self.paint_text(rank, node, rect, style, opacity, clip);
+            if self.focus_ring(node, variant.is_some()) {
+                let color = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+                let radius = resolve_border_radius(style, 0.0) as f32;
+                self.items.push((
+                    rank,
+                    Item::Quad(Quad {
+                        rect: rect.inflate(2.0),
+                        radius: radius + 2.0,
+                        border: 2.0,
+                        fill: [0.0; 4],
+                        stroke: with_alpha(color, opacity),
+                        clip,
+                        segment: None,
+                    }),
+                ));
+            }
+        }
+
+        let field = is_field(node);
+        let toggle = is_toggle(node);
+        let label = node.label_for.is_some();
+        // A button without an intent, such as a disabled one, still takes the
+        // pointer like a DOM button, so clicks do not fall through it.
+        if node.intent.is_some() || field || toggle || label || node.kind == Kind::Button {
+            self.scene.targets.push(Target {
+                id: node.id.clone(),
+                rect: Rect::from(entry.offset.rect(node.bounds)),
+                clip,
+                rank,
+                disabled: disabled(node) || (!field && !toggle && !label && node.intent.is_none()),
+                field,
+                button: !field && !label,
+                // A label forwards activation but never takes focus itself.
+                focusable: !label,
+                scroller: self.scrollers.last().cloned(),
+            });
+        }
+        if node.kind == Kind::Scroll {
+            self.scene.scrollers.push(Scroller {
+                id: node.id.clone(),
+                viewport: Rect::from(entry.offset.rect(node.padding_box())),
+                clip,
+                rank,
+                max: scroll_extent(node),
+            });
+            self.scrollers.push(node.id.clone());
+        }
+    }
+
+    fn finish(&mut self, entry: &PaintNode<'_, Rect>, _mark: ()) {
+        self.opacity.pop();
+        if entry.node.kind == Kind::Scroll {
+            self.scrollers.pop();
+        }
+    }
+}
+
+impl Builder<'_> {
+    /// The pseudo-state variant to paint, in the DOM backend's precedence.
+    fn variant<'n>(&self, node: &'n Node) -> Option<&'n Variant> {
+        let is = |id: &Option<String>| id.as_deref() == Some(node.id.as_str());
+        let get = |state: Pseudo, on: bool| on.then(|| node.state_styles.get(&state)).flatten();
+        let enabled = !disabled(node);
+        let hovered = enabled && is(&self.state.hover);
+        let pressed = hovered && is(&self.state.pressed);
+        let focused = is(&self.state.focus);
+        get(Pseudo::Active, pressed)
+            .or_else(|| get(Pseudo::FocusVisible, focused && self.state.focus_visible))
+            .or_else(|| get(Pseudo::Focus, focused))
+            .or_else(|| get(Pseudo::Hover, hovered))
+    }
+
+    /// Keyboard focus on a node without a focus style gets a default outline,
+    /// as a browser would draw.
+    fn focus_ring(&self, node: &Node, styled: bool) -> bool {
+        self.state.focus_visible && self.state.focus.as_deref() == Some(node.id.as_str()) && !styled
+    }
+
+    /// A checkbox's check or dash, a radio's dot or a progress fill, with the
+    /// geometry every QuaUI backend shares, in the node's text color.
+    fn paint_mark(
+        &mut self,
+        rank: usize,
+        node: &Node,
+        bounds: UiSurfaceNodeRect,
+        style: &Style,
+        opacity: f32,
+        clip: Rect,
+    ) {
+        let Some(mark) = indicator(node, bounds, style) else {
+            return;
+        };
+        let ink = with_alpha(color(style.color.as_deref()).unwrap_or([1.0; 4]), opacity);
+        let quads = match mark {
+            Indicator::Check {
+                points: [a, b, c],
+                stroke_width,
+            } => vec![
+                Quad::line(a, b, stroke_width, ink, clip),
+                Quad::line(b, c, stroke_width, ink, clip),
+            ],
+            Indicator::Dash(rect) => vec![Quad::rounded(
+                rect.into(),
+                rect.height as f32 / 2.0,
+                ink,
+                clip,
+            )],
+            Indicator::Dot(rect) => vec![Quad::rounded(
+                rect.into(),
+                rect.width as f32 / 2.0,
+                ink,
+                clip,
+            )],
+            Indicator::Fill { rect, radius } => {
+                vec![Quad::rounded(rect.into(), radius as f32, ink, clip)]
+            }
+        };
+        self.items
+            .extend(quads.into_iter().map(|quad| (rank, Item::Quad(quad))));
+    }
+
+    fn paint_box(&mut self, rank: usize, rect: Rect, style: &Style, opacity: f32, clip: Rect) {
+        let fill = color(style.background_color.as_deref());
+        let border = resolve_border_width(style, 0.0) as f32;
+        // An unset border color is `currentColor`.
+        let stroke = color(style.border_color.as_deref().or(style.color.as_deref()))
+            .filter(|_| border > 0.0);
+        if fill.is_none() && stroke.is_none() {
+            return;
+        }
+        self.items.push((
+            rank,
+            Item::Quad(Quad {
+                rect,
+                radius: resolve_border_radius(style, 0.0) as f32,
+                border: if stroke.is_some() { border } else { 0.0 },
+                fill: with_alpha(fill.unwrap_or([0.0; 4]), opacity),
+                stroke: with_alpha(stroke.unwrap_or([0.0; 4]), opacity),
+                clip,
+                segment: None,
+            }),
+        ));
+    }
+
+    fn paint_text(
+        &mut self,
+        rank: usize,
+        node: &Node,
+        rect: Rect,
+        style: &Style,
+        opacity: f32,
+        clip: Rect,
+    ) {
+        let editing = self
+            .state
+            .edit
+            .as_ref()
+            .filter(|edit| edit.id == node.id && is_field(node));
+        let (string, caret, preedit, placeholder) = match editing {
+            Some(edit) => {
+                let display = edit.display();
+                match node.painted_text() {
+                    // An empty field without composition still shows its placeholder.
+                    Some((hint, true)) if display.text.is_empty() => {
+                        (hint.to_owned(), Some(display.caret), None, true)
+                    }
+                    _ => (display.text, Some(display.caret), display.preedit, false),
+                }
+            }
+            None => match node.painted_text() {
+                Some((text, placeholder)) => (text.to_owned(), None, None, placeholder),
+                None => return,
+            },
+        };
+        let field = is_field(node);
+        let control = field || node.kind == Kind::Button;
+        let (padding, content) = boxes(rect, style);
+        let mut font = self.text.font(style);
+        let nowrap = control || style.white_space == Some(WhiteSpace::Nowrap);
+        if control {
+            // Controls center one line vertically, as browsers do for buttons and inputs.
+            font.line_height = content.h;
+        }
+        let line = Line {
+            // Fields keep their natural width and scroll; other boxes align within theirs.
+            width: (!field).then_some(content.w),
+            align: text::align(style),
+            wrap: !nowrap,
+            ellipsis: nowrap && style.text_overflow == Some(Overflow::Ellipsis),
+        };
+        let buffer = self.text.layout(&string, &font, line);
+
+        let mut x = content.x;
+        let mut caret_rect = None;
+        if let (Some(caret), Some(edit)) = (caret, self.state.edit.as_mut()) {
+            let width = text::width(&buffer);
+            let caret_x = if placeholder {
+                0.0
+            } else {
+                text::caret_x(&buffer, caret)
+            };
+            // Scroll just enough to keep the caret inside the content box.
+            let room = (content.w - CARET_WIDTH).max(0.0);
+            edit.scroll_x = edit
+                .scroll_x
+                .max(caret_x - room)
+                .min(caret_x)
+                .min((width - room).max(0.0))
+                .max(0.0);
+            x -= edit.scroll_x;
+            let height = (font.size * 1.2).min(content.h);
+            let bar = Rect::new(
+                x + caret_x,
+                content.y + (content.h - height) / 2.0,
+                CARET_WIDTH,
+                height,
+            );
+            caret_rect = Some(bar);
+            // While composing, the painted text is not the edit buffer, so
+            // clicks leave the caret alone.
+            let stops = if placeholder || edit.preedit.is_some() {
+                Vec::new()
+            } else {
+                edit.text
+                    .char_indices()
+                    .map(|(index, _)| index)
+                    .chain([edit.text.len()])
+                    .map(|index| x + text::caret_x(&buffer, index))
+                    .collect()
+            };
+            self.scene.field = Some(Field {
+                id: node.id.clone(),
+                stops,
+                caret: bar,
+            });
+        }
+
+        let mut ink = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        if placeholder {
+            ink[3] *= 0.5;
+        }
+        let ink = with_alpha(ink, opacity);
+        // Controls clip their label like `overflow: hidden`; inputs clip to the content box.
+        let text_clip = if field {
+            clip.intersect(content)
+        } else if control || style.text_overflow.is_some() || node.clip_children {
+            clip.intersect(padding)
+        } else {
+            clip
+        };
+
+        let mut decorations = Vec::new();
+        let line_style = match style.text_decoration {
+            Some(Decoration::LineThrough) => Some(-0.3),
+            Some(Decoration::Underline) => Some(0.12),
+            _ => None,
+        };
+        let thickness = (font.size / 16.0).max(1.0);
+        if let (Some(shift), Some((start, end)), Some((baseline, _))) = (
+            line_style,
+            text::ink_span(&buffer),
+            text::first_line(&buffer),
+        ) {
+            decorations.push(Rect::new(
+                x + start,
+                content.y + baseline + shift * font.size - thickness / 2.0,
+                end - start,
+                thickness,
+            ));
+        }
+        if let (Some(range), Some((baseline, _))) = (preedit, text::first_line(&buffer)) {
+            // Underline the uncommitted composition, like platform text fields.
+            let start = text::caret_x(&buffer, range.start);
+            let end = text::caret_x(&buffer, range.end);
+            decorations.push(Rect::new(
+                x + start,
+                content.y + baseline + 2.0,
+                end - start,
+                1.0,
+            ));
+        }
+
+        self.items.push((
+            rank,
+            Item::Text(TextRun {
+                buffer,
+                x,
+                y: content.y,
+                color: ink,
+                clip: text_clip,
+            }),
+        ));
+        for decoration in decorations {
+            self.items
+                .push((rank, Item::Quad(Quad::solid(decoration, ink, text_clip))));
+        }
+        if let Some(caret) = caret_rect {
+            let mut solid = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            solid = with_alpha(solid, opacity);
+            self.items.push((
+                rank,
+                Item::Quad(Quad::solid(caret, solid, clip.intersect(padding))),
+            ));
+        }
+    }
+}
+
+const CARET_WIDTH: f32 = 1.5;
+
+/// How far a scroll container can scroll: the lowest child edge past the
+/// bottom of its padding box. Children are laid out unscrolled, in the same
+/// coordinate space as the container.
+pub fn scroll_extent(node: &Node) -> f32 {
+    quaui::ScrollMetrics::of(node).map_or(0.0, |m| m.max_scroll_y as f32)
+}
+
+fn is_field(node: &Node) -> bool {
+    matches!(node.control, Some(Control::TextField { .. }))
+}
+
+/// A checkbox or radio, activated through its control rather than an intent.
+pub fn is_toggle(node: &Node) -> bool {
+    matches!(
+        node.control,
+        Some(Control::Checkbox { .. } | Control::Radio { .. })
+    )
+}
+
+pub fn disabled(node: &Node) -> bool {
+    node.accessibility.as_ref().is_some_and(|a| a.disabled)
+}
+
+/// The padding and content boxes of a painted variant. Mirrors
+/// `UiSurfaceNodeProjection::padding_box` for a state's bounds and style.
+fn boxes(rect: Rect, style: &Style) -> (Rect, Rect) {
+    let edge = |side: Option<f64>| {
+        if style.border_style == Some(BorderStyle::None) {
+            0.0
+        } else {
+            side.or(style.border_width).unwrap_or(0.0) as f32
+        }
+    };
+    let padding = rect.inset(
+        edge(style.border_left_width),
+        edge(style.border_top_width),
+        edge(style.border_right_width),
+        edge(style.border_bottom_width),
+    );
+    let inset = style.padding.unwrap_or_default();
+    let content = padding.inset(
+        inset.left as f32,
+        inset.top as f32,
+        inset.right as f32,
+        inset.bottom as f32,
+    );
+    (padding, content)
+}
+
+fn with_alpha(mut color: Rgba, opacity: f32) -> Rgba {
+    color[3] *= opacity.clamp(0.0, 1.0);
+    color
+}
+
+/// Parse `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. Anything else is absent.
+pub fn color(css: Option<&str>) -> Option<Rgba> {
+    let hex = css?.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
+    let digit = |index: usize, width: usize| {
+        let value = u8::from_str_radix(&hex[index * width..(index + 1) * width], 16).ok()?;
+        Some(f32::from(if width == 1 { value * 17 } else { value }) / 255.0)
+    };
+    let (width, count) = match hex.len() {
+        3 => (1, 3),
+        4 => (1, 4),
+        6 => (2, 3),
+        8 => (2, 4),
+        _ => return None,
+    };
+    let mut rgba = [1.0; 4];
+    for (index, channel) in rgba.iter_mut().enumerate().take(count) {
+        *channel = digit(index, width)?;
+    }
+    Some(rgba)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_hex_colors() {
+        assert_eq!(color(Some("#fff")), Some([1.0; 4]));
+        assert_eq!(color(Some("#ff000080")).map(|c| c[3]), Some(128.0 / 255.0));
+        assert_eq!(color(Some("#a34161")).map(|c| c[0]), Some(163.0 / 255.0));
+        assert_eq!(color(Some("red")), None);
+        assert_eq!(color(Some("#12345")), None);
+        assert_eq!(color(None), None);
+    }
+
+    #[test]
+    fn intersects_clips() {
+        let a = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let b = Rect::new(5.0, 5.0, 10.0, 10.0);
+        assert_eq!(a.intersect(b), Rect::new(5.0, 5.0, 5.0, 5.0));
+        assert!(a.intersect(Rect::new(20.0, 0.0, 1.0, 1.0)).is_empty());
+    }
+}

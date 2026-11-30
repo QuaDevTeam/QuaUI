@@ -1,0 +1,28 @@
+{
+  "name": "quaui-todo-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A todo list authored in TSX and rendered by the QuaUI DOM backend",
+  "scripts": {
+    "quaui": "pnpm --dir ../../.. run build",
+    "dev": "pnpm quaui && vite",
+    "build": "pnpm quaui && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "pnpm quaui && vitest run",
+    "fixture": "pnpm quaui && UPDATE_TODO_FIXTURE=1 vitest run",
+    "test:smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@quajs/quaui": "link:../../.."
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.12",
+    "happy-dom": "21.0.4",
+    "playwright": "1.59.1",
+    "typescript": "6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "4.1.8"
+  },
+  "packageManager": "pnpm@12.3.4"
+}

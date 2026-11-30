@@ -1,0 +1,851 @@
+//! Host-owned interaction state: hover, press, focus, the focused field's
+//! edit buffer and scroll offsets. The application only ever sees intents.
+//! Behavior mirrors the DOM backend in `src/web/surface.ts`.
+use std::collections::HashMap;
+use std::ops::Range;
+
+use quaui::{
+    Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
+    UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
+};
+use quaui_todo::Todos;
+
+use super::scene::{disabled, is_toggle, scroll_extent, Rect, Scene};
+use super::text::Text;
+
+/// Pixels per wheel line, close to what browsers scroll.
+pub const LINE_HEIGHT: f32 = 40.0;
+/// Space kept around a node that keyboard focus scrolls into view.
+const REVEAL_MARGIN: f32 = 12.0;
+
+/// The focused text field. The application owns the value; the host owns the
+/// caret, the uncommitted IME composition and the horizontal scroll.
+pub struct Edit {
+    pub id: String,
+    pub text: String,
+    /// In characters.
+    pub caret: usize,
+    /// Composition text and its cursor, a byte offset into it.
+    pub preedit: Option<(String, Option<usize>)>,
+    pub scroll_x: f32,
+}
+
+/// The field's text as painted, with any composition spliced in at the caret.
+pub struct Display {
+    pub text: String,
+    /// Byte offset of the caret in `text`.
+    pub caret: usize,
+    /// Byte range of the composition in `text`.
+    pub preedit: Option<Range<usize>>,
+}
+
+impl Edit {
+    fn new(id: String, text: String) -> Self {
+        let caret = text.chars().count();
+        Self {
+            id,
+            text,
+            caret,
+            preedit: None,
+            scroll_x: 0.0,
+        }
+    }
+
+    fn byte(&self, caret: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(caret)
+            .map_or(self.text.len(), |(index, _)| index)
+    }
+
+    fn len(&self) -> usize {
+        self.text.chars().count()
+    }
+
+    pub fn display(&self) -> Display {
+        let at = self.byte(self.caret);
+        match &self.preedit {
+            Some((preedit, cursor)) => {
+                let mut text = self.text.clone();
+                text.insert_str(at, preedit);
+                Display {
+                    text,
+                    caret: at + cursor.unwrap_or(preedit.len()).min(preedit.len()),
+                    preedit: Some(at..at + preedit.len()),
+                }
+            }
+            None => Display {
+                text: self.text.clone(),
+                caret: at,
+                preedit: None,
+            },
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Interaction {
+    pub hover: Option<String>,
+    pub pressed: Option<String>,
+    pub focus: Option<String>,
+    /// Focus arrived from the keyboard, so `:focus-visible` matches.
+    pub focus_visible: bool,
+    pub edit: Option<Edit>,
+    /// Vertical scroll offsets by node id. They survive recompiles.
+    pub scroll: HashMap<String, f32>,
+    /// The offset each scroll node's surface last asked for. A changed request
+    /// moves the viewport, as a controlled `scrollTop` does in the DOM backend;
+    /// between changes the wheel and keyboard focus own the position.
+    requested_scroll: HashMap<String, f32>,
+}
+
+/// Keys the host interprets. Printable input arrives separately as text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Tab { back: bool },
+    Enter,
+    Space,
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    Backspace,
+    Delete,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+    Default,
+    Pointer,
+    Text,
+}
+
+pub struct Host {
+    app: Todos,
+    text: Text,
+    size: (f32, f32),
+    surface: Surface,
+    scene: Scene,
+    state: Interaction,
+    pointer: Option<(f32, f32)>,
+}
+
+impl Host {
+    pub fn new(app: Todos, width: f32, height: f32) -> Self {
+        let mut host = Self {
+            app,
+            text: Text::new(),
+            size: (width, height),
+            surface: Surface::default(),
+            scene: Scene::default(),
+            state: Interaction::default(),
+            pointer: None,
+        };
+        host.recompile();
+        host
+    }
+
+    /// What the renderer needs: the fonts to rasterize with and the display list.
+    pub fn frame(&mut self) -> (&mut glyphon::FontSystem, &Scene) {
+        (&mut self.text.fonts, &self.scene)
+    }
+
+    /// Lay out for a new logical stage size.
+    pub fn resize(&mut self, width: f32, height: f32) {
+        if self.size != (width, height) {
+            self.size = (width, height);
+            self.recompile();
+        }
+    }
+
+    /// Report an intent to the application and show the frame it describes next.
+    pub fn dispatch(&mut self, intent: &Intent) {
+        self.app.update(intent);
+        self.recompile();
+    }
+
+    fn recompile(&mut self) {
+        let (width, height) = self.size;
+        self.surface = self.app.surface(width, height);
+        // Focus and the edit buffer follow node ids across frames.
+        if let Some(focus) = self.state.focus.clone() {
+            match self
+                .node(&focus)
+                .map(|node| (disabled(node), field_value(node)))
+            {
+                Some((false, value)) => {
+                    if let (Some(edit), Some(value)) = (self.state.edit.as_mut(), value) {
+                        // The application decided a different value, e.g. it
+                        // cleared the draft after a submit.
+                        if edit.text != value {
+                            edit.text = value;
+                            edit.caret = edit.caret.min(edit.len());
+                        }
+                    }
+                }
+                _ => self.blur(),
+            }
+        }
+        self.adopt_requested_scroll();
+        self.apply_scroll();
+        self.rebuild();
+    }
+
+    /// Adopt each scroll node's authored offset when it differs from the
+    /// offset the previous surface asked for.
+    fn adopt_requested_scroll(&mut self) {
+        fn visit(node: &Node, requests: &mut HashMap<String, f32>, state: &mut Interaction) {
+            if node.kind == Kind::Scroll {
+                let requested = node.scroll_offset_y as f32;
+                if state.requested_scroll.get(&node.id) != Some(&requested) {
+                    state.scroll.insert(node.id.clone(), requested);
+                }
+                requests.insert(node.id.clone(), requested);
+            }
+            for child in &node.children {
+                visit(child, requests, state);
+            }
+        }
+        let mut requests = HashMap::new();
+        if let Some(root) = &self.surface.root {
+            visit(root, &mut requests, &mut self.state);
+        }
+        // Forget viewports that left the surface, so a returning one starts fresh.
+        self.state.requested_scroll = requests;
+    }
+
+    /// Clamp the host's offsets to the new content and write them into the surface.
+    fn apply_scroll(&mut self) {
+        fn visit(node: &mut Node, offsets: &mut HashMap<String, f32>) {
+            if node.kind == Kind::Scroll {
+                let max = scroll_extent(node);
+                let offset = offsets
+                    .get(&node.id)
+                    .copied()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, max);
+                if offset > 0.0 {
+                    offsets.insert(node.id.clone(), offset);
+                } else {
+                    offsets.remove(&node.id);
+                }
+                node.scroll_offset_y = f64::from(offset);
+            }
+            for child in &mut node.children {
+                visit(child, offsets);
+            }
+        }
+        if let Some(root) = &mut self.surface.root {
+            visit(root, &mut self.state.scroll);
+        }
+    }
+
+    /// Repaint for the current state. Hover depends on the painted geometry,
+    /// so a changed hover target paints once more with its variant.
+    fn rebuild(&mut self) {
+        let stage = Rect::new(0.0, 0.0, self.size.0, self.size.1);
+        self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
+        let hover = self
+            .pointer
+            .and_then(|(x, y)| self.scene.target_at(x, y))
+            .map(|target| target.id.clone());
+        if hover != self.state.hover {
+            self.state.hover = hover;
+            self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
+        }
+    }
+
+    fn node(&self, id: &str) -> Option<&Node> {
+        fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+            if !node.visible {
+                return None;
+            }
+            if node.id == id {
+                return Some(node);
+            }
+            node.children.iter().find_map(|child| find(child, id))
+        }
+        self.surface.root.as_ref().and_then(|root| find(root, id))
+    }
+
+    /// Returns whether the hovered node changed, which needs a repaint.
+    pub fn pointer_moved(&mut self, x: f32, y: f32) -> bool {
+        self.pointer = Some((x, y));
+        let hover = self.scene.target_at(x, y).map(|target| target.id.as_str());
+        if hover == self.state.hover.as_deref() {
+            return false;
+        }
+        self.rebuild();
+        true
+    }
+
+    pub fn pointer_left(&mut self) -> bool {
+        self.pointer = None;
+        self.state.pressed = None;
+        let changed = self.state.hover.is_some();
+        self.rebuild();
+        changed
+    }
+
+    pub fn pointer_down(&mut self) {
+        let Some((x, y)) = self.pointer else { return };
+        let target = self.scene.target_at(x, y).map(|target| {
+            (
+                target.id.clone(),
+                target.disabled,
+                target.field,
+                target.focusable,
+            )
+        });
+        match target {
+            Some((id, false, field, focusable)) => {
+                self.state.pressed = Some(id.clone());
+                // Like Chrome, a click focuses the control without `:focus-visible`.
+                // A label leaves focus to the control it activates.
+                self.focus(focusable.then(|| id.clone()), false);
+                if field {
+                    self.place_caret(&id, x);
+                }
+            }
+            _ => self.focus(None, false),
+        }
+        self.rebuild();
+    }
+
+    pub fn pointer_up(&mut self) {
+        let Some(pressed) = self.state.pressed.take() else {
+            return;
+        };
+        if self.state.hover.as_deref() == Some(pressed.as_str()) {
+            self.activate(&pressed);
+        } else {
+            self.rebuild();
+        }
+    }
+
+    /// Scroll the topmost scroll container under the pointer. Positive `dy`
+    /// moves the content down, as winit reports it.
+    pub fn wheel(&mut self, dy: f32) -> bool {
+        let Some((x, y)) = self.pointer else {
+            return false;
+        };
+        let Some(scroller) = self.scene.scroller_at(x, y) else {
+            return false;
+        };
+        let id = scroller.id.clone();
+        let current = self.state.scroll.get(&id).copied().unwrap_or(0.0);
+        let next = (current - dy).clamp(0.0, scroller.max);
+        if next == current {
+            return false;
+        }
+        self.state.scroll.insert(id, next);
+        self.apply_scroll();
+        self.rebuild();
+        true
+    }
+
+    /// Handle a key. Returns false when the key means nothing in this state.
+    pub fn key(&mut self, key: Key) -> bool {
+        if let Key::Tab { back } = key {
+            self.cycle_focus(back);
+            return true;
+        }
+        if self.state.edit.is_some() {
+            return self.edit_key(key);
+        }
+        match (key, self.state.focus.clone()) {
+            // Arrow keys move the selection within a radio group, as in browsers.
+            (Key::Left | Key::Up | Key::Right | Key::Down, Some(focus)) => {
+                self.step_radio(&focus, matches!(key, Key::Right | Key::Down))
+            }
+            (Key::Enter | Key::Space, Some(focus)) => {
+                self.activate(&focus);
+                true
+            }
+            (Key::Escape, Some(_)) => {
+                self.focus(None, false);
+                self.rebuild();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Insert committed text at the caret of the focused field.
+    pub fn insert(&mut self, text: &str) -> bool {
+        let max = self
+            .state
+            .edit
+            .as_ref()
+            .and_then(|edit| self.node(&edit.id))
+            .and_then(|node| match &node.control {
+                Some(Control::TextField { max_length, .. }) => *max_length,
+                _ => None,
+            })
+            .map_or(usize::MAX, |max| max as usize);
+        let Some(edit) = self.state.edit.as_mut() else {
+            return false;
+        };
+        edit.preedit = None;
+        let room = max.saturating_sub(edit.len());
+        let accepted: String = text
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(room)
+            .collect();
+        if accepted.is_empty() {
+            self.rebuild();
+            return false;
+        }
+        let at = edit.byte(edit.caret);
+        edit.text.insert_str(at, &accepted);
+        edit.caret += accepted.chars().count();
+        self.send(false);
+        true
+    }
+
+    /// Show an uncommitted IME composition at the caret.
+    pub fn preedit(&mut self, text: String, cursor: Option<usize>) -> bool {
+        let Some(edit) = self.state.edit.as_mut() else {
+            return false;
+        };
+        edit.preedit = (!text.is_empty()).then_some((text, cursor));
+        self.rebuild();
+        true
+    }
+
+    pub fn cursor(&self) -> Cursor {
+        match self
+            .state
+            .hover
+            .as_deref()
+            .and_then(|id| self.scene.target(id))
+        {
+            Some(target) if target.disabled => Cursor::Default,
+            Some(target) if target.field => Cursor::Text,
+            Some(target) if target.button => Cursor::Pointer,
+            _ => Cursor::Default,
+        }
+    }
+
+    /// The caret of the focused field, which places the IME candidate window.
+    pub fn ime_area(&self) -> Option<Rect> {
+        let edit = self.state.edit.as_ref()?;
+        self.scene
+            .field
+            .as_ref()
+            .filter(|field| field.id == edit.id)
+            .map(|field| field.caret)
+    }
+
+    pub fn editing(&self) -> bool {
+        self.state.edit.is_some()
+    }
+
+    /// Focus a node as Tab would, showing `:focus-visible`.
+    pub fn keyboard_focus(&mut self, id: &str) {
+        self.focus(Some(id.to_owned()), true);
+        self.rebuild();
+    }
+
+    /// Move focus, starting or ending a text edit as needed.
+    fn focus(&mut self, id: Option<String>, visible: bool) {
+        if self.state.focus != id {
+            self.state.edit = id.as_deref().and_then(|id| {
+                let value = field_value(self.node(id)?)?;
+                Some(Edit::new(id.to_owned(), value))
+            });
+            self.state.focus = id;
+        }
+        self.state.focus_visible = visible && self.state.focus.is_some();
+    }
+
+    fn blur(&mut self) {
+        self.state.focus = None;
+        self.state.focus_visible = false;
+        self.state.edit = None;
+    }
+
+    fn activate(&mut self, id: &str) {
+        let Some(node) = self.node(id).filter(|node| !disabled(node)) else {
+            return self.rebuild();
+        };
+        // A label activates its control, or focuses a text entry, like `<label for>`.
+        if let Some(target) = node.label_for.clone() {
+            let field = self
+                .node(&target)
+                .is_some_and(|node| field_value(node).is_some());
+            if field {
+                self.focus(Some(target), false);
+                return self.rebuild();
+            }
+            return self.activate(&target);
+        }
+        let intent = match &node.control {
+            Some(control) if is_toggle(node) => control.toggle_intent(),
+            _ => node.intent.clone(),
+        };
+        match intent {
+            Some(intent) => self.dispatch(&intent),
+            None => self.rebuild(),
+        }
+    }
+
+    /// Focus and select the next or previous enabled radio sharing a name.
+    fn step_radio(&mut self, id: &str, forward: bool) -> bool {
+        let group = |node: &Node| match &node.control {
+            Some(Control::Radio {
+                name: Some(name), ..
+            }) if !disabled(node) => Some(name.clone()),
+            _ => None,
+        };
+        let Some(name) = self.node(id).and_then(group) else {
+            return false;
+        };
+        let radios: Vec<String> = self
+            .scene
+            .targets
+            .iter()
+            .filter(|target| self.node(&target.id).and_then(group).as_ref() == Some(&name))
+            .map(|target| target.id.clone())
+            .collect();
+        let Some(index) = radios.iter().position(|radio| radio == id) else {
+            return false;
+        };
+        let next =
+            radios[(index + if forward { 1 } else { radios.len() - 1 }) % radios.len()].clone();
+        self.focus(Some(next.clone()), true);
+        self.activate(&next);
+        self.reveal(&next);
+        true
+    }
+
+    /// Tab order is paint order over enabled interactive nodes.
+    fn cycle_focus(&mut self, back: bool) {
+        let order: Vec<String> = self
+            .scene
+            .targets
+            .iter()
+            .filter(|target| !target.disabled && target.focusable)
+            .map(|target| target.id.clone())
+            .collect();
+        if order.is_empty() {
+            return;
+        }
+        let current = self
+            .state
+            .focus
+            .as_ref()
+            .and_then(|focus| order.iter().position(|id| id == focus));
+        let next = match (current, back) {
+            (None, false) => 0,
+            (None, true) => order.len() - 1,
+            (Some(index), false) => (index + 1) % order.len(),
+            (Some(index), true) => (index + order.len() - 1) % order.len(),
+        };
+        let id = order[next].clone();
+        self.focus(Some(id.clone()), true);
+        self.rebuild();
+        self.reveal(&id);
+    }
+
+    /// Scroll the nearest scroll container so a focused node is fully visible.
+    fn reveal(&mut self, id: &str) {
+        let Some(target) = self.scene.target(id) else {
+            return;
+        };
+        let Some(scroller) = target
+            .scroller
+            .as_deref()
+            .and_then(|scroller| self.scene.scroller(scroller))
+        else {
+            return;
+        };
+        let (rect, view) = (target.rect, scroller.viewport);
+        let current = self.state.scroll.get(&scroller.id).copied().unwrap_or(0.0);
+        let delta = if rect.y - REVEAL_MARGIN < view.y {
+            rect.y - REVEAL_MARGIN - view.y
+        } else if rect.bottom() + REVEAL_MARGIN > view.bottom() {
+            rect.bottom() + REVEAL_MARGIN - view.bottom()
+        } else {
+            return;
+        };
+        let next = (current + delta).clamp(0.0, scroller.max);
+        self.state.scroll.insert(scroller.id.clone(), next);
+        self.apply_scroll();
+        self.rebuild();
+    }
+
+    fn edit_key(&mut self, key: Key) -> bool {
+        let Some(edit) = self.state.edit.as_mut() else {
+            return false;
+        };
+        if edit.preedit.is_some() {
+            // The IME consumes keys while composing.
+            return false;
+        }
+        let len = edit.len();
+        match key {
+            Key::Enter => {
+                self.send(true);
+                return true;
+            }
+            Key::Escape => {
+                self.focus(None, false);
+            }
+            Key::Left => edit.caret = edit.caret.saturating_sub(1),
+            Key::Right => edit.caret = (edit.caret + 1).min(len),
+            Key::Home => edit.caret = 0,
+            Key::End => edit.caret = len,
+            Key::Backspace if edit.caret > 0 => {
+                let at = edit.byte(edit.caret - 1);
+                edit.text.remove(at);
+                edit.caret -= 1;
+                self.send(false);
+                return true;
+            }
+            Key::Delete if edit.caret < len => {
+                let at = edit.byte(edit.caret);
+                edit.text.remove(at);
+                self.send(false);
+                return true;
+            }
+            // Space arrives as text; other keys at the ends do nothing.
+            _ => return false,
+        }
+        self.rebuild();
+        true
+    }
+
+    /// Report the edited text as the field's change or submit intent.
+    fn send(&mut self, submit: bool) {
+        let intent = self.state.edit.as_ref().and_then(|edit| {
+            let node = self.node(&edit.id).filter(|node| !disabled(node))?;
+            node.control.as_ref()?.text_field_intent(submit, &edit.text)
+        });
+        match intent {
+            Some(intent) => self.dispatch(&intent),
+            None => self.rebuild(),
+        }
+    }
+
+    /// Put the caret at the character boundary nearest to `x`.
+    fn place_caret(&mut self, id: &str, x: f32) {
+        self.rebuild();
+        let Some(field) = self.scene.field.as_ref().filter(|field| field.id == id) else {
+            return;
+        };
+        let nearest = field
+            .stops
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| (*a - x).abs().total_cmp(&(*b - x).abs()))
+            .map(|(index, _)| index);
+        if let (Some(index), Some(edit)) = (nearest, self.state.edit.as_mut()) {
+            edit.caret = index;
+        }
+    }
+}
+
+fn field_value(node: &Node) -> Option<String> {
+    match &node.control {
+        Some(Control::TextField { value, .. }) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn composition_splices_at_the_caret() {
+        let mut edit = Edit::new("draft".into(), "ab".into());
+        edit.caret = 1;
+        edit.preedit = Some(("中文".into(), Some(3)));
+        let display = edit.display();
+        assert_eq!(display.text, "a中文b");
+        assert_eq!(display.caret, 4);
+        assert_eq!(display.preedit, Some(1..7));
+    }
+
+    fn host() -> Host {
+        Host::new(Todos::new(), quaui_todo::WIDTH, quaui_todo::HEIGHT)
+    }
+
+    fn click(host: &mut Host, id: &str) {
+        let rect = host.scene.target(id).expect("target is painted").rect;
+        host.pointer_moved(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+        host.pointer_down();
+        host.pointer_up();
+    }
+
+    #[test]
+    fn typing_reports_changes_and_submit_adopts_the_cleared_value() {
+        let mut host = host();
+        host.keyboard_focus("draft");
+        host.insert("Plan");
+        host.key(Key::Left);
+        host.insert("x\u{7}");
+        assert_eq!(host.app.draft, "Plaxn");
+        host.key(Key::Backspace);
+        host.key(Key::End);
+        host.key(Key::Delete);
+        assert_eq!(host.app.draft, "Plan");
+
+        host.key(Key::Enter);
+        assert_eq!(host.app.items.len(), 1);
+        let edit = host.state.edit.as_ref().expect("the field keeps focus");
+        assert_eq!((edit.text.as_str(), edit.caret), ("", 0));
+    }
+
+    #[test]
+    fn checkboxes_and_their_labels_toggle_through_the_control() {
+        let mut host = host();
+        host.keyboard_focus("draft");
+        host.insert("Milk");
+        host.key(Key::Enter);
+        click(&mut host, "toggle-1");
+        assert!(host.app.items[0].done);
+        // The title is a label for the checkbox and does not keep focus itself.
+        click(&mut host, "title-1");
+        assert!(!host.app.items[0].done);
+        assert_eq!(host.state.focus, None);
+        host.keyboard_focus("toggle-1");
+        host.key(Key::Space);
+        assert!(host.app.items[0].done);
+        // Labels keep the default cursor; the checkbox shows a pointer.
+        assert_eq!(host.cursor(), Cursor::Default);
+        let rect = host.scene.target("toggle-1").unwrap().rect;
+        host.pointer_moved(rect.x + 1.0, rect.y + rect.h / 2.0);
+        assert_eq!(host.cursor(), Cursor::Pointer);
+    }
+
+    #[test]
+    fn respects_max_length_in_characters() {
+        let mut host = host();
+        host.keyboard_focus("draft");
+        host.insert(&"é".repeat(200));
+        assert_eq!(
+            host.app.draft.chars().count(),
+            quaui_todo::MAX_TITLE as usize
+        );
+    }
+
+    #[test]
+    fn clicks_activate_enabled_buttons_only() {
+        let mut host = host();
+        click(&mut host, "add");
+        assert!(
+            host.app.items.is_empty(),
+            "Add is disabled for an empty draft"
+        );
+
+        click(&mut host, "draft");
+        assert_eq!(host.state.focus.as_deref(), Some("draft"));
+        assert!(!host.state.focus_visible);
+        host.insert("Milk");
+        click(&mut host, "add");
+        assert_eq!(host.app.items.len(), 1);
+        // The cleared draft disables Add again.
+        assert_eq!(host.cursor(), Cursor::Default);
+
+        click(&mut host, "toggle-1");
+        assert!(host.app.items[0].done);
+        assert_eq!(host.cursor(), Cursor::Pointer);
+        assert_eq!(host.state.focus.as_deref(), Some("toggle-1"));
+    }
+
+    #[test]
+    fn tab_cycles_enabled_targets_in_paint_order() {
+        let mut host = host();
+        host.key(Key::Tab { back: false });
+        // "Complete all" is disabled while the list is empty.
+        assert_eq!(host.state.focus.as_deref(), Some("draft"));
+        host.key(Key::Tab { back: false });
+        assert_eq!(host.state.focus.as_deref(), Some("filter-all"));
+        assert!(host.state.edit.is_none());
+        host.key(Key::Tab { back: true });
+        host.key(Key::Tab { back: true });
+        assert_eq!(host.state.focus.as_deref(), Some("filter-done"));
+        assert!(host.state.focus_visible);
+        host.key(Key::Enter);
+        assert_eq!(host.app.filter, quaui_todo::Filter::Done);
+    }
+
+    #[test]
+    fn wheel_scrolls_within_the_content_and_moves_targets() {
+        let mut host = host();
+        for index in 0..12 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {index}")));
+        }
+        let before = host.scene.target("toggle-1").expect("painted").rect.y;
+        let list = host.scene.scroller("list").expect("list scrolls").viewport;
+        host.pointer_moved(list.x + 20.0, list.y + 20.0);
+        assert!(host.wheel(-10_000.0));
+        let max = host.scene.scroller("list").expect("list scrolls").max;
+        assert!(max > 0.0);
+        assert_eq!(host.state.scroll.get("list"), Some(&max));
+        let after = host.scene.target("toggle-1").expect("painted").rect.y;
+        assert_eq!(before - after, max);
+        assert!(!host.wheel(-10.0), "already at the end");
+
+        // The offset survives a recompile and clamps when content shrinks.
+        host.dispatch(&quaui::action("clear-done"));
+        assert_eq!(host.state.scroll.get("list"), Some(&max));
+        host.dispatch(&quaui::action("toggle-all"));
+        host.dispatch(&quaui::action("clear-done"));
+        assert_eq!(host.state.scroll.get("list"), None);
+    }
+
+    #[test]
+    fn a_changed_authored_offset_moves_the_viewport() {
+        let mut host = host();
+        for index in 0..12 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {index}")));
+        }
+        fn list(host: &mut Host) -> &mut Node {
+            let root = host.surface.root.as_mut().unwrap();
+            root.children.iter_mut().find(|n| n.id == "list").unwrap()
+        }
+        // The application asks for 30 px, as `scroll_y(30)` or TSX `scrollY` would.
+        list(&mut host).scroll_offset_y = 30.0;
+        host.adopt_requested_scroll();
+        host.apply_scroll();
+        assert_eq!(host.state.scroll.get("list"), Some(&30.0));
+        // Asking for more than the content allows clamps to the end.
+        list(&mut host).scroll_offset_y = 1e6;
+        host.adopt_requested_scroll();
+        host.apply_scroll();
+        let max = host.scene.scroller("list").unwrap().max;
+        assert_eq!(host.state.scroll.get("list"), Some(&max));
+        // The todo view authors 0, which differs from the last request, so it is adopted.
+        host.dispatch(&quaui::action("filter").param("filter", "all"));
+        assert_eq!(host.state.scroll.get("list"), None);
+    }
+
+    #[test]
+    fn keyboard_focus_reveals_scrolled_out_rows() {
+        let mut host = host();
+        for index in 0..12 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {index}")));
+        }
+        host.keyboard_focus("clear-done");
+        // Back from the footer lands on the last row's remove button.
+        host.key(Key::Tab { back: true });
+        assert_eq!(host.state.focus.as_deref(), Some("remove-12"));
+        let target = host.scene.target("remove-12").expect("painted");
+        let list = host.scene.scroller("list").expect("list scrolls").viewport;
+        assert!(target.rect.bottom() <= list.bottom());
+    }
+
+    #[test]
+    fn caret_counts_characters() {
+        let edit = Edit::new("draft".into(), "é✓x".into());
+        assert_eq!(edit.caret, 3);
+        assert_eq!(edit.byte(2), "é✓".len());
+    }
+}

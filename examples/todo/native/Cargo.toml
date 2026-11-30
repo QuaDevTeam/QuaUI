@@ -1,0 +1,28 @@
+[package]
+name = "quaui-todo"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "A todo list authored in Rust with QuaUI and painted in a native wgpu window"
+publish = false
+
+[features]
+default = ["window"]
+# The desktop host. `cargo test --no-default-features` checks the app without GPU crates.
+window = ["dep:winit", "dep:wgpu", "dep:glyphon", "dep:pollster", "dep:bytemuck", "dep:png"]
+
+[dependencies]
+quaui = { path = "../../../native" }
+serde_json = "1"
+winit = { version = "0.30", optional = true }
+wgpu = { version = "30", optional = true }
+glyphon = { version = "0.12", optional = true }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1", features = ["derive"], optional = true }
+# Writes the offscreen frame in screenshot mode.
+png = { version = "0.18", optional = true }
+
+[[bin]]
+name = "quaui-todo"
+path = "src/main.rs"
+required-features = ["window"]
