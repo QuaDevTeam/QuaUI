@@ -14,6 +14,8 @@ QuaUI embeds in an existing application or engine. Compose controls as Rust func
 - [Layout and paint](/docs/en/layout) covers the box model, absolute placement, stacking and picking.
 - [Media and effects](/docs/en/media) describes asset references, players and WGSL layers.
 - [Host integration](/docs/en/hosts) covers DOM reconciliation, scene graph drawing and Rust paint callbacks.
+- The [Rust and TSX reference](/docs/en/reference) pairs every Rust builder call with its TSX and QSS spelling.
+- The [todo example](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo) is a complete application with text entry, filters and a scrolling list, written in both languages. A native wgpu window runs the Rust version.
 
 ## Follow a click
 

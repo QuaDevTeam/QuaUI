@@ -18,20 +18,21 @@ Compose a typed surface in logical pixels and render it in the DOM, a scene grap
 use quaui::prelude::*;
 
 fn menu(actions: &mut Actions<'_>, resume: fn()) -> Result<Surface, LayoutError> {
-    let resume = button("resume", "Continue")
-        .size(160.0, 44.0).bg("#a34161").color("#ffffff")
-        .hover(|s| s.bg("#85344f"))
-        .focus_visible(|s| s.bg("#573361"))
+    let resume = button("Continue")
+        .id("resume")
+        .size(160, 44).bg(rgb(0xa34161)).text_color(white())
+        .hover(|s| s.bg(rgb(0x85344f)))
+        .focus_visible(|s| s.bg(rgb(0x573361)))
         .on_click_with(actions, resume);
 
-    column("menu").size(240.0, 100.0).gap(8.0)
-        .child(text("title", "Paused").size(240.0, 24.0))
+    column().size(240, 100).gap(8)
+        .child(text("Paused").size(240, 24))
         .child(resume)
-        .compile(240.0, 100.0)
+        .compile()
 }
 ```
 
-Create one `Actions::new()` for the screen. The native host draws with `surface.paint(&mut host)` and calls `actions.dispatch(intent)` on input to run the supplied `resume` function. Multiple buttons can share `.on_click("resume")`. To reuse a style, move its modifiers into a function and call `.style(primary)`. [Rust guide](https://ui.quaengine.com/docs/en/rust/)
+Create one `Actions::new()` for the screen. The native host draws with `surface.paint(&mut host)` and calls `actions.dispatch(intent)` on input to run the supplied `resume` function. Multiple buttons can share `.on_click("resume")`. To reuse a style, group its modifiers with `let primary = class(|e| ...)` and apply `.class(&primary)`. [Rust guide](https://ui.quaengine.com/docs/en/rust/)
 
 ## Write the same menu in TSX
 
@@ -68,6 +69,15 @@ Numeric lengths in `style` use logical pixels. Each interaction state lists only
 Both authors can describe text, controls, images, audio, video and layer effects. Media decoding belongs to the host. A supporting wgpu host can apply WGSL shaders to an isolated subtree. See [media and effects](https://ui.quaengine.com/docs/en/media/) and [host integration](https://ui.quaengine.com/docs/en/hosts/).
 
 QSS follows a [documented CSS subset](https://ui.quaengine.com/docs/en/layout/). The [property registry](src/compiler/registry/qss.ts) and [acceptance cases](test/qss-acceptance.test.ts) list supported syntax. `@quajs/quaui/compiler` also offers formatting, diagnostics and optional build-time Sass.
+
+## Run a complete app
+
+[examples/todo](examples/todo) is a todo list written twice with the same layout: in TSX for the browser and in Rust for a native wgpu window. It covers text entry, filters, a scrolling list and toggle buttons. Its tests replay one session through both versions and require identical surfaces.
+
+```sh
+pnpm --dir examples/todo/web install --frozen-lockfile && pnpm --dir examples/todo/web dev
+cargo run --release --manifest-path examples/todo/native/Cargo.toml
+```
 
 ## Develop and verify
 

@@ -14,6 +14,8 @@ QuaUI 适合嵌入已有应用或引擎。你可以用 Rust 函数组织控件�
 - [布局与绘制](/docs/layout) 解释边框盒、绝对定位、层叠以及命中顺序。
 - [媒体与图层效果](/docs/media) 介绍图片、音视频的资源标识与 WGSL 图层。
 - [宿主接入](/docs/hosts) 涵盖 DOM 的更新与释放、场景图绘制和 Rust 绘制回调。
+- [Rust 与 TSX 对照](/docs/reference) 列出每个 Rust 构造方法对应的 TSX 与 QSS 写法。
+- [待办示例](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo) 是包含文字输入、筛选和滚动列表的完整应用，用两种语言分别编写。Rust 版本运行在原生 wgpu 窗口中。
 
 ## 一次点击怎样回到应用
 

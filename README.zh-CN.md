@@ -18,20 +18,21 @@
 use quaui::prelude::*;
 
 fn menu(actions: &mut Actions<'_>, resume: fn()) -> Result<Surface, LayoutError> {
-    let resume = button("resume", "Continue")
-        .size(160.0, 44.0).bg("#a34161").color("#ffffff")
-        .hover(|s| s.bg("#85344f"))
-        .focus_visible(|s| s.bg("#573361"))
+    let resume = button("Continue")
+        .id("resume")
+        .size(160, 44).bg(rgb(0xa34161)).text_color(white())
+        .hover(|s| s.bg(rgb(0x85344f)))
+        .focus_visible(|s| s.bg(rgb(0x573361)))
         .on_click_with(actions, resume);
 
-    column("menu").size(240.0, 100.0).gap(8.0)
-        .child(text("title", "Paused").size(240.0, 24.0))
+    column().size(240, 100).gap(8)
+        .child(text("Paused").size(240, 24))
         .child(resume)
-        .compile(240.0, 100.0)
+        .compile()
 }
 ```
 
-应用为当前界面创建一个 `Actions::new()`。原生宿主绘制 `surface.paint(&mut host)`，输入命中控件时调用 `actions.dispatch(intent)`，就会执行传入的 `resume` 函数。多个按钮可以共用动作名，如 `.on_click("resume")`。复用样式时，将链式调用提取成函数并传给 `.style(primary)`。 [Rust 入门](https://ui.quaengine.com/docs/rust/)
+应用为当前界面创建一个 `Actions::new()`。原生宿主绘制 `surface.paint(&mut host)`，输入命中控件时调用 `actions.dispatch(intent)`，就会执行传入的 `resume` 函数。多个按钮可以共用动作名，如 `.on_click("resume")`。复用样式时，用 `let primary = class(|e| ...)` 把修饰方法组合成类，再用 `.class(&primary)` 应用。 [Rust 入门](https://ui.quaengine.com/docs/rust/)
 
 ## 用 TSX 写同一个菜单
 
@@ -68,6 +69,15 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 两种语言都能描述文字、控件、图片、音视频和图层效果。宿主提供媒体解码，支持 wgpu 的宿主可对子树应用 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
 
 QSS 实现了[有明确范围的 CSS 子集](https://ui.quaengine.com/docs/layout/)。[属性注册表](src/compiler/registry/qss.ts)与[验收用例](test/qss-acceptance.test.ts)记录了支持的语法。`@quajs/quaui/compiler` 还提供格式化、诊断和可选的构建期 Sass 支持。
+
+## 运行完整应用
+
+[examples/todo](examples/todo) 是同一布局写了两遍的待办清单：TSX 版本运行在浏览器中，Rust 版本运行在原生 wgpu 窗口中。它涵盖文字输入、筛选、滚动列表和切换按钮。测试会让两个版本重放同一段操作，并要求得到完全相同的界面树。
+
+```sh
+pnpm --dir examples/todo/web install --frozen-lockfile && pnpm --dir examples/todo/web dev
+cargo run --release --manifest-path examples/todo/native/Cargo.toml
+```
 
 ## 开发与验证
 
