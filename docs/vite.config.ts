@@ -4,4 +4,10 @@ import { defineConfig } from 'vite';
 import { svedocs } from 'svedocs/vite';
 import config from './svedocs.config.ts';
 
-export default defineConfig({ plugins: [svedocs({ config }), tailwindcss(), sveltekit()] });
+export default defineConfig({
+  plugins: [
+    svedocs({ config, theme: { components: { Footer: '$lib/Footer.svelte' } } }),
+    tailwindcss(),
+    sveltekit()
+  ]
+});

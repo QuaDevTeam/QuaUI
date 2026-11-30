@@ -7,6 +7,7 @@
   let { context }: { context: SvedocsThemeContext } = $props();
   const languages = ['rust', 'tsx'] as const;
   let language = $state<'rust' | 'tsx'>('rust');
+  const example = $derived(examples[language]);
   let stage: HTMLDivElement;
   let received = $state(0);
   let lastAction = $state('');
@@ -20,7 +21,7 @@
         }
       }
     });
-    surface.update(examples[language].root as NativeUiSurfaceNodeProjection);
+    surface.update(example.root as NativeUiSurfaceNodeProjection);
     return surface.dispose;
   });
 </script>
@@ -34,12 +35,20 @@
     </div>
     <div class="source-code">
       <!-- Source HTML comes from build-time Shiki highlighting of the checked-in examples. -->
-      {@html examples[language].html}
+      {@html example.html}
     </div>
   </div>
   <div class="preview-pane">
     <span class="preview-heading">{context.t('ui.domPreview')}</span>
-    <div class="preview-center"><div class="preview-stage" bind:this={stage}></div></div>
-    <output aria-live="polite">{received ? context.t('ui.received', { action: lastAction, count: received }) : context.t('ui.clickHint')}</output>
+    <div class="preview-center">
+      <div
+        class="preview-stage"
+        bind:this={stage}
+        style:width={example.root.bounds.width + 'px'}
+        style:height={example.root.bounds.height + 'px'}
+        style:border-radius={example.root.style.borderRadius + 'px'}
+      ></div>
+      <output aria-live="polite">{received ? context.t('ui.received', { action: lastAction, count: received }) : context.t('ui.clickHint')}</output>
+    </div>
   </div>
 </div>

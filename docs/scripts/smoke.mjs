@@ -17,6 +17,18 @@ const visit = async (page, pathname) => {
   await page.locator('h1').waitFor();
 };
 
+async function checkHomeFooter(page, lang) {
+  const docs = lang === 'en' ? '/docs/en' : '/docs';
+  const footer = page.getByRole('contentinfo');
+  const links = footer.getByRole('navigation').getByRole('link');
+  assert.deepEqual(await links.evaluateAll(items => items.map(a => a.pathname.replace(/\/$/, ''))),
+    [docs, docs + '/layout', docs + '/hosts']);
+  const contentBox = await page.locator('.specimen').boundingBox();
+  const footerBox = await footer.boundingBox();
+  assert.equal(footerBox.x, contentBox.x);
+  assert.equal(footerBox.width, contentBox.width);
+}
+
 try {
   // Check real HTTP responses and the agent and crawler entry points without hydration.
   const api = await browser.newContext({ javaScriptEnabled: false });
@@ -54,6 +66,9 @@ try {
       assert.equal(await page.locator('html').getAttribute('data-theme'), mode);
       assert.ok(await page.locator('.artboard img').evaluate(img => img.complete && img.naturalWidth > 0));
       await capture(page, `home-${lang}-${mode}`);
+      await checkHomeFooter(page, lang);
+      await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+      await capture(page, `example-footer-${lang}-${mode}`);
       const color = () => preview.evaluate(button => getComputedStyle(button).backgroundColor);
       let activations = 0;
       const received = async () => {
@@ -63,6 +78,14 @@ try {
       for (const author of ['Rust', 'TSX']) {
         await page.getByRole('button', { name: author, exact: true }).click();
         await page.locator('.source-code').filter({ hasText: author === 'Rust' ? '.hover(' : 'onClick="advance"' }).waitFor();
+        const centered = await preview.evaluate(button => {
+          const label = document.createRange();
+          label.selectNodeContents(button);
+          const text = label.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return Math.abs((text.left - box.left) - (box.right - text.right)) < 2;
+        });
+        assert.ok(centered, author + ' button label must be centered');
         assert.equal(await color(), 'rgb(163, 65, 97)');
         await preview.hover();
         assert.equal(await color(), 'rgb(133, 52, 79)');
@@ -110,6 +133,12 @@ try {
     await visit(page, path);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
     await capture(page, 'mobile-' + (path.replaceAll('/', '-') || 'home'));
+    if (path === '/' || path === '/en/') {
+      const lang = path === '/' ? 'zh' : 'en';
+      await checkHomeFooter(page, lang);
+      await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+      await capture(page, `mobile-example-footer-${lang}`);
+    }
     const menu = page.locator('.sd-menu-button');
     await menu.click();
     await page.locator('.sd-topbar-menu.sd-open').waitFor();

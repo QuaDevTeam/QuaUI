@@ -27,7 +27,14 @@ export default defineConfig({
       { label: 'QuaEngine', href: 'https://quaengine.com', external: true }
     ],
     social: [{ label: 'GitHub', href: 'https://github.com/QuaDevTeam/QuaUI', external: true }],
-    footer: { text: 'QuaUI · QuaDevTeam · Apache-2.0' },
+    footer: {
+      text: 'QuaDevTeam · Apache-2.0',
+      links: [
+        { label: zh['ui.overview'], labelKey: 'ui.overview', href: '/docs' },
+        { label: zh['ui.layout'], labelKey: 'ui.layout', href: '/docs/layout' },
+        { label: zh['ui.hosts'], labelKey: 'ui.hosts', href: '/docs/hosts' }
+      ]
+    },
     codeTheme: { light: 'github-light', dark: 'github-dark' },
     code: { copyButton: true, lineNumbers: false, wrap: false }
   },

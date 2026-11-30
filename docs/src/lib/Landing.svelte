@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRight, ArrowUpRight, BookOpen, Braces, Layers } from '@lucide/svelte';
+  import { ArrowRight, ArrowUpRight } from '@lucide/svelte';
   import { resolveLocalizedHref } from 'svedocs/theme/headless';
   import type { SvedocsThemeContext } from 'svedocs/theme/types';
   import Example from './Example.svelte';
@@ -30,14 +30,4 @@
     <p>{context.t('ui.exampleIntro')}</p>
     <Example {context} />
   </section>
-
-  <nav class="reading-links" aria-label={context.t('nav.documentation')}>
-    {#each [
-      { href: '/docs', label: 'ui.overview', icon: BookOpen },
-      { href: '/docs/layout', label: 'ui.layout', icon: Braces },
-      { href: '/docs/hosts', label: 'ui.hosts', icon: Layers }
-    ] as item}
-      <a href={href(item.href)}><item.icon size={20} /> {context.t(item.label)} <ArrowRight size={16} /></a>
-    {/each}
-  </nav>
 </div>
