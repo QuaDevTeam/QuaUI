@@ -10,7 +10,7 @@
 <p align="center"><b>用纯 Rust 或 TSX 与 QSS 编写跨平台界面。</b><br>
 在逻辑坐标中排布控件，让 DOM、场景图或原生宿主绘制同一棵界面树。</p>
 
-<p align="center"><a href="https://ui.quaengine.com/">在线示例</a> · <a href="https://ui.quaengine.com/docs/rust/">Rust 入门</a> · <a href="https://ui.quaengine.com/docs/tsx/">TSX 入门</a> · <a href="README.md">English</a></p>
+<p align="center"><a href="https://ui.quaengine.com/">在线示例</a> · <a href="https://ui.quaengine.com/docs/rust/">Rust 入门</a> · <a href="https://ui.quaengine.com/docs/tsx/">TSX 入门</a> · <a href="https://ui.quaengine.com/docs/api/">API 参考</a> · <a href="README.md">English</a></p>
 
 ## 用 Rust 写一个菜单
 

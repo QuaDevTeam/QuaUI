@@ -1,0 +1,235 @@
+---
+title: "TypeScript / TSX API Reference"
+navTitle: "TypeScript / TSX API"
+description: "Public exports for @quajs/quaui: JSX components and props, intent helpers, runtime compiler and queries, compiler tooling, DOM backend, scene graph, and asset guards."
+image: "/brand/quaui.png"
+order: 2
+---
+
+`@quajs/quaui` (`0.1.0`) splits its public API across a main JSX entry and six focused subpaths.
+
+## `@quajs/quaui`
+
+Exports all 27 UI components, `Fragment`, intent helpers, and TypeScript prop/style interfaces.
+
+### `QuiBaseProps`
+
+Every component inherits `QuiBaseProps`, along with JSX `key?: string | number | null`.
+
+```ts
+export interface QuiBaseProps {
+  id?: string
+  class?: string
+  style?: UiStyle
+  shaders?: readonly LayerShader[]
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  role?: string
+  ariaLabel?: string
+  ariaPressed?: boolean
+  show?: boolean
+  opacity?: number
+  scrollX?: number
+  scrollY?: number
+  onKeyDown?: ActionBinding
+  onPointerDown?: ActionBinding
+  onPointerUp?: ActionBinding
+  onPointerMove?: ActionBinding
+  onPointerEnter?: ActionBinding
+  onPointerLeave?: ActionBinding
+  onScroll?: ActionBinding
+}
+```
+
+### Components and specific props
+
+| Component | Specific props (beyond `QuiBaseProps`) | Notes |
+| --- | --- | --- |
+| `Box` / `Panel` | `children?: QuiChildren`, `onClick?: ActionBinding` | Block containers with optional click activation |
+| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | Flex row/column, overlay stack, stacking context, safe area |
+| `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | Equal-track grid container |
+| `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | Clipping scroll viewport |
+| `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
+| `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | Overlay backdrop; fires `onDismiss` when tapped |
+| `Button` | `children?: string \| number`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
+| `Text` | `children?: string \| number \| boolean` | Text leaf; measured when unsized |
+| `RichText` | `children?: string` | Rich text leaf; no intrinsic content size |
+| `Label` | `for: string`, `children?: string \| number` | Activates or focuses the node with ID `for` |
+| `TextField` | `value: string`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | Controlled single-line text entry |
+| `TextArea` | Same as `TextField` except `onSubmit` | Controlled multi-line text area |
+| `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | Controlled checkbox |
+| `Radio` | `checked: boolean`, `name?: string`, `disabled?: boolean`, `onChange?: ActionBinding` | Controlled radio button |
+| `Progress` | `value?: number`, `max?: number` | Progress bar; `max` defaults to `1`, omit `value` for indeterminate |
+| `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | Stepped range control |
+| `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | Two-state switch |
+| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?, chevron? }` | Drop-down selector |
+| `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | Image leaf; `objectFit` accepts `contain` / `cover` / `fill` / `none` / `scale-down` |
+| `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | Audio player node |
+| `Video` / `<video>` | Same as `Audio` + `objectFit`, `objectPosition` | Video player node |
+| `Fragment` | Flattens children with no wrapper node | Also available as `<>…</>` |
+
+### Intent helpers and core types
+
+```ts
+export type ActionBinding = string | QuiIntent
+export type QuiControlOption = { label: string, intent: ActionBinding }
+export type LayerShader = {
+  wgsl: string
+  progress?: number
+  params?: readonly [number, number, number, number]
+}
+```
+
+| Export | Signature / shape | Notes |
+| --- | --- | --- |
+| `action` | `action(name: string, metadata?: QuiIntent['metadata']): QuiIntent` | Builds a `ui/intent` action |
+| `makeIntent` | `makeIntent(event: string, action?: string, choiceId?: string, metadata?): QuiIntent` | Constructs a full intent descriptor |
+| `ui` | `{ open, close, block, back, toggle, confirm }` | Navigation helpers placing the target in `metadata.arg0` (`back()` takes no args) |
+| `isQuiIntent` | `isQuiIntent(value: unknown): value is QuiIntent` | Runtime type guard |
+| `UiStyle` | CamelCase QSS properties + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` | State blocks accept `inlineStateProperties` only |
+| `QuiNode` / `*Props` | `QuiNode`, `QuiNodeKind`, `QuiChildren`, `ImageLoading`, and per-component `*Props` types | Public JSX node and prop types |
+
+## `@quajs/quaui/runtime`
+
+Runs in browsers, Node.js, and embedded JS runtimes with zero DOM or Sass dependencies.
+
+### TSX compiler
+
+```ts
+export interface CompileQuiTsxProjectionOptions {
+  qss?: NativeQssDocument | readonly NativeQssDocument[]
+  contentPackageId?: string
+  requiredRuntimePackages?: readonly string[]
+  rootId?: string
+  measureText?: NativeUiTextMeasure
+  viewport?: { width: number, height: number }
+}
+
+export function compileQuiTsxProjection(
+  root: QuiNode | null,
+  options?: CompileQuiTsxProjectionOptions,
+): NativeUiSurfaceProjection
+```
+
+Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omitting it shrinks unsized root axes to content (matching `compile`). Multiple top-level nodes or an explicit `rootId` wrap the tree in a `kind: 'Fragment'` root node.
+
+### Text measurement
+
+| Export | Signature / value | Notes |
+| --- | --- | --- |
+| `DEFAULT_FONT_SIZE` | `24` | Default font size in logical pixels |
+| `NORMAL_LINE_HEIGHT` | `1.2` | Default `normal` line-height multiplier |
+| `estimateTextSize` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | Deterministic estimator matching Rust `EstimatedText` |
+| `snapTextLength` | `(value: number) => number` | Snaps a length to `1/64` logical pixel |
+| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | Custom text measurement callback type |
+
+### QSS parsing and resolution
+
+| Export | Signature | Notes |
+| --- | --- | --- |
+| `analyzeQssSource` | `(source: string, options?: NativeUiLanguageOptions) => NativeQssDocument` | Parses and validates QSS, returning rules, at-rules, and `diagnostics` |
+| `formatQssSource` | `(source: string, options?: NativeUiLanguageOptions) => string` | Formats QSS source |
+| `getQssCompletions` | `(source: string, offset: number) => NativeUiCompletionItem[]` | Returns property, value, component, and pseudo-state completions |
+| `getQssHover` | `(source: string, offset: number) => NativeUiHover \| undefined` | Returns hover docs at `offset` |
+| `resolveNativeQssDeclarations` | `(declarations, ...) => ...` | Resolves validated declarations into internal style structures |
+
+### Surface queries and stacking
+
+| Export | Signature | Notes |
+| --- | --- | --- |
+| `nativeUiSurfaceNode` | `(surface, id) => Node \| undefined` | Finds the first node matching `id` in document order |
+| `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | Stage border box shifted by enclosing `Scroll` offsets |
+| `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | Returns viewport, content extent, and max scroll range |
+| `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | Clamped target offset (`how` defaults to `'nearest'`) |
+| `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | Computes CSS paint ranks and subtree spans |
+| `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | Hit test respecting clips, scroll offsets, and paint order |
+| `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | Returns `added`, `removed`, `resized`, and `moved` diffs |
+
+### Form indicators and asset helpers
+
+| Export | Signature / value | Notes |
+| --- | --- | --- |
+| `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
+| `CHECK_MARK_POINTS` / `MARK_STROKE` | Constants | Normalized check polyline points and stroke ratio (`0.14`) |
+| `isSafeNativeAssetType` / `isSafePackageAssetName` | `(value: string) => boolean` | Validates asset type names and relative asset paths |
+| `literalStringValue` | `(value: string \| undefined) => string \| undefined` | Unquotes string literals |
+
+## `@quajs/quaui/compiler`
+
+Re-exports everything from `/runtime` and adds build-time and editor services:
+
+| Export | Signature / contents | Notes |
+| --- | --- | --- |
+| `compileQssScss` | `(scss: string, options?: CompileQssScssOptions) => Promise<QssScssCompileResult>` | Compiles SCSS to flat QSS via optional `sass-embedded` peer dependency and validates declarations |
+| `detectNativeUiDocumentKind` | `(options: NativeUiLanguageOptions) => NativeUiDocumentKind \| undefined` | Detects QSS/SCSS documents from language ID or extension |
+| `analyzeNativeUiDocument` / `formatNativeUiDocument` / `getNativeUiCompletions` / `getNativeUiHover` | Language-service wrappers | Unified helpers for editors and LSPs |
+| `collectNativeUiDocumentRequirements` / `collectNativeUiSurfaceProjectionRequirements` | Requirement collectors | Extracts asset and runtime package dependencies |
+| Metadata registries | `nativeQssProperties`, `nativeQssPseudoStates`, `inlineStateProperties`, `nativeUiComponents`, `findNativeQssProperty`, `findNativeUiComponent` | Authoritative component and QSS property tables |
+
+## `@quajs/quaui/web`
+
+### `createDomSurface(options)`
+
+```ts
+export interface DomSurfaceOptions {
+  container: HTMLElement
+  actions?: Readonly<Record<string, (intent: Intent) => void>>
+  onIntent?: (intent: Intent) => void
+  onError?: (error: unknown) => void
+  acquireAsset?: (
+    image: NonNullable<Node['image']>,
+    provenance: Node['provenance'],
+    revision: number,
+    onChange: (url?: string, error?: Error) => void,
+  ) => { dispose: () => void }
+  acquireImage?: DomSurfaceOptions['acquireAsset']
+}
+```
+
+| Handle method | Signature | Notes |
+| --- | --- | --- |
+| `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | Reconciles DOM elements, styles, controls, media players, and scroll offsets; pass `undefined` to clear |
+| `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | Scrolls a `Scroll` element to its start or end edge |
+| `refreshAssets` | `() => void` | Increments the asset revision and re-acquires leases |
+| `dispose` | `() => void` | Removes all DOM nodes, listeners, and asset leases |
+
+### `createDomTextMeasure(document?)`
+
+```ts
+export type DomTextMeasure = NativeUiTextMeasure & { dispose: () => void }
+export function createDomTextMeasure(document?: Document): DomTextMeasure
+```
+
+Creates a cached browser text measurer aligned with the DOM backend's base font styles. Call `measure.dispose()` on teardown to remove the hidden measuring element.
+
+## `@quajs/quaui/scene`
+
+```ts
+export interface SceneSurfaceOptions<Handle, Image extends { width?: number, height?: number }> {
+  nodes: SceneSurfaceHost<Handle, Image>
+  viewport?: Rect
+  resolveImage?: (image, node, provenance) => Promise<Image | undefined>
+  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance) => void | Promise<void>
+  captureBackdrop?: () => Promise<Image>
+  stateFor?: (node: Node) => ScenePaintState | undefined
+  onNode?: (node, handle, parent, origin, style, placement) => void
+  scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
+}
+```
+
+| Export | Signature / notes |
+| --- | --- |
+| `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`; handles stacking lifts, clips, backdrop blur, sprites, and media binding |
+| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?) => Style`; repaints one node with an optional `'hover' \| 'active' \| 'focus-visible'` state |
+| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, tiled }`; computes clip and destination rects for `objectFit` / `backgroundSize` |
+| `SceneSurfaceHost` / `ScenePaintHost` / `ScenePaintState` / `NativeUiSurfaceIndicator` | TypeScript host interfaces and indicator type |
+
+## `@quajs/quaui/asset-references`
+
+| Export | Notes |
+| --- | --- |
+| `DEFAULT_FORBIDDEN_CODE_ASSET_EXTENSIONS` | List of 18 forbidden executable/binary extensions (`.dylib`, `.so`, `.dll`, `.wasm`, `.exe`, etc.) |
+| `isForbiddenCodeAsset` | `(assetName, forbiddenExtensions?) => boolean`; checks whether an asset path uses a forbidden extension |
+| `isUnsafePackageAssetReference` | `(assetName) => boolean`; rejects absolute paths, `..` traversal, URL schemes, backslashes, and control characters |

@@ -1,0 +1,235 @@
+---
+title: "TypeScript / TSX API 参考"
+navTitle: "TypeScript / TSX API"
+description: "@quajs/quaui 公开导出参考：组件与 Props、动作辅助函数、runtime 编译器与查询、compiler 工具、DOM 后端、场景图后端与资源校验。"
+image: "/brand/quaui.png"
+order: 2
+---
+
+`@quajs/quaui`（`0.1.0`）按运行环境拆分为主入口和六个子路径导出。
+
+## `@quajs/quaui`
+
+包含所有 27 个 UI 组件、`Fragment`、动作辅助函数与对应 TypeScript 类型。
+
+### `QuiBaseProps`
+
+所有组件均继承 `QuiBaseProps`，同时支持 JSX 内置的 `key?: string | number | null`。
+
+```ts
+export interface QuiBaseProps {
+  id?: string
+  class?: string
+  style?: UiStyle
+  shaders?: readonly LayerShader[]
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  role?: string
+  ariaLabel?: string
+  ariaPressed?: boolean
+  show?: boolean
+  opacity?: number
+  scrollX?: number
+  scrollY?: number
+  onKeyDown?: ActionBinding
+  onPointerDown?: ActionBinding
+  onPointerUp?: ActionBinding
+  onPointerMove?: ActionBinding
+  onPointerEnter?: ActionBinding
+  onPointerLeave?: ActionBinding
+  onScroll?: ActionBinding
+}
+```
+
+### 组件与专属 Props
+
+| 组件 | 专属 Props（含 `QuiBaseProps`） | 说明 |
+| --- | --- | --- |
+| `Box` / `Panel` | `children?: QuiChildren`, `onClick?: ActionBinding` | 块级容器，支持直接点击动作 |
+| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | 弹性行/列、叠放容器、层叠上下文、安全区 |
+| `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 等宽/等高网格容器 |
+| `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | 裁剪并托管滚动偏移的视口 |
+| `Spacer` / `Divider` | 无额外 Props | 空白占位与视觉分割线 |
+| `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | 遮罩层，点击触发 `onDismiss` |
+| `Button` | `children?: string \| number`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
+| `Text` | `children?: string \| number \| boolean` | 文本叶节点，未设尺寸时编译期测量 |
+| `RichText` | `children?: string` | 富文本叶节点，无固有内容尺寸 |
+| `Label` | `for: string`, `children?: string \| number` | 激活或聚焦 `for` 对应的控件 |
+| `TextField` | `value: string`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
+| `TextArea` | 同 `TextField`（不含 `onSubmit`） | 多行受控文本域 |
+| `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控复选框 |
+| `Radio` | `checked: boolean`, `name?: string`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控单选框 |
+| `Progress` | `value?: number`, `max?: number` | 进度条；`max` 默认为 `1`，省略 `value` 为不确定态 |
+| `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | 步进滑块 |
+| `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | 两态开关 |
+| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?, chevron? }` | 下拉选择框 |
+| `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | 图片节点；`objectFit` 支持 `contain` / `cover` / `fill` / `none` / `scale-down` |
+| `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | 音频播放器节点 |
+| `Video` / `<video>` | 同 `Audio` + `objectFit`, `objectPosition` | 视频播放器节点 |
+| `Fragment` | 展开子元素，不产出节点 | 也可使用 `<>…</>` |
+
+### 动作函数与核心类型
+
+```ts
+export type ActionBinding = string | QuiIntent
+export type QuiControlOption = { label: string, intent: ActionBinding }
+export type LayerShader = {
+  wgsl: string
+  progress?: number
+  params?: readonly [number, number, number, number]
+}
+```
+
+| 导出 | 签名 / 成员 | 说明 |
+| --- | --- | --- |
+| `action` | `action(name: string, metadata?: QuiIntent['metadata']): QuiIntent` | 创建 `event: 'ui/intent'` 的命名动作 |
+| `makeIntent` | `makeIntent(event: string, action?: string, choiceId?: string, metadata?): QuiIntent` | 构造完整意图对象 |
+| `ui` | `{ open, close, block, back, toggle, confirm }` | 界面导航快捷动作，目标参数放在 `metadata.arg0`（`back()` 无参） |
+| `isQuiIntent` | `isQuiIntent(value: unknown): value is QuiIntent` | 运行时类型守卫 |
+| `UiStyle` | 驼峰化 QSS 属性 + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` | 伪态对象仅允许 `inlineStateProperties` 键名 |
+| `QuiNode` / `*Props` | `QuiNode`、`QuiNodeKind`、`QuiChildren`、`ImageLoading` 及全部组件 `*Props` 类型 | 供自定义封装函数或组件复用 |
+
+## `@quajs/quaui/runtime`
+
+可在浏览器、Node.js 与嵌入式 JS 运行时中使用，不包含 DOM 或 Sass 依赖。
+
+### TSX 编译器
+
+```ts
+export interface CompileQuiTsxProjectionOptions {
+  qss?: NativeQssDocument | readonly NativeQssDocument[]
+  contentPackageId?: string
+  requiredRuntimePackages?: readonly string[]
+  rootId?: string
+  measureText?: NativeUiTextMeasure
+  viewport?: { width: number, height: number }
+}
+
+export function compileQuiTsxProjection(
+  root: QuiNode | null,
+  options?: CompileQuiTsxProjectionOptions,
+): NativeUiSurfaceProjection
+```
+
+传入 `viewport` 时按视口布局（等价 Rust `compile_in`），省略时按根内容尺寸布局（等价 `compile`）。当顶层存在多个节点（如 `Fragment`）或传入 `rootId` 时，编译器会包裹一个 `kind: 'Fragment'` 根节点。
+
+### 文字测量
+
+| 导出 | 签名 / 值 | 说明 |
+| --- | --- | --- |
+| `DEFAULT_FONT_SIZE` | `24` | 默认字号（逻辑像素） |
+| `NORMAL_LINE_HEIGHT` | `1.2` | 默认 `normal` 行高倍率 |
+| `estimateTextSize` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | 确定性字体无关估算器，与 Rust `EstimatedText` 一致 |
+| `snapTextLength` | `(value: number) => number` | 对齐到 `1/64` 逻辑像素 |
+| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | 自定义文字测量函数类型 |
+
+### QSS 解析与样式求解
+
+| 导出 | 签名 | 说明 |
+| --- | --- | --- |
+| `analyzeQssSource` | `(source: string, options?: NativeUiLanguageOptions) => NativeQssDocument` | 解析并校验 QSS，返回规则、at-rule 与 `diagnostics` |
+| `formatQssSource` | `(source: string, options?: NativeUiLanguageOptions) => string` | 格式化 QSS 源码 |
+| `getQssCompletions` | `(source: string, offset: number) => NativeUiCompletionItem[]` | 计算光标处的属性名、取值、组件与伪类补全项 |
+| `getQssHover` | `(source: string, offset: number) => NativeUiHover \| undefined` | 返回光标处符号的悬停文档 |
+| `resolveNativeQssDeclarations` | `(declarations, ...) => ...` | 将已校验的声明列表解析为内部样式结构 |
+
+### 界面树查询与层叠
+
+| 导出 | 签名 | 说明 |
+| --- | --- | --- |
+| `nativeUiSurfaceNode` | `(surface, id) => Node \| undefined` | 按文档顺序查找首个匹配 `id` 的节点 |
+| `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | 扣除祖先 `Scroll` 偏移后的舞台坐标盒 |
+| `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | 返回视口、内容宽高与最大滚动范围 |
+| `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | 计算让目标可见的钳制偏移（`how` 默认 `'nearest'`） |
+| `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | 计算全树 CSS 层叠序号与子树区间 |
+| `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | 考虑裁剪、滚动与层叠顺序的命中测试 |
+| `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | 返回 `added`、`removed`、`resized`、`moved` 布局差异 |
+
+### 表单标记与路径校验
+
+| 导出 | 签名 / 值 | 说明 |
+| --- | --- | --- |
+| `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
+| `CHECK_MARK_POINTS` / `MARK_STROKE` | 常量 | 勾选折线坐标与线宽比例（`0.14`） |
+| `isSafeNativeAssetType` / `isSafePackageAssetName` | `(value: string) => boolean` | 检查资源类型名与相对资源路径是否安全 |
+| `literalStringValue` | `(value: string \| undefined) => string \| undefined` | 去除引号字面量外层引号 |
+
+## `@quajs/quaui/compiler`
+
+重新导出 `/runtime` 的全部符号，并额外提供构建期工具与编辑器服务：
+
+| 导出 | 签名 / 内容 | 说明 |
+| --- | --- | --- |
+| `compileQssScss` | `(scss: string, options?: CompileQssScssOptions) => Promise<QssScssCompileResult>` | 通过可选依赖 `sass-embedded` 将 SCSS 编译为平面 QSS 并执行合法性诊断 |
+| `detectNativeUiDocumentKind` | `(options: NativeUiLanguageOptions) => NativeUiDocumentKind \| undefined` | 根据语言 ID 或 `.qss` / `.scss` 扩展名识别文档类型 |
+| `analyzeNativeUiDocument` / `formatNativeUiDocument` / `getNativeUiCompletions` / `getNativeUiHover` | 文档语言服务统一接口 | 面向编辑器与 LSP 插件 |
+| `collectNativeUiDocumentRequirements` / `collectNativeUiSurfaceProjectionRequirements` | 依赖提取函数 | 收集界面树引用的全部资源与运行时包依赖 |
+| 元数据注册表 | `nativeQssProperties`、`nativeQssPseudoStates`、`inlineStateProperties`、`nativeUiComponents`、`findNativeQssProperty`、`findNativeUiComponent` | 权威组件与 QSS 属性定义 |
+
+## `@quajs/quaui/web`
+
+### `createDomSurface(options)`
+
+```ts
+export interface DomSurfaceOptions {
+  container: HTMLElement
+  actions?: Readonly<Record<string, (intent: Intent) => void>>
+  onIntent?: (intent: Intent) => void
+  onError?: (error: unknown) => void
+  acquireAsset?: (
+    image: NonNullable<Node['image']>,
+    provenance: Node['provenance'],
+    revision: number,
+    onChange: (url?: string, error?: Error) => void,
+  ) => { dispose: () => void }
+  acquireImage?: DomSurfaceOptions['acquireAsset']
+}
+```
+
+| 返回方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | 按节点 ID 增量调和并绘制 DOM 树；传 `undefined` 清空挂载内容 |
+| `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | 将指定 `Scroll` 元素滚动至首端或尾端 |
+| `refreshAssets` | `() => void` | 递增资源版本号并重新申请租约 |
+| `dispose` | `() => void` | 卸载全部 DOM 元素、事件监听和资源租约 |
+
+### `createDomTextMeasure(document?)`
+
+```ts
+export type DomTextMeasure = NativeUiTextMeasure & { dispose: () => void }
+export function createDomTextMeasure(document?: Document): DomTextMeasure
+```
+
+创建与 DOM 后端默认样式一致的浏览器字体测量函数（内部按文本、样式和最大宽度缓存），不再使用时调用 `measure.dispose()` 移除隐藏测量节点。
+
+## `@quajs/quaui/scene`
+
+```ts
+export interface SceneSurfaceOptions<Handle, Image extends { width?: number, height?: number }> {
+  nodes: SceneSurfaceHost<Handle, Image>
+  viewport?: Rect
+  resolveImage?: (image, node, provenance) => Promise<Image | undefined>
+  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance) => void | Promise<void>
+  captureBackdrop?: () => Promise<Image>
+  stateFor?: (node: Node) => ScenePaintState | undefined
+  onNode?: (node, handle, parent, origin, style, placement) => void
+  scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
+}
+```
+
+| 导出 | 签名 / 说明 |
+| --- | --- |
+| `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`，遍历界面树并完成层叠提升、裁剪、背景模糊、图片与媒体绑定 |
+| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?) => Style`，绘制单个节点并支持 `'hover' \| 'active' \| 'focus-visible'` 覆写 |
+| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, tiled }`，按 `objectFit` / `backgroundSize` 与位置计算裁剪与目标矩形 |
+| `SceneSurfaceHost` / `ScenePaintHost` / `ScenePaintState` / `NativeUiSurfaceIndicator` | 场景宿主接口与相关类型 |
+
+## `@quajs/quaui/asset-references`
+
+| 导出 | 说明 |
+| --- | --- |
+| `DEFAULT_FORBIDDEN_CODE_ASSET_EXTENSIONS` | 禁止作为内容资源加载的 18 个可执行/二进制扩展名（`.dylib`、`.so`、`.dll`、`.wasm`、`.exe` 等） |
+| `isForbiddenCodeAsset` | `(assetName, forbiddenExtensions?) => boolean`，检查资源路径是否命中禁止扩展名 |
+| `isUnsafePackageAssetReference` | `(assetName) => boolean`，拒绝绝对路径、`..` 遍历、URL scheme、反斜杠或控制字符 |

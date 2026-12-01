@@ -1,57 +1,113 @@
 ---
 title: "Host integration"
-description: "Connect the DOM, a scene graph or a native paint host to application input and resource lifetimes."
-image: "/brand/quaui.png"
+description: "Integrating compiled surfaces with browser DOM, custom scene graphs, or native Rust NativePaintHost painters."
 order: 5
+image: "/brand/quaui.png"
 ---
 
-## DOM
+Compiling a view produces a resolved surface tree with final coordinates and stacking order. A host maps that tree onto a target backend and feeds scroll offsets, text edits, and input events back into the application.
 
-Mount with `createDomSurface({ container, actions: { advance }, acquireAsset })` to connect the `advance` action to the application function. Supply `onIntent` to receive other actions and custom events. Repeated calls to `update(root)` on that instance reuse DOM elements and players by node ID. An asset provider returns a lease with `dispose()`. Safe relative URLs also work directly. Form tags render real `<input>`, `<textarea>` and progress elements with `appearance: none`, so the authored style is the whole look while the browser keeps keyboard and form semantics. Call `dispose()` when unmounting. [Complete TSX example](/docs/en/tsx)
+QuaUI ships three integration paths: the browser DOM backend (`@quajs/quaui/web`), a generic scene-graph painter (`@quajs/quaui/scene`), and the native Rust paint protocol (`quaui::renderer`).
 
-## Scene graph
+## Browser DOM backend
 
-Call `renderSceneSurface(root, parent, options)` from `@quajs/quaui/scene`. Implement creation, placement and painting in `options.nodes` and connect host resources with `resolveImage` and `presentMedia`. The host tears down its nodes and leases and routes clicks to the projected intents. `setNodeText` receives a text field's value, or its placeholder with `placeholder: true` while the field is empty. `setNodeIndicator` receives a checkbox's check or dash, a radio's dot or a progress fill in node coordinates.
+`@quajs/quaui/web` reconciles a compiled surface into real DOM nodes. When sibling order changes, it prefers `moveBefore` so focused inputs, text selections, and native scroll state stay intact.
 
-## Native paint
+```ts
+import { createDomSurface } from "@quajs/quaui/web";
 
-This minimal host records node IDs and paint ranks. It lets you inspect a layout before connecting a graphics device.
+const dom = createDomSurface({
+  container,
+  actions,
+  onIntent: (intent) => handleIntent(intent),
+  onError: (err) => console.error(err),
+  acquireAsset: (assetType, assetName, provenance) =>
+    resolvePackageUrl(assetType, assetName, provenance),
+});
+
+dom.update(surface.root);
+```
+
+Form controls map to native HTML elements styled with `appearance: none`. Checkboxes and radios paint marks from the shared `nativeUiSurfaceIndicator` geometry, and radio `name` attributes are scoped per mounted container.
+
+| Method | Purpose |
+| --- | --- |
+| `update(root)` | Diff and reconcile the mounted surface tree by node `id`, updating styles, props, and asset leases |
+| `scrollToEdge(nodeId, edge)` | Scroll a container node to `'start'` or `'end'` |
+| `refreshAssets()` | Re-resolve package-backed media URLs referenced by the current tree |
+| `dispose()` | Unmount DOM nodes and release asset leases and observers |
+
+## Scene-graph backend
+
+Canvas, WebGL, Skia, or custom engine node graphs can consume `@quajs/quaui/scene`. `renderSceneSurface` walks the tree once, resolving stacking contexts, clip stacks, and neutral ancestor lifting before delegating primitives to `SceneSurfaceHost`:
+
+```ts
+import { renderSceneSurface, type SceneSurfaceHost } from "@quajs/quaui/scene";
+
+renderSceneSurface(surface.root!, stageRoot, {
+  nodes: host,
+  resolveImage,
+  presentMedia,
+  stateFor,
+  scrollOffset,
+  onNode,
+});
+```
+
+`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`. For local state updates without walking the whole scene, use `paintSceneNode` and `sceneMediaBox` to update individual nodes.
+
+## Native Rust paint protocol
+
+Native Rust hosts implement `quaui::renderer::NativePaintHost` and invoke `surface.paint(&mut host)` or `paint_surface(root, Offset { x: 0.0, y: 0.0 }, &mut host)`:
 
 ```rust
-use quaui::prelude::*;
-use quaui::renderer::{NativePaintHost, PaintNode};
-use quaui::UiSurfaceNodeRect;
+use quaui::{
+    paint::PaintEntry,
+    renderer::{NativePaintHost, PreparedSurface},
+    surface::{Offset, UiSurfaceNodeRect},
+};
 
-#[derive(Default)]
 struct DrawList(Vec<(usize, String)>);
 
 impl NativePaintHost for DrawList {
     type Clip = UiSurfaceNodeRect;
     type Mark = ();
 
-    fn clip(&self, bounds: UiSurfaceNodeRect) -> Self::Clip { bounds }
-
-    fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) {
+    fn begin_box(&mut self, entry: &PaintEntry<'_>) -> Self::Mark {
         self.0.push((entry.span.start, entry.node.id.clone()));
     }
-}
 
-fn main() -> Result<(), LayoutError> {
-    let surface = button("Continue").id("next").size(152, 48).compile()?;
-    let mut host = DrawList::default();
-    surface.paint(&mut host);
-    host.0.sort_by_key(|(rank, _)| *rank);
-    assert_eq!(host.0[0].1, "next");
-    Ok(())
+    fn end_box(&mut self, _mark: Self::Mark, _entry: &PaintEntry<'_>) {}
+
+    fn push_clip(&mut self, rect: UiSurfaceNodeRect, _corner_radius: f32) -> Self::Clip {
+        rect
+    }
+
+    fn pop_clip(&mut self, _clip: Self::Clip) {}
 }
 ```
 
-A drawing backend reads paint properties from `entry.node`, obtains offset bounds with `entry.offset.rect(entry.node.bounds)`, applies ancestor `entry.clips` and resolves resources with `entry.provenance`. The `finish` callback can composite a subtree when it closes. Call `quaui::renderer::paint_surface` directly for a nonzero starting offset.
+Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree.
 
-A host that repaints one surface many times, for hover, focus or scrolling, wraps it once in `quaui::renderer::PreparedSurface`. It resolves paint order a single time and keeps it while `set_scroll_offset(id, x, y)` moves a viewport. `paint(&mut host)` reports every node. `paint_visible(viewport, &mut host)` skips subtrees that cannot reach the viewport or escape their clipping ancestors and keeps the same ranks, so a frame costs about as much as what is on screen. Text that nothing clips may overflow its box as in CSS, so its default extent is generous. A host that measures text can pass exact extents with `PreparedSurface::with_ink`. Collect focus order from `paint`, because `paint_visible` leaves out offscreen nodes.
+For interactive surfaces with scrolling containers or partial redraws, wrap the surface in `PreparedSurface` (using `PreparedSurface::new` or `PreparedSurface::with_ink`):
 
-A text field's control holds the application's `value`. The host owns focus, the caret, selection and IME composition. Paint `entry.node.painted_text()`, which returns the placeholder and `true` while the field is empty, and draw the placeholder in a muted color. After an edit, deliver `control.text_field_intent(false, &text)`. On Enter, deliver `control.text_field_intent(true, &text)`. When a new surface carries a different value, such as an empty field after a submit, adopt it. Scroll positions also belong to the host: keep each viewport's offset by node ID and set `scroll_offset_y` before painting and picking. The todo example's [window host](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native) does both with wgpu.
+```rust
+let mut prepared = PreparedSurface::new(&surface);
+prepared.set_scroll_offset("list", 0.0, state.scroll_y);
 
-Checkboxes, radios and progress bars paint a mark over their box. `quaui::paint::indicator(node, bounds, style)` returns the check, dash, dot or fill in stage coordinates with the geometry the DOM and scene backends use. Draw it in the style's `color`. On activation, deliver `control.toggle_intent()`, which carries the requested `checked` state. Radios sharing a `name` move with arrow keys. A node with `label_for` forwards activation to that node, or focuses it when it is a text entry. In TypeScript, `nativeUiSurfaceIndicator` from `@quajs/quaui/runtime` returns the same geometry.
+// Visit only entries near the viewport and overflow clip regions for GPU rendering
+prepared.paint_visible(viewport, &mut gpu_host);
 
-When input hits a control, call `actions.dispatch(intent)` with its intent. A return value of `false` lets the application handle that event itself. The application owns state and supplies the next surface. QuaEngine's wgpu renderer is one such native consumer. [QuaEngine documentation](https://quaengine.com)
+// Visit the full surface when building tab order or accessibility trees
+prepared.paint(&mut a11y_collector);
+```
+
+## Controls, indicators, and input dispatch
+
+Self-painted hosts (both scene-graph and native Rust) follow a single contract for form state and input metadata:
+
+- Text fields and labels: call `entry.node.painted_text()` to get `Some((text, is_placeholder))` and emit edits or submissions with `control.text_field_intent(submit, &edited_text)`.
+- Indicators and label forwarding: call `quaui::paint::indicator(entry.node, bounds, active_style)` for checkbox ticks and radio dots, emit activations via `control.toggle_intent()`, support arrow-key navigation across radio groups, and forward clicks on a `Label` with `label_for` to its target control.
+- Event enrichment and dispatch: attach keyboard, pointer, and scroll payloads to intents with `intent.with_key`, `intent.with_pointer`, and `intent.with_scroll`, then route through `actions.dispatch(&intent)`.
+
+For a complete wgpu host example, see [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native) or explore runtime integration in [QuaEngine](https://quaengine.com).

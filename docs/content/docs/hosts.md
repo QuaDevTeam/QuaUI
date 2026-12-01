@@ -1,57 +1,113 @@
 ---
 title: "宿主接入"
-description: "选择 DOM、场景图或原生绘制入口，将输入意图和资源生命周期接回应用。"
-image: "/brand/quaui.png"
+description: "将编译后的 surface 接入浏览器 DOM、自定义场景图或原生 Rust NativePaintHost 绘制协议。"
 order: 5
+image: "/brand/quaui.png"
 ---
 
-## DOM
+编译完成后得到一棵已经算好坐标和层序的 surface 树。宿主的职责是把这棵树映射到目标图形后端，并把滚动偏移、文本输入和交互意图回传给应用。
 
-`createDomSurface({ container, actions: { advance }, acquireAsset })` 创建一次挂载，把名为 `advance` 的按钮动作交给应用函数。其他动作和自定义事件可由 `onIntent` 接收。对同一实例调用 `update(root)` 会按节点 ID 复用 DOM 元素和媒体。资源提供者返回具有 `dispose()` 的租约；相对资源路径也可直接使用。表单标签渲染为设置了 `appearance: none` 的真实 `<input>`、`<textarea>` 和进度元素，外观完全由作者样式决定，键盘与表单语义仍来自浏览器。离开页面时调用 `dispose()`。[完整 TSX 示例](/docs/tsx)
+QuaUI 提供三条宿主接入路径：浏览器 DOM（`@quajs/quaui/web`）、自定义场景图（`@quajs/quaui/scene`）以及原生 Rust 绘制协议（`quaui::renderer`）。
 
-## 场景图
+## 浏览器 DOM 后端
 
-从 `@quajs/quaui/scene` 调用 `renderSceneSurface(root, parent, options)`。`options.nodes` 实现创建、放置和绘制节点的宿主操作。`resolveImage`、`presentMedia` 等回调接入宿主资源。宿主负责清理创建的节点与租约，并将点击路由到投影中的意图。`setNodeText` 会收到输入框的文字；输入框为空时收到占位文字，并带有 `placeholder: true`。`setNodeIndicator` 以节点坐标收到复选框的勾选或横线、单选按钮的圆点以及进度填充。
+`@quajs/quaui/web` 将 surface 协调到真实 DOM 节点中，并在重排兄弟节点时优先使用 `moveBefore`，从而保住输入框焦点、光标选区和内置滚动作态。
 
-## 原生绘制
+```ts
+import { createDomSurface } from "@quajs/quaui/web";
 
-下面的最小宿主记录节点 ID 和绘制层级，便于在接入 GPU 前检查布局。
+const dom = createDomSurface({
+  container,
+  actions,
+  onIntent: (intent) => handleIntent(intent),
+  onError: (err) => console.error(err),
+  acquireAsset: (assetType, assetName, provenance) =>
+    resolvePackageUrl(assetType, assetName, provenance),
+});
+
+dom.update(surface.root);
+```
+
+原生表单控件渲染为语义对应的 HTML 元素，默认剥离浏览器外观样式（`appearance: none`），其勾选框与单选框几何标记来自共享的 `nativeUiSurfaceIndicator`，单选框的 `name` 按挂载实例自动隔离。
+
+| 方法 | 用途 |
+| --- | --- |
+| `update(root)` | 按节点 `id` 协调整棵 surface 树，复用已有元素并更新样式、属性与媒体租约 |
+| `scrollToEdge(nodeId, edge)` | 将目标滚动容器滚至 `'start'` 或 `'end'` |
+| `refreshAssets()` | 重新解析当前挂载树引用的受包托管图片和媒体资源 |
+| `dispose()` | 卸载 DOM 节点并释放持有的资源租约和观察器 |
+
+## 场景图后端
+
+Canvas、WebGL、Skia 或引擎内部节点树可以直接消费 `@quajs/quaui/scene`。`renderSceneSurface` 会在单次遍历中处理堆叠上下文、裁剪栈与祖先样式提升（neutral ancestor lifting），并把最终绘制指令交给 `SceneSurfaceHost`：
+
+```ts
+import { renderSceneSurface, type SceneSurfaceHost } from "@quajs/quaui/scene";
+
+renderSceneSurface(surface.root!, stageRoot, {
+  nodes: host,
+  resolveImage,
+  presentMedia,
+  stateFor,
+  scrollOffset,
+  onNode,
+});
+```
+
+`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`。局部状态改变时，可配合 `paintSceneNode` 与 `sceneMediaBox` 完成单节点重绘而无需重建整棵场景图。
+
+## 原生 Rust 绘制协议
+
+Rust 宿主只需实现 `quaui::renderer::NativePaintHost` trait，然后调用 `surface.paint(&mut host)` 或 `paint_surface(root, Offset { x: 0.0, y: 0.0 }, &mut host)`。下面是一个把绘制条目收集成列表的最小实现：
 
 ```rust
-use quaui::prelude::*;
-use quaui::renderer::{NativePaintHost, PaintNode};
-use quaui::UiSurfaceNodeRect;
+use quaui::{
+    paint::PaintEntry,
+    renderer::{NativePaintHost, PreparedSurface},
+    surface::{Offset, UiSurfaceNodeRect},
+};
 
-#[derive(Default)]
 struct DrawList(Vec<(usize, String)>);
 
 impl NativePaintHost for DrawList {
     type Clip = UiSurfaceNodeRect;
     type Mark = ();
 
-    fn clip(&self, bounds: UiSurfaceNodeRect) -> Self::Clip { bounds }
-
-    fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) {
+    fn begin_box(&mut self, entry: &PaintEntry<'_>) -> Self::Mark {
         self.0.push((entry.span.start, entry.node.id.clone()));
     }
-}
 
-fn main() -> Result<(), LayoutError> {
-    let surface = button("Continue").id("next").size(152, 48).compile()?;
-    let mut host = DrawList::default();
-    surface.paint(&mut host);
-    host.0.sort_by_key(|(rank, _)| *rank);
-    assert_eq!(host.0[0].1, "next");
-    Ok(())
+    fn end_box(&mut self, _mark: Self::Mark, _entry: &PaintEntry<'_>) {}
+
+    fn push_clip(&mut self, rect: UiSurfaceNodeRect, _corner_radius: f32) -> Self::Clip {
+        rect
+    }
+
+    fn pop_clip(&mut self, _clip: Self::Clip) {}
 }
 ```
 
-实际后端从 `entry.node` 读取绘制属性，用 `entry.offset.rect(entry.node.bounds)` 取得带宿主偏移的边界，应用 `entry.clips` 祖先裁剪并传递 `entry.provenance` 进行资源查找。`finish` 回调可在子树关闭时合成图层。需要非零起始偏移时，直接调用 `quaui::renderer::paint_surface`。
+每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。
 
-需要为悬停、焦点或滚动反复重绘同一界面树的宿主，可先用 `quaui::renderer::PreparedSurface` 包装一次。它只解析一次绘制顺序，`set_scroll_offset(id, x, y)` 移动视口时无需重新解析。`paint(&mut host)` 报告所有节点；`paint_visible(viewport, &mut host)` 跳过无法到达视口或被祖先裁剪掉的子树，并保持相同的层级序号，因此每帧的开销大致取决于屏幕上的内容。未被裁剪的文字可能像 CSS 一样溢出盒子，所以默认范围较宽；能测量文字的宿主可以用 `PreparedSurface::with_ink` 提供精确范围。焦点顺序应从 `paint` 收集，因为 `paint_visible` 不报告屏幕外的节点。
+当界面包含高频滚动容器或只需要重绘视口附近区域时，使用 `PreparedSurface` 管理可见区域和持久化墨迹状态：
 
-输入框控件保存应用提供的 `value`，焦点、光标、选区和输入法组字由宿主负责。绘制 `entry.node.painted_text()` 返回的文字；输入框为空时它返回占位文字和 `true`，请用较浅的颜色绘制。每次编辑后交付 `control.text_field_intent(false, &text)`，回车时交付 `control.text_field_intent(true, &text)`。新的界面树带来不同的值时（例如提交后清空），宿主应采用这个值。滚动位置同样属于宿主：按节点 ID 保存每个视口的偏移，在绘制和命中检测前写入 `scroll_offset_y`。待办示例的[窗口宿主](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native)用 wgpu 实现了这两点。
+```rust
+let mut prepared = PreparedSurface::new(&surface);
+prepared.set_scroll_offset("list", 0.0, state.scroll_y);
 
-复选框、单选按钮和进度条会在盒子上绘制标记。`quaui::paint::indicator(node, bounds, style)` 以舞台坐标返回勾选、横线、圆点或填充，几何与 DOM 和场景后端一致，请用样式的 `color` 绘制。激活时交付 `control.toggle_intent()`，其中带有请求的 `checked` 状态。`name` 相同的单选按钮用方向键切换。带有 `label_for` 的节点把激活转交给目标节点；目标是文字输入框时则聚焦它。TypeScript 中，`@quajs/quaui/runtime` 的 `nativeUiSurfaceIndicator` 返回相同的几何。
+// 只遍历视口与溢出裁切附近条目（用于 GPU 合批）
+prepared.paint_visible(viewport, &mut gpu_host);
 
-原生输入宿主命中控件后，将它的意图交给 `actions.dispatch(intent)`。若返回 `false`，应用可以自行处理这个事件。主应用持有状态并决定下一次更新的内容。QuaEngine 的 wgpu 渲染器是一个原生使用方。[QuaEngine 文档](https://quaengine.com)
+// 如需构建 Tab 焦点顺序或无障碍树，遍历完整文档树
+prepared.paint(&mut a11y_collector);
+```
+
+## 表单控件、指示器与事件回传
+
+在自绘宿主（场景图或原生 Rust）中，文本、勾选状态和交互事件需要遵循统一的表面契约，确保多端交互一致性：
+
+- 文本与输入显示：通过 `entry.node.painted_text()` 获取 `Some((text, is_placeholder))` 来区分实际输入值与占位提示文本；提交或编辑文本时构造 `control.text_field_intent(submit, &edited_text)`。
+- 指示器与标签关联：调用 `quaui::paint::indicator(entry.node, bounds, active_style)` 取得复选框对勾或单选框圆点的标准化多边形/圆形几何；激活时发送 `control.toggle_intent()`。单选框组需响应方向键切换，`label_for` 指向目标控件的 `Label` 被点击时应将焦点和激活事件转发给对应控件。
+- 输入事件补全与分发：宿主把底层键盘、指针和滚轮坐标写入基础意图对象，通过 `intent.with_key(...)`、`intent.with_pointer(...)` 或 `intent.with_scroll(...)` 补充完整元数据，再交给 `actions.dispatch(&intent)` 分发到具体屏幕逻辑。
+
+完整的 wgpu 原生接入实现可参考仓库中的 [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native)，或结合 [QuaEngine](https://quaengine.com) 查看跨屏幕整合方式。

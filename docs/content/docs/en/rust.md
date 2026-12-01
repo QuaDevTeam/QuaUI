@@ -1,20 +1,35 @@
 ---
 title: "Pure Rust authoring"
-description: "Build a menu with one prelude, compose children, attach actions and paint a typed surface."
+description: "Add the quaui crate, build layouts with the prelude, reuse Class styles, bind actions, author form controls, measure fonts, and handle input events."
 image: "/brand/quaui.png"
 order: 1
 ---
 
+The pure Rust path requires no JavaScript runtime and no JSON serialization. Compiling an element tree produces a strongly typed `Surface` that a native host (such as a wgpu renderer) can traverse and paint directly. For full method signatures and modifier lists, see the [Rust API Reference](/docs/en/api/rust) and the [Rust and TSX reference](/docs/en/reference).
+
 ## Add the crate
 
-Add QuaUI to the application's `Cargo.toml`. With a local checkout, use `quaui = { path = "../QuaUI/native" }`. The revision below pins the interface used by these examples.
+Add `quaui` to your `Cargo.toml`, or point directly at `native/` inside a local checkout:
 
 ```toml
 [dependencies]
+# Git dependency pinned to the matching revision
 quaui = { git = "https://github.com/QuaDevTeam/QuaUI.git", rev = "b776a79ff7d8a0b387e0084aae98193a12bebfc6" }
+
+# Or a local checkout
+# quaui = { path = "../QuaUI/native" }
+```
+
+If your host compiles WGSL layer shaders on a `wgpu::Device` using `quaui::shader_pipeline::compile`, enable the optional `wgpu` feature:
+
+```toml
+[dependencies]
+quaui = { path = "../QuaUI/native", features = ["wgpu"] }
 ```
 
 ## Compose a pause menu
+
+Importing `quaui::prelude::*` brings all element constructors, units, colors, the `Styled` and `Transformable` traits, `Actions`, and `Surface` into scope:
 
 ```rust
 use quaui::prelude::*;
@@ -25,72 +40,128 @@ fn pause_menu() -> Result<Surface, LayoutError> {
         .border_box()
         .p(16)
         .gap(8)
-        .child(text("Paused").text_lg())
-        .child(button("Continue").id("resume").size(160, 44).on_click("resume"))
+        .bg(rgb(0x1f1921))
+        .rounded(14)
+        .child(text("Paused").text_lg().font_bold().text_color(white()))
+        .child(
+            button("Continue")
+                .id("resume")
+                .size(160, 44)
+                .rounded(10)
+                .bg(rgb(0xa34161))
+                .text_color(white())
+                .text_center()
+                .on_click("resume"),
+        )
         .compile()
 }
 ```
 
-`column` lays children out vertically and `gap` separates adjacent children. Plain numbers are logical pixels. `relative(0.5)` means 50% and `auto()` is CSS `auto`. With `border_box` the 240 × 132 menu includes its padding. The title has no size, so it is measured: the column stretches it to its width and gives it the height of its lines. `compile()` lays out the root at its own size. On an axis without a pixel size, the root shrinks to fit its content. To lay out in a stage or viewport, so the root can use `w_full` or `relative`, call `compile_in(width, height)`.
+Plain numbers (`i32`, `u32`, `f32`, `f64`) represent logical pixels. Use `relative(0.5)` for `50%`, `auto()` for CSS `auto`, and `px(16.0)` when you want to label logical pixels explicitly in shared constants. Boxes default to CSS `content-box`; calling `.border_box()` includes padding (`p`) and borders (`border`) inside `.size(240, 132)`. Modifier names follow GPUI and Tailwind conventions (`w`, `h`, `size_full`, `p`/`px`/`py`/`pt`, `m`/`mx`/`my`/`mt`, `flex_col`, `items_center`, `justify_between`, `flex_1`, `absolute`, `top`, `bg`, `text_color`, `text_lg`, `font_bold`, `rounded`).
 
-Modifier names follow GPUI and Tailwind: `w`, `h`, `size_full`, `p`, `px`, `mt`, `flex_col`, `items_center`, `justify_between`, `flex_1`, `absolute`, `top`, `bg`, `text_color`, `text_lg`, `font_bold` and `rounded`. `child` accepts an element or a string, which becomes a text element.
+`.child(...)` accepts any `Element` or string (`&str` and `String` convert to `text(...)`); `.children(...)` appends items from an iterator. Calling `compile()` lays out the root at its own pixel size and shrinks any unsized axis to content. When laying out inside a stage viewport—or using `w_full()` and `relative(...)` on the root—call `compile_in(width, height)`.
 
-An element without an `id` is named `Kind:N` when compiled, numbered after its children exactly as the TSX compiler numbers elements without IDs. Give controls a stable `id` when hosts must keep focus, a media player or an action across updates. Use `key` for list items. `button(slot.name).key(slot.index)` is named `Button:<index>`.
+## Node IDs and list keys
 
-## Group a style into a class
+Every compiled node has an ID. Call `.id("resume")` on any control whose state the host must retain across updates (focus, carets, scroll positions, media players, or long-lived callbacks), and use `.key(item.id)` on list items—for instance, `button(slot.name).key(slot.index)` produces `Button:<index>`, matching JSX `key`.
 
-`class` groups modifiers, including `hover`, `active`, `focus` and `focus_visible` paint, into a value. Keep it in a theme, clone it and apply it with `.class(&primary)`. Pseudo-state closures accept the same paint modifiers, so a state changes only what differs.
+Unnamed elements receive `Kind:N` (such as `Button:1`, `Column:2`), with children numbered before their parents just like the TSX compiler. Keep explicit IDs unique within a surface; native painting and surface queries keep the first node in document order and skip duplicate IDs and their subtrees.
+
+## Conditional chains and reusable `Class` styles
+
+Use `.when` and `.when_some` to branch inline without breaking a builder chain:
+
+```rust
+let save_btn = button("Save")
+    .id("save")
+    .size(140, 44)
+    .bg(rgb(0xa34161))
+    .text_color(white())
+    .when(!can_save, |b| b.disabled(true).opacity(0.45))
+    .when_some(shortcut_hint, |b, hint| b.label(format!("Save ({hint})")));
+```
+
+`class(|e| ...)` groups layout, paint, and pseudo-state modifiers into a cheaply cloneable `Class` (backed by `Arc`) that you can store in theme structs and specialize with `.with(...)`:
 
 ```rust
 use quaui::prelude::*;
 
 let primary = class(|e| {
-    e.size(160, 44).rounded(10)
-        .bg(rgb(0xa34161)).text_color(white())
-        .font_semibold().text_center()
-        .hover(|s| s.bg(rgb(0x85344f)))
+    e.size(160, 44)
+        .rounded(10)
+        .bg(rgb(0xa34161))
+        .text_color(white())
+        .font_semibold()
+        .text_center()
+        .hover(|s| s.bg(rgb(0x85344f)).scale(1.02))
+        .active(|s| s.bg(rgb(0x69223a)).scale(0.98))
         .focus_visible(|s| s.bg(rgb(0x573361)))
 });
-let danger = primary.with(|e| e.bg(rgb(0xb42318)));
 
-let save = button("Save").class(&primary);
-let quit = button("Quit").class(&danger).w(120);
+let danger = primary.with(|e| e.bg(rgb(0xb42318)).hover(|s| s.bg(rgb(0x912018))));
+
+let save = button("Save").id("save").class(&primary);
+let quit = button("Quit").id("quit").class(&danger).w(120);
 ```
 
-Classes apply in order, like the rest of the chain. Modifiers after `.class` override it, and `with` builds a variant on top of an existing class. A class can capture runtime values such as theme colors. `.class` also accepts a function such as `fn primary(e: Element) -> Element`.
+`.class(&c)` applies in chain order, so modifiers placed after `.class` override earlier ones; `.class(...)` also accepts plain functions like `fn primary(e: Element) -> Element`. `.hover`, `.active`, `.focus`, and `.focus_visible` receive a `StateStyle` supporting all `Styled` paint modifiers plus `translate`, `scale`, `scale_xy`, and `origin`. Specify only what changes; unset fields inherit from the base style.
 
-`.at(x, y)` places an element at stage coordinates, out of flow, like the TSX `x` / `y` props. `translate`, `scale` and `origin` work on elements and inside state closures: `.hover(|s| s.scale(1.05))`. The [Rust and TSX reference](/docs/en/reference) pairs every method with its TSX spelling.
+For colors, use `rgb(0xa34161)`, `rgba(0xa3416180)`, `white()`, `black()`, `transparent()`, or any CSS color string, and call `.alpha(0.5)` on a `Color` to adjust its alpha channel. `.font_family(...)` takes either a single family string or a fallback array/slice such as `["Nunito", "Arial"]`.
 
-Colors accept `rgb(0xa34161)`, `rgba(0xa3416180)`, `white()`, `black()`, `transparent()` or any CSS color string. `.alpha(0.5)` changes the opacity of a `Color`. `font_family` takes one name or a fallback list such as `["Nunito", "Arial"]`.
+## Actions and callbacks
 
-## Bind a function
-
-`on_click_with` binds a function to the control's ID. It also accepts closures that capture local values.
+In a pure Rust screen, create one `Actions::new()`, attach closures with `*_with` methods, and call `actions.dispatch(&intent)` when the host delivers input:
 
 ```rust
-fn resume_button(actions: &mut Actions<'_>, primary: &Class, resume: fn()) -> Element {
-    button("Continue")
-        .id("resume")
-        .class(primary)
-        .on_click_with(actions, resume)
-}
+use quaui::prelude::*;
+
+let mut actions = Actions::new();
+
+let menu = column()
+    .gap(8)
+    .child(
+        button("Continue")
+            .id("resume")
+            .size(160, 44)
+            .on_click_with(&mut actions, || println!("Resuming game")),
+    )
+    .child(
+        button("Slot 2")
+            .key(2)
+            .size(160, 44)
+            .on_click_with(&mut actions, move || println!("Loading slot 2")),
+    )
+    .compile()?;
+
+// When the host reports an intent:
+// if !actions.dispatch(&intent) { /* handle unmatched intents */ }
 ```
 
-Create an `Actions::new()` for the screen. When the input host delivers an intent, call `actions.dispatch(intent)`. A match calls the handler once and returns `true`. Rebinding a name replaces its handler. A control without an `id` receives `action:N` from the table, which is stable only when the screen rebuilds its table in the same order. In a long-lived table, give controls IDs and release a removed control's callback with `actions.unbind("resume")`.
+`actions.dispatch(&intent)` invokes the matching callback once and returns `true`, or `false` if unbound; rebinding a name replaces the previous handler. Unnamed controls receive `action:N` from the table, so give controls stable IDs on a long-lived `Actions` table and call `actions.unbind("resume")` when removing a control.
 
-Capture a local argument directly, for example `.on_click_with(&mut actions, move || save(slot))`. For an action used by several controls or delivered to another host, bind the same action name and include any parameters with it.
+When multiple controls share one handler or intents cross boundaries, use named actions or `action(...).param(...)`:
 
 ```rust
-let save_slot = button("Save").key(2).on_click(action("save").param("slot", 2));
+let save_slot = button("Save Slot 2")
+    .key(2)
+    .size(160, 44)
+    .on_click(action("save").param("slot", 2).param("overwrite", true));
+
+actions.bind("save", |intent| {
+    let slot = intent.metadata.get("slot").and_then(|v| v.as_u64());
+    println!("Saving slot: {slot:?}");
+});
 ```
 
-Register the handler once with `actions.bind("save", |intent| { /* read intent.metadata["slot"] */ })`. To disable and dim a button, use `.when(!can_save, |b| b.disabled(true).opacity(0.45))`. `.when_some(badge, |e, label| e.child(label))` applies a modifier only for `Some`. A disabled button keeps its layout and skips activation and interactive styles.
+Calling `.disabled(true)` keeps the element's layout space while stripping activation intents, input events, and interactive pseudo-states at compile time.
 
-Once the host implements `NativePaintHost`, call `pause_menu()?.paint(&mut host)`. Recompile when content or available space changes and reuse the resulting `Surface` across frames. [Host integration](/docs/en/hosts)
+## Form and composite controls
 
-## Accept text input
+All form controls are controlled by application state and have no built-in platform chrome (matching CSS `appearance: none`), so your modifiers supply their entire look.
 
-`text_field(value)` creates a single-line entry that shows text from application state. The host reports each edit as the `on_change` action and Enter as `on_submit`, adding the edited text, which `intent.value()` returns.
+### Text entry (`text_field` / `text_area`)
+
+`text_field(value)` renders a single-line input reporting edits on `on_change` and Enter on `on_submit`; `text_area(value)` renders a multi-line input where Enter inserts a newline and edits report via `on_change`. Read the edited string via `intent.value()`.
 
 ```rust
 let draft = text_field(state.draft.as_str())
@@ -98,6 +169,9 @@ let draft = text_field(state.draft.as_str())
     .size(280, 44)
     .border_box()
     .px(14)
+    .border(1)
+    .border_color(rgb(0xcdbcc4))
+    .rounded(8)
     .placeholder("What needs to be done?")
     .max_length(120)
     .focus(|s| s.border_color(rgb(0xa34161)))
@@ -105,53 +179,94 @@ let draft = text_field(state.draft.as_str())
     .on_submit("add");
 ```
 
-The `draft` handler stores `intent.value().unwrap_or_default()` and the next surface shows it. `on_change_with(&mut actions, |text| ...)` and `on_submit_with` bind callbacks named `{id}:change` and `{id}:submit`. A `scroll()` viewport stacks its children vertically, clips them and lets the host scroll them.
+You can also bind local callbacks directly with `.on_change_with(&mut actions, |text: &str| { ... })` and `.on_submit_with(&mut actions, |text: &str| { ... })`, which register `{id}:change` and `{id}:submit`.
 
-## Style form tags
+### Checkboxes, radios, progress bars, and labels
 
-`checkbox(checked)`, `radio(checked)`, `text_area(value)`, `progress(value, max)` and `label(text)` work like their HTML counterparts, with state from the application. Each is an ordinary box styled with the same modifiers. The check, the indeterminate dash, the radio dot and the progress fill are painted in `text_color` inside the content box, so padding sets their size. `.checked(|s| ...)` restyles the checked state, and `hover`, `active` and `focus_visible` still apply over it.
+`checkbox(checked)`, `radio(checked)`, `progress(value, max)`, and `label(text)` behave like ordinary boxes. Check marks, indeterminate dashes, radio dots, and progress fills are painted in `text_color` inside the content box, so `.p(...)` controls their size. `.checked(|s| ...)` merges checked-state paint at compile time while `.hover`, `.active`, and `.focus_visible` layer on top.
 
 ```rust
-let check = class(|e| {
-    e.size(22, 22).border_box().p(5)
-        .border(2).border_color(rgb(0xcdbcc4)).rounded(6)
-        .bg(white()).text_color(white())
+let check_style = class(|e| {
+    e.size(22, 22)
+        .border_box()
+        .p(5)
+        .border(2)
+        .border_color(rgb(0xcdbcc4))
+        .rounded(6)
+        .bg(white())
+        .text_color(white())
         .checked(|s| s.bg(rgb(0xa34161)).border_color(rgb(0xa34161)))
         .focus_visible(|s| s.border_color(rgb(0x573361)))
 });
 
-let remember = row().size(240, 24).gap(8).items_center()
-    .child(checkbox(state.remember).id("remember").class(&check).on_change("remember"))
-    .child(label("Remember me").for_id("remember").size(200, 24).line_height(24));
+let remember = row()
+    .size(240, 24)
+    .gap(8)
+    .items_center()
+    .child(
+        checkbox(state.remember)
+            .id("remember")
+            .class(&check_style)
+            .on_change("remember"), // or .on_toggle_with(&mut actions, |checked| ...)
+    )
+    .child(label("Remember me").for_id("remember").h(24).line_height(24));
 ```
 
-Activation sends the `on_change` action with the requested state as `checked`. `on_toggle_with(&mut actions, |checked| ...)` binds a callback instead. `.indeterminate(true)` shows a dash on a checkbox and removes a progress bar's fill. Radios with the same `.name("size")` form a group that arrow keys move through. `label(...).for_id(id)` activates the control or focuses a text entry. Native hosts paint the marks with `quaui::paint::indicator`.
+Call `.indeterminate(true)` on a `checkbox` to draw a dash or on `progress` to omit the determinate fill. Radios sharing `.name("size")` form a group navigable with arrow keys, and `label("...").for_id("remember")` activates its target control or focuses a text entry.
 
-## Size text to its content
+### Composite controls
 
-Text, buttons and labels without a width or height are measured when the surface compiles. A column stretches text to its width and wraps it there. A row starts each item at its natural width and shrinks it no narrower than its longest word, as CSS flexbox does. Rows and columns without a size grow to fit their children. Buttons keep their label on one line unless `white_space` says otherwise.
-
-Without fonts, `compile()` measures with `EstimatedText`. It gives exactly the metrics of the TSX compiler's estimate, so both versions of a view resolve the same boxes. A host that paints real fonts measures with them:
+`slider`, `switch`, and `select` accept `("Label", "action")` or `("Label", action("...").param(...))` option tuples, and `.part(part_name, id)` renames their sub-part IDs:
 
 ```rust
-struct Fonts { /* the host's shaping engine */ }
+let volume = slider(
+    state.volume_idx,
+    [
+        ("Mute", action("set-volume").param("level", 0)),
+        ("50%", action("set-volume").param("level", 50)),
+        ("100%", action("set-volume").param("level", 100)),
+    ],
+)
+.id("volume-slider")
+.size(220, 32);
 
-impl TextMeasure for Fonts {
+let dark_mode = switch(
+    usize::from(state.dark),
+    [("Off", "theme-light"), ("On", "theme-dark")],
+)
+.id("theme-switch")
+.size(56, 28);
+```
+
+## Text measurement and custom fonts
+
+`text`, `button`, and `label` elements without an explicit width or height are measured during compilation. Inside a `column`, text stretches to the column width and wraps vertically; inside a `row`, flex items start at their natural width and shrink no narrower than their longest unbreakable word; `button` stays on a single line unless `white_space` overrides it.
+
+By default, `compile()` uses `EstimatedText` for deterministic, font-independent metrics (`1 em` for wide CJK characters, `0.25 em` for spaces, `0.5 em` for other characters, `24 px` default font size, `1.2 em` default line height), matching TSX `estimateTextSize` bit-for-bit. When painting real fonts (`cosmic-text`, `parley`, `swash`, etc.), implement `TextMeasure` (or pass a closure) and compile with `compile_with` or `compile_in_with`:
+
+```rust
+use quaui::prelude::*;
+
+struct HostFonts { /* host shaping engine */ }
+
+impl TextMeasure for HostFonts {
     fn measure(&mut self, text: &str, style: &Paint, max_width: Option<f64>) -> TextSize {
-        // Shape `text` with the style's font, wrapping to `max_width` when present.
-        let (width, height) = self.layout(text, style, max_width);
+        // max_width == None      -> natural max-content size
+        // max_width == Some(0.0) -> narrowest min-content wrapping width
+        // max_width == Some(w)   -> wrap lines to width w
+        let (width, height) = self.shape_and_layout(text, style, max_width);
         TextSize { width, height }
     }
 }
 
-let surface = view.compile_with(&mut fonts)?;
+let surface = view.compile_in_with(1280.0, 720.0, &mut fonts)?;
 ```
 
-`max_width` is `None` for the natural width and `Some(0.0)` for the narrowest wrapping. Results are snapped to 1/64 px. A closure `|text, style, max_width| TextSize { .. }` also works, and `compile_in_with(width, height, &mut fonts)` measures inside a stage.
+Measured dimensions snap to `1/64` logical pixel so the Rust (`f32` Taffy) and TSX (`f64`) engines produce matching layouts.
 
-## Handle keys, pointers and scrolling
+## Keyboard, pointer, and scroll events
 
-`on_key_down`, `on_pointer_down`, `on_pointer_up`, `on_pointer_move`, `on_pointer_enter`, `on_pointer_leave` and `on_scroll` bind an action to each kind of input. The host adds the event to the intent.
+Beyond click activation (`on_click`), any element can listen for `.on_key_down`, `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`, and `.on_scroll`, as well as generic `.on(Event::KeyDown, intent)` or `.on_with(&mut actions, Event::KeyDown, |intent| ...)`:
 
 ```rust
 let canvas = div()
@@ -163,31 +278,44 @@ let canvas = div()
 
 let log = scroll()
     .id("log")
-    .h(160)
+    .size(320, 160)
+    .scroll_y(state.scroll_y)
     .on_scroll("log-scrolled")
     .children(state.lines.iter().map(|line| text(line.as_str())));
 
-let editor = column().id("editor").on_with(&mut actions, Event::KeyDown, |intent| {
-    if intent.key() == Some("s") && intent.modifiers().ctrl {
-        save();
-    }
-});
+let editor = column()
+    .id("editor")
+    .on_with(&mut actions, Event::KeyDown, |intent| {
+        if intent.key() == Some("s") && intent.modifiers().ctrl {
+            save();
+        }
+    });
 ```
 
-Read the data with `intent.key()`, `intent.key_code()`, `intent.modifiers()`, `intent.pointer()` and `intent.scroll_offset()`. Pointer positions are logical pixels relative to the element. A key goes to the innermost focused element with a binding, and the host makes such an element focusable. `on_with(&mut actions, Event::PointerDown, |intent| ...)` binds a callback named `{id}:pointerDown`. A disabled element sends no input intents. Native hosts report input with `intent.with_key(..)`, `with_pointer(x, y, button)` and `with_scroll(x, y)`, so applications read the same data in every backend.
+Read event metadata through typed `Intent` accessors:
 
-## Run the checked-in example
+| Accessor | Return type | Value |
+| --- | --- | --- |
+| `intent.key()` | `Option<&str>` | Logical key value (DOM `KeyboardEvent.key`, e.g. `"Enter"`, `"s"`) |
+| `intent.key_code()` | `Option<&str>` | Physical key code (e.g. `"KeyS"`, `"ArrowDown"`) |
+| `intent.modifiers()` | `KeyModifiers` | Flags: `shift`, `ctrl`, `alt`, `meta` |
+| `intent.pointer()` | `Option<(f64, f64)>` | Logical `(x, y)` relative to the node's border box |
+| `intent.scroll_offset()` | `Option<(f64, f64)>` | Current scroll viewport offsets `(scrollX, scrollY)` |
+| `intent.value()` | `Option<&str>` | Edited or submitted string from a text field |
 
-From the QuaUI repository root, run the example below. It writes the resolved button as JSON for this site's DOM preview. Native hosts can paint the Rust value directly.
+Key events route to the innermost focused element with a `KeyDown` binding, and hosts automatically make such elements focusable.
+
+## Direct access to `Element.layout` and `Element.node`
+
+When you need Taffy features outside the builder methods (such as named grid lines) or direct surface metadata (such as `PackageProvenance`), `Element` exposes `element.layout: taffy::Style` (types re-exported from `quaui::author::taffy`) and `element.node: UiSurfaceNodeProjection`.
+
+## Running the repository examples
+
+Run the button example from the QuaUI root (which prints the resolved JSON used by this site's homepage preview) or launch the native wgpu todo app:
 
 ```sh
 cargo run --locked --manifest-path native/Cargo.toml --example continue_button
-```
-
-The [todo example](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo) is a complete application written in both languages, and its tests check that they resolve the same surfaces. Its native window paints the Rust surface with wgpu and edits text through the host:
-
-```sh
 cargo run --release --manifest-path examples/todo/native/Cargo.toml
 ```
 
-Compose subtrees using `div`, `row`, `column`, `grid` or `panel`. Use `child` for one element or string and `children` to append an array or iterator. Set `Element.layout` directly for advanced Taffy styles. Controls, interaction states, provenance and transitions remain available through `Element.node`. [Layout and paint](/docs/en/layout)
+Continue to [Layout and paint](/docs/en/layout), [Host integration](/docs/en/hosts), or the [Rust API Reference](/docs/en/api/rust).

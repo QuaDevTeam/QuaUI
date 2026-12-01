@@ -5,13 +5,14 @@ export default defineConfig({
   site: {
     name: 'QuaUI',
     title: 'QuaUI',
-    description: '用纯 Rust 或 TSX 编写跨平台界面，交给 DOM、场景图或原生宿主绘制。',
+    description: '用纯 Rust 或 TSX 与 QSS 编写跨平台界面，交给 DOM、场景图或原生宿主绘制。',
     url: 'https://ui.quaengine.com'
   },
   content: { root: 'content' },
   build: { mode: 'static' },
   theme: {
     defaultMode: 'system',
+    pageTransition: true,
     palette: { accent: '#a34161', neutral: '#65585d' },
     fonts: {
       sans: '"Nunito Variable", "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -24,6 +25,7 @@ export default defineConfig({
       { label: '文档', labelKey: 'nav.docs', href: '/docs' },
       { label: 'Rust', href: '/docs/rust' },
       { label: 'TSX', href: '/docs/tsx' },
+      { label: 'API 参考', labelKey: 'nav.api', href: '/docs/api' },
       { label: 'QuaEngine', href: 'https://quaengine.com', external: true }
     ],
     social: [{ label: 'GitHub', href: 'https://github.com/QuaDevTeam/QuaUI', external: true }],

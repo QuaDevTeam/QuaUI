@@ -1,0 +1,152 @@
+---
+title: "Surface & Event Contract"
+navTitle: "Surface Contract"
+description: "The shared Rust and TypeScript Surface schema, control descriptors, input event metadata keys, package provenance, and WGSL shader bindings."
+image: "/brand/quaui.png"
+order: 4
+---
+
+Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view resolves to the same typed, JSON-serializable (`camelCase`) surface tree. This page defines the wire schema and host contracts shared between `quaui` and `@quajs/quaui`.
+
+## `Surface` / `NativeUiSurfaceProjection`
+
+```json
+{
+  "root": {
+    "id": "next",
+    "kind": "Button",
+    "visible": true,
+    "bounds": { "x": 0, "y": 0, "width": 144, "height": 44 },
+    "text": "Continue →",
+    "intent": { "event": "ui/intent", "action": "advance" },
+    "style": { "backgroundColor": "#a34161", "color": "#ffffff" }
+  }
+}
+```
+
+`root` is optional. An empty surface omits `root` and emits no host paint calls.
+
+## Node schema (`UiSurfaceNodeProjection`)
+
+| JSON / TS field | Rust field | Type | Defaults & omission rules |
+| --- | --- | --- | --- |
+| `id` | `id` | `string` | Required; unique within the surface |
+| `kind` | `kind` | `UiSurfaceNodeKind` | Defaults to `"Box"`; 25 native kinds (`Slider`, `Switch`, `Select` project to `"Box"`) |
+| `visible` | `visible` | `boolean` | Defaults to `true` |
+| `clipChildren` | `clip_children` | `boolean` | Defaults to `false`; `Scroll` and `SafeArea` always clip |
+| `bounds` | `bounds` | `{ x, y, width, height }` | Border box in stage logical pixels |
+| `zIndex` | `z_index` | `number` (`i32`) | Defaults to `0` |
+| `stackingContext` | `stacking_context` | `boolean` | Defaults to `false`; `true` for explicit `z-index: 0` or transforms |
+| `opacity` | `opacity` | `number` (`f32`) | Defaults to `1.0`; effective opacity is `node.opacity * style.opacity` |
+| `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number` (`f64`) | Defaults to `0.0` |
+| `text` | `text` | `string?` | Text payload; empty strings are omitted |
+| `image` | `image` | `{ assetType, assetName }?` | Image request; `assetType` defaults to `"images"` |
+| `imageLoading` | `image_loading` | `ImageLoading?` | Foreground loading hint: `"lazy"` or `"eager"` (default) |
+| `audio` | `audio` | `UiSurfaceMedia?` | Audio playback request |
+| `video` | `video` | `UiSurfaceMedia?` | Video playback request (with optional `objectFit`) |
+| `intent` | `intent` | `UiIntentProjection?` | Activation / click intent |
+| `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, and scroll intent slots |
+| `labelFor` | `label_for` | `string?` | Target node ID for `<Label for>` |
+| `control` | `control` | `UiSurfaceControlProjection?` | Form or composite control descriptor |
+| `role` | `role` | `string?` | Semantic role metadata |
+| `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | Accessibility properties |
+| `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
+| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
+| `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | State transition definitions |
+| `shaders` | `shaders` | `LayerShader[]` | Subtree WGSL layer shader list |
+| `provenance` | `provenance` | `PackageProvenance` | Asset package provenance; inherited from ancestors when empty |
+| `children` | `children` | `UiSurfaceNodeProjection[]` | Child nodes in document order |
+
+### Node helper methods
+
+| Rust method | Return type | Notes |
+| --- | --- | --- |
+| `padding_box()` | `UiSurfaceNodeRect` | Border box inset by border widths (`0` when `border_style == None`) |
+| `content_box()` | `UiSurfaceNodeRect` | Padding box inset by `style.padding` |
+| `painted_text()` | `Option<(&str, bool)>` | Text to draw plus a boolean indicating whether it is an empty field's `placeholder` |
+
+## Control descriptors (`UiSurfaceControlProjection`)
+
+Discriminated by `"kind"` (`camelCase`):
+
+| `kind` | Fields | Host intent contract |
+| --- | --- | --- |
+| `"textField"` | `value`, `placeholder?`, `maxLength?`, `multiline?`, `change?`, `submit?` | Deliver `change` on edits and `submit` on Enter (single-line, outside IME composition), with `metadata.value: string` |
+| `"checkbox"` | `checked`, `indeterminate?`, `change?` | Deliver `change` on activation with `metadata.checked: !checked` |
+| `"radio"` | `checked`, `name?`, `change?` | Deliver `change` with `metadata.checked: true` when selecting an unchecked radio; no-op when already checked |
+| `"progress"` | `value?`, `max` | Display-only (`max` defaults to `1.0`); omitted `value` means indeterminate |
+| `"range"` | `options`, `parts: { progress, thumb, thumbHalo?, value }`, `selectedIndex` | Deliver `options[i].intent` when step `i` is selected |
+| `"switch"` | `options` (2 items), `parts: { track, thumb, value }`, `selectedIndex` | Deliver the opposite option's `intent` on toggle (`1` = on) |
+| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | Deliver `options[i].intent` when option `i` is selected |
+
+## Intent and event metadata
+
+```json
+{
+  "event": "ui/intent",
+  "action": "save",
+  "choiceId": null,
+  "metadata": { "slot": 2 }
+}
+```
+
+Native bridges reserve `action`, `choiceId`, and `elementId`, so avoid reusing those three keys inside `metadata`.
+
+| Source | Node slot | Metadata keys written by hosts |
+| --- | --- | --- |
+| Text field edit / submit | `control.change` / `control.submit` | `value: string` |
+| Checkbox / radio toggle | `control.change` | `checked: boolean` |
+| Key press | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
+| Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px relative to node border box), `button: number` (`0` = primary) |
+| Viewport scroll | `events.scroll` | `scrollX: number`, `scrollY: number` |
+| `ui.*` navigation helpers | `intent` | `arg0: string` (navigation target) |
+
+## Media and package provenance
+
+### `UiSurfaceMedia`
+
+```json
+{
+  "assetType": "video",
+  "assetName": "media/intro.mp4",
+  "autoplay": true,
+  "looped": true,
+  "muted": true,
+  "volume": 0.5,
+  "playbackRate": 1.5,
+  "objectFit": "contain"
+}
+```
+
+`volume` must stay within `0.0..=1.0`, and `playbackRate` within `(0, 16]` (omitted by the TSX compiler when `1`).
+
+### `PackageProvenance`
+
+```json
+{
+  "contentPackageId": "story-core",
+  "requiredRuntimePackages": ["ui-theme-sakura"]
+}
+```
+
+Valid package IDs (`is_safe_native_package_id`) contain only ASCII alphanumerics plus `.`, `-`, `_`, start and end with an ASCII alphanumeric, and contain no `..`, `/`, `\`, `?`, `#`, or control characters.
+
+## WGSL shader bindings
+
+```json
+{
+  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }",
+  "progress": 0.5,
+  "params": [1.0, 0.0, 0.0, 0.0]
+}
+```
+
+Pipelines compiled by `quaui::shader_pipeline::compile` use the following bindings and blend state:
+
+| Binding / field | Layout & behavior |
+| --- | --- |
+| `@group(0) @binding(0)` | `toTexture: texture_2d<f32>`, isolated premultiplied RGBA input layer |
+| `@group(0) @binding(1)` | `uniforms: TransitionUniforms` with `timing: vec4<f32>` (`timing.x` exposed as clamped `progress`), `params: vec4<f32>`, and `viewport: vec4<f32>` (physical `[x, y, width, height]`) |
+| `clips` extension | Added only for `ShaderKind::LayerWithRoundedClips(N)`: `clips: array<vec4<f32>, 2 * N>` (even = physical bounds `[x, y, w, h]`; odd = corner radii `[TL, TR, BR, BL]`) |
+| `@group(0) @binding(2)` | Added only for `ShaderKind::Transition`: `fromTexture: texture_2d<f32>` (outgoing layer texture) |
+| Blend state | `Layer` and `LayerWithRoundedClips` use `PREMULTIPLIED_ALPHA_BLENDING`; `Transition` writes directly without blending |

@@ -1,13 +1,15 @@
 ---
 title: "TSX and QSS authoring"
-description: "Build the TypeScript package from source, configure JSX and mount an interactive DOM button."
+description: "Install and configure @quajs/quaui, author interfaces with TSX, typed inline styles and QSS stylesheets, and mount them in the DOM."
 image: "/brand/quaui.png"
 order: 2
 ---
 
-## Prepare the dependency
+The TSX path includes an automatic JSX runtime, type-checked `UiStyle` inline styles, QSS/SCSS parsing and diagnostics, and a platform-neutral layout compiler (`@quajs/quaui/runtime`) suitable for browsers, scene graphs, and embedded JavaScript runtimes. See the [TypeScript / TSX API Reference](/docs/en/api/tsx) and [QSS Style & Property Reference](/docs/en/api/qss) for complete prop and property tables.
 
-Use Node.js 22.12 or later and pnpm 12.3.4. Build the installable package from source.
+## Install and configure JSX
+
+With Node.js 22.12+ and pnpm 12.3.4, build and pack `@quajs/quaui` from source and install the tarball in your project:
 
 ```sh
 git clone https://github.com/QuaDevTeam/QuaUI.git
@@ -15,9 +17,10 @@ cd QuaUI
 pnpm install --frozen-lockfile
 pnpm build
 pnpm pack --pack-destination ../packages
+pnpm --dir /path/to/your-app add /absolute/path/to/packages/quajs-quaui-0.1.0.tgz
 ```
 
-In the application directory, install the resulting file with `pnpm add /absolute/path/to/packages/quajs-quaui-0.1.0.tgz`. Merge these compiler options into the application's `tsconfig.json` and use a `.tsx` extension.
+Enable the automatic JSX transform in `tsconfig.json`:
 
 ```json
 {
@@ -28,78 +31,168 @@ In the application directory, install the resulting file with `pnpm add /absolut
 }
 ```
 
-## Mount the button
+Package entry points stay separated by role: `@quajs/quaui` exports components and intent helpers; `@quajs/quaui/runtime` contains the platform-neutral compiler, QSS parser, queries, and indicator geometry; `@quajs/quaui/web` and `@quajs/quaui/scene` provide DOM and scene-graph backends; and `@quajs/quaui/compiler` adds formatting, editor language services, and optional SCSS compilation.
+
+## Mount a button
 
 ```tsx
-import { Button, type UiStyle } from '@quajs/quaui'
+import { Button, Column, Text, type UiStyle } from '@quajs/quaui'
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { createDomSurface } from '@quajs/quaui/web'
 
 const primary = {
-  width: 144, height: 44, boxSizing: 'border-box',
-  borderWidth: 1, borderStyle: 'solid',
-  borderColor: '#c47f95', borderRadius: 22,
-  fontFamily: '"Nunito Variable", Arial', fontSize: 16,
-  fontWeight: 750, textAlign: 'center',
-  backgroundColor: '#a34161', color: '#ffffff',
+  width: 144,
+  height: 44,
+  boxSizing: 'border-box',
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: '#c47f95',
+  borderRadius: 22,
+  fontFamily: '"Nunito Variable", Arial',
+  fontSize: 16,
+  fontWeight: 750,
+  textAlign: 'center',
+  backgroundColor: '#a34161',
+  color: '#ffffff',
   ':hover': { backgroundColor: '#85344f' },
   ':active': { backgroundColor: '#69223a' },
   ':focus-visible': { backgroundColor: '#573361' },
   ':disabled': { opacity: 0.45 },
 } satisfies UiStyle
 
-export function mountButton(stage: HTMLElement, advance: () => void) {
-  const tree = <Button id="next" style={primary} onClick="advance">Continue →</Button>
-  const dom = createDomSurface({ container: stage, actions: { advance } })
+export function mountMenu(stage: HTMLElement, advance: () => void) {
+  const tree = (
+    <Column style={{ width: 240, padding: 16, gap: 10 }}>
+      <Text style={{ fontSize: 18, fontWeight: 700, color: '#222222' }}>Paused</Text>
+      <Button id="next" style={primary} onClick="advance">Continue →</Button>
+    </Column>
+  )
+
+  const dom = createDomSurface({
+    container: stage,
+    actions: { advance },
+  })
   dom.update(compileQuiTsxProjection(tree).root)
   return dom.dispose
 }
 ```
 
-Use a relatively positioned stage at least 144 × 44 CSS pixels in size. A click, Enter or Space calls the supplied `advance` function. Recompile and call `dom.update` when application state changes. Call the returned function on unmount.
+Give `stage` `position: relative` and enough CSS-pixel room for the root box. Plain numbers in `style` are logical pixels, and `satisfies UiStyle` validates property names and pseudo-state keys while preserving literal types. Clicking, pressing Enter, or pressing Space calls `actions.advance`. On state updates, recompile with `compileQuiTsxProjection(nextTree)` and pass `surface.root` to `dom.update`, which reconciles existing DOM elements by ID. Call `dom.dispose()` on unmount to clean up listeners and asset leases.
 
-## Pass an action parameter
+## Actions and parameters
 
-Import `action` from `@quajs/quaui` and write `onClick={action('save', { slot: 2 })}`. The `actions.save` function receives the slot as `intent.metadata?.slot`. The same names work with `onDismiss="close"` on a backdrop and `intent: "mute"` on a select or switch option. Custom events and unbound actions reach the optional `onIntent` callback.
-
-## Accept text input
-
-`TextField` is a single-line entry whose text belongs to the application. Pass the current `value`, update it from the `onChange` action and handle Enter with `onSubmit`. Both intents carry the edited text as `intent.metadata?.value`.
+`onClick`, `Backdrop`'s `onDismiss`, form `onChange`/`onSubmit`, and low-level input props all accept an `ActionBinding`—either a plain action name or a `QuiIntent`:
 
 ```tsx
-const draftField = <TextField id="draft" value={draft} placeholder="What needs to be done?"
-  maxLength={120} onChange="draft" onSubmit="add" style={{
-    width: 280, height: 44, boxSizing: 'border-box', padding: '0 14px',
-    ':focus': { borderColor: '#a34161' },
-  }} />
+import { Button, action, ui } from '@quajs/quaui'
+
+// Plain named action
+<Button id="resume" onClick="resume">Continue</Button>
+
+// Action with serializable parameters
+<Button id="slot-2" onClick={action('save', { slot: 2, overwrite: true })}>
+  Save Slot 2
+</Button>
+
+// Built-in navigation helpers (ui.open / close / back / toggle / confirm / block)
+<Button id="open-settings" onClick={ui.open('settings')}>Settings</Button>
 ```
 
-The DOM backend renders a real `<input>`, so the browser keeps the caret, selection and IME composition. Enter during IME composition commits the composition instead of submitting. Each new surface sets the field's text, while repaints for hover or focus keep an edit the application has not applied yet. Give the field a stable `id`. The [todo example](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo) is a complete application with entry, lists, filters and persistence.
+Handle them in `createDomSurface`:
 
-## Style form tags
+```ts
+const dom = createDomSurface({
+  container: stage,
+  actions: {
+    resume: () => resumeGame(),
+    save: (intent) => saveSlot(Number(intent.metadata?.slot)),
+    open: (intent) => navigate(String(intent.metadata?.arg0)),
+  },
+  // Unbound actions and input events fall through to onIntent
+  onIntent: (intent) => console.log('Unhandled intent:', intent),
+})
+```
 
-`Checkbox`, `Radio`, `TextArea`, `Progress` and `Label` work like their HTML counterparts, with state owned by the application. Each is an ordinary box: size, background, border, radius and padding come from `style`, and the platform's own look never shows. The check, the indeterminate dash, the radio dot and the progress fill are painted in `color` inside the content box, so padding sets their size. `':checked'` restyles a checked checkbox or radio, and hover, active and focus styles still apply over it.
+## Controlled form controls
+
+Form controls take their state from the application. The DOM backend renders real HTML form elements with `appearance: none`, so your styles define their visual look while the browser supplies carets, IME composition, keyboard navigation, and accessibility semantics.
+
+### Text entry (`TextField` / `TextArea`)
 
 ```tsx
-const check = {
-  width: 22, height: 22, boxSizing: 'border-box', padding: 5,
-  borderWidth: 2, borderStyle: 'solid', borderColor: '#cdbcc4', borderRadius: 6,
-  backgroundColor: '#ffffff', color: '#ffffff',
+<TextField
+  id="draft"
+  value={state.draft}
+  placeholder="What needs to be done?"
+  maxLength={120}
+  onChange="draft"
+  onSubmit="add"
+  style={{
+    width: 280,
+    height: 44,
+    boxSizing: 'border-box',
+    padding: '0 14px',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: '#cdbcc4',
+    borderRadius: 8,
+    ':focus': { borderColor: '#a34161' },
+  }}
+/>
+```
+
+Both `onChange` and `onSubmit` carry the edited string in `intent.metadata?.value`. Pressing Enter during IME composition commits the composition instead of firing `onSubmit`, and repaints from hover or focus preserve edits until a new `value` arrives. `<TextArea>` accepts the same props except `onSubmit` (Enter inserts a line break). Assign a stable `id` so focus and caret position survive updates.
+
+### Checkboxes, radios, progress bars, and labels
+
+`Checkbox`, `Radio`, `Progress`, and `Label` lay out like ordinary boxes. Check marks, indeterminate dashes, radio dots, and progress fills are painted in `color` inside the content box, so `padding` sets their size.
+
+```tsx
+const checkStyle = {
+  width: 22,
+  height: 22,
+  boxSizing: 'border-box',
+  padding: 5,
+  borderWidth: 2,
+  borderStyle: 'solid',
+  borderColor: '#cdbcc4',
+  borderRadius: 6,
+  backgroundColor: '#ffffff',
+  color: '#ffffff',
   ':checked': { backgroundColor: '#a34161', borderColor: '#a34161' },
   ':focus-visible': { borderColor: '#573361' },
 } satisfies UiStyle
 
-const remember = <Row style={{ width: 240, height: 24, gap: 8, alignItems: 'center' }}>
-  <Checkbox id="remember" checked={state.remember} onChange="remember" style={check} />
-  <Label for="remember" style={{ width: 200, height: 24, lineHeight: 24 }}>Remember me</Label>
-</Row>
+const remember = (
+  <Row style={{ width: 240, height: 24, gap: 8, alignItems: 'center' }}>
+    <Checkbox id="remember" checked={state.remember} onChange="remember" style={checkStyle} />
+    <Label for="remember" style={{ height: 24, lineHeight: 24 }}>Remember me</Label>
+  </Row>
+)
 ```
 
-Activation sends `onChange` with the requested state as `intent.metadata?.checked`. `indeterminate` shows a dash. Radios with the same `name` form a group that arrow keys move through. `<Progress value={3} max={4} />` fills three quarters; without `value` it is indeterminate. A `Label` activates the control named by `for`, focuses a text entry and names the control for assistive technology. `TextArea` takes the props of `TextField` except `onSubmit`, because Enter inserts a line break. In QSS, write `Checkbox:checked { … }`. The DOM backend renders real inputs with `appearance: none`, so keyboard and form semantics come from the browser.
+Activating a `Checkbox` or `Radio` fires `onChange` with `intent.metadata?.checked`. `Checkbox` accepts `indeterminate` for a dash; `Radio` controls sharing a `name` form an arrow-key navigable group; `<Progress value={3} max={4} />` fills 75% (omit `value` for indeterminate); and `<Label for="remember">` activates or focuses its target control while supplying its `aria-label`.
 
-## Size text to its content
+### Composite controls (`Slider`, `Switch`, `Select`)
 
-`Text`, `Button` and `Label` without a width or height are measured when the tree compiles. A `Column` stretches text to its width and wraps it there. A `Row` starts each item at its natural width and shrinks it no narrower than its longest word, as CSS flexbox does. Rows and columns without a size grow to fit their children, and a `Scroll` viewport stacks its children vertically. A `Box` keeps its children where they are placed. In a browser, measure with the fonts the DOM backend paints:
+```tsx
+<Select
+  id="quality"
+  selectedIndex={state.qualityIndex}
+  options={[
+    { label: 'Low', intent: action('set-quality', { level: 'low' }) },
+    { label: 'Medium', intent: action('set-quality', { level: 'medium' }) },
+    { label: 'High', intent: action('set-quality', { level: 'high' }) },
+  ]}
+  style={{ width: 180, height: 36 }}
+/>
+```
+
+## Stage viewport and browser text measurement
+
+Unsized `Text`, `Button`, and `Label` nodes are measured at compile time. A `Column` stretches text to its width and wraps lines vertically, whereas a `Row` lays out items at their natural width and shrinks them no narrower than their longest unbreakable word. Passing `viewport: { width, height }` lays out inside a stage (matching Rust `compile_in`), while `x` and `y` place an element directly at stage coordinates out of flow (`position: 'fixed'`).
+
+In browsers, pass `createDomTextMeasure()` after `document.fonts.ready` to measure with loaded web fonts:
 
 ```tsx
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
@@ -107,40 +200,73 @@ import { createDomSurface, createDomTextMeasure } from '@quajs/quaui/web'
 
 const measureText = createDomTextMeasure()
 await document.fonts.ready
-dom.update(compileQuiTsxProjection(tree, { measureText }).root)
+
+const surface = compileQuiTsxProjection(tree, {
+  viewport: { width: 1280, height: 720 },
+  measureText,
+})
+dom.update(surface.root)
+
+// Remove the hidden measuring element on unmount
+// measureText.dispose()
 ```
 
-Pass `viewport: { width, height }` to lay out inside a stage, as Rust `compile_in` does: the root fills its width and percentages resolve against it. The `x` / `y` props place an element at stage coordinates, as `position: fixed` does. Load web fonts before compiling, or compile again once they are ready. Without `measureText`, the compiler uses `estimateTextSize`, which gives exactly the metrics of Rust's `EstimatedText`. Another host can pass its own `(text, style, maxWidth) => ({ width, height })`.
+Without `measureText`, the compiler uses `estimateTextSize`, matching Rust's `EstimatedText` identically. Non-browser hosts can pass any `(text, style, maxWidth) => ({ width, height })` callback.
 
-## Handle keys, pointers and scrolling
+## Keyboard, pointer, and scroll events
 
-`onKeyDown`, `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave` and `onScroll` take an action name or `action(...)`, like `onClick`.
+Attach `onKeyDown`, `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, and `onScroll` to any element:
 
 ```tsx
 const editor = (
   <Column id="editor" onKeyDown="shortcut">
-    <Box id="canvas" style={{ width: 320, height: 200 }} onPointerDown="stroke" onPointerMove="ink" />
-    <Scroll id="log" style={{ height: 160 }} onScroll="log-scrolled">
-      {lines.map(line => <Text key={line}>{line}</Text>)}
+    <Box
+      id="canvas"
+      style={{ width: 320, height: 200 }}
+      onPointerDown="stroke"
+      onPointerMove="ink"
+    />
+    <Scroll id="log" scrollY={state.scrollY} style={{ height: 160 }} onScroll="log-scrolled">
+      {lines.map((line, i) => <Text key={i}>{line}</Text>)}
     </Scroll>
   </Column>
 )
 ```
 
-The intent's `metadata` holds the event. Key events carry `key`, `code`, `shift`, `ctrl`, `alt`, `meta` and `repeat`, and go to the innermost focused node with a binding. Pointer events carry `x` and `y` in logical pixels relative to the node, plus `button`. Scroll carries `scrollX` and `scrollY`. The DOM backend makes a node with `onKeyDown` focusable, and a disabled node sends no input intents.
+Event metadata arrives in `intent.metadata`: keyboard bindings receive `key`, `code`, `shift`, `ctrl`, `alt`, `meta`, and `repeat` on the innermost focused element with an `onKeyDown` handler (which the DOM backend marks `tabIndex = 0`); pointer bindings receive border-box-relative `x`, `y`, and `button`; and scroll bindings receive `scrollX` and `scrollY`. Disabled nodes and nodes with `pointerEvents: 'none'` emit no input intents.
 
-## Share a style
+## Shared QSS stylesheets and SCSS
 
-Write `style` beside the component or reuse the `primary` object above. Numeric lengths are logical pixels. Inline properties override matching QSS declarations and the current inline state applies last. Supplying `disabled` applies the `:disabled` style and prevents activation. Use QSS for selector rules shared across components.
+Alongside inline `style` objects, QSS stylesheets let you share rules across components by component name, `class`, `#id`, and pseudo-state:
 
 ```ts
-import { analyzeQssSource } from '@quajs/quaui/runtime'
+import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 
-const qss = analyzeQssSource('Button.primary { font-weight: 600; }')
+const qss = analyzeQssSource(`
+  Button.primary {
+    background-color: #a34161;
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 10px;
+  }
+  Button.primary:hover {
+    background-color: #85344f;
+  }
+  Checkbox:checked {
+    background-color: #a34161;
+    border-color: #a34161;
+  }
+`)
+
+if (qss.diagnostics.length > 0) {
+  console.warn(qss.diagnostics)
+}
+
+const surface = compileQuiTsxProjection(tree, { qss })
 ```
 
-Give the button `class="primary"` and pass the sheet to `compileQuiTsxProjection(tree, { qss })`.
+Cascade layers resolve in this order: matching QSS stylesheet rules (by specificity and source order), inline `style` base properties, explicit geometry props (`x`, `y`, `width`, `height`), and active pseudo-state overrides (`:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled`, `:checked`).
 
-## Styles and tooling
+For SCSS variables, nesting, mixins, or `@use`, install the optional `sass-embedded` peer dependency and use `compileQssScss(scss, { url })` from `@quajs/quaui/compiler`, which flattens SCSS and checks every declaration against QSS rules. The same subpath exports `formatQssSource`, `getQssCompletions`, and `getQssHover` for editor tooling.
 
-`@quajs/quaui/runtime` provides platform-neutral QSS parsing and projection. Inspect `qss.diagnostics` before compiling to find unsupported declarations. `@quajs/quaui/compiler` provides build-time checks, formatting and optional Sass support. See [layout and paint](/docs/en/layout) and [media and effects](/docs/en/media).
+Continue to [Layout and paint](/docs/en/layout), [Media and layer effects](/docs/en/media), or the [TypeScript / TSX API Reference](/docs/en/api/tsx) and [QSS Style & Property Reference](/docs/en/api/qss).

@@ -1,99 +1,116 @@
 ---
 title: "Rust 与 TSX 对照"
-description: "每个 Rust 构造方法与对应的 TSX、QSS 写法，以及两者共同遵循的 CSS 规则。"
-image: "/brand/quaui.png"
+description: "Rust quaui::prelude 构建器与 TSX / QSS 组件及样式修饰符的逐项语法对照表。"
 order: 7
+image: "/brand/quaui.png"
 ---
 
-Rust 与 TSX 描述同一种界面。下表每一行在两种语言中都编译出完全相同的界面，仓库中的夹具会逐行验证：`test/fixtures/{layout,intrinsic,rosetta,events}.tsx` 与 `native/tests`。Rust 的命名沿用 GPUI 与 Tailwind，TSX 与 QSS 使用 CSS 名称。
+QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件或样式属性在 Rust 与 TSX 下会产生相同的布局盒与绘制指令。下表按类别列出常用对照写法；需要查看单语言完整参数签名的读者可分别查阅 [Rust API 参考](/docs/api/rust)、[TSX API 参考](/docs/api/tsx) 与 [QSS 参考](/docs/api/qss)。
 
-## 共同规则
+所有 Rust 构建器、单位函数与 `Styled` trait 修饰符均从 `quaui::prelude::*` 重导出。
 
-- 布局遵循 Chromium 实现的 CSS。Rust 使用 Taffy，TSX 使用等价的引擎。
-  - `Row`、`Column` 是弹性盒。
-  - `Grid` 使用等宽轨道。
-  - `Stack` 让子元素互相叠放。
-  - 其余容器（包括 `Box`、`Panel` 和 `Scroll`）按 CSS 块级元素纵向排列子元素，纵向外边距会折叠。
-- 尺寸：
-  - 直接写的数字是逻辑像素。
-  - 尺寸、偏移、最小与最大尺寸以及 flex-basis 可以使用百分比。
-  - 内边距、间距和边框使用像素，外边距使用像素或 `auto`。
-- 内容尺寸：没有宽度或高度的元素按内容确定尺寸，文本会被测量，参见 [Rust 测量](/docs/rust) 与 [TSX 测量](/docs/tsx)。
-- 定位：
-  - 不设定位方式时，`left` 与 `top` 在布局后偏移元素，不影响相邻元素。
-  - `position: absolute` 在父元素的内边距盒中定位。
-  - `position: fixed` 与 TSX 的 `x`、`y` 属性按舞台坐标放置元素，并使其脱离文档流。
-- ID：没有 ID 的元素命名为 `Kind:N`，子元素先于父元素编号；`key` 得到 `Kind:key`。
-- 变换在布局之后改变绘制盒，并建立层叠上下文。交互态保留自身未设置的变换部分。
+## 元素与表单控件
 
-## 元素
+### 容器与文本
 
-| Rust | TSX |
-| --- | --- |
-| `div()`, `panel()`, `layer()`, `safe_area()`, `spacer()`, `divider()` | `<Box>`, `<Panel>`, `<Layer>`, `<SafeArea>`, `<Spacer>`, `<Divider>` |
-| `row()`, `column()`, `grid()`, `stack()`, `scroll()` | `<Row>`, `<Column>`, `<Grid>`, `<Stack>`, `<Scroll>` |
-| `text(s)`, `rich_text(s)`, `label(s).for_id(id)` | `<Text>`, `<RichText>`, `<Label for>` |
-| `button(s)`, `backdrop()` | `<Button>`, `<Backdrop>` |
-| `image(a)`, `video(src)`, `audio(src)` | `<Image src>`, `<Video src>`, `<Audio src>` |
-| `text_field(v)`, `text_area(v)`, `checkbox(c)`, `radio(c)`, `progress(v, max)` | `<TextField>`, `<TextArea>`, `<Checkbox>`, `<Radio>`, `<Progress>` |
-| `slider(i, options)`, `switch(i, [off, on])`, `select(i, options)` | `<Slider>`, `<Switch>`, `<Select>` |
-| `.id(s)`, `.key(k)`, `.role(r)`, `.label(s)` | `id`, `key`, `role`, `ariaLabel` |
-| `.child(e)`, `.children(iter)` | JSX children |
+| 语义 | Rust (`quaui::prelude`) | TSX |
+| --- | --- | --- |
+| 块级容器 | `panel()` | `<Panel>` / `<div>` |
+| 横向弹性行 | `row()` | `<Row>` |
+| 纵向弹性列 | `col()` | `<Column>` |
+| 叠放层容器 | `stack()` | `<Stack>` |
+| 网格容器 | `grid()` | `<Grid>` |
+| 滚动容器 | `scroll()` | `<Scroll>` |
+| 伸缩占位 | `spacer()` | `<Spacer>` |
+| 文本 | `text("内容")` | `<Text>内容</Text>` / `<p>` / `<span>` |
+| 按钮 | `button("保存")` | `<Button>保存</Button>` / `<button>` |
 
-## 布局
+### 表单与媒体
 
-| Rust | TSX / QSS |
-| --- | --- |
-| `.w(n)`, `.h(n)`, `.size(w, h)`, `.w(relative(0.5))`, `.w_full()` | `width`, `height`, `width: '50%'`, `width: '100%'` |
-| `.min_w`, `.max_w`, `.min_h`, `.max_h` | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` |
-| `.border_box()` | `boxSizing: 'border-box'` |
-| `.p`, `.px`, `.py`, `.pt` / `.pr` / `.pb` / `.pl` | `padding`, `paddingLeft`, … |
-| `.m`, `.mx(auto())`, `.mt` … | `margin`, `margin: '0 auto'`, `marginTop` … |
-| `.gap`, `.gap_x`, `.gap_y` | `gap`, `columnGap`, `rowGap` |
-| `.flex()`, `.flex_row()`, `.flex_col()`, `.flex_wrap()` | `<Row>` / `<Column>`, `flexWrap: 'wrap'` |
-| `.flex_1()`, `.grow(n)`, `.shrink(n)`, `.flex_basis(n)`, `.flex_auto()`, `.flex_none()` | `flexGrow`, `flexShrink`, `flexBasis` |
-| `.items_start` / `_center` / `_end` / `_stretch` | `alignItems` |
-| `.self_start` / `_center` / `_end` / `_stretch` | `alignSelf` |
-| `.justify_start` / `_center` / `_end` / `_between` / `_around` / `_evenly` | `justifyContent` |
-| `.grid_cols(n)`, `.grid_rows(n)` | `columns={n}`、`rows={n}` 或 `gridTemplateColumns: 'repeat(n, 1fr)'` |
-| `.left`, `.top`, `.right`, `.bottom`, `.inset` | `left`, `top`, `right`, `bottom`, `inset` |
-| `.relative()`, `.absolute()`, `.fixed()`, `.at(x, y)` | `position`, `position: 'fixed'`, `x` / `y` props |
-| `.hidden()`, `.invisible()`, `.overflow_hidden()` | `display: 'none'`, `visibility: 'hidden'` 或 `show={false}`, `overflow: 'hidden'` |
-| `.z_index(n)` | `zIndex` |
-| `.translate(x, y)`, `.scale(s)`, `.scale_xy(x, y)`, `.origin(x, y)`, `.rotate(deg)` | `translate`, `scale`, `transformOrigin`, `transform: 'rotate(…)'` |
-| `compile()`, `compile_in(w, h)` | `compileQuiTsxProjection(tree)`, `{ viewport: { width, height } }` |
+| 语义 | Rust (`quaui::prelude`) | TSX |
+| --- | --- | --- |
+| 复选框 | `checkbox(checked)` | `<Checkbox checked={checked} />` |
+| 单选框 | `radio(checked, "group")` | `<Radio checked={checked} name="group" />` |
+| 单行输入框 | `text_field(value)` | `<TextField value={value} />` |
+| 多行输入框 | `text_area(value)` | `<TextArea value={value} />` |
+| 进度条 | `progress(0.6)` | `<Progress value={0.6} />` |
+| 标签 | `label("标题").label_for("field")` | `<Label for="field">标题</Label>` |
+| 图片 | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
+| 视频 | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
+| 音频 | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
 
-## 绘制
+表单控件默认采用无外观模式，不依赖宿主的原生控件皮肤；应用负责托管值，宿主从共享几何函数绘制指示器标记，详细交互契约见 [宿主接入](/docs/hosts)。
 
-所有绘制修饰方法也能用在 `.hover`、`.active`、`.focus` 和 `.focus_visible` 中，对应 TSX 的伪状态。
+## 布局与几何
 
-| Rust | TSX / QSS |
-| --- | --- |
-| `.bg(c)`, `.bg_image(a)`, `.bg_gradient(g)`, `.bg_size(fit)`, `.bg_position(x, y)` | `backgroundColor`, `backgroundImage`, `backgroundSize`, `backgroundPosition` |
-| `.text_color(c)`, `.opacity(a)` | `color`, `opacity` |
-| `.border(w)`, `.border_solid()`, `.border_dashed()`, `.border_none()` | `borderWidth` + `borderStyle` |
-| `.border_color(c)`, `.border_t_color(c)` … | `borderColor`, `borderTopColor` … |
-| `.rounded(r)`, `.rounded_tl(r)` … | `borderRadius`, `borderTopLeftRadius` … |
-| `.border_image(…)` | `borderImageSource`, `borderImageSlice`, … |
-| `.shadow(x, y, blur, c)`, `.shadow_spread(s)`, `.shadow_inset()`, `.text_shadow(…)` | `boxShadow`, `textShadow` |
-| `.blur(px)`, `.brightness`, `.saturate`, `.contrast`, `.grayscale`, `.sepia`, `.hue_rotate`, `.invert`, `.backdrop_blur(px)` | `filter`, `backdropFilter` |
-| `.object_fit(fit)`, `.object_position(x, y)` | `objectFit`, `objectPosition` |
-| `.font_family(f)`, `.font_weight(n)`, `.font_bold()`, `.italic()`, `.not_italic()` | `fontFamily`, `fontWeight`, `fontStyle` |
-| `.text_size(n)`, `.text_xs()` … `.text_3xl()`, `.line_height(n)`, `.letter_spacing(n)` | `fontSize`, `lineHeight`, `letterSpacing` |
-| `.text_left` / `_center` / `_right` / `_justify` | `textAlign` |
-| `.underline()`, `.line_through()`, `.no_underline()` | `textDecoration` |
-| `.uppercase()`, `.lowercase()`, `.capitalize()`, `.normal_case()` | `textTransform` |
-| `.whitespace_normal` / `_nowrap` / `_pre` / `_pre_wrap` / `_pre_line`, `.truncate()`, `.text_ellipsis()`, `.text_clip()` | `whiteSpace`, `textOverflow` |
-| `.transition(prop, ms, easing)` | `transition` |
-| `.checked(\|s\| …)` | `':checked'` |
+### 长度单位与轨道尺度
 
-## 交互
+| 语义 | Rust | TSX / QSS |
+| --- | --- | --- |
+| 逻辑像素 | `120` 或 `px(120.0)` | `120` 或 `'120px'` |
+| 百分比 | `relative(0.5)` | `'50%'` |
+| 自动尺度 | `auto()` | `'auto'` |
+| 网格弹性份数 | `fr(1.0)` | `'1fr'` |
+| 轨道范围 | `minmax(min, max)` | `'minmax(min, max)'` |
+| 内容最小尺度 | `min_content()` | `'min-content'` |
+| 内容最大尺度 | `max_content()` | `'max-content'` |
 
-| Rust | TSX |
-| --- | --- |
-| `.on_click(a)`, `.on_click_with(&mut actions, f)` | `onClick`（任意元素），传给 `createDomSurface` 的 `actions` |
-| `.on_change(a)`, `.on_submit(a)`, `.on_change_with`, `.on_submit_with` | `onChange`, `onSubmit` |
-| `.on_key_down(a)`, `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`, `.on_scroll(a)` | `onKeyDown`, `onPointerDown`, …, `onScroll` |
-| `.on_with(&mut actions, Event::KeyDown, f)` | `actions` 中的处理函数 |
-| `.disabled(true)`, `.pressed(b)` | `disabled`, `ariaPressed` |
-| `.pointer_events_none()` | `pointerEvents: 'none'` |
+### 盒模型、间距与弹性流
+
+| 属性 | Rust | TSX / QSS |
+| --- | --- | --- |
+| 宽高 | `.w(v)` / `.h(v)` / `.size(w, h)` | `width` / `height` |
+| 最小/最大宽高 | `.min_w(v)` / `.min_h(v)` / `.max_w(v)` / `.max_h(v)` | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` |
+| 内边距 | `.p(v)` / `.px(v)` / `.py(v)` / `.pt/pr/pb/pl(v)` | `padding` / `paddingTop/Right/Bottom/Left` |
+| 外边距 | `.m(v)` / `.mx(v)` / `.my(v)` / `.mt/mr/mb/ml(v)` | `margin` / `marginTop/Right/Bottom/Left` |
+| 方向与换行 | `.flex_row()` / `.flex_col()` / `.flex_wrap()` / `.flex_nowrap()` | `flexDirection` / `flexWrap` |
+| 间距与对齐 | `.gap(v)` / `.items_center()` / `.justify_between()` / `.self_center()` | `gap` / `alignItems` / `justifyContent` / `alignSelf` |
+| 弹性伸缩 | `.flex_1()` / `.flex_grow(f)` / `.flex_shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
+
+### Grid 网格模板与元素定位
+
+| 能力 | Rust | TSX / QSS |
+| --- | --- | --- |
+| 等宽列/行数量 | `.grid_cols(n)` / `.grid_rows(n)` | `columns={n}` / `rows={n}` |
+| 完整轨道序列 | `.grid_template_cols(tracks)` / `.grid_template_rows(tracks)` | `gridTemplateColumns` / `gridTemplateRows` |
+| 逐条追加轨道 | `.col_track(t)` / `.row_track(t)` | `gridTemplateColumns` / `gridTemplateRows` |
+| 隐式自动轨道 | `.grid_auto_cols(t)` / `.grid_auto_rows(t)` | `gridAutoColumns` / `gridAutoRows` |
+| 自动放置流向 | `.grid_flow_row()` / `.grid_flow_col()` / `.grid_flow_row_dense()` / `.grid_flow_col_dense()` | `gridAutoFlow` (`'row'` / `'column'` / `'row dense'` / `'column dense'`) |
+| 跨格数量 | `.col_span(n)` / `.row_span(n)` | `colSpan={n}` / `rowSpan={n}` 或 `span N` |
+| 显式起止网格线 | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
+| 简写网格区间 | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
+
+### 坐标定位、层级与裁剪
+
+| 属性 | Rust | TSX / QSS |
+| --- | --- | --- |
+| 舞台绝对定位 | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
+| 相对定位与偏移 | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
+| 层叠优先级 | `.z_index(n)` | `zIndex={n}` / `z-index` |
+| 溢出与裁剪 | `.overflow_hidden()` / `.overflow_scroll()` / `.clip()` | `overflow: 'hidden' \| 'scroll'` / `clip` |
+
+## 绘制、伪态与媒体
+
+| 能力 | Rust | TSX / QSS |
+| --- | --- | --- |
+| 背景色与渐变 | `.bg(color)` / `.bg_gradient(g)` | `backgroundColor` / `backgroundImage: 'linear-gradient(...)'` |
+| 边框与圆角 | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
+| 字体与排版 | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
+| 透明度与阴影 | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
+| 几何变换 | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
+| WGSL 图层着色器 | `.shader(LayerShader)` | `shaders={[...]}` |
+| 交互伪态 | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `className` 与 QSS 类选择器 |
+| 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
+
+## 交互与查询
+
+| 能力 | Rust | TSX / TypeScript |
+| --- | --- | --- |
+| 点击动作 | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
+| 输入变更与提交 | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
+| 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
+| 标识与初始滚动 | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
+| 编译后几何查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
+
+每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` 与对应 `native/tests/` 测试套件。

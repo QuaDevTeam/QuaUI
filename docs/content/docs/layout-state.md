@@ -1,70 +1,111 @@
 ---
 title: "布局与滚动状态"
-description: "读取节点盒子、滚动位置和布局变化，并用它们实现虚拟列表。"
-image: "/brand/quaui.png"
+description: "编译后同步查询节点边界、滚动度量、布局变化与虚拟滚动实现模式。"
 order: 6
+image: "/brand/quaui.png"
 ---
 
-界面树在编译时完成布局，因此你手中的界面树已经知道每个节点的盒子，在 Rust 和 TypeScript 中都可以同步读取。GPUI 通过上一帧的元素边界提供同样的能力。滚动位置属于宿主，由滚动意图报告给应用；下一棵界面树包含什么，由应用决定。
+Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前同步读取每个节点的尺寸和滚动边界。滚动偏移则由宿主持有，并通过 `on_scroll`（TSX 为 `onScroll`）回传给应用。
 
-| 需求 | Rust（`quaui::Surface`） | TypeScript（`@quajs/quaui/runtime`） | GPUI 对应 |
+## 查询接口对照
+
+所有几何与命中查询均可在无需浏览器 DOM 的情况下直接针对编译产物或 `PreparedSurface` 执行（对照行为由 `test/fixtures/query.json` 固定覆盖）：
+
+| 查询能力 | Rust | TypeScript (`@quajs/quaui`) | GPUI / 浏览器 DOM 对应 |
 | --- | --- | --- | --- |
-| 查找节点 | `surface.node(id)` | `nativeUiSurfaceNode(surface, id)` | 元素 id |
-| 布局盒子 | `surface.rect(id)` | `node.bounds` | prepaint 中的 `Bounds` |
-| 滚动后在屏幕上的盒子 | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | DOM 的 `getBoundingClientRect` |
-| 视口、内容尺寸和滚动范围 | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `ScrollHandle::bounds`、`max_offset` |
-| 滚动位置 | `on_scroll` 意图：`intent.scroll_offset()` | `onScroll` 意图：`metadata.scrollY` | `ScrollHandle::offset` |
-| 移动视口 | 在下一棵界面树上 `.scroll_y(y)` | `scrollY={y}` | `ScrollHandle::set_offset` |
-| 让节点进入视口的偏移 | `surface.scroll_into_view(scroll, id, ScrollAlign::Nearest)` | `nativeUiScrollIntoView(surface, scroll, id, 'nearest')` | `scroll_to_item` |
-| 指定位置下的节点 | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | 命中测试 |
-| 尺寸变化与节点增删 | `next.layout_changes(&previous)` | `nativeUiLayoutChanges(next, previous)` | DOM 的 `ResizeObserver`、`MutationObserver` |
+| 查找节点 | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
+| 边框盒矩形 | `surface.rect(id)` / `node.bounds` | `node.bounds` | `getBoundingClientRect` |
+| 内边距视口盒 | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `clientWidth` / `clientHeight` |
+| 滚动度量 | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
+| 设置实时滚动偏移 | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` 回调 | `element.scrollTo` |
+| 读取滚动事件偏移 | `intent.scroll_offset()` | `intent.payload` / `onScroll` 参数 | `scrollLeft` / `scrollTop` |
+| 声明初始滚动偏移 | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | 初始 `scrollTop` |
+| 计算滚入视口偏移 | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
+| 坐标命中测试 | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
+| 帧间布局变更集 | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(prev, next)` | `ResizeObserver` / 布局差异对比 |
 
-所有坐标都是舞台上的逻辑像素。滚动视口的 `viewport` 是它的内边距盒子。`contentWidth` 和 `contentHeight` 覆盖可见后代的边框盒子；会裁剪自身子节点的后代，其内容不计入。两种语言给出完全相同的结果，由 `test/fixtures/query.json` 相互校验。
+其中 `scroll_metrics` / `nativeUiScrollMetrics` 返回的 `viewport` 对应容器的 padding box；`contentWidth` 与 `contentHeight` 计算子节点范围时会自动跳过带裁切容器内部溢出的后代尺寸。
 
-## 滚动位置
+## 边框盒与视口盒的区别
 
-滚动由宿主完成。带有 `on_scroll`（`onScroll`）的视口会报告新的 `scrollX` 和 `scrollY`。你编写的偏移是受控的：当它与上一棵界面树上的偏移不同时，宿主才会移动过去。把报告的位置原样写回，用户的滚动位置就保持不变；写入新值则会移动视口。
+`rect`（以及 `node.bounds`）返回节点包含边框在内的外围矩形。在计算可滚动视口、内容区裁剪边界或文字排版可用宽度时，需要改用 `client_rect`（`nativeUiClientRect`），它会扣掉容器自身的 `borderWidth`。
 
-```rust
-let mut surface = view(&state).compile_in(width, height)?;
-if let Some((x, y)) = intent.scroll_offset() {
-    state.scroll_y = y;                       // 写入下一棵界面树
-    surface.set_scroll_offset("list", x, y);  // 查询结果与屏幕一致
-}
-if let Some((_, y)) = surface.scroll_into_view("list", "Row:42", ScrollAlign::Center) {
-    state.scroll_y = y;
-}
-```
+## 差异受控滚动与滚入视口
 
-## 尺寸变化与节点增删
+在原生和场景图宿主中，常规鼠标滚轮或触控拖拽应直接更新 `PreparedSurface::set_scroll_offset`，而不需要重新编译整棵布局树。当应用通过键盘快捷键切换选中行或跳转到错误表单项时，调用 `scroll_into_view`（TS 为 `nativeUiScrollIntoView`）计算把目标节点带入滚动视口所需的目标偏移。
 
-把每棵新界面树与上一棵比较。`layout_changes` 按文档顺序、以 id 列出 `added`、`removed`、`resized` 和 `moved` 的节点。与 DOM 观察器不同，结果在绘制之前就已得到，后续界面树可以在同一帧内响应。
+对齐模式由 `ScrollAlign` 控制，结果自动钳位在 `0.0..=max_scroll_x` 与 `0.0..=max_scroll_y` 之间：
+
+| 对齐模式 | 行为 |
+| --- | --- |
+| `Nearest` | 目标已在视口内时返回 `None`；在上方则贴顶，在下方则贴底 |
+| `Start` | 将目标节点的起始边缘对齐滚动容器视口起点 |
+| `Center` | 将目标节点居中放置于滚动容器视口中央 |
+| `End` | 将目标节点的结束边缘对齐滚动容器视口终点 |
+
+## 捕捉布局变更（`layout_changes`）
+
+文本换行、面板折叠或数据刷新后，通过 `layout_changes`（TS 为 `nativeUiLayoutChanges`）对比前后两次编译的 surface 树，可以一次性拿回四个集合：`added`、`removed`、`resized` 和 `moved`：
 
 ```ts
-const next = compileQuiTsxProjection(view(state))
-for (const change of nativeUiLayoutChanges(next, previous)) {
-  if (change.id === 'editor' && change.kind === 'resized')
-    state.columns = Math.floor(change.after!.width / 80)
+import { nativeUiLayoutChanges } from "@quajs/quaui";
+
+const diff = nativeUiLayoutChanges(prevSurface, nextSurface);
+if (diff.resized.includes("detail-panel") || diff.moved.includes("active-row")) {
+  // 同一帧内读取新坐标并调整聚焦行滚动位置
 }
 ```
 
-## 虚拟列表
+因为查询在编译后立刻可用，应用可以在当前帧直接完成重新编译与滚动对齐，不必等浏览器下一帧布局回调。
 
-QuaUI 不提供列表组件，用这些基础能力就能写出只编写视口附近行的列表：
+## 命中测试规则（`node_at`）
 
-1. 用一个容纳全部行高度的内容盒子保持完整的滚动范围。
-2. 把每个编写出的行绝对定位到 `序号 × 行高`。
-3. 记录报告的 `scrollY`，计算可见范围并多留几行余量，只编写这些行。
-4. 第一次编译时从 `scroll_metrics` 读取视口高度，再编译一次。
+`node_at`（TS 为 `nativeUiNodeAt`）按渲染层序反向检索指针命中的最顶层有效节点，遵循以下约定：
+
+- 递归叠加沿途嵌套滚动容器的当前滚动偏移。
+- 自动跳过隐藏节点、被祖先容器裁剪到视口之外的区域以及 `Spacer`。
+- 多个兄弟或层叠上下文重叠时，严格依据编译期计算出的 `PaintOrder` 决出最上层节点。
+
+## 虚拟列表模式
+
+面对上万条列表数据时，不需要把所有条目编译进 surface 树，只需根据滚动容器的当前偏移和视口高度切片渲染可见窗口。
+
+### 等高行模式
+
+固定行高场景可以设定恒定行高与前后缓冲区（例如 `ROW = 40`、`OVERSCAN = 3`）：
+
+1. 用当前 `scrollY` 除以 `ROW` 并向下取整，扣掉 `OVERSCAN` 得到起始行下标，结合视口高度算出结束下标。
+2. 只将 `[startIndex, endIndex)` 区间内的行编译为 `<Scroll id="list" ...>` 的子项，顶部通过 `paddingTop: startIndex * ROW` 占位，尾部或外层容器保留 `totalCount * ROW` 的总高度。
+3. 当列表需要程序化跳转到第 `targetIndex` 行时，将 `targetIndex * ROW` 通过 `clamp` 限制在 `0` 与 `maxScrollY` 之间。
 
 ```tsx
-const first = Math.max(0, Math.floor(state.scrollY / ROW) - 3)
-const end = Math.min(state.count, Math.ceil((state.scrollY + state.viewport) / ROW) + 3)
-const view = <Scroll id="list" scrollY={state.scrollY} onScroll="scrolled" style={{ width: 600, height: 400 }}>
-  <Column style={{ position: 'absolute', left: 0, top: 0, width: 600, height: state.count * ROW }}>
-    {range(first, end).map(i => <Row key={i} style={{ position: 'absolute', left: 0, top: i * ROW, width: 600, height: ROW }}>…</Row>)}
-  </Column>
-</Scroll>
+const ROW = 40;
+const OVERSCAN = 3;
+
+function VirtualList({ items, scrollY, viewHeight }: Props) {
+  const start = Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN);
+  const count = Math.ceil(viewHeight / ROW) + OVERSCAN * 2;
+  const end = Math.min(items.length, start + count);
+
+  return (
+    <Scroll id="list" height={viewHeight} onScroll="list-scroll">
+      <Column
+        height={items.length * ROW}
+        paddingTop={start * ROW}
+      >
+        {items.slice(start, end).map((item) => (
+          <Row id={`row-${item.id}`} height={ROW} key={item.id}>
+            <Text>{item.title}</Text>
+          </Row>
+        ))}
+      </Column>
+    </Scroll>
+  );
+}
 ```
 
-跳转到某一行时，把 `scrollY` 设为 `序号 × 行高`，并限制在滚动范围内。行高不同时，在每行第一次编译后用 `rect` 缓存它的高度，再累加缓存的高度来放置各行。两种语言的完整实现见 [bench/src/virtual_list.rs](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/src/virtual_list.rs) 和 [bench/web/virtual-list.tsx](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/web/virtual-list.tsx)，基准测试用它们与 GPUI 的 `uniform_list` 对比。
+### 不定高行模式
+
+当列表条目高度随内容换行变化时，使用估算高度建立初始前缀和数组；每次可见切片编译完成后，通过 `surface.rect(rowId)` 读回真实高度并增量更新前缀和，再用更新后的总高度与偏移维持平滑滚动条比例。
+
+两个语言完整的虚拟滚动基准实现参阅仓库源码：[bench/src/virtual_list.rs](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/src/virtual_list.rs) 与 [bench/web/virtual-list.tsx](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/web/virtual-list.tsx)。

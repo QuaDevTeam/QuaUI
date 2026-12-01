@@ -1,6 +1,6 @@
 # QuaUI documentation
 
-The Chinese and English site uses svedocs 0.2.4 and SvelteKit static output. Install the library and the independent docs workspace from the QuaUI checkout. Use Node.js 22.12+, pnpm 12.3.4 and a Rust toolchain with Cargo.
+The Chinese and English site uses svedocs 0.4.2 and SvelteKit static output. Install the library and the independent docs workspace from the QuaUI checkout. Use Node.js 22.12+, pnpm 12.3.4 and a Rust toolchain with Cargo.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -18,7 +18,7 @@ pnpm --dir docs run deploy
 
 Wrangler publishes static assets to the `quaui-docs` Worker on the custom domain `ui.quaengine.com`. Only fingerprinted SvelteKit files receive immutable cache headers. The built `404.html` serves missing routes with a 404 status.
 
-Run `DOCS_TEST_URL=https://ui.quaengine.com pnpm --dir docs test:smoke` to verify the deployed pages, both live examples, scoped search, languages, mobile navigation and actual HTTP responses. For local testing, run `pnpm --dir docs exec wrangler dev --port 4376` and omit `DOCS_TEST_URL`.
+Install the test browsers with `pnpm --dir docs exec playwright install chromium webkit`. Run `DOCS_TEST_URL=https://ui.quaengine.com pnpm --dir docs test:smoke` to verify the deployed pages, both live examples, scoped search, languages, mobile navigation and actual HTTP responses. The WebKit checks exercise the first paint, source selection and button activation while site scripts are delayed. For local testing, run `pnpm --dir docs exec wrangler dev --port 4376` and omit `DOCS_TEST_URL`.
 
 ## Brand
 

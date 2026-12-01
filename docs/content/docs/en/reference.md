@@ -1,99 +1,116 @@
 ---
 title: "Rust and TSX reference"
-description: "Every Rust builder call next to its TSX and QSS spelling, with the CSS rules both follow."
-image: "/brand/quaui.png"
+description: "Side-by-side mapping between Rust quaui::prelude builders and TSX / QSS components and modifiers."
 order: 7
+image: "/brand/quaui.png"
 ---
 
-Rust and TSX describe the same surfaces. Each row below compiles to an identical surface in both languages, and the repository's fixtures check every row: `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` and `native/tests`. Rust names follow GPUI and Tailwind; TSX and QSS use CSS names.
+Both authoring paths compile into the same `UiSurface` contract and produce identical layout geometry and paint commands. Use these tables to map builders and props across languages; for full signatures and type rules, see [Rust API](/docs/en/api/rust), [TSX API](/docs/en/api/tsx), and [QSS reference](/docs/en/api/qss).
 
-## Shared rules
+All Rust element constructors, unit helpers, and `Styled` modifiers are re-exported from `quaui::prelude::*`.
 
-- Layout follows CSS as Chromium implements it. Rust uses Taffy and TSX uses an equivalent engine.
-  - A `Row` or `Column` is a flexbox.
-  - A `Grid` has equal tracks.
-  - A `Stack` overlays its children.
-  - Every other container, including `Box`, `Panel` and `Scroll`, stacks its children as CSS blocks, with collapsing vertical margins.
-- Sizing:
-  - Plain numbers are logical pixels.
-  - Sizes, insets, min and max sizes and flex basis accept percentages.
-  - Padding, gaps and borders take pixels. Margins take pixels or `auto`.
-- Content sizing: an element without a width or height sizes to its content. Text is measured; see [Rust measurement](/docs/en/rust) and [TSX measurement](/docs/en/tsx).
-- Positioning:
-  - `left` and `top` without a position offset an element after layout, without moving its siblings.
-  - `position: absolute` places it in the parent's padding box.
-  - `position: fixed` and the TSX `x` / `y` props place it at stage coordinates, out of flow.
-- IDs: an element without an ID is named `Kind:N`. Children are numbered before their parents, and a `key` gives `Kind:key`.
-- Transforms change the painted box after layout and create a stacking context. Interaction states keep the transform parts they do not set.
+## Elements and form controls
 
-## Elements
+### Containers and text
 
-| Rust | TSX |
-| --- | --- |
-| `div()`, `panel()`, `layer()`, `safe_area()`, `spacer()`, `divider()` | `<Box>`, `<Panel>`, `<Layer>`, `<SafeArea>`, `<Spacer>`, `<Divider>` |
-| `row()`, `column()`, `grid()`, `stack()`, `scroll()` | `<Row>`, `<Column>`, `<Grid>`, `<Stack>`, `<Scroll>` |
-| `text(s)`, `rich_text(s)`, `label(s).for_id(id)` | `<Text>`, `<RichText>`, `<Label for>` |
-| `button(s)`, `backdrop()` | `<Button>`, `<Backdrop>` |
-| `image(a)`, `video(src)`, `audio(src)` | `<Image src>`, `<Video src>`, `<Audio src>` |
-| `text_field(v)`, `text_area(v)`, `checkbox(c)`, `radio(c)`, `progress(v, max)` | `<TextField>`, `<TextArea>`, `<Checkbox>`, `<Radio>`, `<Progress>` |
-| `slider(i, options)`, `switch(i, [off, on])`, `select(i, options)` | `<Slider>`, `<Switch>`, `<Select>` |
-| `.id(s)`, `.key(k)`, `.role(r)`, `.label(s)` | `id`, `key`, `role`, `ariaLabel` |
-| `.child(e)`, `.children(iter)` | JSX children |
+| Role | Rust (`quaui::prelude`) | TSX |
+| --- | --- | --- |
+| Block container | `panel()` | `<Panel>` / `<div>` |
+| Horizontal flex row | `row()` | `<Row>` |
+| Vertical flex column | `col()` | `<Column>` |
+| Overlay stack | `stack()` | `<Stack>` |
+| Grid container | `grid()` | `<Grid>` |
+| Scroll container | `scroll()` | `<Scroll>` |
+| Flexible spacer | `spacer()` | `<Spacer>` |
+| Text | `text("Body")` | `<Text>Body</Text>` / `<p>` / `<span>` |
+| Button | `button("Save")` | `<Button>Save</Button>` / `<button>` |
 
-## Layout
+### Forms and media
 
-| Rust | TSX / QSS |
-| --- | --- |
-| `.w(n)`, `.h(n)`, `.size(w, h)`, `.w(relative(0.5))`, `.w_full()` | `width`, `height`, `width: '50%'`, `width: '100%'` |
-| `.min_w`, `.max_w`, `.min_h`, `.max_h` | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` |
-| `.border_box()` | `boxSizing: 'border-box'` |
-| `.p`, `.px`, `.py`, `.pt` / `.pr` / `.pb` / `.pl` | `padding`, `paddingLeft`, … |
-| `.m`, `.mx(auto())`, `.mt` … | `margin`, `margin: '0 auto'`, `marginTop` … |
-| `.gap`, `.gap_x`, `.gap_y` | `gap`, `columnGap`, `rowGap` |
-| `.flex()`, `.flex_row()`, `.flex_col()`, `.flex_wrap()` | `<Row>` / `<Column>`, `flexWrap: 'wrap'` |
-| `.flex_1()`, `.grow(n)`, `.shrink(n)`, `.flex_basis(n)`, `.flex_auto()`, `.flex_none()` | `flexGrow`, `flexShrink`, `flexBasis` |
-| `.items_start` / `_center` / `_end` / `_stretch` | `alignItems` |
-| `.self_start` / `_center` / `_end` / `_stretch` | `alignSelf` |
-| `.justify_start` / `_center` / `_end` / `_between` / `_around` / `_evenly` | `justifyContent` |
-| `.grid_cols(n)`, `.grid_rows(n)` | `columns={n}`, `rows={n}`, or `gridTemplateColumns: 'repeat(n, 1fr)'` |
-| `.left`, `.top`, `.right`, `.bottom`, `.inset` | `left`, `top`, `right`, `bottom`, `inset` |
-| `.relative()`, `.absolute()`, `.fixed()`, `.at(x, y)` | `position`, `position: 'fixed'`, `x` / `y` props |
-| `.hidden()`, `.invisible()`, `.overflow_hidden()` | `display: 'none'`, `visibility: 'hidden'` or `show={false}`, `overflow: 'hidden'` |
-| `.z_index(n)` | `zIndex` |
-| `.translate(x, y)`, `.scale(s)`, `.scale_xy(x, y)`, `.origin(x, y)`, `.rotate(deg)` | `translate`, `scale`, `transformOrigin`, `transform: 'rotate(…)'` |
-| `compile()`, `compile_in(w, h)` | `compileQuiTsxProjection(tree)`, `{ viewport: { width, height } }` |
+| Role | Rust (`quaui::prelude`) | TSX |
+| --- | --- | --- |
+| Checkbox | `checkbox(checked)` | `<Checkbox checked={checked} />` |
+| Radio button | `radio(checked, "group")` | `<Radio checked={checked} name="group" />` |
+| Single-line input | `text_field(value)` | `<TextField value={value} />` |
+| Multi-line input | `text_area(value)` | `<TextArea value={value} />` |
+| Progress bar | `progress(0.6)` | `<Progress value={0.6} />` |
+| Label | `label("Title").label_for("field")` | `<Label for="field">Title</Label>` |
+| Image | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
+| Video | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
+| Audio | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
 
-## Paint
+Form controls render unstyled by default (like CSS `appearance: none`). Application state owns values, while hosts draw indicator geometry from the shared contract described in [Host integration](/docs/en/hosts).
 
-All paint modifiers also work in `.hover`, `.active`, `.focus` and `.focus_visible`, like the matching TSX pseudo-states.
+## Layout and geometry
 
-| Rust | TSX / QSS |
-| --- | --- |
-| `.bg(c)`, `.bg_image(a)`, `.bg_gradient(g)`, `.bg_size(fit)`, `.bg_position(x, y)` | `backgroundColor`, `backgroundImage`, `backgroundSize`, `backgroundPosition` |
-| `.text_color(c)`, `.opacity(a)` | `color`, `opacity` |
-| `.border(w)`, `.border_solid()`, `.border_dashed()`, `.border_none()` | `borderWidth` + `borderStyle` |
-| `.border_color(c)`, `.border_t_color(c)` … | `borderColor`, `borderTopColor` … |
-| `.rounded(r)`, `.rounded_tl(r)` … | `borderRadius`, `borderTopLeftRadius` … |
-| `.border_image(…)` | `borderImageSource`, `borderImageSlice`, … |
-| `.shadow(x, y, blur, c)`, `.shadow_spread(s)`, `.shadow_inset()`, `.text_shadow(…)` | `boxShadow`, `textShadow` |
-| `.blur(px)`, `.brightness`, `.saturate`, `.contrast`, `.grayscale`, `.sepia`, `.hue_rotate`, `.invert`, `.backdrop_blur(px)` | `filter`, `backdropFilter` |
-| `.object_fit(fit)`, `.object_position(x, y)` | `objectFit`, `objectPosition` |
-| `.font_family(f)`, `.font_weight(n)`, `.font_bold()`, `.italic()`, `.not_italic()` | `fontFamily`, `fontWeight`, `fontStyle` |
-| `.text_size(n)`, `.text_xs()` … `.text_3xl()`, `.line_height(n)`, `.letter_spacing(n)` | `fontSize`, `lineHeight`, `letterSpacing` |
-| `.text_left` / `_center` / `_right` / `_justify` | `textAlign` |
-| `.underline()`, `.line_through()`, `.no_underline()` | `textDecoration` |
-| `.uppercase()`, `.lowercase()`, `.capitalize()`, `.normal_case()` | `textTransform` |
-| `.whitespace_normal` / `_nowrap` / `_pre` / `_pre_wrap` / `_pre_line`, `.truncate()`, `.text_ellipsis()`, `.text_clip()` | `whiteSpace`, `textOverflow` |
-| `.transition(prop, ms, easing)` | `transition` |
-| `.checked(\|s\| …)` | `':checked'` |
+### Units and grid tracks
 
-## Interaction
+| Meaning | Rust | TSX / QSS |
+| --- | --- | --- |
+| Logical pixels | `120` or `px(120.0)` | `120` or `'120px'` |
+| Percentage | `relative(0.5)` | `'50%'` |
+| Auto size | `auto()` | `'auto'` |
+| Grid fraction | `fr(1.0)` | `'1fr'` |
+| Track range | `minmax(min, max)` | `'minmax(min, max)'` |
+| Intrinsic minimum | `min_content()` | `'min-content'` |
+| Intrinsic maximum | `max_content()` | `'max-content'` |
 
-| Rust | TSX |
-| --- | --- |
-| `.on_click(a)`, `.on_click_with(&mut actions, f)` | `onClick` (any element), `actions` passed to `createDomSurface` |
-| `.on_change(a)`, `.on_submit(a)`, `.on_change_with`, `.on_submit_with` | `onChange`, `onSubmit` |
-| `.on_key_down(a)`, `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`, `.on_scroll(a)` | `onKeyDown`, `onPointerDown`, …, `onScroll` |
-| `.on_with(&mut actions, Event::KeyDown, f)` | an `actions` handler |
-| `.disabled(true)`, `.pressed(b)` | `disabled`, `ariaPressed` |
-| `.pointer_events_none()` | `pointerEvents: 'none'` |
+### Box sizing, spacing, and flex
+
+| Property | Rust | TSX / QSS |
+| --- | --- | --- |
+| Size | `.w(v)` / `.h(v)` / `.size(w, h)` | `width` / `height` |
+| Size bounds | `.min_w(v)` / `.min_h(v)` / `.max_w(v)` / `.max_h(v)` | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` |
+| Padding | `.p(v)` / `.px(v)` / `.py(v)` / `.pt/pr/pb/pl(v)` | `padding` / `paddingTop/Right/Bottom/Left` |
+| Margin | `.m(v)` / `.mx(v)` / `.my(v)` / `.mt/mr/mb/ml(v)` | `margin` / `marginTop/Right/Bottom/Left` |
+| Flow and wrap | `.flex_row()` / `.flex_col()` / `.flex_wrap()` / `.flex_nowrap()` | `flexDirection` / `flexWrap` |
+| Gaps and alignment | `.gap(v)` / `.items_center()` / `.justify_between()` / `.self_center()` | `gap` / `alignItems` / `justifyContent` / `alignSelf` |
+| Flex item sizing | `.flex_1()` / `.flex_grow(f)` / `.flex_shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
+
+### Grid templates and placement
+
+| Feature | Rust | TSX / QSS |
+| --- | --- | --- |
+| Equal tracks count | `.grid_cols(n)` / `.grid_rows(n)` | `columns={n}` / `rows={n}` |
+| Explicit track list | `.grid_template_cols(tracks)` / `.grid_template_rows(tracks)` | `gridTemplateColumns` / `gridTemplateRows` |
+| Append single track | `.col_track(t)` / `.row_track(t)` | `gridTemplateColumns` / `gridTemplateRows` |
+| Implicit auto tracks | `.grid_auto_cols(t)` / `.grid_auto_rows(t)` | `gridAutoColumns` / `gridAutoRows` |
+| Auto-placement flow | `.grid_flow_row()` / `.grid_flow_col()` / `.grid_flow_row_dense()` / `.grid_flow_col_dense()` | `gridAutoFlow` (`'row'` / `'column'` / `'row dense'` / `'column dense'`) |
+| Span count | `.col_span(n)` / `.row_span(n)` | `colSpan={n}` / `rowSpan={n}` or `span N` |
+| Explicit track lines | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
+| Shorthand range | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
+
+### Positioning, z-index, and clipping
+
+| Property | Rust | TSX / QSS |
+| --- | --- | --- |
+| Stage coordinates | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
+| Relative offsets | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
+| Stacking priority | `.z_index(n)` | `zIndex={n}` / `z-index` |
+| Overflow and clip | `.overflow_hidden()` / `.overflow_scroll()` / `.clip()` | `overflow: 'hidden' \| 'scroll'` / `clip` |
+
+## Paint, pseudo-states, and media
+
+| Feature | Rust | TSX / QSS |
+| --- | --- | --- |
+| Fill and gradient | `.bg(color)` / `.bg_gradient(g)` | `backgroundColor` / `backgroundImage: 'linear-gradient(...)'` |
+| Borders and radii | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
+| Typography | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
+| Opacity and shadow | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
+| Transform | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
+| WGSL layer shaders | `.shader(LayerShader)` | `shaders={[...]}` |
+| State styles | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `className` and QSS selectors |
+| Media fit and lazy load | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
+
+## Interaction and queries
+
+| Feature | Rust | TSX / TypeScript |
+| --- | --- | --- |
+| Click action | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
+| Edit and submit | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
+| Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
+| Identity and scroll | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
+| Post-compile queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
+
+Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` alongside their Rust twins under `native/tests/`.

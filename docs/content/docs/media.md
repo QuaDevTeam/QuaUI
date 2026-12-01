@@ -1,34 +1,157 @@
 ---
 title: "媒体与图层效果"
-description: "提供图片、音视频和 WGSL 图层，在宿主里维持资源与播放器的生命周期。"
-image: "/brand/quaui.png"
+description: "图片、视频、音频声明，延后加载，资源路径安全校验与 WGSL 图层着色器契约。"
 order: 4
+image: "/brand/quaui.png"
 ---
 
-## 图片、音频与视频
+QuaUI 将媒体声明与媒体解码拆开：surface 只描述资源引用、裁剪方式和播放选项，纹理缓存、音频混音和播放器生命周期交由宿主负责。
 
-下面的 JSX 片段使用 `@quajs/quaui` 的 `Panel`。`Image`、`Audio`、`Video` 组件也能声明媒体。Rust 可以从 `image("cover", "media/cover.png").size(80.0, 80.0).label("Cover")` 开始，或使用 `audio`、`video`。
+## 图片、视频与音频
+
+TSX 使用 `Image`、`Video`、`Audio` 或小写原生标签 `<img>` / `<image>`、`<video>`、`<audio>` 声明媒体元素，常见布局和适配属性通过 `objectFit`、`objectPosition` 与播放控制属性传入：
 
 ```tsx
 <Panel id="media">
-  <img id="cover" src="media/cover.png" width={80} height={80} alt="Cover" />
-  <video id="clip" src="media/intro.mp4" width={320} height={180} objectFit="contain" muted autoplay />
-  <audio id="voice" src="media/voice.wav" volume={0.5} />
+  <Image
+    id="cover"
+    src="media/cover.png"
+    width={80}
+    height={80}
+    alt="Album cover"
+    objectFit="cover"
+    objectPosition="center"
+  />
+  <Video
+    id="intro-clip"
+    src="media/intro.mp4"
+    width={320}
+    height={180}
+    objectFit="contain"
+    autoplay
+    loop
+    muted
+    playbackRate={1.0}
+  />
+  <Audio id="voice" src="media/voice.wav" autoplay volume={0.5} />
 </Panel>
 ```
 
-媒体节点携带资源类型、资源名与包来源。DOM 可向宿主申请 URL 租约，场景图可经 `resolveImage` 查图、经 `presentMedia` 绑定播放器。用稳定节点 ID 关联前后两次更新，同一段视频可以延续播放。删除节点时释放资源。自动播放、循环、静音、音量和倍速通过 `UiSurfaceMedia` 表达，实际解码与声音输出由宿主提供。
+Rust 端使用 `image`、`video`、`audio` 构建器与 `UiSurfaceMedia` 描述同一组属性：
 
-## 为子树应用 WGSL
+```rust
+let mut clip_media = UiSurfaceMedia::new("video", "media/intro.mp4");
+clip_media.autoplay = true;
+clip_media.looped = true;
+clip_media.muted = true;
+clip_media.object_fit = Some(ObjectFit::Contain);
 
-TSX 元素的 `shaders` 数组与 Rust 的 `Element::shader(LayerShader { .. })` 描述同一组效果。每层按声明顺序接收元素及其后代的合成纹理。以下函数按 `progress` 将画面过渡到灰度。
+let mut voice_media = UiSurfaceMedia::new("audio", "media/voice.wav");
+voice_media.autoplay = true;
+voice_media.volume = Some(0.5);
+
+let root = col().id("media").children([
+    image("media/cover.png")
+        .id("cover")
+        .size(80, 80)
+        .label("Album cover")
+        .object_fit(ObjectFit::Cover),
+    video(clip_media).id("intro-clip").size(320, 180),
+    audio(voice_media).id("voice"),
+]);
+```
+
+## 延后加载画廊图片
+
+大图库列表可以把屏幕外的缩略图标记为 `loading="lazy"`（Rust 为 `.loading(ImageLoading::Lazy)`），避免在初次编译或首帧渲染时解码暂时看不到的图片；默认值为 `eager`：
+
+```tsx
+<Image
+  src="gallery/page-02.png"
+  width={160}
+  height={90}
+  alt="第二页预览"
+  loading="lazy"
+/>
+```
+
+各后端对延后加载的处理边界不同：
+
+| 后端 | 触发时机与宿主约定 | 作用域 |
+| --- | --- | --- |
+| DOM (`@quajs/quaui/web`) | 普通 URL 交给浏览器 `loading="lazy"`；资源包图片使用 `IntersectionObserver` 在进入视口附近时调用 `acquireAsset`，离开视口后保留租约，运行环境缺少 `IntersectionObserver` 时立即加载 | 逐节点图片租约 |
+| 场景图 (`@quajs/quaui/scene`) | 传入 `viewport` 后，距离视口边缘 256 逻辑像素以内的图片才调用 `resolveImage`；滚动或窗口尺寸变化后需重新渲染触发加载 | Stage 与裁剪视口 |
+| 原生 Rust (`quaui::renderer`) | 实现 `NativePaintHost::viewport()` 并通过 `PreparedSurface::paint_visible` 绘制时，围绕视口及溢出滚动容器向外扩展 256 逻辑像素裁出可见条目，未访问节点不触发解码 | 单次可见遍历 |
+
+宿主仍保留完整的纹理缓存与复用控制权；`loading="lazy"` 只决定什么时候把解码请求发出去。
+
+## 资源来源与路径安全
+
+媒体节点的资源引用由 `assetType` 与 `assetName` 组成，`image`、`audio`、`video` 分别默认使用 `"images"`、`"audio"`、`"video"` 作为资源类型，并可附带描述来源包的 `PackageProvenance`（`contentPackageId` 与 `requiredRuntimePackages`）。
+
+资源路径必须保持为干净的相对路径：不允许以 `/` 开头，也不得包含 `..`、反斜杠 `\`、URL scheme 或控制字符。TS 侧通过 `isSafePackageAssetName`、`isSafeNativeAssetType` 与 `@quajs/quaui/asset-references` 校验，Rust 侧对应 `is_safe_native_package_id`。
+
+建议为视频和音频设置稳定的 `id`。跨帧更新 surface 时，宿主按节点 `id` 维持播放器实例与当前播放进度，只把变化后的播放状态应用到原有实例。各后端读取资源的入口如下：
+
+- DOM 后端通过 `acquireAsset` 解析受包托管的媒体，由框架管理 DOM 租约。
+- 场景图后端通过 `resolveImage` 与 `presentMedia` 将媒体绑定到宿主图形节点。
+- 原生 Rust 后端在绘制回调中直接读取 `entry.image`、`entry.node.audio`、`entry.node.video` 和 `entry.provenance`。
+
+## WGSL 图层着色器
+
+当内置盒模型阴影、裁剪和渐变不够用时，可以给容器或图片节点附加一段 WGSL 片段着色器，在共享的 optional wgpu 管线上对离屏图层执行后处理：
 
 ```wgsl
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-    let pixel = sampleLayer(uv);
-    let gray = dot(pixel.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    return vec4<f32>(mix(pixel.rgb, vec3<f32>(gray), progress), pixel.a);
+    let color = sampleLayer(uv);
+    let fade = mix(color.rgb, vec3<f32>(0.2, 0.6, 1.0), progress * 0.4);
+    return vec4<f32>(fade * params.x, color.a);
 }
 ```
 
-`uv` 从左上角的零变化到右下角的一。输入和输出使用预乘 Alpha。宿主提供 `progress` 和四个数值参数 `params`，负责时钟与合成。启用 Rust crate 的 `wgpu` feature 后可用 `shader_pipeline::compile` 在宿主设备上创建管线。DOM 与场景图后端显示普通元素，WGSL 效果需要支持它的 wgpu 宿主。
+| 内建标识或约束 | 类型与语义 |
+| --- | --- |
+| `uv` | `vec2<f32>`，当前像素在节点局部盒中的归一化坐标（`0.0..=1.0`） |
+| `sampleLayer(uv)` | 从前置图层纹理采样预乘 RGBA 颜色 |
+| `progress` | `f32`，由作者传入的动画或混合进度，管线自动钳位至 `0.0..=1.0` |
+| `params` | `vec4<f32>`，四个自定义浮点参数 |
+| 输出与上限 | 返回预乘 alpha RGBA `vec4<f32>`；单段 `wgsl` 源码上限 `65536` 字节 |
+
+着色器在 TSX 中通过 `shaders` 属性附加，在 Rust 中通过 `.shader(LayerShader { ... })` 链式添加：
+
+```tsx
+<Panel
+  id="foil-card"
+  shaders={[{ wgsl, progress: 0.75, params: [1.0, 0.0, 0.0, 0.0] }]}
+/>
+```
+
+```rust
+let card = panel()
+    .id("foil-card")
+    .shader(LayerShader {
+        wgsl: wgsl.into(),
+        progress: 0.75,
+        params: [1.0, 0.0, 0.0, 0.0],
+    });
+```
+
+附带 `shaders` 的节点会自动建立独立的堆叠上下文（stacking context），保证隔离采集与兄弟遮挡顺序一致；多段着色器按声明顺序串联执行。DOM 与场景图后端默认忽略 `shaders` 数组。
+
+原生 wgpu 宿主通过 `quaui::shader_pipeline::compile` 编译着色器模块：
+
+```rust
+let compiled = quaui::shader_pipeline::compile(
+    &device,
+    &bind_group_layout,
+    surface_format,
+    sample_count,
+    ShaderKind::Layer,
+    &shader.wgsl,
+)
+.await?;
+```
+
+`ShaderKind` 区分三种变体：`Layer`（单层标准效果）、`LayerWithRoundedClips(count)`（带圆角裁剪盒栈的离屏图层）和 `Transition`（页面切换过渡，入口签名为 `fn transition(uv: vec2<f32>) -> vec4<f32>`，提供 `sampleFrom`、`sampleTo` 以及 `@binding(2)` 绑定）。
+
+关于字体渲染管线与过渡着色器的完整契约定义，参阅 [表面契约参考](/docs/api/surface-contract) 与 [Rust API 参考](/docs/api/rust)。

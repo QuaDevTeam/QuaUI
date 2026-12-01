@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const origin = new URL(process.env.DOCS_TEST_URL ?? 'http://127.0.0.1:4376');
 const production = 'https://ui.quaengine.com';
@@ -17,6 +17,74 @@ const visit = async (page, pathname) => {
   await page.locator('h1').waitFor();
 };
 
+async function checkSource(page, author) {
+  const code = page.locator('.source-code:visible');
+  assert.equal(await page.getByRole('radio', { name: author, exact: true }).isChecked(), true);
+  assert.equal(await code.count(), 1);
+  assert.ok((await code.innerText()).includes(author === 'Rust' ? '.hover(' : 'onClick="advance"'));
+}
+
+async function checkWebKitPreview() {
+  const browser = await webkit.launch();
+  try {
+    for (const [path, mobile] of [['/', false], ['/en/', true]]) {
+      const page = await browser.newPage({
+        viewport: { width: mobile ? 390 : 1280, height: 844 },
+        isMobile: mobile, hasTouch: mobile, colorScheme: mobile ? 'dark' : 'light'
+      });
+      page.on('pageerror', error => errors.push(error.message));
+      const site = Promise.withResolvers();
+      const preview = Promise.withResolvers();
+      await page.route('**/_app/immutable/entry/*.js', async route => { await site.promise; await route.continue(); });
+      await page.route('**/assets/preview.*.js', async route => { await preview.promise; await route.continue(); });
+      const press = locator => mobile ? locator.tap() : locator.click();
+      try {
+        await page.goto(new URL(path, origin).href, { waitUntil: 'commit' });
+        const button = page.locator('.preview-stage button');
+        await button.waitFor();
+        await page.locator('.source-code[data-language="tsx"]').waitFor({ state: 'hidden' });
+        assert.equal(await button.isDisabled(), true);
+        assert.ok(await page.locator('.preview-static').isVisible());
+        assert.equal(await button.innerText(), 'Continue →');
+        const { width, height } = await button.boundingBox();
+        assert.deepEqual([width, height], [144, 44]);
+        assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(163, 65, 97)');
+        await checkSource(page, 'Rust');
+        await press(page.getByRole('radio', { name: 'TSX', exact: true }));
+        await checkSource(page, 'TSX');
+
+        preview.resolve();
+        await press(button);
+        const output = page.locator('.preview-result');
+        assert.ok((await output.innerText()).endsWith('advance × 1'));
+        assert.equal(await page.locator('html[data-svedocs-route]').count(), 0);
+        site.resolve();
+        await page.locator('html[data-svedocs-route]').waitFor({ state: 'attached' });
+        await checkSource(page, 'TSX');
+        assert.ok((await output.innerText()).endsWith('advance × 1'));
+        const selected = page.getByRole('radio', { name: 'TSX', exact: true });
+        await selected.focus();
+        await page.keyboard.press('ArrowLeft');
+        await checkSource(page, 'Rust');
+        await press(button);
+        assert.ok((await output.innerText()).endsWith('advance × 2'));
+
+        // First enter through a docs page, then mount the preview via client navigation.
+        await visit(page, mobile ? '/docs/en/rust/' : '/docs/rust/');
+        await page.locator('.sd-topbar .sd-brand').click();
+        await press(button);
+        assert.ok((await output.innerText()).endsWith('advance × 1'));
+      } finally {
+        preview.resolve();
+        site.resolve();
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 async function checkHomeFooter(page, lang) {
   const docs = lang === 'en' ? '/docs/en' : '/docs';
   const footer = page.getByRole('contentinfo');
@@ -29,14 +97,43 @@ async function checkHomeFooter(page, lang) {
   assert.equal(footerBox.width, contentBox.width);
 }
 
+async function checkPageLayout(page, path, navbarByWidth) {
+  const edges = selector => page.locator(selector).evaluate(el => {
+    const { left, right } = el.getBoundingClientRect();
+    return { left, right };
+  });
+  for (const width of [320, 768, 980, 981, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const label = `${path} at ${width}px`;
+    const navbar = await edges('.sd-topbar');
+    if (path === '/') navbarByWidth.set(width, navbar);
+    assert.deepEqual(navbar, navbarByWidth.get(width), `Navbar moved on ${label}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), label);
+
+    const docRegions = width <= 980
+      ? [['.sd-mobile-toc'], ['.sd-doc-header'], ['.sd-prose'], ['.sd-doc-footer']]
+      : [['.sd-sidebar', '.sd-toc']];
+    const regions = path.startsWith('/docs/') ? docRegions : [['.hero'], ['.specimen'], ['.site-footer']];
+    for (const [first, last = first] of regions) {
+      const start = await edges(first);
+      const end = first === last ? start : await edges(last);
+      assert.ok(Math.abs(start.left - navbar.left) < 1, `${first} left edge on ${label}`);
+      assert.ok(Math.abs(end.right - navbar.right) < 1, `${last} right edge on ${label}`);
+    }
+  }
+}
+
 try {
+  await checkWebKitPreview();
   // Check real HTTP responses and the agent and crawler entry points without hydration.
   const api = await browser.newContext({ javaScriptEnabled: false });
   const staticPage = await api.newPage();
+  const navbarByWidth = new Map();
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    for (const path of [prefix + '/', ...['', '/rust', '/tsx', '/layout', '/media', '/hosts'].map(p => '/docs' + prefix + p + '/')]) {
+    for (const path of [prefix + '/', ...['', '/rust', '/tsx', '/layout', '/layout-state', '/media', '/hosts', '/reference', '/api', '/api/rust', '/api/tsx', '/api/qss', '/api/surface-contract'].map(p => '/docs' + prefix + p + '/')]) {
       await visit(staticPage, path);
+      await checkPageLayout(staticPage, path, navbarByWidth);
       assert.equal(await staticPage.locator('html').getAttribute('lang'), lang === 'zh' ? 'zh-CN' : 'en');
       const canonical = await staticPage.locator('link[rel="canonical"]').getAttribute('href');
       assert.equal(canonical.replace(/\/$/, ''), production + path.replace(/\/$/, ''));
@@ -76,8 +173,8 @@ try {
         assert.ok(output.endsWith('advance × ' + (++activations)), output);
       };
       for (const author of ['Rust', 'TSX']) {
-        await page.getByRole('button', { name: author, exact: true }).click();
-        await page.locator('.source-code').filter({ hasText: author === 'Rust' ? '.hover(' : 'onClick="advance"' }).waitFor();
+        await page.getByRole('radio', { name: author, exact: true }).check();
+        await checkSource(page, author);
         const centered = await preview.evaluate(button => {
           const label = document.createRange();
           label.selectNodeContents(button);
@@ -94,7 +191,7 @@ try {
         await page.mouse.up();
         await received();
         // The scrollable code sample precedes the preview in keyboard navigation.
-        await page.locator('.source-code pre').focus();
+        await page.locator('.source-code:visible pre').focus();
         await page.keyboard.press('Tab');
         assert.ok(await preview.evaluate(button => button.matches(':focus-visible')));
         assert.equal(await color(), 'rgb(87, 51, 97)');
@@ -106,6 +203,7 @@ try {
 
       await page.locator('.primary-action').click();
       await page.locator('.sd-prose').waitFor();
+      await capture(page, `docs-${lang}-${mode}`);
       const anchor = page.locator('.sd-toc a[href*="#"]').last();
       await anchor.click();
       assert.ok(new URL(page.url()).hash);
@@ -147,7 +245,7 @@ try {
   }
   await mobile.close();
   assert.deepEqual(errors, []);
-  console.log(`Verified 14 prerendered pages, Rust/TSX pointer and keyboard actions and state colors, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
+  console.log(`Verified WebKit preview startup, 28 prerendered pages and their navbar alignment at six viewport widths, Rust/TSX pointer and keyboard actions and state colors, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
 } finally {
   await browser.close();
 }

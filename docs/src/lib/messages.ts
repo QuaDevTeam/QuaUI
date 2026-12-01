@@ -6,8 +6,10 @@ export const en = {
   'ui.example': 'One button, two ways to write it',
   'ui.exampleIntro': 'Switch the source, then press Continue. Each version sends the same action to the host.',
   'ui.sourceLanguage': 'Example source language', 'ui.domPreview': 'DOM preview',
+  'ui.staticPreview': 'Button interaction requires JavaScript.',
   'ui.clickHint': 'Waiting for a click', 'ui.received': 'Received {action} × {count}',
-  'ui.overview': 'Documentation', 'ui.layout': 'Layout and paint', 'ui.hosts': 'Host integration'
+  'ui.overview': 'Documentation', 'ui.layout': 'Layout and paint', 'ui.hosts': 'Host integration',
+  'nav.api': 'API'
 };
 
 export const zh = {
@@ -18,9 +20,10 @@ export const zh = {
   'ui.example': '一个按钮，两种写法',
   'ui.exampleIntro': '切换源码，点一下 Continue。两种写法都会向宿主发送相同的操作。',
   'ui.sourceLanguage': '示例源码语言', 'ui.domPreview': 'DOM 预览',
+  'ui.staticPreview': '点击按钮需要 JavaScript。',
   'ui.clickHint': '等待点击', 'ui.received': '收到 {action} × {count}',
   'ui.overview': '文档总览', 'ui.layout': '布局与绘制', 'ui.hosts': '宿主接入',
-  'nav.primary': '主导航', 'nav.docs': '文档', 'nav.documentation': '文档导航', 'nav.footer': '页脚', 'nav.social': '社区',
+  'nav.primary': '主导航', 'nav.docs': '文档', 'nav.api': 'API 参考', 'nav.documentation': '文档导航', 'nav.footer': '页脚', 'nav.social': '社区',
   'nav.mobile.open': '打开导航', 'nav.mobile.close': '关闭导航', 'nav.skipToContent': '跳到正文',
   'scope.group': '文档范围', 'scope.locale': '语言', 'scope.localeOptions': '选择语言', 'scope.langShort': '语言',
   'search.trigger': '搜索', 'search.dialog': '搜索文档', 'search.close': '关闭搜索', 'search.query': '搜索关键词',

@@ -1,54 +1,46 @@
 <script lang="ts">
-  import { createDomSurface } from '@quajs/quaui/web';
-  import type { NativeUiSurfaceNodeProjection } from '@quajs/quaui/runtime';
   import type { SvedocsThemeContext } from 'svedocs/theme/types';
-  import examples from '../../.generated/examples.json';
+  import example from '../../.generated/examples.json';
+  import previewScript from '../../.generated/preview.js?url&no-inline';
 
   let { context }: { context: SvedocsThemeContext } = $props();
+  const group = $props.id();
   const languages = ['rust', 'tsx'] as const;
-  let language = $state<'rust' | 'tsx'>('rust');
-  const example = $derived(examples[language]);
-  let stage: HTMLDivElement;
-  let received = $state(0);
-  let lastAction = $state('');
-  $effect(() => {
-    const surface = createDomSurface({
-      container: stage,
-      actions: {
-        advance() {
-          lastAction = 'advance';
-          received++;
-        }
-      }
-    });
-    surface.update(example.root as NativeUiSurfaceNodeProjection);
-    return surface.dispose;
-  });
 </script>
 
-<div class="specimen">
-  <div class="source-pane">
-    <div class="source-toolbar" role="group" aria-label={context.t('ui.sourceLanguage')}>
-      {#each languages as lang}
-        <button type="button" aria-pressed={language === lang} onclick={() => language = lang}>{lang === 'rust' ? 'Rust' : 'TSX'}</button>
-      {/each}
-    </div>
-    <div class="source-code">
-      <!-- Source HTML comes from build-time Shiki highlighting of the checked-in examples. -->
-      {@html example.html}
-    </div>
-  </div>
+<svelte:head>
+  <script type="module" src={previewScript}></script>
+</svelte:head>
+
+<quaui-example class="specimen">
+  <fieldset class="source-pane">
+    <legend class="sd-visually-hidden">{context.t('ui.sourceLanguage')}</legend>
+    <input type="radio" name={group} id={group + '-rust'} value="rust" checked />
+    <label for={group + '-rust'}>Rust</label>
+    <input type="radio" name={group} id={group + '-tsx'} value="tsx" />
+    <label for={group + '-tsx'}>TSX</label>
+    {#each languages as lang}
+      <div class="source-code" data-language={lang}>
+        <!-- Shiki highlights the checked-in source at build time. -->
+        {@html example.sources[lang]}
+      </div>
+    {/each}
+  </fieldset>
   <div class="preview-pane">
     <span class="preview-heading">{context.t('ui.domPreview')}</span>
     <div class="preview-center">
       <div
         class="preview-stage"
-        bind:this={stage}
-        style:width={example.root.bounds.width + 'px'}
-        style:height={example.root.bounds.height + 'px'}
-        style:border-radius={example.root.style.borderRadius + 'px'}
-      ></div>
-      <output aria-live="polite">{received ? context.t('ui.received', { action: lastAction, count: received }) : context.t('ui.clickHint')}</output>
+        style:width={example.bounds.width + 'px'}
+        style:height={example.bounds.height + 'px'}
+        style:border-radius={example.radius + 'px'}
+      >
+        {@html example.preview}
+      </div>
+      <output aria-live="polite" data-received={context.t('ui.received', { action: 'advance', count: '{count}' })}>
+        <span class="preview-static">{context.t('ui.staticPreview')}</span>
+        <span class="preview-hint">{context.t('ui.clickHint')}</span><span class="preview-result"></span>
+      </output>
     </div>
   </div>
-</div>
+</quaui-example>

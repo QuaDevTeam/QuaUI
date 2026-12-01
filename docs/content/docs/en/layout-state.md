@@ -1,70 +1,111 @@
 ---
 title: "Layout and scroll state"
-description: "Read node boxes, scroll positions and layout changes, and build virtual lists from them."
-image: "/brand/quaui.png"
+description: "Synchronous layout queries, scroll metrics, frame diff tracking, and virtual list patterns."
 order: 6
+image: "/brand/quaui.png"
 ---
 
-Layout resolves when a surface compiles. The surface you hold therefore knows every node's box, and you can read it synchronously in Rust or TypeScript. GPUI offers the same thing through bounds from the previous frame. The host owns scroll positions and reports them with scroll intents. The application decides what the next surface contains.
+A compiled surface carries synchronous layout geometry immediately after compilation. Scroll offsets remain owned by the host and flow back into application state through `on_scroll` (`onScroll` in TSX).
 
-| Need | Rust (`quaui::Surface`) | TypeScript (`@quajs/quaui/runtime`) | GPUI counterpart |
+## Query API reference
+
+Geometry and hit-testing queries run synchronously against a compiled surface or `PreparedSurface` without touching a browser DOM (verified across both languages by `test/fixtures/query.json`):
+
+| Query | Rust | TypeScript (`@quajs/quaui`) | GPUI / DOM equivalent |
 | --- | --- | --- | --- |
-| Find a node | `surface.node(id)` | `nativeUiSurfaceNode(surface, id)` | element id |
-| Layout box | `surface.rect(id)` | `node.bounds` | `Bounds` in prepaint |
-| Box on screen after scrolling | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `getBoundingClientRect` in the DOM |
-| Viewport, content size, scroll range | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `ScrollHandle::bounds`, `max_offset` |
-| Scroll position | `on_scroll` intent: `intent.scroll_offset()` | `onScroll` intent: `metadata.scrollY` | `ScrollHandle::offset` |
-| Move a viewport | `.scroll_y(y)` on the next surface | `scrollY={y}` | `ScrollHandle::set_offset` |
-| Offset that reveals a node | `surface.scroll_into_view(scroll, id, ScrollAlign::Nearest)` | `nativeUiScrollIntoView(surface, scroll, id, 'nearest')` | `scroll_to_item` |
-| Node under a point | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | hit testing |
-| Resizes and mutations | `next.layout_changes(&previous)` | `nativeUiLayoutChanges(next, previous)` | `ResizeObserver` and `MutationObserver` in the DOM |
+| Find node | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
+| Border box bounds | `surface.rect(id)` / `node.bounds` | `node.bounds` | `getBoundingClientRect` |
+| Padding viewport box | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `clientWidth` / `clientHeight` |
+| Scroll metrics | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
+| Set live scroll offset | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` callback | `element.scrollTo` |
+| Read scroll event offset | `intent.scroll_offset()` | `intent.payload` / `onScroll` payload | `scrollLeft` / `scrollTop` |
+| Initial scroll position | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | Initial `scrollTop` |
+| Compute reveal offset | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
+| Coordinate hit test | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
+| Layout diff summary | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(prev, next)` | `ResizeObserver` / layout diff |
 
-All coordinates are logical pixels on the stage. A scroll viewport's `viewport` is its padding box. `contentWidth` and `contentHeight` cover the border boxes of visible descendants. The contents of descendants that clip their own children do not count. Both languages give identical answers; `test/fixtures/query.json` checks them against each other.
+In `scroll_metrics` (`nativeUiScrollMetrics`), `viewport` reflects the container's padding box, while `contentWidth` and `contentHeight` ignore overflowed descendants nested inside clipping containers.
 
-## Scroll positions
+## Border box vs. client rect
 
-The host scrolls. A viewport with `on_scroll` (`onScroll`) reports the new `scrollX` and `scrollY`. The offset you author is controlled: the host moves to it when it differs from the offset on the previous surface. If you echo the reported position back, the user's scroll stays where it is. Author a new value to move the viewport.
+`rect` (and `node.bounds`) returns the outer border box of a node. When positioning overlays inside a frame, clipping scroll contents, or computing available inner width, use `client_rect` (`nativeUiClientRect`) so `borderWidth` is excluded.
 
-```rust
-let mut surface = view(&state).compile_in(width, height)?;
-if let Some((x, y)) = intent.scroll_offset() {
-    state.scroll_y = y;                       // authored on the next surface
-    surface.set_scroll_offset("list", x, y);  // queries now match the screen
-}
-if let Some((_, y)) = surface.scroll_into_view("list", "Row:42", ScrollAlign::Center) {
-    state.scroll_y = y;
-}
-```
+## Diff-controlled scroll offsets and `scroll_into_view`
 
-## Resizes and mutations
+In native and scene-graph hosts, routine wheel or drag scrolling updates `PreparedSurface::set_scroll_offset` directly without recompiling layout. When keyboard navigation or validation errors require bringing an item on-screen, call `scroll_into_view` (`nativeUiScrollIntoView` in TypeScript).
 
-Compare each new surface with the previous one. `layout_changes` lists nodes that were `added`, `removed`, `resized` or `moved`, by id, in document order. Unlike DOM observers, the answer is available before anything is painted, so a follow-up surface can react in the same frame.
+`ScrollAlign` controls alignment and clamps the target offset within `0.0..=max_scroll_x` and `0.0..=max_scroll_y`:
+
+| Alignment | Behavior |
+| --- | --- |
+| `Nearest` | Returns `None` when already visible; aligns to start if above, end if below |
+| `Start` | Aligns the target's leading edge with the viewport start |
+| `Center` | Centers the target inside the scroll container viewport |
+| `End` | Aligns the target's trailing edge with the viewport end |
+
+## Tracking frame layout diffs (`layout_changes`)
+
+After text reflows, panel toggles, or model updates, `layout_changes` (`nativeUiLayoutChanges`) compares two compiled surfaces and returns four ID lists: `added`, `removed`, `resized`, and `moved`:
 
 ```ts
-const next = compileQuiTsxProjection(view(state))
-for (const change of nativeUiLayoutChanges(next, previous)) {
-  if (change.id === 'editor' && change.kind === 'resized')
-    state.columns = Math.floor(change.after!.width / 80)
+import { nativeUiLayoutChanges } from "@quajs/quaui";
+
+const diff = nativeUiLayoutChanges(prevSurface, nextSurface);
+if (diff.resized.includes("detail-panel") || diff.moved.includes("active-row")) {
+  // Inspect updated coordinates and recompile or scroll within the same frame
 }
 ```
 
-## A virtual list
+Because layout resolves synchronously, an app can adjust scroll positions and recompile within the same frame without waiting for browser layout observers.
 
-QuaUI does not ship a list component. These primitives are enough to write one that only authors rows near the viewport:
+## Hit-testing rules (`node_at`)
 
-1. Size a content box for every row, so the viewport keeps its full scroll range.
-2. Place each authored row absolutely at `index × rowHeight`.
-3. Keep the reported `scrollY`, compute the visible range plus a few rows of overscan, and author only those rows.
-4. On the first compile, read the viewport height from `scroll_metrics` and compile once more.
+`node_at` (`nativeUiNodeAt`) searches the painted order in reverse to return the topmost interactive target under `(x, y)`:
+
+- Accumulates active scroll offsets across nested scroll containers.
+- Skips hidden nodes, regions clipped by ancestor overflow boxes, and `Spacer` nodes.
+- Resolves overlapping elements or stacking contexts strictly by compiled `PaintOrder`.
+
+## Virtual list patterns
+
+For large lists, slice only the visible window plus a small overscan buffer into the compiled surface tree.
+
+### Fixed-height rows
+
+With constant row heights and a small buffer (for example `ROW = 40` and `OVERSCAN = 3`):
+
+1. Divide `scrollY` by `ROW` and subtract `OVERSCAN` for the start index, adding the visible row count plus `2 * OVERSCAN` for the end index.
+2. Render only `[startIndex, endIndex)` inside `<Scroll id="list" ...>`, maintaining total scrollable extent via container height (`items.length * ROW`) and top offset (`paddingTop={start * ROW}`).
+3. For programmatic jumps to `targetIndex`, compute `targetIndex * ROW` and `clamp` it between `0` and `maxScrollY`.
 
 ```tsx
-const first = Math.max(0, Math.floor(state.scrollY / ROW) - 3)
-const end = Math.min(state.count, Math.ceil((state.scrollY + state.viewport) / ROW) + 3)
-const view = <Scroll id="list" scrollY={state.scrollY} onScroll="scrolled" style={{ width: 600, height: 400 }}>
-  <Column style={{ position: 'absolute', left: 0, top: 0, width: 600, height: state.count * ROW }}>
-    {range(first, end).map(i => <Row key={i} style={{ position: 'absolute', left: 0, top: i * ROW, width: 600, height: ROW }}>…</Row>)}
-  </Column>
-</Scroll>
+const ROW = 40;
+const OVERSCAN = 3;
+
+function VirtualList({ items, scrollY, viewHeight }: Props) {
+  const start = Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN);
+  const count = Math.ceil(viewHeight / ROW) + OVERSCAN * 2;
+  const end = Math.min(items.length, start + count);
+
+  return (
+    <Scroll id="list" height={viewHeight} onScroll="list-scroll">
+      <Column
+        height={items.length * ROW}
+        paddingTop={start * ROW}
+      >
+        {items.slice(start, end).map((item) => (
+          <Row id={`row-${item.id}`} height={ROW} key={item.id}>
+            <Text>{item.title}</Text>
+          </Row>
+        ))}
+      </Column>
+    </Scroll>
+  );
+}
 ```
 
-To jump to a row, set `scrollY` to `index × rowHeight`, clamped to the scroll range. For rows of different heights, cache each row's height from `rect` after it first compiles, and sum the cached heights to place the rows. The complete list in both languages, which the benchmark compares with GPUI's `uniform_list`, is in [bench/src/virtual_list.rs](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/src/virtual_list.rs) and [bench/web/virtual-list.tsx](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/web/virtual-list.tsx).
+### Variable-height rows
+
+When rows wrap text or vary in height, seed a prefix-sum array with estimated heights. After compiling the visible slice, read exact heights back with `surface.rect(rowId)` and incrementally update prefix sums and total content extent.
+
+Complete virtual list benchmarks in both languages live in the repository at [bench/src/virtual_list.rs](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/src/virtual_list.rs) and [bench/web/virtual-list.tsx](https://github.com/QuaDevTeam/QuaUI/tree/main/bench/web/virtual-list.tsx).

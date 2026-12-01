@@ -10,7 +10,7 @@
 <p align="center"><b>Cross-platform UI in pure Rust or TSX with QSS.</b><br>
 Compose a typed surface in logical pixels and render it in the DOM, a scene graph or a native host.</p>
 
-<p align="center"><a href="https://ui.quaengine.com/en/">Live example</a> · <a href="https://ui.quaengine.com/docs/en/rust/">Rust guide</a> · <a href="https://ui.quaengine.com/docs/en/tsx/">TSX guide</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><a href="https://ui.quaengine.com/en/">Live example</a> · <a href="https://ui.quaengine.com/docs/en/rust/">Rust guide</a> · <a href="https://ui.quaengine.com/docs/en/tsx/">TSX guide</a> · <a href="https://ui.quaengine.com/docs/en/api/">API Reference</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 ## Write a menu in Rust
 

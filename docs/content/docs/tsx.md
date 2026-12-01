@@ -1,13 +1,15 @@
 ---
 title: "TSX 与 QSS 入门"
-description: "从本地源码构建 TypeScript 包，配置 JSX，并在 DOM 里挂载第一个可点击的按钮。"
+description: "安装并配置 @quajs/quaui，使用 TSX、类型安全内联样式与 QSS 样式表编写跨平台界面并挂载到 DOM。"
 image: "/brand/quaui.png"
 order: 2
 ---
 
-## 准备依赖
+TSX 路径提供自动 JSX 运行时、编译期类型检查的 `UiStyle` 内联样式、QSS / SCSS 样式表工具，以及可运行在浏览器、Node.js 和嵌入式 JS 引擎中的布局编译器（`@quajs/quaui/runtime`）。完整的组件 Props、子路径导出和属性列表见 [TypeScript / TSX API 参考](/docs/api/tsx) 与 [QSS 样式与属性参考](/docs/api/qss)。
 
-使用 Node.js 22.12 或更高版本与 pnpm 12.3.4。从源码构建发行包。
+## 安装与配置 JSX
+
+环境要求 Node.js 22.12+ 与 pnpm 12.3.4。目前可以从源码构建并打包 `.tgz` 后在项目目录安装：
 
 ```sh
 git clone https://github.com/QuaDevTeam/QuaUI.git
@@ -15,9 +17,10 @@ cd QuaUI
 pnpm install --frozen-lockfile
 pnpm build
 pnpm pack --pack-destination ../packages
+pnpm --dir /你的项目路径 add /绝对路径/packages/quajs-quaui-0.1.0.tgz
 ```
 
-在应用目录用 `pnpm add /绝对路径/packages/quajs-quaui-0.1.0.tgz` 安装刚生成的文件。将以下选项合并进应用的 `tsconfig.json`，源码文件使用 `.tsx` 后缀。
+在应用的 `tsconfig.json` 中启用自动 JSX 运行时：
 
 ```json
 {
@@ -28,78 +31,168 @@ pnpm pack --pack-destination ../packages
 }
 ```
 
-## 挂载按钮
+`@quajs/quaui` 按用途分为几个子入口：`@quajs/quaui` 导出组件与动作辅助函数，`@quajs/quaui/runtime` 提供平台无关的编译器、QSS 解析与界面树查询，`@quajs/quaui/web` 与 `@quajs/quaui/scene` 分别对接 DOM 和场景图，`@quajs/quaui/compiler` 包含构建期格式化、编辑器补全与可选 SCSS 编译。
+
+## 编写并挂载按钮示例
 
 ```tsx
-import { Button, type UiStyle } from '@quajs/quaui'
+import { Button, Column, Text, type UiStyle } from '@quajs/quaui'
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { createDomSurface } from '@quajs/quaui/web'
 
 const primary = {
-  width: 144, height: 44, boxSizing: 'border-box',
-  borderWidth: 1, borderStyle: 'solid',
-  borderColor: '#c47f95', borderRadius: 22,
-  fontFamily: '"Nunito Variable", Arial', fontSize: 16,
-  fontWeight: 750, textAlign: 'center',
-  backgroundColor: '#a34161', color: '#ffffff',
+  width: 144,
+  height: 44,
+  boxSizing: 'border-box',
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: '#c47f95',
+  borderRadius: 22,
+  fontFamily: '"Nunito Variable", Arial',
+  fontSize: 16,
+  fontWeight: 750,
+  textAlign: 'center',
+  backgroundColor: '#a34161',
+  color: '#ffffff',
   ':hover': { backgroundColor: '#85344f' },
   ':active': { backgroundColor: '#69223a' },
   ':focus-visible': { backgroundColor: '#573361' },
   ':disabled': { opacity: 0.45 },
 } satisfies UiStyle
 
-export function mountButton(stage: HTMLElement, advance: () => void) {
-  const tree = <Button id="next" style={primary} onClick="advance">Continue →</Button>
-  const dom = createDomSurface({ container: stage, actions: { advance } })
+export function mountMenu(stage: HTMLElement, advance: () => void) {
+  const tree = (
+    <Column style={{ width: 240, padding: 16, gap: 10 }}>
+      <Text style={{ fontSize: 18, fontWeight: 700, color: '#222222' }}>Paused</Text>
+      <Button id="next" style={primary} onClick="advance">Continue →</Button>
+    </Column>
+  )
+
+  const dom = createDomSurface({
+    container: stage,
+    actions: { advance },
+  })
   dom.update(compileQuiTsxProjection(tree).root)
   return dom.dispose
 }
 ```
 
-容器使用 `position: relative`，至少留出 144 × 44 CSS 像素。点击、Enter 或空格会调用传入的 `advance` 函数。应用状态改变时重新编译并调用 `dom.update`，卸载时调用返回的函数。
+舞台容器 `stage` 需要设置 `position: relative` 并预留足够的 CSS 像素空间。`style` 对象中所有数字均为逻辑像素，用 `satisfies UiStyle` 可以在保留字面量推理的同时校验 CSS 属性名和伪状态键。点击按钮、按回车或空格都会触发 `actions.advance`；状态变更后重新运行 `compileQuiTsxProjection(nextTree)` 并调用 `dom.update(surface.root)`，DOM 后端会按节点 ID 复用已有元素。卸载界面时调用 `dom.dispose()` 清理监听器和资源租约。
 
-## 带参数的动作
+## 动作绑定与传参
 
-从 `@quajs/quaui` 导入 `action` 后可以写 `onClick={action('save', { slot: 2 })}`。在 `actions.save` 函数中通过 `intent.metadata?.slot` 取参数。遮罩的 `onDismiss="close"`、选择器和开关选项的 `intent: "mute"` 也使用同一套动作名。自定义事件和未绑定的动作交给可选的 `onIntent`。
-
-## 接收文字输入
-
-`TextField` 是单行输入框，文字内容由应用持有。传入当前的 `value`，在 `onChange` 动作里更新它，并用 `onSubmit` 处理回车。两个意图都在 `intent.metadata?.value` 中携带编辑后的文字。
+`onClick`、遮罩的 `onDismiss`、表单的 `onChange` / `onSubmit` 以及底层输入 props 都接受 `ActionBinding`（字符串或 `QuiIntent` 对象）：
 
 ```tsx
-const draftField = <TextField id="draft" value={draft} placeholder="What needs to be done?"
-  maxLength={120} onChange="draft" onSubmit="add" style={{
-    width: 280, height: 44, boxSizing: 'border-box', padding: '0 14px',
-    ':focus': { borderColor: '#a34161' },
-  }} />
+import { Button, action, ui } from '@quajs/quaui'
+
+// 无参命名动作
+<Button id="resume" onClick="resume">Continue</Button>
+
+// 附带序列化参数的动作
+<Button id="slot-2" onClick={action('save', { slot: 2, overwrite: true })}>
+  Save Slot 2
+</Button>
+
+// 内置界面导航辅助函数（ui.open / close / back / toggle / confirm / block）
+<Button id="open-settings" onClick={ui.open('settings')}>Settings</Button>
 ```
 
-DOM 后端渲染真正的 `<input>`，光标、选区和输入法组字都由浏览器维护。输入法组字期间按回车只会确认候选，不会提交。每次传入新的界面树都会设置输入框文字；悬停或聚焦引起的重绘则保留应用尚未处理的编辑。请给输入框设置稳定的 `id`。[待办示例](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo) 是一个包含输入、列表、筛选和本地保存的完整应用。
+在 `createDomSurface` 中注册处理函数：
 
-## 定制表单标签
+```ts
+const dom = createDomSurface({
+  container: stage,
+  actions: {
+    resume: () => resumeGame(),
+    save: (intent) => saveSlot(Number(intent.metadata?.slot)),
+    open: (intent) => navigate(String(intent.metadata?.arg0)),
+  },
+  // 未在 actions 中注册的动作或自定义事件会落入 onIntent
+  onIntent: (intent) => console.log('Unhandled intent:', intent),
+})
+```
 
-`Checkbox`、`Radio`、`TextArea`、`Progress` 和 `Label` 与同名 HTML 元素对应，状态由应用持有。它们都是普通的盒子：尺寸、背景、边框、圆角和内边距都来自 `style`，不会出现平台自带的外观。勾选标记、半选横线、单选圆点和进度填充用 `color` 绘制在内容盒中，因此内边距决定它们的大小。`':checked'` 为选中状态换样式，悬停、按下和聚焦样式仍然叠加在其上。
+## 表单与受控控件
+
+所有表单控件的状态由应用持有。DOM 后端会渲染设置了 `appearance: none` 的真实 HTML 表单元素：外观完全由作者样式控制，键盘导航、输入法组字与无障碍语义由浏览器原生处理。
+
+### 文本输入框（`TextField` / `TextArea`）
 
 ```tsx
-const check = {
-  width: 22, height: 22, boxSizing: 'border-box', padding: 5,
-  borderWidth: 2, borderStyle: 'solid', borderColor: '#cdbcc4', borderRadius: 6,
-  backgroundColor: '#ffffff', color: '#ffffff',
+<TextField
+  id="draft"
+  value={state.draft}
+  placeholder="What needs to be done?"
+  maxLength={120}
+  onChange="draft"
+  onSubmit="add"
+  style={{
+    width: 280,
+    height: 44,
+    boxSizing: 'border-box',
+    padding: '0 14px',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: '#cdbcc4',
+    borderRadius: 8,
+    ':focus': { borderColor: '#a34161' },
+  }}
+/>
+```
+
+`onChange` 和 `onSubmit` 都会把最新文本写入 `intent.metadata?.value`。输入法组字（IME composition）期间按回车只会确认候选词，不会误触发 `onSubmit`；悬停或聚焦触发的重绘不会冲掉用户尚未提交的编辑，直到下一次传入新的 `value`。`<TextArea>` 接受除 `onSubmit` 外的全部 `TextField` 属性（回车用于换行）。为输入框指定稳定的 `id`，才能在界面更新间保持焦点和光标位置。
+
+### 复选框、单选框、进度条与标签
+
+`Checkbox`、`Radio`、`Progress` 和 `Label` 均作为普通盒子排版。勾选折线、半选横线、单选圆点和进度填充以 `color` 绘制在内容盒中，调整 `padding` 即可控制标记大小。
+
+```tsx
+const checkStyle = {
+  width: 22,
+  height: 22,
+  boxSizing: 'border-box',
+  padding: 5,
+  borderWidth: 2,
+  borderStyle: 'solid',
+  borderColor: '#cdbcc4',
+  borderRadius: 6,
+  backgroundColor: '#ffffff',
+  color: '#ffffff',
   ':checked': { backgroundColor: '#a34161', borderColor: '#a34161' },
   ':focus-visible': { borderColor: '#573361' },
 } satisfies UiStyle
 
-const remember = <Row style={{ width: 240, height: 24, gap: 8, alignItems: 'center' }}>
-  <Checkbox id="remember" checked={state.remember} onChange="remember" style={check} />
-  <Label for="remember" style={{ width: 200, height: 24, lineHeight: 24 }}>Remember me</Label>
-</Row>
+const remember = (
+  <Row style={{ width: 240, height: 24, gap: 8, alignItems: 'center' }}>
+    <Checkbox id="remember" checked={state.remember} onChange="remember" style={checkStyle} />
+    <Label for="remember" style={{ height: 24, lineHeight: 24 }}>Remember me</Label>
+  </Row>
+)
 ```
 
-激活时会发送 `onChange`，请求的状态在 `intent.metadata?.checked` 中。`indeterminate` 显示横线。`name` 相同的单选按钮组成一组，可用方向键切换。`<Progress value={3} max={4} />` 填充四分之三，省略 `value` 表示进度不确定。`Label` 会激活 `for` 指定的控件、聚焦文字输入框，并为控件提供无障碍名称。`TextArea` 接受除 `onSubmit` 外的全部 `TextField` 属性，因为回车用于换行。QSS 中可以写 `Checkbox:checked { … }`。DOM 后端渲染设置了 `appearance: none` 的真实输入元素，键盘与表单语义来自浏览器。
+`Checkbox` 与 `Radio` 激活后发送 `onChange`，目标布尔状态在 `intent.metadata?.checked`。`Checkbox` 支持 `indeterminate` 显示横线；同 `name` 的 `Radio` 自动组成单选组并支持方向键切换；`<Progress value={3} max={4} />` 填充 75%，省略 `value` 为不确定进度；`<Label for="remember">` 会激活或聚焦目标控件，并自动补充 `aria-label`。
 
-## 按内容确定文字尺寸
+### 复合控件（`Slider` / `Switch` / `Select`）
 
-没有宽度或高度的 `Text`、`Button` 和 `Label` 会在编译时测量。`Column` 把文字拉伸到自身宽度并在此换行；`Row` 先按自然宽度排布每一项，再收缩，但不会窄于最长的单词，与 CSS 弹性布局一致。没有尺寸的行和列随子元素增长，`Scroll` 视口纵向排列子元素，`Box` 则保持子元素的摆放位置。在浏览器中，用 DOM 后端绘制时的字体测量：
+```tsx
+<Select
+  id="quality"
+  selectedIndex={state.qualityIndex}
+  options={[
+    { label: 'Low', intent: action('set-quality', { level: 'low' }) },
+    { label: 'Medium', intent: action('set-quality', { level: 'medium' }) },
+    { label: 'High', intent: action('set-quality', { level: 'high' }) },
+  ]}
+  style={{ width: 180, height: 36 }}
+/>
+```
+
+## 舞台视口与浏览器文字测量
+
+未显式指定宽或高的 `Text`、`Button` 和 `Label` 会在编译期按内容测量尺寸：`Column` 会将文字拉伸至列宽并自动换行，`Row` 先按自然宽度排布子项并在空间不足时收缩（不窄于最长单词）。传入 `viewport: { width, height }` 可让根元素在舞台视口内布局（等价 Rust `compile_in`），`x`、`y` 属性直接按舞台坐标定位并脱离文档流。
+
+在浏览器中使用 `createDomTextMeasure()` 可以按实际加载字体测量文本，并在 Web 字体就绪后编译界面树：
 
 ```tsx
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
@@ -107,40 +200,73 @@ import { createDomSurface, createDomTextMeasure } from '@quajs/quaui/web'
 
 const measureText = createDomTextMeasure()
 await document.fonts.ready
-dom.update(compileQuiTsxProjection(tree, { measureText }).root)
+
+const surface = compileQuiTsxProjection(tree, {
+  viewport: { width: 1280, height: 720 },
+  measureText,
+})
+dom.update(surface.root)
+
+// 卸载页面时释放隐藏测量元素
+// measureText.dispose()
 ```
 
-传入 `viewport: { width, height }` 可在舞台中布局，与 Rust 的 `compile_in` 相同：根元素填满舞台宽度，百分比相对舞台计算。`x`、`y` 属性按舞台坐标放置元素，与 `position: fixed` 相同。请在编译前加载网页字体，或在字体就绪后重新编译。不传 `measureText` 时，编译器使用 `estimateTextSize`，其结果与 Rust 的 `EstimatedText` 完全相同。其他宿主可以传入自己的 `(text, style, maxWidth) => ({ width, height })`。
+省略 `measureText` 时编译器回退到确定性的 `estimateTextSize`（与 Rust `EstimatedText` 一致），非浏览器宿主也可以传入自定义的 `(text, style, maxWidth) => ({ width, height })` 函数。
 
-## 处理按键、指针和滚动
+## 键盘、指针与滚动事件
 
-`onKeyDown`、`onPointerDown`、`onPointerUp`、`onPointerMove`、`onPointerEnter`、`onPointerLeave` 和 `onScroll` 与 `onClick` 一样，接受动作名或 `action(...)`。
+`onKeyDown`、`onPointerDown`、`onPointerUp`、`onPointerMove`、`onPointerEnter`、`onPointerLeave` 和 `onScroll` 可绑定在任意组件上：
 
 ```tsx
 const editor = (
   <Column id="editor" onKeyDown="shortcut">
-    <Box id="canvas" style={{ width: 320, height: 200 }} onPointerDown="stroke" onPointerMove="ink" />
-    <Scroll id="log" style={{ height: 160 }} onScroll="log-scrolled">
-      {lines.map(line => <Text key={line}>{line}</Text>)}
+    <Box
+      id="canvas"
+      style={{ width: 320, height: 200 }}
+      onPointerDown="stroke"
+      onPointerMove="ink"
+    />
+    <Scroll id="log" scrollY={state.scrollY} style={{ height: 160 }} onScroll="log-scrolled">
+      {lines.map((line, i) => <Text key={i}>{line}</Text>)}
     </Scroll>
   </Column>
 )
 ```
 
-意图的 `metadata` 携带事件数据。按键事件包含 `key`、`code`、`shift`、`ctrl`、`alt`、`meta` 和 `repeat`，交给获得焦点、且绑定了按键的最内层节点。指针事件包含相对节点的逻辑像素坐标 `x`、`y` 以及 `button`。滚动事件包含 `scrollX` 和 `scrollY`。DOM 后端会让绑定了 `onKeyDown` 的节点可以获得焦点，禁用的节点不发送任何输入意图。
+宿主会将标准元数据写入 `intent.metadata`：按键事件携带 `key`、`code`、`shift`、`ctrl`、`alt`、`meta` 与 `repeat`，并发送给当前获得焦点且绑定了 `onKeyDown` 的最内层节点（DOM 后端会自动为其设置 `tabIndex = 0`）；指针事件携带相对边框盒左上角的逻辑坐标 `x`、`y` 与按键编号 `button`；滚动事件携带 `scrollX` 与 `scrollY`。禁用的节点与 `pointerEvents: 'none'` 的节点不会发送输入意图。
 
-## 复用样式
+## 共享 QSS 样式表与 SCSS 编译
 
-`style` 可以直接写在组件旁边，也可复用上例的 `primary`。数值长度是逻辑像素。内联样式覆盖匹配的 QSS 声明，当前交互态的内联属性最后生效。传入 `disabled` 会应用 `:disabled` 样式并关闭按钮动作。组件之间共用的选择器规则可以写在 QSS 里。
+除了内联 `style`，你可以用 QSS 样式表按组件名、类名（`class="primary"`）、ID（`#resume`）和伪类跨组件复用样式：
 
 ```ts
-import { analyzeQssSource } from '@quajs/quaui/runtime'
+import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 
-const qss = analyzeQssSource('Button.primary { font-weight: 600; }')
+const qss = analyzeQssSource(`
+  Button.primary {
+    background-color: #a34161;
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 10px;
+  }
+  Button.primary:hover {
+    background-color: #85344f;
+  }
+  Checkbox:checked {
+    background-color: #a34161;
+    border-color: #a34161;
+  }
+`)
+
+if (qss.diagnostics.length > 0) {
+  console.warn(qss.diagnostics)
+}
+
+const surface = compileQuiTsxProjection(tree, { qss })
 ```
 
-将 `class="primary"` 加到按钮，然后调用 `compileQuiTsxProjection(tree, { qss })`。
+同一节点上的样式按以下顺序依次覆盖：匹配的 QSS 样式表规则（按特异性与源码顺序）→ 组件内联 `style` 基础属性 → 组件显式几何 props（`x`、`y`、`width`、`height`）→ 当前激活的交互伪状态样式（`:hover` / `:focus` / `:focus-visible` / `:active` / `:disabled` / `:checked`）。
 
-## 样式与工具
+如果需要在样式表中使用变量、嵌套规则、Mixin 或 `@use`，可安装可选依赖 `sass-embedded`，通过 `@quajs/quaui/compiler` 的 `compileQssScss(scss, { url })` 将 SCSS 展开为 QSS 并自动执行声明诊断；同入口还导出 `formatQssSource`、`getQssCompletions` 和 `getQssHover` 供编辑器工具使用。
 
-`@quajs/quaui/runtime` 提供平台无关的 QSS 解析与布局。可在编译前检查 `qss.diagnostics`，定位超出支持范围的声明。`@quajs/quaui/compiler` 提供构建期检查、格式化和可选的 Sass 支持。查看 [布局与绘制](/docs/layout) 和 [媒体与图层效果](/docs/media)。
+继续阅读：[布局与绘制](/docs/layout)、[媒体与图层效果](/docs/media)，或查阅 [TypeScript / TSX API 参考](/docs/api/tsx) 与 [QSS 样式与属性参考](/docs/api/qss)。

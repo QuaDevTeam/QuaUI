@@ -1,0 +1,349 @@
+---
+title: "Rust API 参考"
+navTitle: "Rust API"
+description: "quaui Rust crate 公开接口参考：prelude、元素构造方法、长度与颜色、Element 与 Styled 修饰符、意图、查询、文字测量与原生渲染。"
+image: "/brand/quaui.png"
+order: 1
+---
+
+`quaui` crate（`0.1.0`）提供纯 Rust 界面构造、Taffy 布局编译、界面树查询以及原生渲染遍历。日常编写界面通常只需导入 `quaui::prelude::*`。
+
+## `quaui::prelude` 导出
+
+```rust
+pub use quaui::author::{
+    audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
+    max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
+    scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
+    GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+    backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+};
+pub use quaui::text::{EstimatedText, TextMeasure, TextSize};
+pub use quaui::{
+    action, Actions, ImageLoading, KeyModifiers, Surface,
+    UiIntentProjection as Intent,
+    UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+    UiSurfaceEvent as Event,
+    UiSurfaceObjectFitProjection as ObjectFit,
+    UiSurfaceResolvedStyle as Paint,
+    UiSurfaceTransitionEasingProjection as Easing,
+    UiSurfaceTransitionPropertyProjection as TransitionProperty,
+};
+```
+
+## 元素构造方法（`quaui::author`）
+
+### 布局与结构容器
+
+| 构造方法 | 产出 `Kind` | 默认布局与说明 |
+| --- | --- | --- |
+| `div()` | `Box` | `Display::Block`，通用块容器 |
+| `panel()` | `Panel` | `Display::Block`，面板容器，DOM 后端默认接收指针事件 |
+| `row()` | `Row` | `Display::Flex` + `FlexDirection::Row` |
+| `column()` | `Column` | `Display::Flex` + `FlexDirection::Column` |
+| `grid()` | `Grid` | `Display::Grid`，配合 `grid_cols` / `grid_template_cols` 使用 |
+| `stack()` | `Stack` | `Display::Grid`，非绝对定位子元素叠放在同一网格单元 |
+| `scroll()` | `Scroll` | `Display::Block` + `Overflow::Scroll`，自动裁剪至内边距盒 |
+| `layer()` | `Layer` | `Display::Block`，始终建立层叠上下文 |
+| `safe_area()` | `SafeArea` | `Display::Block`，自动裁剪至内边距盒 |
+| `spacer()` | `Spacer` | 无绘制空白占位，跳过子树绘制与命中 |
+| `divider()` | `Divider` | 视觉分割线，按普通盒子设置尺寸与背景 |
+| `backdrop()` | `Backdrop` | 遮罩层，使用 `.on_click(...)` 绑定关闭意图 |
+
+### 文本、按钮与媒体
+
+| 构造方法 | 产出 `Kind` | 参数与说明 |
+| --- | --- | --- |
+| `text(value)` | `Text` | 接受 `impl Into<String>`；未设尺寸时编译期测量 |
+| `rich_text(value)` | `RichText` | 接受 `impl Into<String>`；无固有内容尺寸，需显式设宽高 |
+| `label(text)` | `Label` | 接受 `impl Into<String>`；配合 `.for_id(target)` 关联控件 |
+| `button(label)` | `Button` | 接受 `impl Into<String>`；未设 `white_space` 时按单行测量 |
+| `image(asset)` | `Image` | 接受 `impl Into<String>`，默认 `asset_type = "images"` |
+| `audio(source)` | `Audio` | 接受路径字符串或 `UiSurfaceMedia`（`impl MediaSource`） |
+| `video(source)` | `Video` | 接受路径字符串或 `UiSurfaceMedia`（`impl MediaSource`） |
+
+### 表单与复合控件
+
+```rust
+pub fn text_field(value: impl Into<String>) -> Element
+pub fn text_area(value: impl Into<String>) -> Element
+pub fn checkbox(checked: bool) -> Element
+pub fn radio(checked: bool) -> Element
+pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element
+pub fn slider(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
+pub fn switch(selected_index: usize, options: [impl Into<ControlOption>; 2]) -> Element
+pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
+```
+
+| 控件 | 产出 `Kind` / `Control` | 默认行为与部件 ID |
+| --- | --- | --- |
+| `text_field` | `TextField` / `Control::TextField { multiline: false, .. }` | 单行受控输入框 |
+| `text_area` | `TextArea` / `Control::TextField { multiline: true, .. }` | 多行受控文本域 |
+| `checkbox` | `Checkbox` / `Control::Checkbox` | 配合 `.indeterminate(bool)` 与 `.checked(\|s\| ...)` |
+| `radio` | `Radio` / `Control::Radio` | 配合 `.name(group)` 分组与 `.checked(\|s\| ...)` |
+| `progress` | `Progress` / `Control::Progress` | `max <= 0` 或非有限值时回退到 `1.0`；`.indeterminate(true)` 清空 `value` |
+| `slider` | `Box`（命名 `Slider`） / `Control::Range` | 默认部件 ID：`slider-progress`、`slider-thumb`、`slider-value` |
+| `switch` | `Box`（命名 `Switch`） / `Control::Switch` | 索引 `1` 为开启态；默认部件 ID：`switch-track`、`switch-thumb`、`switch-value` |
+| `select` | `Box`（命名 `Select`） / `Control::Select` | 默认部件 ID：`select-value`、`select-chevron` |
+
+`ControlOption`（`UiSurfaceControlOptionProjection`）实现了 `From<(L, I)>`，可直接写 `("Low", "volume-low")` 或 `("Low", action("volume").param("level", 0))`。
+
+## 长度、网格轨道与颜色
+
+| 符号 | 定义 / 签名 | 说明 |
+| --- | --- | --- |
+| `px` | `fn px(value: f32) -> Pixels` | 逻辑像素包装值（`i32`/`u32`/`f32`/`f64` 也可直接传入） |
+| `relative` | `fn relative(fraction: f32) -> DefiniteLength` | 相对包含块比例，`relative(0.5)` 为 `50%` |
+| `auto` | `fn auto() -> Auto` | CSS `auto`，用于尺寸、偏移量与外边距 |
+| `Pixels` / `DefiniteLength` / `Length` / `Margin` / `Auto` | 长度类型族 | 区分仅像素（`gap`）、像素或百分比（`padding`）、含 `auto`（尺寸/偏移/`margin`） |
+| `fr` | `fn fr(weight: impl Into<f64>) -> GridTrack` | 弹性网格轨道比例，如 `fr(1)` 对应 `1fr` |
+| `minmax` | `fn minmax(min: impl Into<MinGridTrack>, max: impl Into<GridTrack>) -> GridTrack` | 有界网格轨道，对应 `minmax(min, max)` |
+| `min_content` / `max_content` | `fn() -> MinContent` / `MaxContent` | CSS 轨道关键字，用于 `GridTrack` 与 `MinGridTrack` |
+| `Color` | `struct Color { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }` | sRGB 直通 Alpha 颜色；实现 `Display` 与 `Into<String>` |
+| `rgb` / `rgba` | `fn rgb(hex: u32) -> Color` / `fn rgba(hex: u32) -> Color` | `rgb(0xa34161)` → `#a34161`；`rgba(0xa3416180)` → `#a3416180` |
+| `white` / `black` / `transparent` | `fn() -> Color` | `#ffffff`、`#000000`、`#00000000` |
+| `Color::alpha` | `fn alpha(self, alpha: f32) -> Self` | 按 `0.0..=1.0` 替换 Alpha 通道 |
+
+## `Element` 结构体与修饰符
+
+```rust
+pub struct Element {
+    pub node: UiSurfaceNodeProjection,
+    pub layout: taffy::Style,
+    pub children: Vec<Element>,
+}
+```
+
+### 标识、树组合与样式类
+
+| 方法 / 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `Element::new` | `fn new(kind: UiSurfaceNodeKind) -> Self` | 按节点类型创建无 ID 元素 |
+| `.id` | `fn id(self, id: impl Into<String>) -> Self` | 设置唯一稳定节点 ID |
+| `.key` | `fn key(self, key: impl Display) -> Self` | 命名为 `"{Kind}:{key}"`（保留 `Slider`/`Switch`/`Select` 前缀） |
+| `.child` | `fn child(self, child: impl IntoElement) -> Self` | 追加单个子元素，或把 `&str`/`String` 自动转为 `text(...)` |
+| `.children` | `fn children<I>(self, children: I) -> Self` | 按迭代顺序批量追加子元素 |
+| `.class` | `fn class(self, class: impl ApplyClass) -> Self` | 应用 `Class`、`&Class` 或 `FnOnce(Element) -> Element` |
+| `.when` | `fn when(self, cond: bool, apply: impl FnOnce(Self) -> Self) -> Self` | 条件为真时应用闭包 |
+| `.when_some` | `fn when_some<T>(self, val: Option<T>, apply: impl FnOnce(Self, T) -> Self) -> Self` | `Some(v)` 时应用闭包 |
+| `class` / `Class::with` | `fn class(apply) -> Class` / `fn with(&self, apply) -> Class` | 将常用修饰封装为 `Arc` 共享类并派生变体 |
+
+### 编译入口
+
+```rust
+impl Element {
+    pub fn compile(self) -> Result<Surface, LayoutError>
+    pub fn compile_in(self, width: impl Into<f64>, height: impl Into<f64>) -> Result<Surface, LayoutError>
+    pub fn compile_with(self, text: &mut impl TextMeasure) -> Result<Surface, LayoutError>
+    pub fn compile_in_with(self, width: impl Into<f64>, height: impl Into<f64>, text: &mut impl TextMeasure) -> Result<Surface, LayoutError>
+}
+```
+
+| 方法 | 视口与根尺寸行为 | 文字测量器 |
+| --- | --- | --- |
+| `.compile` | 按根元素自身像素尺寸布局；未设像素尺寸的轴按内容收缩 | `EstimatedText` |
+| `.compile_in` | 在给定逻辑视口内布局；未设宽时根元素填满视口宽度，百分比相对视口解析 | `EstimatedText` |
+| `.compile_with` | 同 `compile` | 自定义 `&mut impl TextMeasure` |
+| `.compile_in_with` | 同 `compile_in` | 自定义 `&mut impl TextMeasure` |
+
+### 盒模型、弹性与网格布局
+
+| 类别 | 方法签名 | 说明 |
+| --- | --- | --- |
+| 尺寸与宽高比 | `.w(Length)` / `.h(Length)` / `.size(w, h)` / `.w_full()` / `.h_full()` / `.size_full()` | 设置宽高；`*_full` 为 `relative(1.0)` |
+| 尺寸限制与盒模型 | `.min_w(Length)` / `.min_h(Length)` / `.max_w(Length)` / `.max_h(Length)` / `.aspect_ratio(f64)` / `.border_box()` | 最小/最大约束、宽高比与 `BoxSizing::BorderBox` |
+| 内边距 | `.p(DefiniteLength)` / `.px` / `.py` / `.pt` / `.pr` / `.pb` / `.pl` | 支持像素或 `relative(f)`（相对于包含块宽度） |
+| 外边距 | `.m(Length)` / `.mx` / `.my` / `.mt` / `.mr` / `.mb` / `.ml` | 支持像素、负值、`relative(f)` 与 `auto()` |
+| 边框与间距 | `.border(f64)` / `.gap(Pixels)` / `.gap_x(Pixels)` / `.gap_y(Pixels)` | `.border` 同步设置四边布局宽度与实线绘制 |
+| 显示与方向 | `.block()` / `.flex()` / `.grid_display()` / `.flex_row()` / `.flex_col()` / `.flex_row_reverse()` / `.flex_col_reverse()` | 切换布局算法与弹性主轴方向 |
+| 换行与伸缩 | `.flex_nowrap()` / `.flex_wrap()` / `.flex_wrap_reverse()` / `.flex_1()` / `.flex_grow()` / `.grow(f64)` / `.shrink(f64)` / `.flex_auto()` / `.flex_none()` / `.flex_shrink_0()` / `.flex_basis(Length)` | 弹性行折叠与空间分配 |
+| 交叉与主轴对齐 | `.items_{start,center,end,stretch}` / `.self_*` / `.justify_{start,center,end,between,around,evenly}` / `.content_{start,center,end,between,around,evenly,stretch}` / `.justify_items_*` / `.justify_self_*` | Flex 与 Grid 对齐控制 |
+| 网格轨道 | `.grid_cols(u16)` / `.grid_rows(u16)` / `.grid_template_cols(iter)` / `.grid_template_rows(iter)` / `.col_track(GridTrack)` / `.row_track(GridTrack)` / `.grid_auto_cols(GridTrack)` / `.grid_auto_rows(GridTrack)` | 等分或混合轨道定义 |
+| 网格放置与跨格 | `.grid_flow_{row,col,row_dense,col_dense}` / `.col_span(u16)` / `.row_span(u16)` / `.col_start(i16)` / `.col_end(i16)` / `.row_start(i16)` / `.row_end(i16)` / `.grid_col(i16, i16)` / `.grid_row(i16, i16)` | 网格自动放置流与线号/跨度定位 |
+
+### 定位、状态、着色器与语义
+
+| 类别 | 方法签名 | 说明 |
+| --- | --- | --- |
+| 定位与偏移 | `.relative()` / `.absolute()` / `.fixed()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` 为 `.fixed().left(x).top(y)` 的简写 |
+| 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文 |
+| 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换 |
+| 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
+| 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms |
+| 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
+| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
+
+### 表单属性与事件绑定
+
+| 类别 | 方法签名 | 说明 |
+| --- | --- | --- |
+| 文本框属性 | `.placeholder(s)` / `.max_length(u32)` | 仅作用于 `text_field` / `text_area` |
+| 控件属性 | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | 半选/不确定态、单选分组、标签关联、复合部件 ID 与图片加载策略 |
+| 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` | 绑定命名动作或 `Intent` |
+| 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` | 在 `Actions` 表上注册闭包回调 |
+| 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` | 绑定键盘、指针与滚动事件 |
+
+## `Styled` 与 `Transformable`
+
+`Styled` 同时实现于 `Element`、`StateStyle` 和 `Paint`（`UiSurfaceResolvedStyle`）；`Transformable` 实现于 `Element` 与 `StateStyle`。
+
+### 背景、边框与阴影（`Styled`）
+
+| 方法 | 参数 / 签名 | 说明 |
+| --- | --- | --- |
+| `.bg` / `.text_color` / `.opacity` | `bg(impl Into<String>)` / `text_color(...)` / `opacity(f32)` | 背景色、文字/表单标记前景色、`0.0..=1.0` 不透明度 |
+| `.bg_image` / `.bg_gradient` | `bg_image(impl Into<UiSurfaceImageProjection>)` / `bg_gradient(UiSurfaceGradientProjection)` | 背景图或渐变（两者互斥设置） |
+| `.bg_size` / `.bg_position` / `.bg_repeat` | `bg_size(ObjectFit)` / `bg_position(x, y)` / `bg_repeat(BackgroundRepeat)` | 背景图适配、归一化位置与平铺方式 |
+| `.border_color` / `.border_{t,r,b,l}_color` | `impl Into<String>` | 四边统一或单边边框颜色 |
+| `.border_solid` / `.border_dashed` / `.border_none` | `fn(self) -> Self` | 边框线型 |
+| `.rounded` / `.rounded_{tl,tr,br,bl}` | `impl Into<f64>` | 统一或四角独立逻辑像素圆角 |
+| `.border_image` | `UiSurfaceBorderImageProjection` | 九宫格边框图 |
+| `.shadow` / `.shadow_spread` / `.shadow_inset` | `shadow(x, y, blur, color)` / `shadow_spread(f64)` / `shadow_inset()` | 盒阴影与扩展半径、内阴影 |
+| `.text_shadow` | `text_shadow(x, y, blur, color)` | 文字阴影 |
+
+### 排版与滤镜（`Styled`）
+
+| 方法 | 参数 / 取值 | 说明 |
+| --- | --- | --- |
+| `.font_family` | `impl Into<FontFamilyProjection>` | 单字体名或字符串数组/向量回退列表 |
+| `.font_weight` / `.font_{medium,semibold,bold}` | `u16` 或 `500` / `600` / `700` | 字重 |
+| `.italic` / `.not_italic` | `fn(self) -> Self` | 斜体开关 |
+| `.text_size` / `.text_{xs,sm,base,lg,xl,2xl,3xl}` | `f64` 或 `12` / `14` / `16` / `18` / `20` / `24` / `30` | 逻辑像素字号 |
+| `.line_height` / `.letter_spacing` | `impl Into<f64>` | 逻辑像素行高与字距 |
+| `.text_{left,center,right,justify}` | `fn(self) -> Self` | 水平对齐 |
+| `.underline` / `.line_through` / `.no_underline` | `fn(self) -> Self` | 文本装饰线 |
+| `.uppercase` / `.lowercase` / `.capitalize` / `.normal_case` | `fn(self) -> Self` | 英文大小写转换 |
+| `.whitespace_{normal,nowrap,pre,pre_wrap,pre_line}` | `fn(self) -> Self` | 空白折叠与换行策略 |
+| `.truncate` / `.text_ellipsis` / `.text_clip` | `fn(self) -> Self` | `.truncate()` 组合 `Ellipsis` 与 `Nowrap` |
+| `.filter_none` / `.blur` / `.brightness` / `.saturate` / `.contrast` / `.grayscale` / `.sepia` / `.hue_rotate` / `.invert` | `blur` 钳制 `0..=256`，其余系数钳制 `0..=8`（`hue_rotate` 按 `360` 取模） | 多次调用累加到同一 CSS 滤镜 |
+| `.backdrop_blur` | `backdrop_blur(impl Into<f64>)` | 背景毛玻璃模糊半径 |
+| `.object_fit` / `.object_position` | `ObjectFit` / `(x, y)` | `Image` 与 `Video` 内容适配 |
+| `.rotate` | `rotate(impl Into<f64>)` | 绕中心旋转角度（在 `Element` 上自动设 `stacking_context = true`） |
+
+### 变换（`Transformable`）
+
+| 方法 | 参数类型 | 说明 |
+| --- | --- | --- |
+| `.translate` | `translate(x: impl Into<Translate>, y: impl Into<Translate>)` | 接受逻辑像素数字或 `relative(f)` 自身比例 |
+| `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | 围绕变换原点缩放 |
+| `.origin` | `origin(x: f64, y: f64)` | 归一化原点 `(0.0..=1.0, 0.0..=1.0)`，默认 `(0.5, 0.5)` |
+
+## 意图与动作表（`quaui::intent` / `quaui::surface`）
+
+```rust
+pub struct KeyModifiers {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+pub enum UiSurfaceEvent {
+    KeyDown, PointerDown, PointerUp, PointerMove, PointerEnter, PointerLeave, Scroll,
+}
+```
+
+| 符号 / 方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `action` | `fn action(name: impl Into<String>) -> UiIntentProjection` | 创建 `event: "ui/intent"` 的命名动作 |
+| `Intent::new` | `fn new(action: impl Into<String>) -> Self` | 等价 `action(name)` |
+| `Intent::param` | `fn param(self, key: impl Into<String>, value: impl Into<Value>) -> Self` | 写入 JSON 标量参数 |
+| `Intent::with_metadata` | `fn with_metadata(self, key: impl Into<String>, value: Value) -> Self` | 写入任意 `serde_json::Value` |
+| `Intent::with_key` | `fn with_key(self, key: &str, code: &str, modifiers: KeyModifiers, repeat: bool) -> Self` | 宿主写入键盘事件元数据 |
+| `Intent::with_pointer` | `fn with_pointer(self, x: f64, y: f64, button: u8) -> Self` | 宿主写入指针坐标与按键 |
+| `Intent::with_scroll` | `fn with_scroll(self, x: f64, y: f64) -> Self` | 宿主写入滚动偏移 |
+| `Intent::value` | `fn value(&self) -> Option<&str>` | 读取 `metadata["value"]` |
+| `Intent::key` / `Intent::key_code` | `fn(&self) -> Option<&str>` | 读取 `metadata["key"]` / `metadata["code"]` |
+| `Intent::modifiers` | `fn modifiers(&self) -> KeyModifiers` | 读取修饰键布尔标志 |
+| `Intent::pointer` | `fn pointer(&self) -> Option<(f64, f64)>` | 读取 `(x, y)` |
+| `Intent::scroll_offset` | `fn scroll_offset(&self) -> Option<(f64, f64)>` | 读取 `(scrollX, scrollY)` |
+| `Actions::new` | `fn new() -> Self` | 创建动作回调表 |
+| `Actions::bind` | `fn bind(&mut self, name: impl Into<String>, handler: impl FnMut(&Intent) + 'a) -> Intent` | 注册或覆盖回调并返回绑定意图 |
+| `Actions::unbind` | `fn unbind(&mut self, name: &str) -> bool` | 释放已注册回调 |
+| `Actions::dispatch` | `fn dispatch(&mut self, intent: &Intent) -> bool` | 分发 `ui/intent`，命中执行一次并返回 `true` |
+
+## 界面树查询（`quaui::query` / `Surface`）
+
+| 方法 / 类型 | 签名 | 说明 |
+| --- | --- | --- |
+| `Surface::paint` | `fn paint(&self, host: &mut impl NativePaintHost)` | 从舞台原点 `(0, 0)` 遍历并绘制 |
+| `Surface::node` | `fn node(&self, id: &str) -> Option<&UiSurfaceNodeProjection>` | 文档顺序查找首个匹配节点 |
+| `Surface::rect` | `fn rect(&self, id: &str) -> Option<UiSurfaceNodeRect>` | 布局边框盒（不受滚动偏移影响） |
+| `Surface::client_rect` | `fn client_rect(&self, id: &str) -> Option<UiSurfaceNodeRect>` | 扣除祖先 `Scroll` 偏移后的舞台坐标盒 |
+| `Surface::set_scroll_offset` | `fn set_scroll_offset(&mut self, id: &str, x: f64, y: f64) -> bool` | 同步 `Scroll` 节点的本地偏移，供后续查询使用 |
+| `Surface::scroll_metrics` | `fn scroll_metrics(&self, id: &str) -> Option<ScrollMetrics>` | 返回 `scroll_x`、`scroll_y`、`viewport`、`content_width`、`content_height`、`max_scroll_x`、`max_scroll_y` |
+| `ScrollMetrics::of` | `fn of(node: &UiSurfaceNodeProjection) -> Option<Self>` | 直接从已有 `Scroll` 节点计算滚动指标 |
+| `Surface::scroll_into_view` | `fn scroll_into_view(&self, scroll: &str, target: &str, how: ScrollAlign) -> Option<(f64, f64)>` | 计算钳制后的目标偏移；`ScrollAlign` 支持 `Nearest`、`Start`、`Center`、`End` |
+| `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | 按层叠顺序与裁剪规则返回点 `(x, y)` 命中的最顶层可见节点 |
+| `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | 返回 `Added`、`Removed`、`Resized`、`Moved` 变化列表 |
+
+## 文字测量（`quaui::text`）
+
+```rust
+pub struct TextSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+pub trait TextMeasure {
+    fn measure(&mut self, text: &str, style: &Paint, max_width: Option<f64>) -> TextSize;
+}
+```
+
+| 符号 | 定义 / 签名 | 说明 |
+| --- | --- | --- |
+| `DEFAULT_FONT_SIZE` | `pub const DEFAULT_FONT_SIZE: f64 = 24.0` | 未指定字号时的默认逻辑像素字号 |
+| `NORMAL_LINE_HEIGHT` | `pub const NORMAL_LINE_HEIGHT: f64 = 1.2` | `line-height: normal` 相对字号的倍率 |
+| `TextMeasure` | 已为 `FnMut(&str, &Paint, Option<f64>) -> TextSize` 自动实现 | 自定义字体测量接口，结果在布局前对齐到 `1/64` 逻辑像素 |
+| `EstimatedText` | `pub struct EstimatedText;` | 默认字体无关估算器（与 TSX `estimateTextSize` 一致） |
+| `estimate` | `pub fn estimate(text: &str, style: &Paint, max_width: Option<f64>) -> TextSize` | `EstimatedText` 背后的纯函数 |
+
+## 原生渲染与着色器管线
+
+### `quaui::renderer`
+
+```rust
+pub trait NativePaintHost {
+    type Clip;
+    type Mark;
+
+    fn viewport(&self) -> Option<UiSurfaceNodeRect> { None }
+    fn accepts(&self, _node: &UiSurfaceNodeProjection, _offset: Offset) -> bool { true }
+    fn clip(&self, bounds: UiSurfaceNodeRect) -> Self::Clip;
+    fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) -> Self::Mark;
+    fn finish(&mut self, _entry: &PaintNode<'_, Self::Clip>, _mark: Self::Mark) {}
+}
+```
+
+| 符号 | 签名 / 字段 | 说明 |
+| --- | --- | --- |
+| `Offset` | `struct Offset { pub x: f64, pub y: f64 }` | 提供 `rect(self, rect) -> UiSurfaceNodeRect` 偏移辅助 |
+| `PaintNode<'a, C>` | `node`、`image`、`offset`、`span: PaintSpan`、`clips: &'a [C]`、`provenance` | 传给 `NativePaintHost::paint` / `finish`；提供 `paints_box(&self) -> bool` |
+| `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | 带起始偏移遍历整棵树（每次调用重新计算层叠顺序） |
+| `PreparedSurface` | `new`、`with_ink`、`surface`、`into_surface`、`scroll_offset`、`set_scroll_offset`、`paint`、`paint_visible` | 预处理层叠序号与子树边界 `Ink`，供视口裁剪与高频重绘复用 |
+| `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`、常量 `EMPTY` / `UNBOUNDED` / `INK_MARGIN = 4.0` | 方法：`rect`、`union`、`intersect`、`overlaps`、`outset` |
+
+### `quaui::paint`、`quaui::stacking` 与 `quaui::shader_pipeline`
+
+```rust
+pub enum Indicator {
+    Check { points: [(f64, f64); 3], stroke_width: f64 },
+    Dash(UiSurfaceNodeRect),
+    Dot(UiSurfaceNodeRect),
+    Fill { rect: UiSurfaceNodeRect, radius: f64 },
+}
+
+pub enum ShaderKind {
+    Layer,
+    LayerWithRoundedClips(u32),
+    Transition,
+}
+```
+
+| 模块 | 公开符号 | 说明 |
+| --- | --- | --- |
+| `quaui::paint` | `indicator(node, bounds, style) -> Option<Indicator>` | 计算复选框、单选框与进度条标记在舞台坐标下的几何 |
+| `quaui::paint` | `CHECK_MARK_POINTS`、`MARK_STROKE`、`MAX_NATIVE_UI_STYLE_LOGICAL_VALUE` | 标记比例常量与安全逻辑值上限（`1_000_000.0`） |
+| `quaui::paint` | `is_safe_native_ui_style_logical_value`、`resolve_image_filter`、`resolve_border_radius`、`resolve_corner_radii`、`resolve_rotate_deg`、`resolve_border_width`、`resolve_font_size`、`resolve_letter_spacing`、`resolve_line_height`、`resolve_positive_number` | 过滤非有限或越界值的样式数值解析器 |
+| `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`、`PaintOrder::new(root)`、`span(&self, id)` | 全树 CSS 层叠排序与子树区间 |
+| `quaui::shader_pipeline` | `compile(device, layout, format, sample_count, kind, source)`、`LayerShader`（位于根模块） | 需启用 `wgpu` feature；编译离屏图层或转场 WGSL 管线 |

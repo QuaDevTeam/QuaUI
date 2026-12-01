@@ -3,8 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { deepStrictEqual } from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { createDomSurface } from '@quajs/quaui/web';
+import { Window } from 'happy-dom';
 import ts from 'typescript';
 import { codeToHtml } from 'shiki';
+import { build } from 'vite';
 
 const docs = new URL('../', import.meta.url);
 const output = new URL('.generated/', docs);
@@ -31,15 +34,38 @@ deepStrictEqual(
   'Rust and TSX must render the same homepage example'
 );
 
-const examples = {};
+const sources = {};
 for (const [lang, source, surface] of [
   ['rust', rust.split('\nfn main()')[0], rustSurface],
   ['tsx', tsx, tsxSurface]
 ]) {
   if (!surface.root) throw new Error(`The ${lang} example produced an empty surface`);
-  const html = await codeToHtml(source.trim(), {
+  sources[lang] = await codeToHtml(source.trim(), {
     lang, themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false
   });
-  examples[lang] = { root: surface.root, html };
 }
-await writeFile(new URL('examples.json', output), JSON.stringify(examples));
+
+// Paint the first frame with the same renderer that handles live interactions.
+const window = new Window();
+const container = window.document.createElement('div');
+const preview = createDomSurface({ container });
+const { root } = rustSurface;
+preview.update(root);
+const button = container.querySelector('button');
+button.disabled = true;
+button.style.cursor = 'default';
+await writeFile(new URL('examples.json', output), JSON.stringify({
+  sources, preview: container.innerHTML, bounds: root.bounds, radius: root.style.borderRadius
+}));
+preview.dispose();
+await window.happyDOM.close();
+
+await writeFile(new URL('example-roots.json', output), JSON.stringify({ rust: root, tsx: tsxSurface.root }));
+// The preview can start even while the documentation app is still loading.
+await build({
+  configFile: false, publicDir: false, logLevel: 'warn',
+  build: {
+    outDir: fileURLToPath(output), emptyOutDir: false,
+    lib: { entry: fileURLToPath(new URL('src/lib/example-preview.ts', docs)), formats: ['es'], fileName: () => 'preview.js' }
+  }
+});

@@ -1,0 +1,152 @@
+---
+title: "界面树与事件契约"
+navTitle: "界面树契约"
+description: "Rust 与 TypeScript 共享的 Surface 数据结构、控件描述符、事件元数据键名、包来源与 WGSL 着色器绑定契约。"
+image: "/brand/quaui.png"
+order: 4
+---
+
+无论界面由 Rust 构造还是从 TSX 与 QSS 编译，最终都收敛为同一份强类型、可 JSON 序列化（`camelCase`）的界面树结构。本页列出 Rust `quaui` 与 TypeScript `@quajs/quaui` 之间的字段对应关系和宿主接口契约。
+
+## `Surface` / `NativeUiSurfaceProjection`
+
+```json
+{
+  "root": {
+    "id": "next",
+    "kind": "Button",
+    "visible": true,
+    "bounds": { "x": 0, "y": 0, "width": 144, "height": 44 },
+    "text": "Continue →",
+    "intent": { "event": "ui/intent", "action": "advance" },
+    "style": { "backgroundColor": "#a34161", "color": "#ffffff" }
+  }
+}
+```
+
+`root` 为可选字段；空界面树不含 `root`，绘制时不产生任何宿主调用。
+
+## 节点结构（`UiSurfaceNodeProjection`）
+
+| JSON / TS 字段 | Rust 字段 | 类型 | 默认值与省略规则 |
+| --- | --- | --- | --- |
+| `id` | `id` | `string` | 必填，同一棵树内唯一 |
+| `kind` | `kind` | `UiSurfaceNodeKind` | 默认 `"Box"`；可选 25 种原生节点类型（`Slider` / `Switch` / `Select` 投影为 `"Box"`） |
+| `visible` | `visible` | `boolean` | 默认 `true` |
+| `clipChildren` | `clip_children` | `boolean` | 默认 `false`；`Scroll` 与 `SafeArea` 总是裁剪后代 |
+| `bounds` | `bounds` | `{ x, y, width, height }` | 舞台逻辑像素坐标中的边框盒 |
+| `zIndex` | `z_index` | `number`（`i32`） | 默认 `0` |
+| `stackingContext` | `stacking_context` | `boolean` | 默认 `false`；显式 `z-index: 0` 或任意变换设为 `true` |
+| `opacity` | `opacity` | `number`（`f32`） | 默认 `1.0`；有效不透明度为 `node.opacity * style.opacity` |
+| `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number`（`f64`） | 默认 `0.0` |
+| `text` | `text` | `string?` | 文本内容，空字符串省略 |
+| `image` | `image` | `{ assetType, assetName }?` | 图片资源请求，`assetType` 默认 `"images"` |
+| `imageLoading` | `image_loading` | `ImageLoading?` | 前景图片加载策略，可选 `"lazy"` 或 `"eager"`（默认） |
+| `audio` | `audio` | `UiSurfaceMedia?` | 音频播放请求 |
+| `video` | `video` | `UiSurfaceMedia?` | 视频播放请求（含可选 `objectFit`） |
+| `intent` | `intent` | `UiIntentProjection?` | 点击/激活意图 |
+| `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针与滚动意图槽位 |
+| `labelFor` | `label_for` | `string?` | `Label` 关联的目标节点 ID |
+| `control` | `control` | `UiSurfaceControlProjection?` | 表单与复合控件描述符 |
+| `role` | `role` | `string?` | 语义角色元数据 |
+| `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | 无障碍属性 |
+| `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
+| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | 交互伪态继承基础字段后的样式与变换边界 |
+| `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | 状态过渡列表 |
+| `shaders` | `shaders` | `LayerShader[]` | 子树 WGSL 着色器列表 |
+| `provenance` | `provenance` | `PackageProvenance` | 资源包来源，未设置时沿祖先链继承 |
+| `children` | `children` | `UiSurfaceNodeProjection[]` | 文档顺序子节点列表 |
+
+### 节点几何与文本辅助方法
+
+| Rust 方法 | 返回类型 | 说明 |
+| --- | --- | --- |
+| `padding_box()` | `UiSurfaceNodeRect` | 边框盒扣除边框宽度（`border_style == None` 时边框宽为 `0`） |
+| `content_box()` | `UiSurfaceNodeRect` | 内边距盒再扣除 `style.padding` |
+| `painted_text()` | `Option<(&str, bool)>` | 返回待绘制文本及是否为占位符（`true` 表示空输入框的 `placeholder`） |
+
+## 控件描述符（`UiSurfaceControlProjection`）
+
+按 `"kind"` 字段区分（`camelCase`）：
+
+| `kind` | 字段 | 宿主上报意图规则 |
+| --- | --- | --- |
+| `"textField"` | `value`, `placeholder?`, `maxLength?`, `multiline?`, `change?`, `submit?` | 编辑发 `change`，非多行输入框非 IME 回车发 `submit`，均带 `metadata.value: string` |
+| `"checkbox"` | `checked`, `indeterminate?`, `change?` | 激活发 `change`，附带 `metadata.checked: !checked` |
+| `"radio"` | `checked`, `name?`, `change?` | 选中未选中的单选框发 `change`，附带 `metadata.checked: true`；已选中不重复发送 |
+| `"progress"` | `value?`, `max` | 仅展示，`max` 默认 `1.0`；省略 `value` 为不确定进度 |
+| `"range"` | `options`, `parts: { progress, thumb, thumbHalo?, value }`, `selectedIndex` | 选中档位 `i` 时发送 `options[i].intent` |
+| `"switch"` | `options`（2 项）, `parts: { track, thumb, value }`, `selectedIndex` | 切换时发送另一项的 `intent`（索引 `1` 为开启） |
+| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | 选中选项 `i` 时发送 `options[i].intent` |
+
+## 意图与事件元数据
+
+```json
+{
+  "event": "ui/intent",
+  "action": "save",
+  "choiceId": null,
+  "metadata": { "slot": 2 }
+}
+```
+
+保留字段 `action`、`choiceId` 与 `elementId` 供原生桥接层路由使用，自定义参数请避免在 `metadata` 中复用这三个键名。
+
+| 触发来源 | 节点字段 | 宿主写入的 `metadata` 键名与类型 |
+| --- | --- | --- |
+| 文本编辑 / 提交 | `control.change` / `control.submit` | `value: string` |
+| 复选框 / 单选框切换 | `control.change` | `checked: boolean` |
+| 键盘按下 | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
+| 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（相对边框盒的逻辑像素）, `button: number`（`0` 为主按键） |
+| 视口滚动 | `events.scroll` | `scrollX: number`, `scrollY: number` |
+| `ui.*` 导航辅助 | `intent` | `arg0: string`（目标名称） |
+
+## 媒体与包来源
+
+### `UiSurfaceMedia`
+
+```json
+{
+  "assetType": "video",
+  "assetName": "media/intro.mp4",
+  "autoplay": true,
+  "looped": true,
+  "muted": true,
+  "volume": 0.5,
+  "playbackRate": 1.5,
+  "objectFit": "contain"
+}
+```
+
+`volume` 合法范围为 `0.0..=1.0`；`playbackRate` 合法范围为 `(0, 16]`，等于 `1` 时 TSX 编译器省略该字段。
+
+### `PackageProvenance`
+
+```json
+{
+  "contentPackageId": "story-core",
+  "requiredRuntimePackages": ["ui-theme-sakura"]
+}
+```
+
+合法包 ID（由 `is_safe_native_package_id` 校验）只能包含 ASCII 字母、数字和 `.`、`-`、`_`，首尾必须是 ASCII 字母或数字，且不得包含 `..`、`/`、`\`、`?`、`#` 或控制字符。
+
+## WGSL 着色器绑定
+
+```json
+{
+  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }",
+  "progress": 0.5,
+  "params": [1.0, 0.0, 0.0, 0.0]
+}
+```
+
+`quaui::shader_pipeline::compile` 生成的管线使用如下绑定与混合模式：
+
+| 绑定槽位 | 类型与用途 |
+| --- | --- |
+| `@group(0) @binding(0)` | `toTexture: texture_2d<f32>`，离屏预乘 Alpha 输入图层 |
+| `@group(0) @binding(1)` | `uniforms: TransitionUniforms`：`timing: vec4<f32>`（`timing.x` 注入为钳制后的 `progress`）、`params: vec4<f32>`、`viewport: vec4<f32>`（物理像素 `[x, y, width, height]`） |
+| `clips` 扩展字段 | 仅 `ShaderKind::LayerWithRoundedClips(N)` 追加 `clips: array<vec4<f32>, 2 * N>`：偶数项为物理裁剪框 `[x, y, w, h]`，奇数项为四角圆角 `[TL, TR, BR, BL]` |
+| `@group(0) @binding(2)` | 仅 `ShaderKind::Transition` 绑定 `fromTexture: texture_2d<f32>`（转场离场纹理） |
+| 输出混合状态 | `Layer` 与 `LayerWithRoundedClips` 使用 `PREMULTIPLIED_ALPHA_BLENDING`；`Transition` 直接覆盖写入目标 |
