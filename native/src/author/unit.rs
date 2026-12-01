@@ -1,6 +1,9 @@
 //! Lengths and colors accepted by the authoring modifiers.
 use std::fmt;
-use taffy::prelude::{Dimension, LengthPercentage, LengthPercentageAuto};
+use taffy::prelude::{
+    Dimension, LengthPercentage, LengthPercentageAuto, MaxTrackSizingFunction,
+    MinTrackSizingFunction, TrackSizingFunction,
+};
 
 /// A pixel or percentage length. Plain numbers are logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,6 +166,136 @@ impl From<Length> for Dimension {
         }
     }
 }
+
+impl From<Margin> for Length {
+    fn from(value: Margin) -> Self {
+        match value {
+            Margin::Px(px) => Self::Definite(DefiniteLength::Px(px)),
+            Margin::Auto => Self::Auto,
+        }
+    }
+}
+
+/// CSS `min-content` track sizing keyword.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MinContent;
+
+/// CSS `max-content` track sizing keyword.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MaxContent;
+
+pub fn min_content() -> MinContent {
+    MinContent
+}
+
+pub fn max_content() -> MaxContent {
+    MaxContent
+}
+
+/// Minimum bound accepted by [`minmax`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MinGridTrack(pub(crate) MinTrackSizingFunction);
+
+/// A CSS Grid track sizing definition (`px`, `relative`, `fr`, `auto`, `min_content`, `max_content`, `minmax`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridTrack(pub(crate) TrackSizingFunction);
+
+/// Flexible grid track factor, as CSS `1fr` (`fr(1)`).
+pub fn fr(weight: impl Into<f64>) -> GridTrack {
+    GridTrack(taffy::prelude::fr(weight.into() as f32))
+}
+
+/// Bounded grid track `minmax(min, max)`.
+pub fn minmax(min: impl Into<MinGridTrack>, max: impl Into<GridTrack>) -> GridTrack {
+    let min_fn = min.into().0;
+    let max_fn = max.into().0.max_sizing_function();
+    GridTrack(taffy::prelude::minmax(min_fn, max_fn))
+}
+
+macro_rules! grid_track_numbers {
+    ($($ty:ty),+) => {$(
+        impl From<$ty> for MinGridTrack {
+            fn from(value: $ty) -> Self {
+                Self(taffy::prelude::length(value as f32))
+            }
+        }
+        impl From<$ty> for GridTrack {
+            fn from(value: $ty) -> Self {
+                Self(taffy::prelude::length(value as f32))
+            }
+        }
+    )+};
+}
+grid_track_numbers!(i32, u32, f32, f64);
+
+impl From<Pixels> for MinGridTrack {
+    fn from(value: Pixels) -> Self {
+        Self(taffy::prelude::length(value.0))
+    }
+}
+
+impl From<Pixels> for GridTrack {
+    fn from(value: Pixels) -> Self {
+        Self(taffy::prelude::length(value.0))
+    }
+}
+
+impl From<DefiniteLength> for MinGridTrack {
+    fn from(value: DefiniteLength) -> Self {
+        match value {
+            DefiniteLength::Px(px) => Self(taffy::prelude::length(px)),
+            DefiniteLength::Fraction(f) => Self(taffy::prelude::percent(f)),
+        }
+    }
+}
+
+impl From<DefiniteLength> for GridTrack {
+    fn from(value: DefiniteLength) -> Self {
+        match value {
+            DefiniteLength::Px(px) => Self(taffy::prelude::length(px)),
+            DefiniteLength::Fraction(f) => Self(taffy::prelude::percent(f)),
+        }
+    }
+}
+
+impl From<Auto> for MinGridTrack {
+    fn from(_: Auto) -> Self {
+        Self(taffy::prelude::auto())
+    }
+}
+
+impl From<Auto> for GridTrack {
+    fn from(_: Auto) -> Self {
+        Self(taffy::prelude::auto())
+    }
+}
+
+impl From<MinContent> for MinGridTrack {
+    fn from(_: MinContent) -> Self {
+        Self(MinTrackSizingFunction::min_content())
+    }
+}
+
+impl From<MinContent> for GridTrack {
+    fn from(_: MinContent) -> Self {
+        Self(taffy::prelude::min_content())
+    }
+}
+
+impl From<MaxContent> for MinGridTrack {
+    fn from(_: MaxContent) -> Self {
+        Self(MinTrackSizingFunction::max_content())
+    }
+}
+
+impl From<MaxContent> for GridTrack {
+    fn from(_: MaxContent) -> Self {
+        Self(taffy::prelude::max_content())
+    }
+}
+
+/// Unused import guard for `MaxTrackSizingFunction` re-export clarity.
+const _: Option<MaxTrackSizingFunction> = None;
 
 /// An sRGB color with straight alpha. Modifiers also accept any CSS color string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

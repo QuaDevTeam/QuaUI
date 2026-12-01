@@ -197,6 +197,8 @@ export interface NativeUiSurfaceVideoProjection extends NativeUiSurfaceMediaProj
   objectFit?: import('./qss.js').NativeQssObjectFitValue
 }
 
+export type ImageLoading = 'eager' | 'lazy'
+
 export interface NativeUiSurfaceNodeProjection {
   shaders?: readonly import('../../jsx/types.js').LayerShader[]
   audio?: NativeUiSurfaceMediaProjection
@@ -209,6 +211,8 @@ export interface NativeUiSurfaceNodeProjection {
   control?: NativeUiSurfaceControlProjection
   id: string
   image?: NativeQssBackgroundImageValue
+  /** Loading policy for the foreground image. Omission means eager. */
+  imageLoading?: ImageLoading
   intent?: NativeUiSurfaceIntentProjection
   /** Keyboard, pointer and scroll intents beyond activation. */
   events?: NativeUiSurfaceEventsProjection

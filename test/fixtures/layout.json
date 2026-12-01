@@ -1060,6 +1060,393 @@
       ]
     }
   },
+  "flexDirectionReverse": {
+    "root": {
+      "id": "Box:3",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 20
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 90,
+            "y": 0,
+            "width": 30,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 60,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "flexColumnOnBox": {
+    "root": {
+      "id": "Box:3",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 36
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 12
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 18,
+            "width": 100,
+            "height": 18
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "wrapReverseAlignContent": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 80,
+            "width": 60,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 60,
+            "height": 10
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "flexShorthand": {
+    "root": {
+      "id": "Row:4",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 20
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 70,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 70,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:3",
+          "kind": "Box",
+          "bounds": {
+            "x": 110,
+            "y": 0,
+            "width": 90,
+            "height": 20
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "aspectRatioBox": {
+    "root": {
+      "id": "Column:3",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 134
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 160,
+            "height": 90
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 94,
+            "width": 80,
+            "height": 40
+          },
+          "visible": true,
+          "style": {
+            "padding": {
+              "top": 10,
+              "right": 10,
+              "bottom": 10,
+              "left": 10
+            }
+          }
+        }
+      ]
+    }
+  },
+  "negativeMargins": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 20
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 30,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "percentPaddingAndMargin": {
+    "root": {
+      "id": "Box:2",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 60
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 20,
+            "y": 10,
+            "width": 160,
+            "height": 40
+          },
+          "visible": true,
+          "style": {
+            "padding": {
+              "top": 10,
+              "right": 20,
+              "bottom": 10,
+              "left": 20
+            }
+          }
+        }
+      ]
+    }
+  },
+  "translatePercentCenter": {
+    "root": {
+      "id": "Box:2",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 70,
+            "y": 35,
+            "width": 60,
+            "height": 30
+          },
+          "visible": true,
+          "stackingContext": true
+        }
+      ]
+    }
+  },
+  "gridMixedTracksAndSpan": {
+    "root": {
+      "id": "Grid:4",
+      "kind": "Grid",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 46
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 50,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 60,
+            "y": 0,
+            "width": 140,
+            "height": 20
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:3",
+          "kind": "Box",
+          "bounds": {
+            "x": 60,
+            "y": 26,
+            "width": 80,
+            "height": 20
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "gridMinmaxAndDense": {
+    "root": {
+      "id": "Grid:3",
+      "kind": "Grid",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 180,
+        "height": 16
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Box:1",
+          "kind": "Box",
+          "bounds": {
+            "x": 95,
+            "y": 0,
+            "width": 85,
+            "height": 16
+          },
+          "visible": true
+        },
+        {
+          "id": "Box:2",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 85,
+            "height": 16
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
   "viewportFillsWidth": {
     "root": {
       "id": "Column:2",

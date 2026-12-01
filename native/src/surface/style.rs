@@ -67,6 +67,15 @@ pub enum UiSurfaceObjectFitProjection {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum UiSurfaceBackgroundRepeatProjection {
+    NoRepeat,
+    Repeat,
+    RepeatX,
+    RepeatY,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum UiSurfaceBorderStyleProjection {
     None,
     Solid,
@@ -204,6 +213,7 @@ pub enum UiSurfaceTransitionPropertyProjection {
     Color,
     Filter,
     Opacity,
+    Rotate,
     Scale,
     Transform,
     Translate,
@@ -332,6 +342,7 @@ paint_properties! {
     background_gradient: UiSurfaceGradientProjection,
     background_image: UiSurfaceImageProjection,
     background_position: UiSurfaceBackgroundPositionProjection,
+    background_repeat: UiSurfaceBackgroundRepeatProjection,
     background_size: UiSurfaceObjectFitProjection,
     color: String,
     filter: UiSurfaceFilterProjection,

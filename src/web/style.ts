@@ -49,7 +49,7 @@ export function applyQuiStyle(css: CSSStyleDeclaration, style: Style) {
     css.backgroundPosition = `${style.backgroundPosition.x * 100}% ${style.backgroundPosition.y * 100}%`
   if (style.backgroundSize)
     css.backgroundSize = style.backgroundSize === 'fill' ? '100% 100%' : style.backgroundSize === 'none' ? 'auto' : style.backgroundSize
-  css.backgroundRepeat = 'no-repeat'
+  css.backgroundRepeat = style.backgroundRepeat || 'no-repeat'
   css.objectFit = style.objectFit || 'fill'
   if (style.objectPosition)
     css.objectPosition = `${style.objectPosition.x * 100}% ${style.objectPosition.y * 100}%`

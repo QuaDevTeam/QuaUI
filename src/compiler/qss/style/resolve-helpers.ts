@@ -6,6 +6,7 @@ import type {
   NativeQssResolvedNodeStyle,
   NativeQssResolvedStyle,
 } from '../../model/types.js'
+import type { NativeQssUnitContext } from './units.js'
 import {
   parseNativeQssEdgeInsets,
   parseNativeQssGap,
@@ -16,8 +17,10 @@ export function resolveNativeQssEdgeInset(
   current: NativeQssEdgeInsetsValue | undefined,
   edge: keyof NativeQssEdgeInsetsValue,
   value: string,
+  context?: NativeQssUnitContext,
+  parser: (v: string, ctx?: NativeQssUnitContext) => number | undefined = parseNativeQssLogicalNumber,
 ): NativeQssEdgeInsetsValue | undefined {
-  const number = parseNativeQssLogicalNumber(value)
+  const number = parser(value, context)
   if (number === undefined)
     return current
 
@@ -33,8 +36,9 @@ export function resolveNativeQssEdgeInset(
 export function resolveNativeQssInset(
   current: NativeQssResolvedBounds | undefined,
   value: string,
+  context?: NativeQssUnitContext,
 ): NativeQssResolvedBounds | undefined {
-  const insets = parseNativeQssEdgeInsets(value)
+  const insets = parseNativeQssEdgeInsets(value, context)
   if (!insets)
     return current
 
@@ -50,8 +54,9 @@ export function resolveNativeQssInset(
 export function resolveNativeQssGap(
   current: NativeQssResolvedLayout | undefined,
   value: string,
+  context?: NativeQssUnitContext,
 ): NativeQssResolvedLayout | undefined {
-  const gap = parseNativeQssGap(value)
+  const gap = parseNativeQssGap(value, context)
   if (!gap)
     return current
 
@@ -64,8 +69,9 @@ export function resolveNativeQssGap(
 export function resolveNativeQssLayoutMargin(
   current: NativeQssResolvedLayout | undefined,
   value: string,
+  context?: NativeQssUnitContext,
 ): NativeQssResolvedLayout | undefined {
-  const margin = parseNativeQssEdgeInsets(value)
+  const margin = parseNativeQssEdgeInsets(value, context)
   if (!margin)
     return current
 
@@ -79,8 +85,10 @@ export function resolveNativeQssLayoutMarginEdge(
   current: NativeQssResolvedLayout | undefined,
   edge: keyof NativeQssEdgeInsetsValue,
   value: string,
+  context?: NativeQssUnitContext,
+  parser?: (v: string, ctx?: NativeQssUnitContext) => number | undefined,
 ): NativeQssResolvedLayout | undefined {
-  const margin = resolveNativeQssEdgeInset(current?.margin, edge, value)
+  const margin = resolveNativeQssEdgeInset(current?.margin, edge, value, context, parser)
   if (!margin)
     return current
 
@@ -94,8 +102,9 @@ export function resolveNativeQssLayoutGap(
   current: NativeQssResolvedLayout | undefined,
   edge: 'columnGap' | 'rowGap',
   value: string,
+  context?: NativeQssUnitContext,
 ): NativeQssResolvedLayout | undefined {
-  const number = parseNativeQssLogicalNumber(value)
+  const number = parseNativeQssLogicalNumber(value, context)
   if (number === undefined)
     return current
 
@@ -145,12 +154,23 @@ export function pruneUndefinedResolvedNodeStyle(
       maxHeight: limits.maxHeight,
     }
   }
-  if (style.layout?.percent && Object.keys(style.layout.percent).length > 0 && boxSizing !== 'border-box') {
+  if (boxSizing === 'border-box' && (style.layout?.aspectRatio !== undefined || style.layout?.paddingCalc !== undefined)) {
+    style.layout = { ...style.layout, boxSizing: 'border-box' }
+  }
+  const hasPercent = Boolean(style.layout?.percent && Object.keys(style.layout.percent).length > 0)
+  const hasCalc = Boolean(style.layout?.calc && Object.keys(style.layout.calc).length > 0)
+  if ((hasPercent || hasCalc) && boxSizing !== 'border-box') {
     const insets = nativeQssBoxInsets(style.style)
     style.layout = { ...style.layout, percentInset: { x: insets.x, y: insets.y } }
   }
   if (style.layout?.percent && Object.keys(style.layout.percent).length === 0)
     delete style.layout.percent
+  if (style.layout?.calc && Object.keys(style.layout.calc).length === 0)
+    delete style.layout.calc
+  if (style.layout?.paddingCalc && Object.keys(style.layout.paddingCalc).length === 0)
+    delete style.layout.paddingCalc
+  if (style.layout?.marginCalc && Object.keys(style.layout.marginCalc).length === 0)
+    delete style.layout.marginCalc
   if (style.layout?.marginAuto && Object.keys(style.layout.marginAuto).length === 0)
     delete style.layout.marginAuto
 

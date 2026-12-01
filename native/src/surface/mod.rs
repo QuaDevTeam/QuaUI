@@ -10,15 +10,16 @@ pub use control::{
 };
 pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
 pub use node::{
-    UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind,
-    UiSurfaceNodeProjection, UiSurfaceNodeRect, UiSurfaceNodeStateProjection,
+    ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceMedia,
+    UiSurfaceNodeKind, UiSurfaceNodeProjection, UiSurfaceNodeRect, UiSurfaceNodeStateProjection,
     UiSurfacePseudoStateProjection,
 };
 pub use style::{
     UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection,
-    UiSurfaceBorderImageProjection, UiSurfaceBorderStyleProjection, UiSurfaceEdgeInsetsProjection,
-    UiSurfaceFilterProjection, UiSurfaceFontStyleProjection, UiSurfaceGradientKindProjection,
-    UiSurfaceGradientProjection, UiSurfaceGradientStopProjection, UiSurfaceObjectFitProjection,
+    UiSurfaceBackgroundRepeatProjection, UiSurfaceBorderImageProjection,
+    UiSurfaceBorderStyleProjection, UiSurfaceEdgeInsetsProjection, UiSurfaceFilterProjection,
+    UiSurfaceFontStyleProjection, UiSurfaceGradientKindProjection, UiSurfaceGradientProjection,
+    UiSurfaceGradientStopProjection, UiSurfaceObjectFitProjection,
     UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceShadowProjection,
     UiSurfaceTextAlignProjection, UiSurfaceTextDecorationProjection,
     UiSurfaceTextOverflowProjection, UiSurfaceTextTransformProjection,

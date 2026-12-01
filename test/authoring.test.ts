@@ -26,6 +26,22 @@ describe('shared authoring contract', () => {
     expect(root.children![4].children![0].id).toBe('Box:2')
     expect(root.id).toBe('Column:4')
   })
+
+  it('keeps the document and JSX image loading hints separate from package identity', () => {
+    const point = { line: 0, character: 0 }, range = { start: point, end: point }
+    const prop = (name: string, value: string) => ({ name, value: JSON.stringify(value), range, nameRange: range, valueRange: range })
+    for (const loading of ['lazy', 'eager', 'LAZY', 'invalid']) {
+      const tree: NativeQuiAstNode = { name: 'Image', kind: 'component', children: [], actions: [], classes: [], range, nameRange: range,
+        props: [prop('src', 'cover.png'), prop('loading', loading)] }
+      const doc: NativeQuiDocument = { kind: 'qui', tree: [tree], actions: [], diagnostics: [], imports: [], props: [], source: '', nodes: [] }
+      const legacy = compileNativeUiSurfaceProjection(doc).root!
+      const surface = compileQuiTsxProjection(jsx('img', { src: 'cover.png', loading }))
+      const expected = loading === 'invalid' ? undefined : loading.toLowerCase()
+      expect([legacy.imageLoading, surface.root?.imageLoading]).toEqual([expected, expected])
+      expect(legacy.image).toEqual({ assetType: 'images', assetName: 'cover.png' })
+      expect(collectNativeUiSurfaceProjectionRequirements(surface).projectionFields.includes('imageLoading')).toBe(expected !== undefined)
+    }
+  })
 })
 
 it('resolves absolute legacy tree geometry against the same parent padding box', () => {

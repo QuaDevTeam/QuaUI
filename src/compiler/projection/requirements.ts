@@ -20,6 +20,7 @@ const QSS_FEATURE_BY_STYLE_FIELD: Record<keyof NativeQssResolvedStyle, string> =
   backgroundImage: 'background-image',
   backgroundGradient: 'background-image',
   backgroundPosition: 'background-position',
+  backgroundRepeat: 'background-repeat',
   backgroundSize: 'background-size',
   borderColor: 'border-color',
   borderBottomColor: 'border-bottom-color',
@@ -119,6 +120,8 @@ function collectNativeUiSurfaceNodeRequirements(
 
   if (node.image) {
     requirements.projectionFields.add('image')
+    if (node.imageLoading)
+      requirements.projectionFields.add('imageLoading')
     collectAssetKind(node.image, requirements)
   }
   for (const field of ['audio', 'video'] as const) {

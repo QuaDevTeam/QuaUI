@@ -7,6 +7,7 @@ use crate::{
 pub use taffy;
 use taffy::prelude::*;
 use taffy::style::Overflow;
+use taffy::MaybeResolve;
 pub use taffy::TaffyError as LayoutError;
 
 mod builders;
@@ -26,10 +27,11 @@ pub use kinds::{
 };
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;
-pub use transform::{StateStyle, Transform, Transformable};
+pub use transform::{StateStyle, Transform, Transformable, Translate};
 pub use unit::{
-    auto, black, px, relative, rgb, rgba, transparent, white, Auto, Color, DefiniteLength, Length,
-    Margin, Pixels,
+    auto, black, fr, max_content, min_content, minmax, px, relative, rgb, rgba, transparent,
+    white, Auto, Color, DefiniteLength, GridTrack, Length, Margin, MaxContent, MinContent,
+    MinGridTrack, Pixels,
 };
 
 /// A painted node and its CSS box layout. All surface fields (including controls,
@@ -218,12 +220,15 @@ impl Element {
         tree.disable_rounding();
         let mut nodes = Vec::with_capacity(count);
         let mut placements = Vec::with_capacity(count);
-        let root = self.insert(&mut tree, &mut nodes, &mut placements, &mut 0)?;
-        tree.compute_layout_with_measure(root, available, |known, space, _, index, _| {
+        let root = self.insert(&mut tree, &mut nodes, &mut placements, &mut 0, match available.width {
+            AvailableSpace::Definite(w) => Some(w),
+            _ => None,
+        }, false)?;
+        tree.compute_layout_with_measure(root.id, available, |known, space, _, index, _| {
             let node = index.and_then(|index| nodes[*index].as_ref());
             measure_leaf(text, known, space, node)
         })?;
-        Ok(resolve(&tree, &mut nodes, &mut placements, root, 0.0, 0.0)?.into())
+        Ok(resolve(&tree, &mut nodes, &mut placements, &root, 0.0, 0.0)?.into())
     }
 
     fn count(&self) -> usize {
@@ -236,8 +241,86 @@ impl Element {
         nodes: &mut Vec<Option<Node>>,
         placements: &mut Vec<Option<Box<Placement>>>,
         unnamed: &mut usize,
-    ) -> Result<NodeId, taffy::TaffyError> {
+        parent_content_width: Option<f32>,
+        in_block: bool,
+    ) -> Result<InsertedNode, taffy::TaffyError> {
+        // Resolve percentage padding against the containing block's inline width,
+        // including `padding-top` and `padding-bottom` per CSS Box Model §8.4.
+        if let Some(cw) = parent_content_width {
+            let resolve_pad = |lp: &mut LengthPercentage| {
+                let lpa = LengthPercentageAuto::from(*lp);
+                let at_zero = lpa.resolve_to_option(0.0, |_, _| 0.0);
+                let at_one = lpa.resolve_to_option(1.0, |_, _| 0.0);
+                if at_zero != at_one {
+                    if let Some(px) = lpa.resolve_to_option(cw, |_, _| 0.0) {
+                        *lp = LengthPercentage::length(px.max(0.0));
+                    }
+                }
+            };
+            resolve_pad(&mut self.layout.padding.top);
+            resolve_pad(&mut self.layout.padding.right);
+            resolve_pad(&mut self.layout.padding.bottom);
+            resolve_pad(&mut self.layout.padding.left);
+        }
+
+        let paint_insets_x = {
+            let paint = &self.node.style;
+            let p = paint.padding.unwrap_or_default();
+            let lp_px = |lp: LengthPercentage, fb: f64| {
+                let v = LengthPercentageAuto::from(lp)
+                    .resolve_to_option(parent_content_width.unwrap_or(0.0), |_, _| 0.0)
+                    .unwrap_or(0.0);
+                if v == 0.0 && fb != 0.0 { fb as f32 } else { v }
+            };
+            let bdr = if paint.border_style == Some(crate::UiSurfaceBorderStyleProjection::None) {
+                0.0
+            } else {
+                let base = paint.border_width.unwrap_or(if paint.border_style.is_some() { 3.0 } else { 0.0 });
+                let bl = paint.border_left_width.unwrap_or(base) as f32;
+                let br = paint.border_right_width.unwrap_or(base) as f32;
+                lp_px(self.layout.border.left, f64::from(bl)) + lp_px(self.layout.border.right, f64::from(br))
+            };
+            lp_px(self.layout.padding.left, p.left) + lp_px(self.layout.padding.right, p.right) + bdr
+        };
+
+        let own_content_width = if self.layout.size.width != Dimension::auto() {
+            let resolved_w = self
+                .layout
+                .size
+                .width
+                .maybe_resolve(parent_content_width, |_, _| 0.0);
+            resolved_w.map(|w| {
+                if self.layout.box_sizing == BoxSizing::BorderBox {
+                    (w - paint_insets_x).max(0.0)
+                } else {
+                    w
+                }
+            })
+        } else if in_block && self.layout.position == Position::Relative {
+            parent_content_width.map(|cw| {
+                let m = |side: LengthPercentageAuto| {
+                    if side.is_auto() {
+                        0.0
+                    } else {
+                        side.resolve_to_option(cw, |_, _| 0.0).unwrap_or(0.0)
+                    }
+                };
+                (cw - m(self.layout.margin.left) - m(self.layout.margin.right) - paint_insets_x).max(0.0)
+            })
+        } else {
+            None
+        };
+
         let overlay = self.node.kind == Kind::Stack;
+        let child_in_block = self.layout.display == Display::Block;
+        let single_line_flex =
+            self.layout.display == Display::Flex && self.layout.flex_wrap == FlexWrap::NoWrap;
+        let is_column = matches!(
+            self.layout.flex_direction,
+            FlexDirection::Column | FlexDirection::ColumnReverse
+        );
+        let parent_align_items = self.layout.align_items;
+        let mut child_ids = Vec::with_capacity(self.children.len());
         let mut children = Vec::with_capacity(self.children.len());
         for mut child in std::mem::take(&mut self.children) {
             if overlay && child.layout.position != Position::Absolute {
@@ -247,8 +330,51 @@ impl Element {
                 };
                 child.layout.grid_row = cell.clone();
                 child.layout.grid_column = cell;
+            } else if single_line_flex
+                && child.layout.position != Position::Absolute
+                && child.layout.aspect_ratio.is_some()
+                && child.layout.size.width == Dimension::auto()
+                && child.layout.size.height == Dimension::auto()
+                && child
+                    .layout
+                    .align_self
+                    .or(parent_align_items)
+                    .unwrap_or(AlignItems::Stretch)
+                    == AlignItems::Stretch
+            {
+                // CSS Flexbox §9.2 Step 3B / §9.8: in a single-line flex container, a
+                // stretched cross size is definite and drives `aspect-ratio` on the main axis.
+                if is_column
+                    && child.layout.margin.left == LengthPercentageAuto::length(0.0)
+                    && child.layout.margin.right == LengthPercentageAuto::length(0.0)
+                    && (child.layout.box_sizing == BoxSizing::BorderBox
+                        || (child.layout.padding.left == LengthPercentage::length(0.0)
+                            && child.layout.padding.right == LengthPercentage::length(0.0)
+                            && child.node.style.padding.is_none()
+                            && child.node.style.border_width.is_none()
+                            && child.node.style.border_left_width.is_none()
+                            && child.node.style.border_right_width.is_none()
+                            && child.node.style.border_style.is_none()))
+                {
+                    child.layout.size.width = percent(1.0_f32);
+                } else if !is_column
+                    && child.layout.margin.top == LengthPercentageAuto::length(0.0)
+                    && child.layout.margin.bottom == LengthPercentageAuto::length(0.0)
+                    && (child.layout.box_sizing == BoxSizing::BorderBox
+                        || (child.layout.padding.top == LengthPercentage::length(0.0)
+                            && child.layout.padding.bottom == LengthPercentage::length(0.0)
+                            && child.node.style.padding.is_none()
+                            && child.node.style.border_width.is_none()
+                            && child.node.style.border_top_width.is_none()
+                            && child.node.style.border_bottom_width.is_none()
+                            && child.node.style.border_style.is_none()))
+                {
+                    child.layout.size.height = percent(1.0_f32);
+                }
             }
-            children.push(child.insert(tree, nodes, placements, unnamed)?);
+            let inserted = child.insert(tree, nodes, placements, unnamed, own_content_width, child_in_block)?;
+            child_ids.push(inserted.id);
+            children.push(inserted);
         }
         if self.node.id.is_empty() {
             *unnamed += 1;
@@ -330,12 +456,28 @@ impl Element {
             edge(&mut style.border.bottom, border(paint.border_bottom_width));
         }
         // Set paint insets from the layout result, so percentage and asymmetric edges agree.
-        let id = tree.new_with_children(style, &children)?;
-        tree.set_node_context(id, Some(nodes.len()))?;
+        let is_measured_text = child_ids.is_empty()
+            && matches!(self.node.kind.name(), "Text" | "Button" | "Label")
+            && self.node.text.as_deref().is_some_and(|t| !t.is_empty());
+        let id = tree.new_with_children(style, &child_ids)?;
+        let index = nodes.len();
+        if is_measured_text {
+            tree.set_node_context(id, Some(index))?;
+        }
         nodes.push(Some(self.node));
         placements.push(self.placement);
-        Ok(id)
+        Ok(InsertedNode {
+            id,
+            index,
+            children,
+        })
     }
+}
+
+struct InsertedNode {
+    id: NodeId,
+    index: usize,
+    children: Vec<InsertedNode>,
 }
 
 /// The content size of a text, button or label leaf. Other leaves, including
@@ -402,18 +544,15 @@ fn resolve(
     tree: &TaffyTree<usize>,
     nodes: &mut [Option<Node>],
     placements: &mut [Option<Box<Placement>>],
-    id: NodeId,
+    inserted: &InsertedNode,
     x: f64,
     y: f64,
 ) -> Result<Node, taffy::TaffyError> {
-    let layout = *tree.layout(id)?;
-    let index = *tree
-        .get_node_context(id)
-        .expect("each authored node has an index");
-    let mut node = nodes[index]
+    let layout = *tree.layout(inserted.id)?;
+    let mut node = nodes[inserted.index]
         .take()
         .expect("each authored node is resolved once");
-    let placement = placements[index].take().unwrap_or_default();
+    let placement = placements[inserted.index].take().unwrap_or_default();
     // The layout box; a stage position replaces where the parent put it.
     let (x, y) = placement.at.unwrap_or((
         x + f64::from(layout.location.x),
@@ -462,8 +601,8 @@ fn resolve(
     }
     node.bounds = bounds;
     // Children follow the painted box's position, as in TSX.
-    node.children.reserve_exact(tree.child_count(id));
-    for child in tree.children(id)? {
+    node.children.reserve_exact(inserted.children.len());
+    for child in &inserted.children {
         node.children
             .push(resolve(tree, nodes, placements, child, bounds.x, bounds.y)?);
     }

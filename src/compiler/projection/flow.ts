@@ -1,8 +1,20 @@
 // CSS layout for TSX surfaces. Each mode follows the CSS specification as
 // Chromium and Taffy implement it, so a TSX tree resolves the same boxes as
 // the same tree built with the Rust builder (see test/fixtures/layout.tsx).
-import type { NativeQssEdgeInsetsValue, NativeQssResolvedLayout, NativeQssTransformValue } from '../model/qss.js'
+import type {
+  NativeQssAlignContentValue,
+  NativeQssCalcExpr,
+  NativeQssEdgeInsetsValue,
+  NativeQssGridLine,
+  NativeQssGridSpan,
+  NativeQssGridTrack,
+  NativeQssGridTrackBound,
+  NativeQssJustifyContentValue,
+  NativeQssResolvedLayout,
+  NativeQssTransformValue,
+} from '../model/qss.js'
 import type { NativeUiSurfaceRect as Rect } from '../model/surface.js'
+import { evaluateCalcLength } from '../qss/style/units.js'
 import type { NativeUiCompilerSurfaceNodeProjection as Node, NativeUiInsets, NativeUiLayoutConstraint } from './layout.js'
 
 export type FlowMode = 'row' | 'column' | 'block' | 'grid' | 'overlay'
@@ -25,6 +37,8 @@ export interface FlowItem {
   offset: { x: number, y: number }
   /** Percentage flex-basis, resolved against the container's main size. */
   basisPercent?: number
+  /** Mixed calc() flex-basis, resolved against the container's main size. */
+  basisCalc?: NativeQssCalcExpr
   /** The untransformed layout box; `bounds` adds the transform. */
   box: Rect
   transform?: NativeQssTransformValue
@@ -70,15 +84,17 @@ export function clampSize(value: number, min = 0, max = Number.POSITIVE_INFINITY
   return Math.max(min, Math.min(max, value))
 }
 
-/** A transformed rect: scale about the origin, then translate. */
+/** A transformed rect: scale about the origin, then translate (including % of own box). */
 export function transformRect(rect: Rect, transform: NativeQssTransformValue | undefined): Rect {
   if (!transform)
     return rect
   const width = rect.width * transform.scaleX
   const height = rect.height * transform.scaleY
+  const tx = transform.translateX + (transform.translatePercentX ?? 0) * rect.width
+  const ty = transform.translateY + (transform.translatePercentY ?? 0) * rect.height
   return {
-    x: rect.x + transform.translateX + (rect.width - width) * transform.originX,
-    y: rect.y + transform.translateY + (rect.height - height) * transform.originY,
+    x: rect.x + tx + (rect.width - width) * transform.originX,
+    y: rect.y + ty + (rect.height - height) * transform.originY,
     width,
     height,
   }
@@ -234,14 +250,22 @@ function contribution(node: Node): number {
   return m.left + m.right + own
 }
 
+function normalizeAlignKeyword(value: string | undefined): 'flex-start' | 'center' | 'flex-end' | 'stretch' {
+  if (value === 'center')
+    return 'center'
+  if (value === 'flex-end' || value === 'end')
+    return 'flex-end'
+  if (value === 'flex-start' || value === 'start')
+    return 'flex-start'
+  return 'stretch'
+}
+
 // ─── Block ─────────────────────────────────────────────────────────────────
 
 function layoutBlock(container: FlowContainer, children: readonly Node[]): FlowResult {
   const { items, flow } = prepare(container, children)
   const content = contentBox(container)
   const sums = insetSums(container)
-  // An auto width here means the block shrinks to fit (it is a flex or grid
-  // item, or the root); its children then fill that width.
   const width = content.width ?? Math.max(0, ...flow.map(({ child }) => {
     const m = margins(child)
     return m.left + m.right + boxOf(child).width
@@ -249,7 +273,8 @@ function layoutBlock(container: FlowContainer, children: readonly Node[]): FlowR
   for (const entry of flow) {
     const flowItem = item(entry.child)
     const m = margins(entry.child)
-    if (flowItem?.autoWidth) {
+    const hasRatioAndHeight = entry.child.compilerLayout?.aspectRatio !== undefined && !flowItem?.autoHeight
+    if (flowItem?.autoWidth && !hasRatioAndHeight) {
       const limits = flowItem.limits
       entry.child = resize(entry.child, { width: clampSize(width - m.left - m.right, limits.minWidth, limits.maxWidth) })
     }
@@ -337,16 +362,198 @@ function layoutOverlay(container: FlowContainer, children: readonly Node[]): Flo
   }
 }
 
-// ─── Grid (equal tracks) ───────────────────────────────────────────────────
+// ─── Full CSS Grid ─────────────────────────────────────────────────────────
+
+interface PlacedGridItem {
+  flowIdx: number
+  colStart: number
+  colSpan: number
+  rowStart: number
+  rowSpan: number
+}
 
 function layoutGrid(container: FlowContainer, children: readonly Node[]): FlowResult {
   const { items, flow } = prepare(container, children)
   const content = contentBox(container)
   const sums = insetSums(container)
   const layout = container.layout
-  const columns = Math.max(1, layout?.gridColumns ?? 1)
   const columnGap = layout?.columnGap ?? 0
   const rowGap = layout?.rowGap ?? 0
+  const autoFlow = layout?.gridAutoFlow ?? 'row'
+  const columnFlow = autoFlow.startsWith('column')
+  const dense = autoFlow.includes('dense')
+
+  const explicitColTracks: NativeQssGridTrack[] = layout?.gridTemplateColumns
+    ?? (layout?.gridColumns ? Array.from({ length: layout.gridColumns }, (): NativeQssGridTrack => ({ kind: 'fr', value: 1 })) : [])
+  const explicitRowTracks: NativeQssGridTrack[] = layout?.gridTemplateRows
+    ?? (layout?.gridRows ? Array.from({ length: layout.gridRows }, (): NativeQssGridTrack => ({ kind: 'fr', value: 1 })) : [])
+  const autoColTrack: NativeQssGridTrack = layout?.gridAutoColumns ?? { kind: 'auto' }
+  const autoRowTrack: NativeQssGridTrack = layout?.gridAutoRows ?? { kind: 'auto' }
+
+  const explicitCols = explicitColTracks.length
+  const explicitRows = explicitRowTracks.length
+
+  // Resolve definite spans/positions and determine initial grid dimensions.
+  const specs = flow.map(({ child }) => ({
+    col: resolveGridSpanSpec(child.compilerLayout?.gridColumn, explicitCols),
+    row: resolveGridSpanSpec(child.compilerLayout?.gridRow, explicitRows),
+  }))
+
+  let numCols = Math.max(
+    columnFlow ? 0 : 1,
+    explicitCols,
+    ...specs.map(s => (s.col.start !== undefined ? s.col.start + s.col.span : s.col.span)),
+  )
+  let numRows = Math.max(
+    columnFlow ? 1 : 0,
+    explicitRows,
+    ...specs.map(s => (s.row.start !== undefined ? s.row.start + s.row.span : s.row.span)),
+  )
+  if (numCols === 0) numCols = 1
+  if (numRows === 0 && flow.length > 0 && columnFlow) numRows = 1
+
+  const occupied = new Set<string>()
+  const keyOf = (r: number, c: number) => `${r},${c}`
+  const fitsAt = (r: number, c: number, rSpan: number, cSpan: number) => {
+    for (let dr = 0; dr < rSpan; dr++) {
+      for (let dc = 0; dc < cSpan; dc++) {
+        if (occupied.has(keyOf(r + dr, c + dc)))
+          return false
+      }
+    }
+    return true
+  }
+  const markOccupied = (r: number, c: number, rSpan: number, cSpan: number) => {
+    numRows = Math.max(numRows, r + rSpan)
+    numCols = Math.max(numCols, c + cSpan)
+    for (let dr = 0; dr < rSpan; dr++) {
+      for (let dc = 0; dc < cSpan; dc++)
+        occupied.add(keyOf(r + dr, c + dc))
+    }
+  }
+
+  const placed: Array<PlacedGridItem | undefined> = Array.from({ length: flow.length })
+
+  // 1. Place items with both row and column definite.
+  specs.forEach((spec, idx) => {
+    if (spec.col.start !== undefined && spec.row.start !== undefined) {
+      markOccupied(spec.row.start, spec.col.start, spec.row.span, spec.col.span)
+      placed[idx] = { flowIdx: idx, colStart: spec.col.start, colSpan: spec.col.span, rowStart: spec.row.start, rowSpan: spec.row.span }
+    }
+  })
+
+  // 2. Place items locked to the secondary axis (definite row in row flow, definite col in column flow).
+  let cursorPrimary = 0
+  let cursorSecondary = 0
+  specs.forEach((spec, idx) => {
+    if (placed[idx])
+      return
+    if (!columnFlow && spec.row.start !== undefined) {
+      if (dense) cursorSecondary = 0
+      let c = cursorSecondary
+      while (c + spec.col.span > numCols || !fitsAt(spec.row.start, c, spec.row.span, spec.col.span)) {
+        if (c + spec.col.span > numCols) {
+          // If locked row cannot fit within current cols, only grow cols if item span > numCols; otherwise keep scanning? Wait: in row flow, columns are bounded by `numCols`, wait — locked row with auto col CAN create implicit columns at the end of that row!
+          if (!fitsAt(spec.row.start, c, spec.row.span, spec.col.span)) {
+            c += 1
+            continue
+          }
+          break
+        }
+        c += 1
+      }
+      markOccupied(spec.row.start, c, spec.row.span, spec.col.span)
+      placed[idx] = { flowIdx: idx, colStart: c, colSpan: spec.col.span, rowStart: spec.row.start, rowSpan: spec.row.span }
+    }
+    else if (columnFlow && spec.col.start !== undefined) {
+      let r = dense ? 0 : cursorSecondary
+      while (!fitsAt(r, spec.col.start, spec.row.span, spec.col.span))
+        r += 1
+      markOccupied(r, spec.col.start, spec.row.span, spec.col.span)
+      placed[idx] = { flowIdx: idx, colStart: spec.col.start, colSpan: spec.col.span, rowStart: r, rowSpan: spec.row.span }
+    }
+  })
+
+  // 3. Auto-place remaining items.
+  cursorPrimary = 0
+  cursorSecondary = 0
+  specs.forEach((spec, idx) => {
+    if (placed[idx])
+      return
+    if (dense) {
+      cursorPrimary = 0
+      cursorSecondary = 0
+    }
+    if (!columnFlow) {
+      // Row-major auto-placement (bounded by `numCols`).
+      let r = cursorPrimary
+      let c = spec.col.start ?? cursorSecondary
+      if (spec.col.start !== undefined && spec.col.start < cursorSecondary) {
+        r += 1
+      }
+      while (true) {
+        if (spec.col.start !== undefined) {
+          c = spec.col.start
+          if (fitsAt(r, c, spec.row.span, spec.col.span))
+            break
+          r += 1
+        }
+        else {
+          if (c + spec.col.span > numCols) {
+            r += 1
+            c = 0
+            continue
+          }
+          if (fitsAt(r, c, spec.row.span, spec.col.span))
+            break
+          c += 1
+        }
+      }
+      markOccupied(r, c, spec.row.span, spec.col.span)
+      placed[idx] = { flowIdx: idx, colStart: c, colSpan: spec.col.span, rowStart: r, rowSpan: spec.row.span }
+      if (!dense) {
+        cursorPrimary = r
+        cursorSecondary = c + spec.col.span
+      }
+    }
+    else {
+      // Column-major auto-placement (bounded by `numRows`).
+      let c = cursorPrimary
+      let r = spec.row.start ?? cursorSecondary
+      if (spec.row.start !== undefined && spec.row.start < cursorSecondary) {
+        c += 1
+      }
+      while (true) {
+        if (spec.row.start !== undefined) {
+          r = spec.row.start
+          if (fitsAt(r, c, spec.row.span, spec.col.span))
+            break
+          c += 1
+        }
+        else {
+          if (r + spec.row.span > numRows) {
+            c += 1
+            r = 0
+            continue
+          }
+          if (fitsAt(r, c, spec.row.span, spec.col.span))
+            break
+          r += 1
+        }
+      }
+      markOccupied(r, c, spec.row.span, spec.col.span)
+      placed[idx] = { flowIdx: idx, colStart: c, colSpan: spec.col.span, rowStart: r, rowSpan: spec.row.span }
+      if (!dense) {
+        cursorPrimary = c
+        cursorSecondary = r + spec.row.span
+      }
+    }
+  })
+
+  const placedItems = placed.filter((p): p is PlacedGridItem => p !== undefined)
+  const colTracks: NativeQssGridTrack[] = Array.from({ length: numCols }, (_, i) => explicitColTracks[i] ?? autoColTrack)
+  const rowTracks: NativeQssGridTrack[] = Array.from({ length: Math.max(explicitRows, numRows) }, (_, i) => explicitRowTracks[i] ?? autoRowTrack)
+
   const outerWidth = (node: Node) => {
     const m = margins(node)
     return m.left + m.right + boxOf(node).width
@@ -355,76 +562,390 @@ function layoutGrid(container: FlowContainer, children: readonly Node[]): FlowRe
     const m = margins(node)
     return m.top + m.bottom + boxOf(node).height
   }
-  // Equal 1fr columns share the width; without one, each is as wide as the widest item.
-  const columnWidth = content.width !== undefined
-    ? Math.max(0, (content.width - columnGap * (columns - 1)) / columns)
-    : Math.max(0, ...flow.map(({ child }) => outerWidth(child)))
-  const width = content.width ?? columnWidth * columns + columnGap * (columns - 1)
 
-  for (const entry of flow) {
+  // Size columns first!
+  const colSizes = sizeGridTracks(
+    colTracks,
+    placedItems.map((p) => {
+      const child = flow[p.flowIdx].child
+      return {
+        start: p.colStart,
+        span: p.colSpan,
+        minSize: contribution(child),
+        maxSize: outerWidth(child),
+      }
+    }),
+    content.width,
+    columnGap,
+    layout?.justifyContent,
+  )
+
+  const totalColGaps = columnGap * Math.max(0, colSizes.length - 1)
+  const usedColsWidth = colSizes.reduce((s, w) => s + w, 0) + totalColGaps
+  const width = content.width ?? usedColsWidth
+
+  const spanExtent = (sizes: readonly number[], gap: number, start: number, span: number) => {
+    let sum = 0
+    for (let i = start; i < start + span && i < sizes.length; i++)
+      sum += sizes[i]
+    return sum + gap * Math.max(0, span - 1)
+  }
+
+  // Stretch auto-width items to their column cell width before measuring row heights!
+  for (const p of placedItems) {
+    const entry = flow[p.flowIdx]
     const flowItem = item(entry.child)
     const m = margins(entry.child)
-    if (flowItem?.autoWidth)
-      entry.child = resize(entry.child, { width: clampSize(columnWidth - m.left - m.right, flowItem.limits.minWidth, flowItem.limits.maxWidth) })
+    const auto = autoMargins(entry.child)
+    const justifySelf = entry.child.compilerLayout?.justifySelf
+    const effJustify = normalizeAlignKeyword(justifySelf === undefined || justifySelf === 'auto' ? layout?.justifyItems : justifySelf)
+    const cellWidth = spanExtent(colSizes, columnGap, p.colStart, p.colSpan)
+    if (flowItem?.autoWidth && effJustify === 'stretch' && !auto.left && !auto.right) {
+      entry.child = resize(entry.child, {
+        width: clampSize(cellWidth - m.left - m.right, flowItem.limits.minWidth, flowItem.limits.maxWidth),
+      })
+    }
   }
-  const rowCount = Math.max(layout?.gridRows ?? 0, Math.ceil(flow.length / columns))
-  const explicitRows = layout?.gridRows ?? 0
-  const rowHeights = Array.from({ length: rowCount }, (_, row) =>
-    Math.max(0, ...flow.slice(row * columns, row * columns + columns).map(({ child }) => outerHeight(child))))
-  if (explicitRows > 0 && content.height !== undefined) {
-    // Equal 1fr rows share the height left after any implicit auto rows.
-    const implicit = rowHeights.slice(explicitRows).reduce((sum, h) => sum + h, 0)
-    const share = Math.max(0, (content.height - rowGap * (rowCount - 1) - implicit) / explicitRows)
-    for (let row = 0; row < explicitRows; row++)
-      rowHeights[row] = share
-  }
-  else if (explicitRows > 0) {
-    const tallest = Math.max(0, ...rowHeights.slice(0, explicitRows))
-    for (let row = 0; row < explicitRows; row++)
-      rowHeights[row] = tallest
-  }
-  else if (content.height !== undefined && rowCount > 0) {
-    // Auto rows share a definite height's free space (align-content: normal).
-    const free = content.height - rowGap * (rowCount - 1) - rowHeights.reduce((sum, h) => sum + h, 0)
-    if (free > 0)
-      rowHeights.forEach((_, row) => { rowHeights[row] += free / rowCount })
-  }
-  const rowTops: number[] = []
-  let cursor = 0
-  for (const height of rowHeights) {
-    rowTops.push(cursor)
-    cursor += height + rowGap
-  }
-  const used = rowCount > 0 ? cursor - rowGap : 0
 
-  flow.forEach((entry, slot) => {
-    const row = Math.floor(slot / columns)
-    const column = slot % columns
+  // Size rows next!
+  const rowSizes = rowTracks.length === 0
+    ? []
+    : sizeGridTracks(
+        rowTracks,
+        placedItems.map((p) => {
+          const child = flow[p.flowIdx].child
+          const h = outerHeight(child)
+          return {
+            start: p.rowStart,
+            span: p.rowSpan,
+            minSize: h,
+            maxSize: h,
+          }
+        }),
+        content.height,
+        rowGap,
+        layout?.alignContent,
+      )
+
+  // Compute column and row offsets with `justify-content` and `align-content`.
+  const colOffsets = computeTrackOffsets(colSizes, content.width, columnGap, layout?.justifyContent)
+  const rowOffsets = computeTrackOffsets(rowSizes, content.height, rowGap, layout?.alignContent)
+  const usedRowsHeight = rowSizes.length > 0
+    ? rowSizes.reduce((s, h) => s + h, 0) + rowGap * Math.max(0, rowSizes.length - 1)
+    : 0
+
+  for (const p of placedItems) {
+    const entry = flow[p.flowIdx]
     const flowItem = item(entry.child)
     const m = margins(entry.child)
-    const cellHeight = rowHeights[row]
-    const align = entry.child.compilerLayout?.alignSelf
-    const stretch = align === undefined || align === 'auto' || align === 'stretch'
-    if (flowItem?.autoHeight && stretch)
-      entry.child = resize(entry.child, { height: clampSize(cellHeight - m.top - m.bottom, flowItem.limits.minHeight, flowItem.limits.maxHeight) })
+    const auto = autoMargins(entry.child)
+    const cellWidth = spanExtent(colSizes, columnGap, p.colStart, p.colSpan)
+    const cellHeight = spanExtent(rowSizes, rowGap, p.rowStart, p.rowSpan)
+
+    const alignSelf = entry.child.compilerLayout?.alignSelf
+    const effAlign = normalizeAlignKeyword(alignSelf === undefined || alignSelf === 'auto' ? layout?.alignItems : alignSelf)
+    if (flowItem?.autoHeight && effAlign === 'stretch' && !auto.top && !auto.bottom) {
+      entry.child = resize(entry.child, {
+        width: boxOf(entry.child).width,
+        height: clampSize(cellHeight - m.top - m.bottom, flowItem.limits.minHeight, flowItem.limits.maxHeight),
+      })
+    }
+
     const box = boxOf(entry.child)
-    const free = Math.max(0, cellHeight - m.top - m.bottom - box.height)
-    const y = align === 'center' ? free / 2 : align === 'flex-end' ? free : 0
+    const justifySelf = entry.child.compilerLayout?.justifySelf
+    const effJustify = normalizeAlignKeyword(justifySelf === undefined || justifySelf === 'auto' ? layout?.justifyItems : justifySelf)
+
+    const freeX = Math.max(0, cellWidth - m.left - m.right - box.width)
+    const dx = auto.left && auto.right ? freeX / 2
+      : auto.left ? freeX
+        : auto.right ? 0
+          : effJustify === 'center' ? freeX / 2 : effJustify === 'flex-end' ? freeX : 0
+
+    const freeY = Math.max(0, cellHeight - m.top - m.bottom - box.height)
+    const dy = auto.top && auto.bottom ? freeY / 2
+      : auto.top ? freeY
+        : auto.bottom ? 0
+          : effAlign === 'center' ? freeY / 2 : effAlign === 'flex-end' ? freeY : 0
+
     items[entry.index] = placeNode(entry.child, {
-      x: content.x + column * (columnWidth + columnGap) + m.left,
-      y: content.y + rowTops[row] + m.top + y,
+      x: content.x + (colOffsets[p.colStart] ?? 0) + m.left + dx,
+      y: content.y + (rowOffsets[p.rowStart] ?? 0) + m.top + dy,
       width: box.width,
       height: box.height,
     })
-  })
-  const minColumn = Math.max(0, ...flow.map(({ child }) => contribution(child)))
+  }
+
+  const minCols = sizeGridTracks(
+    colTracks,
+    placedItems.map((p) => {
+      const child = flow[p.flowIdx].child
+      const mc = contribution(child)
+      return { start: p.colStart, span: p.colSpan, minSize: mc, maxSize: mc }
+    }),
+    undefined,
+    columnGap,
+    undefined,
+  )
+  const minContentWidth = minCols.reduce((s, w) => s + w, 0) + totalColGaps + sums.x
+
   return {
     children: items,
     width: width + sums.x,
-    height: (content.height ?? used) + sums.y,
-    minContentWidth: minColumn * columns + columnGap * (columns - 1) + sums.x,
-    contentHeight: used + sums.y,
+    height: (content.height ?? usedRowsHeight) + sums.y,
+    minContentWidth,
+    contentHeight: usedRowsHeight + sums.y,
   }
+}
+
+function resolveGridSpanSpec(
+  span: NativeQssGridSpan | undefined,
+  explicitCount: number,
+): { start?: number, span: number } {
+  if (!span)
+    return { span: 1 }
+  const resolveLine = (line: NativeQssGridLine): number | undefined => {
+    if (line.kind !== 'line')
+      return undefined
+    if (line.value > 0)
+      return line.value - 1
+    // Negative line `-1` refers to the end edge of the explicit grid (`explicitCount`).
+    return Math.max(0, explicitCount + 1 + line.value)
+  }
+  const sLine = resolveLine(span.start)
+  const eLine = resolveLine(span.end)
+  const sSpan = span.start.kind === 'span' ? span.start.value : undefined
+  const eSpan = span.end.kind === 'span' ? span.end.value : undefined
+
+  if (sLine !== undefined && eLine !== undefined) {
+    const lo = Math.min(sLine, eLine)
+    const hi = Math.max(sLine, eLine)
+    return { start: lo, span: Math.max(1, hi - lo) }
+  }
+  if (sLine !== undefined) {
+    return { start: sLine, span: eSpan ?? 1 }
+  }
+  if (eLine !== undefined) {
+    const count = sSpan ?? 1
+    return { start: Math.max(0, eLine - count), span: count }
+  }
+  return { span: sSpan ?? eSpan ?? 1 }
+}
+
+function resolveTrackFixedPx(bound: NativeQssGridTrackBound, available: number | undefined): number | undefined {
+  if (bound.kind === 'px')
+    return bound.value
+  if (bound.kind === 'percent')
+    return available === undefined ? undefined : Math.max(0, bound.value * available)
+  if (bound.kind === 'calc')
+    return available === undefined ? undefined : Math.max(0, evaluateCalcLength(bound.expr, available))
+  return undefined
+}
+
+function sizeGridTracks(
+  tracks: readonly NativeQssGridTrack[],
+  placements: ReadonlyArray<{ start: number, span: number, minSize: number, maxSize: number }>,
+  available: number | undefined,
+  gap: number,
+  distributeMode: NativeQssAlignContentValue | NativeQssJustifyContentValue | undefined,
+): number[] {
+  const n = tracks.length
+  if (n === 0)
+    return []
+  const totalGaps = gap * Math.max(0, n - 1)
+  const innerAvailable = available === undefined ? undefined : Math.max(0, available - totalGaps)
+
+  const minBounds = tracks.map<NativeQssGridTrackBound>(t =>
+    t.kind === 'minmax' ? t.min : (t.kind === 'fr' ? { kind: 'auto' } : t))
+  const maxBounds = tracks.map<NativeQssGridTrackBound>(t =>
+    t.kind === 'minmax' ? t.max : t)
+
+  const base = tracks.map((_, i) => resolveTrackFixedPx(minBounds[i], available) ?? 0)
+  const limit = tracks.map((_, i) => {
+    const fixedMax = resolveTrackFixedPx(maxBounds[i], available)
+    return fixedMax !== undefined ? Math.max(base[i], fixedMax) : Number.POSITIVE_INFINITY
+  })
+
+  const isIntrinsicMin = (i: number) => resolveTrackFixedPx(minBounds[i], available) === undefined
+  const isIntrinsicMax = (i: number) => maxBounds[i].kind !== 'fr' && resolveTrackFixedPx(maxBounds[i], available) === undefined
+
+  // 1. Single-span items.
+  for (const p of placements) {
+    if (p.span !== 1 || p.start >= n)
+      continue
+    const i = p.start
+    if (isIntrinsicMin(i)) {
+      if (minBounds[i].kind === 'max-content')
+        base[i] = Math.max(base[i], p.maxSize)
+      else if (maxBounds[i].kind !== 'fr' || available !== undefined)
+        base[i] = Math.max(base[i], p.minSize)
+    }
+    if (isIntrinsicMax(i)) {
+      const target = maxBounds[i].kind === 'min-content' ? p.minSize : p.maxSize
+      limit[i] = limit[i] === Number.POSITIVE_INFINITY ? Math.max(base[i], target) : Math.max(base[i], limit[i], target)
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (maxBounds[i].kind !== 'fr' && limit[i] === Number.POSITIVE_INFINITY)
+      limit[i] = base[i]
+    if (limit[i] < base[i])
+      limit[i] = base[i]
+  }
+
+  // 2. Multi-span items (ascending span).
+  const multi = placements.filter(p => p.span > 1).sort((a, b) => a.span - b.span)
+  for (const p of multi) {
+    const indices: number[] = []
+    for (let i = p.start; i < p.start + p.span && i < n; i++)
+      indices.push(i)
+    if (indices.length === 0)
+      continue
+    const spanGaps = gap * Math.max(0, indices.length - 1)
+    const curBase = indices.reduce((s, i) => s + base[i], 0) + spanGaps
+    if (p.minSize > curBase) {
+      const growable = indices.filter(i => isIntrinsicMin(i) && maxBounds[i].kind !== 'fr')
+      const targets = growable.length > 0 ? growable : indices.filter(isIntrinsicMin)
+      if (targets.length > 0) {
+        const share = (p.minSize - curBase) / targets.length
+        for (const i of targets) {
+          base[i] += share
+          if (limit[i] < base[i]) limit[i] = base[i]
+        }
+      }
+    }
+    const curLimit = indices.reduce((s, i) => s + (limit[i] === Number.POSITIVE_INFINITY ? base[i] : limit[i]), 0) + spanGaps
+    if (p.maxSize > curLimit) {
+      const targets = indices.filter(isIntrinsicMax)
+      if (targets.length > 0) {
+        const share = (p.maxSize - curLimit) / targets.length
+        for (const i of targets)
+          limit[i] = (limit[i] === Number.POSITIVE_INFINITY ? base[i] : limit[i]) + share
+      }
+    }
+  }
+
+  // 3. Maximize non-fr tracks toward `limit`.
+  if (innerAvailable === undefined) {
+    for (let i = 0; i < n; i++) {
+      if (maxBounds[i].kind !== 'fr' && Number.isFinite(limit[i]))
+        base[i] = limit[i]
+    }
+  }
+  else {
+    let free = innerAvailable - base.reduce((s, b) => s + b, 0)
+    const growable = new Set<number>()
+    for (let i = 0; i < n; i++) {
+      if (maxBounds[i].kind !== 'fr' && limit[i] > base[i])
+        growable.add(i)
+    }
+    while (free > 1e-6 && growable.size > 0) {
+      const share = free / growable.size
+      let used = 0
+      for (const i of [...growable]) {
+        const room = limit[i] - base[i]
+        if (room <= share) {
+          base[i] = limit[i]
+          used += room
+          growable.delete(i)
+        }
+        else {
+          base[i] += share
+          used += share
+        }
+      }
+      free -= used
+    }
+  }
+
+  // 4. Expand `fr` tracks.
+  const frIndices: number[] = []
+  for (let i = 0; i < n; i++) {
+    if (maxBounds[i].kind === 'fr')
+      frIndices.push(i)
+  }
+  const frFactor = (i: number) => (maxBounds[i] as { kind: 'fr', value: number }).value
+
+  if (frIndices.length > 0) {
+    if (innerAvailable !== undefined) {
+      const nonFrSum = base.reduce((s, b, i) => s + (maxBounds[i].kind === 'fr' ? 0 : b), 0)
+      let leftover = Math.max(0, innerAvailable - nonFrSum)
+      const unfrozen = new Set(frIndices)
+      while (unfrozen.size > 0) {
+        const factorSum = Math.max(1, [...unfrozen].reduce((s, i) => s + frFactor(i), 0))
+        const unit = leftover / factorSum
+        let frozeAny = false
+        for (const i of [...unfrozen]) {
+          if (base[i] > frFactor(i) * unit) {
+            leftover = Math.max(0, leftover - base[i])
+            unfrozen.delete(i)
+            frozeAny = true
+          }
+        }
+        if (!frozeAny) {
+          for (const i of unfrozen)
+            base[i] = frFactor(i) * unit
+          break
+        }
+      }
+    }
+    else {
+      // Indefinite grid container: size 1fr from the largest item/base demand.
+      let unit = 0
+      for (const i of frIndices)
+        unit = Math.max(unit, base[i] / frFactor(i))
+      for (const p of placements) {
+        const spanned = []
+        for (let i = p.start; i < p.start + p.span && i < n; i++)
+          spanned.push(i)
+        const frSpanned = spanned.filter(i => maxBounds[i].kind === 'fr')
+        if (frSpanned.length === 0)
+          continue
+        const nonFr = spanned.filter(i => maxBounds[i].kind !== 'fr').reduce((s, i) => s + base[i], 0)
+        const need = Math.max(0, p.maxSize - nonFr - gap * Math.max(0, spanned.length - 1))
+        const sumFr = frSpanned.reduce((s, i) => s + frFactor(i), 0)
+        if (sumFr > 0)
+          unit = Math.max(unit, need / sumFr)
+      }
+      for (const i of frIndices)
+        base[i] = Math.max(base[i], frFactor(i) * unit)
+    }
+  }
+  else if (innerAvailable !== undefined && (distributeMode === undefined || distributeMode === 'normal' || distributeMode === 'stretch')) {
+    // 5. Stretch `auto` tracks when no `fr` tracks exist and content distribution is normal/stretch.
+    const autoIndices: number[] = []
+    for (let i = 0; i < n; i++) {
+      if (maxBounds[i].kind === 'auto')
+        autoIndices.push(i)
+    }
+    const free = innerAvailable - base.reduce((s, b) => s + b, 0)
+    if (free > 0 && autoIndices.length > 0) {
+      const share = free / autoIndices.length
+      for (const i of autoIndices)
+        base[i] += share
+    }
+  }
+
+  return base
+}
+
+function computeTrackOffsets(
+  sizes: readonly number[],
+  available: number | undefined,
+  baseGap: number,
+  mode: NativeQssAlignContentValue | NativeQssJustifyContentValue | undefined,
+): number[] {
+  if (sizes.length === 0)
+    return []
+  const used = sizes.reduce((s, v) => s + v, 0) + baseGap * Math.max(0, sizes.length - 1)
+  const extent = available ?? used
+  const { gap, startOffset } = distributeSpace(extent, used, sizes.length, baseGap, mode)
+  const offsets: number[] = []
+  let cursor = startOffset
+  for (const size of sizes) {
+    offsets.push(cursor)
+    cursor += size + gap
+  }
+  return offsets
 }
 
 // ─── Flexbox ───────────────────────────────────────────────────────────────
@@ -435,13 +956,16 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
   const sums = insetSums(container)
   const layout = container.layout
   const row = container.mode === 'row'
+  const reverseMain = layout?.flexDirection === 'row-reverse' || layout?.flexDirection === 'column-reverse'
+  const wrapMode = layout?.flexWrap ?? 'nowrap'
+  const wrapReverse = wrapMode === 'wrap-reverse'
   const main = row ? 'width' : 'height'
   const cross = row ? 'height' : 'width'
   const mainGap = (row ? layout?.columnGap : layout?.rowGap) ?? 0
   const crossGap = (row ? layout?.rowGap : layout?.columnGap) ?? 0
   const contentMain = row ? content.width : content.height
   const contentCross = row ? content.height : content.width
-  const wrap = layout?.flexWrap === 'wrap' && contentMain !== undefined
+  const wrap = wrapMode !== 'nowrap' && contentMain !== undefined
 
   const marginMain = (node: Node) => {
     const m = margins(node)
@@ -455,7 +979,7 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
   const alignOf = (node: Node) => {
     const self = node.compilerLayout?.alignSelf
     const value = self === undefined || self === 'auto' ? layout?.alignItems : self
-    return value ?? 'stretch'
+    return normalizeAlignKeyword(value)
   }
   const crossAutoMargins = (node: Node) => {
     const auto = autoMargins(node)
@@ -476,12 +1000,23 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
       }
     }
   }
+  else if (row && contentCross !== undefined && !wrap) {
+    // In a single-line row, an auto-width aspect-ratio child stretched on height derives its flex base width from it.
+    for (const entry of flow) {
+      if (stretches(entry.child) && entry.child.compilerLayout?.aspectRatio !== undefined && item(entry.child)?.autoWidth) {
+        const [min, max] = limit(entry.child, 'height')
+        entry.child = resize(entry.child, { height: clampSize(contentCross - marginCross(entry.child), min, max) })
+      }
+    }
+  }
 
   // Flex base size, then the hypothetical size within the item's limits.
   const basis = (node: Node) => {
-    const percent = item(node)?.basisPercent
-    if (percent !== undefined && contentMain !== undefined)
-      return percent * contentMain
+    const fl = item(node)
+    if (fl?.basisPercent !== undefined && contentMain !== undefined)
+      return fl.basisPercent * contentMain
+    if (fl?.basisCalc !== undefined && contentMain !== undefined)
+      return Math.max(0, evaluateCalcLength(fl.basisCalc, contentMain))
     const authored = node.compilerLayout?.flexBasis
     return typeof authored === 'number' ? authored : boxOf(node)[main]
   }
@@ -536,20 +1071,35 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
     lineCross.push(Math.max(0, ...line.map(({ child }) => marginCross(child) + boxOf(child)[cross])))
   }
 
-  // Lines share any extra cross space (align-content: normal stretches).
+  // Cross-axis line sizing and distribution (`align-content` applies to multi-line flex containers).
   const crossGaps = crossGap * Math.max(0, lines.length - 1)
   const usedCross = lineCross.reduce((sum, size) => sum + size, 0) + crossGaps
-  if (contentCross !== undefined && (wrap || lines.length === 1)) {
-    if (lines.length === 1)
-      lineCross[0] = contentCross
-    else if (contentCross > usedCross)
-      lineCross.forEach((_, i) => { lineCross[i] += (contentCross - usedCross) / lines.length })
-  }
-  const crossExtent = contentCross ?? lineCross.reduce((sum, size) => sum + size, 0) + crossGaps
+  const alignContent = layout?.alignContent
+  const stretchesLines = alignContent === undefined || alignContent === 'normal' || alignContent === 'stretch'
 
-  let lineStart = 0
+  if (contentCross !== undefined) {
+    if (wrapMode === 'nowrap') {
+      // Single-line flex container (`nowrap`): the sole line always matches the container cross size.
+      lineCross[0] = contentCross
+    }
+    else if (stretchesLines && contentCross > usedCross && lines.length > 0) {
+      const add = (contentCross - usedCross) / lines.length
+      lineCross.forEach((_, i) => { lineCross[i] += add })
+    }
+  }
+  const crossExtent = contentCross ?? (lineCross.reduce((sum, size) => sum + size, 0) + crossGaps)
+  const stretchedCrossUsed = lineCross.reduce((sum, size) => sum + size, 0) + crossGaps
+  const lineDistribution = wrapMode !== 'nowrap' && !stretchesLines
+    ? distributeSpace(crossExtent, stretchedCrossUsed, lines.length, crossGap, alignContent, wrapReverse)
+    : { gap: crossGap, startOffset: wrapReverse ? Math.max(0, crossExtent - stretchedCrossUsed) : 0 }
+
+  let lineCursor = 0
   lines.forEach((line, lineIndex) => {
     const size = lineCross[lineIndex]
+    const lineStart = wrapReverse
+      ? crossExtent - lineDistribution.startOffset - lineCursor - size
+      : lineDistribution.startOffset + lineCursor
+
     for (const entry of line) {
       if (stretches(entry.child)) {
         const [min, max] = limit(entry.child, cross)
@@ -569,31 +1119,38 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
     const share = autoCount > 0 ? free / autoCount : 0
     const { gap, startOffset } = autoCount > 0
       ? { gap: mainGap, startOffset: 0 }
-      : justify(mainExtent, usedMain, line.length, mainGap, layout?.justifyContent)
+      : distributeSpace(mainExtent, usedMain, line.length, mainGap, layout?.justifyContent)
+
     let cursor = startOffset
     for (const entry of line) {
       const child = entry.child
       const m = margins(child)
       const auto = autoMargins(child)
       const box = boxOf(child)
-      const before = (row ? m.left : m.top) + ((row ? auto.left : auto.top) ? share : 0)
-      const after = (row ? m.right : m.bottom) + ((row ? auto.right : auto.bottom) ? share : 0)
+      const physStart = (row ? m.left : m.top) + ((row ? auto.left : auto.top) ? share : 0)
+      const physEnd = (row ? m.right : m.bottom) + ((row ? auto.right : auto.bottom) ? share : 0)
+      const mainPos = reverseMain
+        ? mainExtent - cursor - physEnd - box[main]
+        : cursor + physStart
+      cursor += physStart + box[main] + physEnd + gap
+
       const crossFree = Math.max(0, size - marginCross(child) - box[cross])
       const [autoStart, autoEnd] = crossAutoMargins(child)
       const align = alignOf(child)
+      const effectiveAlign = wrapReverse
+        ? (align === 'flex-start' ? 'flex-end' : align === 'flex-end' ? 'flex-start' : align)
+        : align
       const crossOffset = autoStart && autoEnd ? crossFree / 2
         : autoStart ? crossFree
           : autoEnd ? 0
-            : align === 'center' ? crossFree / 2 : align === 'flex-end' ? crossFree : 0
+            : effectiveAlign === 'center' ? crossFree / 2 : effectiveAlign === 'flex-end' ? crossFree : 0
       const crossBefore = (row ? m.top : m.left) + crossOffset
-      const mainPos = cursor + before
       const crossPos = lineStart + crossBefore
       items[entry.index] = placeNode(child, row
         ? { x: content.x + mainPos, y: content.y + crossPos, width: box.width, height: box.height }
         : { x: content.x + crossPos, y: content.y + mainPos, width: box.width, height: box.height })
-      cursor = mainPos + box[main] + after + gap
     }
-    lineStart += size + crossGap
+    lineCursor += size + lineDistribution.gap
   })
 
   const mainSizes = lines.map(line =>
@@ -617,17 +1174,28 @@ function layoutFlex(container: FlowContainer, children: readonly Node[]): FlowRe
   }
 }
 
-function justify(extent: number, used: number, count: number, gap: number, value: NativeQssResolvedLayout['justifyContent']) {
+function distributeSpace(
+  extent: number,
+  used: number,
+  count: number,
+  gap: number,
+  value: NativeQssAlignContentValue | NativeQssJustifyContentValue | undefined,
+  reverseFlow = false,
+) {
   const free = Math.max(0, extent - used)
+  // For `wrap-reverse`, `flex-start` / `flex-end` follow the wrapped cross-start,
+  // which `lineStart` already mirrors from `crossExtent`. `start` / `end` physical/logical match.
+  void reverseFlow
   switch (value) {
     case 'center':
       return { gap, startOffset: free / 2 }
     case 'flex-end':
+    case 'end':
       return { gap, startOffset: free }
     case 'space-between':
       return { gap: count > 1 ? gap + free / (count - 1) : gap, startOffset: 0 }
     case 'space-around':
-      return { gap: gap + free / count, startOffset: free / count / 2 }
+      return { gap: gap + free / Math.max(1, count), startOffset: count > 0 ? free / count / 2 : 0 }
     case 'space-evenly':
       return { gap: gap + free / (count + 1), startOffset: free / (count + 1) }
     default:

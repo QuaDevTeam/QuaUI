@@ -10,16 +10,20 @@ export interface NativeQssDeclaration {
 
 export interface NativeQssRule {
   declarations: NativeQssDeclaration[]
+  media?: string
   range: NativeUiRange
   selector: string
   selectorRange: NativeUiRange
+  supports?: string
 }
 
 export interface NativeQssAtRule {
   body?: string
+  declarations?: NativeQssDeclaration[]
   kind: string
   prelude: string
   range: NativeUiRange
+  rules?: NativeQssRule[]
 }
 
 export interface NativeQssDocument {
@@ -106,19 +110,103 @@ export type NativeQssPointerEventsValue
   = | 'auto'
     | 'none'
 
+export type NativeQssDisplayValue
+  = | 'block'
+    | 'flex'
+    | 'grid'
+    | 'none'
+
+export type NativeQssFlexDirectionValue
+  = | 'column'
+    | 'column-reverse'
+    | 'row'
+    | 'row-reverse'
+
+export type NativeQssFlexWrapValue
+  = | 'nowrap'
+    | 'wrap'
+    | 'wrap-reverse'
+
+export type NativeQssBackgroundRepeatValue
+  = | 'no-repeat'
+    | 'repeat'
+    | 'repeat-x'
+    | 'repeat-y'
+
 export type NativeQssAlignItemsValue
   = | 'center'
+    | 'end'
     | 'flex-end'
     | 'flex-start'
+    | 'start'
     | 'stretch'
 
 export type NativeQssJustifyContentValue
   = | 'center'
+    | 'end'
     | 'flex-end'
     | 'flex-start'
     | 'space-around'
     | 'space-between'
     | 'space-evenly'
+    | 'start'
+
+export type NativeQssAlignContentValue
+  = | 'center'
+    | 'end'
+    | 'flex-end'
+    | 'flex-start'
+    | 'normal'
+    | 'space-around'
+    | 'space-between'
+    | 'space-evenly'
+    | 'start'
+    | 'stretch'
+
+export type NativeQssJustifyItemsValue
+  = | 'center'
+    | 'end'
+    | 'flex-end'
+    | 'flex-start'
+    | 'start'
+    | 'stretch'
+
+export type NativeQssGridAutoFlowValue
+  = | 'column'
+    | 'column dense'
+    | 'row'
+    | 'row dense'
+
+export type NativeQssCalcExpr
+  = | { kind: 'px', value: number }
+    | { kind: 'percent', value: number }
+    | { kind: 'add' | 'sub', left: NativeQssCalcExpr, right: NativeQssCalcExpr }
+    | { kind: 'mul', expr: NativeQssCalcExpr, factor: number }
+    | { kind: 'min' | 'max', args: NativeQssCalcExpr[] }
+    | { kind: 'clamp', min: NativeQssCalcExpr, val: NativeQssCalcExpr, max: NativeQssCalcExpr }
+
+export type NativeQssGridTrackBound
+  = | { kind: 'px', value: number }
+    | { kind: 'percent', value: number }
+    | { kind: 'calc', expr: NativeQssCalcExpr }
+    | { kind: 'fr', value: number }
+    | { kind: 'auto' }
+    | { kind: 'min-content' }
+    | { kind: 'max-content' }
+
+export type NativeQssGridTrack
+  = | NativeQssGridTrackBound
+    | { kind: 'minmax', min: Exclude<NativeQssGridTrackBound, { kind: 'fr' }>, max: NativeQssGridTrackBound }
+
+export type NativeQssGridLine
+  = | { kind: 'auto' }
+    | { kind: 'line', value: number }
+    | { kind: 'span', value: number }
+
+export interface NativeQssGridSpan {
+  start: NativeQssGridLine
+  end: NativeQssGridLine
+}
 
 export interface NativeQssBackgroundImageValue {
   assetType: string
@@ -169,6 +257,8 @@ export interface NativeQssTransformValue {
   rotateDeg?: number
   scaleX: number
   scaleY: number
+  translatePercentX?: number
+  translatePercentY?: number
   translateX: number
   translateY: number
 }
@@ -187,6 +277,7 @@ export type NativeQssTransitionProperty
     | 'color'
     | 'filter'
     | 'opacity'
+    | 'rotate'
     | 'scale'
     | 'transform'
     | 'translate'
@@ -229,9 +320,16 @@ export interface NativeQssEdgeInsetsValue {
 
 export interface NativeQssResolvedLayout {
   displayNone?: boolean
+  display?: Exclude<NativeQssDisplayValue, 'none'>
+  flexDirection?: NativeQssFlexDirectionValue
   alignItems?: NativeQssAlignItemsValue
+  alignContent?: NativeQssAlignContentValue
   /** Per-child cross-axis alignment override (child property). */
   alignSelf?: NativeQssAlignItemsValue | 'auto'
+  justifyItems?: NativeQssJustifyItemsValue
+  justifySelf?: NativeQssJustifyItemsValue | 'auto'
+  aspectRatio?: number | 'auto'
+  boxSizing?: NativeQssBoxSizingValue
   columnGap?: number
   /** Proportion of remaining main-axis space this child claims (child property). */
   flexGrow?: number
@@ -244,10 +342,18 @@ export interface NativeQssResolvedLayout {
   position?: NativeQssPositionValue
   rowGap?: number
   transform?: NativeQssTransformValue
-  flexWrap?: 'nowrap' | 'wrap'
+  flexWrap?: NativeQssFlexWrapValue
   /** Equal `1fr` tracks from grid-template-columns / grid-template-rows. */
   gridColumns?: number
   gridRows?: number
+  /** Arbitrary CSS Grid track definitions when non-uniform tracks are authored. */
+  gridTemplateColumns?: NativeQssGridTrack[]
+  gridTemplateRows?: NativeQssGridTrack[]
+  gridAutoColumns?: NativeQssGridTrack
+  gridAutoRows?: NativeQssGridTrack
+  gridAutoFlow?: NativeQssGridAutoFlowValue
+  gridColumn?: NativeQssGridSpan
+  gridRow?: NativeQssGridSpan
   /** Border-box limits in logical px. */
   minWidth?: number
   maxWidth?: number
@@ -255,6 +361,11 @@ export interface NativeQssResolvedLayout {
   maxHeight?: number
   /** Percentage lengths as fractions of the containing block. */
   percent?: NativeQssPercentLengths
+  /** Deferred mixed `%` + `px` math expressions (`calc`, `min`, `max`, `clamp`). */
+  calc?: Partial<Record<keyof NativeQssPercentLengths, NativeQssCalcExpr>>
+  /** Percentage or mixed `calc` padding/margin resolved against containing block width. */
+  paddingCalc?: Partial<Record<keyof NativeQssEdgeInsetsValue, NativeQssCalcExpr>>
+  marginCalc?: Partial<Record<keyof NativeQssEdgeInsetsValue, NativeQssCalcExpr>>
   /** Padding and border added to a percentage size of a content-box element. */
   percentInset?: { x: number, y: number }
   /** Margins set to `auto`. */
@@ -328,6 +439,7 @@ export interface NativeQssResolvedStyle {
   backgroundGradient?: NativeQssGradientValue
   backgroundImage?: NativeQssBackgroundImageValue
   backgroundPosition?: NativeQssBackgroundPositionValue
+  backgroundRepeat?: NativeQssBackgroundRepeatValue
   backgroundSize?: NativeQssObjectFitValue
   borderColor?: string
   borderBottomColor?: string

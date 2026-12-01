@@ -11,7 +11,7 @@ Panel::part(header), Button.primary:hover {
   background-color: #10141f;
   padding: 12px;
   box-shadow: 0 4px 8px rgba(0,0,0,0.4);
-  margin: 10vw;
+  margin: 10pt;
 }
 `)
 
@@ -230,8 +230,8 @@ Button {
     const document = analyzeQssSource(`
 Button {
   margin: 1px 2px 3px 4px 5px;
-  margin-left: -1px;
-  margin-right: calc(1px);
+  margin-left: bogus;
+  margin-right: calc(1px + 2deg);
 }
 `)
 
@@ -265,7 +265,7 @@ Row {
 Row {
   gap: 1px 2px 3px;
   row-gap: -1px;
-  column-gap: calc(1px);
+  column-gap: calc(1px + 2deg);
 }
 `)
 
@@ -414,7 +414,7 @@ Button.primary {
         fontStyle: 'italic',
         fontWeight: 600,
         letterSpacing: 1.5,
-        lineHeight: 1.25,
+        lineHeight: 22.5,
         objectFit: 'cover',
         objectPosition: { x: 1, y: 0 },
         opacity: 1,
@@ -434,34 +434,34 @@ Button {
   background-color: url("native.dll");
   border-width: -1px;
   box-sizing: padding-box;
-  border-radius: calc(4px);
+  border-radius: -4px;
   border-color: ../native.dll;
   border-style: dotted;
   color: rgb(300, 0, 0);
-  display: block;
+  display: table;
   font-style: oblique;
   font-weight: heavy;
-  letter-spacing: -1px;
+  letter-spacing: auto;
   height: -1px;
   inset: 1px 2px 3px 4px 5px;
-  left: calc(2px);
+  left: bogus;
   max-height: -20px;
   max-width: -10px;
-  min-height: calc(10px);
+  min-height: -10px;
   min-width: -8px;
   object-fit: stretch;
   object-position: 120% center;
   opacity: none;
-  overflow: clip;
+  overflow: paged;
   padding: 1px 2px 3px 4px 5px;
   padding-left: -4px;
-  right: -2px;
+  right: bogus;
   text-align: start;
   text-decoration: blink;
   text-overflow: fade;
   text-transform: titlecase;
-  top: calc(1px);
-  bottom: calc(2px);
+  top: bogus;
+  bottom: bogus;
   visibility: collapse;
   white-space: preserve;
   width: -4px;
@@ -513,34 +513,34 @@ Panel.backslash {
 Button {
   border-width: -1px;
   box-sizing: padding-box;
-  border-radius: calc(4px);
+  border-radius: -4px;
   border-color: ../native.dll;
   border-style: dotted;
   color: rgb(300, 0, 0);
-  display: block;
+  display: table;
   font-style: oblique;
   font-weight: heavy;
-  letter-spacing: -1px;
+  letter-spacing: auto;
   height: -1px;
   inset: 1px 2px 3px 4px 5px;
-  left: calc(2px);
+  left: bogus;
   max-height: -20px;
   max-width: -10px;
-  min-height: calc(10px);
+  min-height: -10px;
   min-width: -8px;
   object-fit: stretch;
   object-position: 120% center;
   opacity: none;
-  overflow: clip;
+  overflow: paged;
   padding: 1px 2px 3px 4px 5px;
   padding-left: -4px;
-  right: -2px;
+  right: bogus;
   text-align: start;
   text-decoration: blink;
   text-overflow: fade;
   text-transform: titlecase;
-  top: calc(1px);
-  bottom: calc(2px);
+  top: bogus;
+  bottom: bogus;
   visibility: collapse;
   white-space: preserve;
   width: -4px;
@@ -596,11 +596,11 @@ Button {
     expect(invalid.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('border-color must be a safe native color literal'),
+        message: expect.stringContaining('border-color must be one to four valid native QSS color literals'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('color must be a safe native color literal'),
+        message: expect.stringContaining('color must be a valid native QSS color literal'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
@@ -624,7 +624,7 @@ Button {
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('display currently supports none'),
+        message: expect.stringContaining('display supports none'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
@@ -640,11 +640,11 @@ Button {
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('max-height must be a non-negative logical px'),
+        message: expect.stringContaining('max-height must be none'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('min-width must be a non-negative logical px'),
+        message: expect.stringContaining('min-width must be auto'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
@@ -652,11 +652,11 @@ Button {
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('right must be a non-negative logical px'),
+        message: expect.stringContaining('right must be auto'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',
-        message: expect.stringContaining('bottom must be a non-negative logical px'),
+        message: expect.stringContaining('bottom must be auto'),
       }),
       expect.objectContaining({
         code: 'QSS_INVALID_VALUE',

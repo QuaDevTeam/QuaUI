@@ -1,8 +1,9 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
 use crate::stacking::{PaintSpan, Preorder};
 use crate::{
-    PackageProvenance, Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
-    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style, UiSurfaceWhiteSpaceProjection,
+    ImageLoading, PackageProvenance, Surface, UiSurfaceImageProjection, UiSurfaceNodeKind as Kind,
+    UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style,
+    UiSurfaceWhiteSpaceProjection,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -23,6 +24,9 @@ impl Offset {
 /// A node's position in the native paint stream. Use the span's rank for paint and hit testing.
 pub struct PaintNode<'a, C> {
     pub node: &'a Node,
+    /// Foreground asset eligible for resolution on this paint. Keep acquired
+    /// textures in the host cache when a lazy image scrolls out of range.
+    pub image: Option<&'a UiSurfaceImageProjection>,
     pub offset: Offset,
     pub span: PaintSpan,
     pub clips: &'a [C],
@@ -50,6 +54,11 @@ impl<C> PaintNode<'_, C> {
 pub trait NativePaintHost {
     type Clip;
     type Mark;
+    /// Visible stage rectangle for lazy images during a full paint. Without
+    /// one, scroll containers and other clipping ancestors still apply.
+    fn viewport(&self) -> Option<Rect> {
+        None
+    }
     fn accepts(&self, _node: &Node, _offset: Offset) -> bool {
         true
     }
@@ -142,6 +151,34 @@ impl Ink {
 /// Room around every box for anti-aliasing and a host-drawn focus ring.
 pub const INK_MARGIN: f64 = 4.0;
 
+// Matches host-managed images in the DOM and scene backends (logical pixels).
+const LAZY_IMAGE_MARGIN: f64 = 256.0;
+
+fn image_area(rect: Rect, margin: f64) -> Ink {
+    Ink::rect(rect).outset(margin, margin, margin, margin)
+}
+
+fn image_request(node: &Node, offset: Offset, area: Ink) -> Option<&UiSurfaceImageProjection> {
+    let image = node.image.as_ref()?;
+    if node.image_loading != Some(ImageLoading::Lazy) {
+        return Some(image);
+    }
+    // Native hosts choose the current interaction state. An image can be
+    // visible in any of its painted positions, including a rotated box.
+    let bounds = node
+        .state_styles
+        .values()
+        .fold(Ink::rect(node.bounds), |bounds, state| {
+            bounds.union(Ink::rect(state.bounds))
+        });
+    let intersection = transformed(node, bounds)
+        .1
+        .translate(offset)
+        .intersect(area);
+    (intersection.left <= intersection.right && intersection.top <= intersection.bottom)
+        .then_some(image)
+}
+
 /// A conservative bound on what a node paints by itself, without its
 /// children: its border box in every interaction state, shadow outsets and
 /// an upper bound for overflowing text. Filters and rotation, which also
@@ -194,7 +231,7 @@ fn transformed(node: &Node, mut ink: Ink) -> (bool, Ink) {
     let mut rotated = false;
     for style in styles {
         blur = blur.max(style.filter.map_or(0.0, |f| f.blur.max(0.0)));
-        rotated |= style.rotate_deg.is_some_and(|deg| deg % 360.0 != 0.0);
+        rotated |= has_rotation(style);
     }
     // A Gaussian blur's visible tail ends within three standard deviations.
     ink = ink.outset(3.0 * blur, 3.0 * blur, 3.0 * blur, 3.0 * blur);
@@ -215,6 +252,10 @@ fn transformed(node: &Node, mut ink: Ink) -> (bool, Ink) {
         };
     }
     (blur > 0.0 || rotated, ink)
+}
+
+fn has_rotation(style: &Style) -> bool {
+    style.rotate_deg.is_some_and(|deg| deg % 360.0 != 0.0)
 }
 
 fn text_ink(node: &Node, text: &str) -> Ink {
@@ -316,6 +357,11 @@ impl PaintPlan {
         visible: Option<Ink>,
         host: &mut H,
     ) {
+        #[derive(Clone, Copy)]
+        struct Areas {
+            paint: Ink,
+            images: Ink,
+        }
         struct Walk<'p, H: NativePaintHost> {
             plan: &'p PaintPlan,
             cull: bool,
@@ -328,12 +374,12 @@ impl PaintPlan {
                 index: usize,
                 offset: Offset,
                 inherited: &'a PackageProvenance,
-                area: Ink,
+                mut areas: Areas,
                 host: &mut H,
             ) {
                 let plan = self.plan;
                 if plan.skip[index]
-                    || (self.cull && !plan.ink[index].translate(offset).overlaps(area))
+                    || (self.cull && !plan.ink[index].translate(offset).overlaps(areas.paint))
                     || !host.accepts(node, offset)
                 {
                     return;
@@ -344,19 +390,37 @@ impl PaintPlan {
                     &node.provenance
                 };
                 let span = plan.spans[index];
+                let image = image_request(node, offset, areas.images);
                 let mark = host.paint(&PaintNode {
                     node,
+                    image,
                     offset,
                     span,
                     clips: &self.clips,
                     provenance,
                 });
                 let clipped = clips_children(node);
-                let mut area = area;
+                // A transformed ancestor can bring a descendant into view
+                // outside its layout coordinates. Keep its local clips.
+                if !node.children.is_empty()
+                    && (has_rotation(&node.style)
+                        || node
+                            .state_styles
+                            .values()
+                            .any(|s| has_rotation(&s.style) || s.bounds != node.bounds))
+                {
+                    areas.images = Ink::UNBOUNDED;
+                }
                 if clipped {
                     let padding = offset.rect(node.padding_box());
                     self.clips.push(host.clip(padding));
-                    area = area.intersect(Ink::rect(padding));
+                    areas.paint = areas.paint.intersect(Ink::rect(padding));
+                    let margin = if node.kind == Kind::Scroll {
+                        LAZY_IMAGE_MARGIN
+                    } else {
+                        0.0
+                    };
+                    areas.images = areas.images.intersect(image_area(padding, margin));
                 }
                 let child_offset = if node.kind == Kind::Scroll {
                     Offset {
@@ -369,7 +433,7 @@ impl PaintPlan {
                 if node.kind != Kind::Spacer {
                     let mut child = index + 1;
                     for child_node in &node.children {
-                        self.visit(child_node, child, child_offset, provenance, area, host);
+                        self.visit(child_node, child, child_offset, provenance, areas, host);
                         child += plan.size[child] as usize;
                     }
                 }
@@ -379,6 +443,7 @@ impl PaintPlan {
                 host.finish(
                     &PaintNode {
                         node,
+                        image,
                         offset,
                         span,
                         clips: &self.clips,
@@ -388,6 +453,10 @@ impl PaintPlan {
                 );
             }
         }
+        let image_viewport = visible
+            .or_else(|| host.viewport().map(Ink::rect))
+            .unwrap_or(Ink::UNBOUNDED);
+        let margin = LAZY_IMAGE_MARGIN;
         let mut walk = Walk::<H> {
             plan: self,
             cull: visible.is_some(),
@@ -398,7 +467,10 @@ impl PaintPlan {
             0,
             offset,
             &root.provenance,
-            visible.unwrap_or(Ink::UNBOUNDED),
+            Areas {
+                paint: visible.unwrap_or(Ink::UNBOUNDED),
+                images: image_viewport.outset(margin, margin, margin, margin),
+            },
             host,
         );
     }

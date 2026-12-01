@@ -17,19 +17,20 @@ pub mod author;
 /// ```
 pub mod prelude {
     pub use crate::author::{
-        audio, auto, black, button, checkbox, class, column, div, grid, image, label, panel,
-        progress, px, radio, relative, rgb, rgba, row, scroll, text, text_area, text_field,
-        transparent, video, white, Class, Color, Element, IntoElement, LayoutError, StateStyle,
-        Styled, Transformable,
+        audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
+        max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
+        scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
+        GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     };
     pub use crate::author::{
         backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
     };
     pub use crate::text::{EstimatedText, TextMeasure, TextSize};
     pub use crate::{
-        action, Actions, KeyModifiers, Surface, UiIntentProjection as Intent,
-        UiSurfaceEvent as Event, UiSurfaceObjectFitProjection as ObjectFit,
-        UiSurfaceResolvedStyle as Paint, UiSurfaceTransitionEasingProjection as Easing,
+        action, Actions, ImageLoading, KeyModifiers, Surface, UiIntentProjection as Intent,
+        UiSurfaceBackgroundRepeatProjection as BackgroundRepeat, UiSurfaceEvent as Event,
+        UiSurfaceObjectFitProjection as ObjectFit, UiSurfaceResolvedStyle as Paint,
+        UiSurfaceTransitionEasingProjection as Easing,
         UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };
 }

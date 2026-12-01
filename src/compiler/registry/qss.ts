@@ -11,8 +11,10 @@ export const nativeQssPseudoStates = [
   'disabled',
   'enabled',
   'checked',
+  'indeterminate',
   'selected',
   'open',
+  'root',
 ] as const
 
 const imageFitValues = [
@@ -79,9 +81,22 @@ const pointerEventsValues = [
 ] as const
 
 export const nativeQssProperties = [
-  property('align-items', 'p1', true, 'Static Row / Column cross-axis child alignment consumed by native UI projection compilation.', alignItemsValues),
-  property('align-self', 'p1', true, 'Per-child cross-axis alignment override for Row / Column layout (child property).', alignSelfValues),
+  property('align-content', 'p1', true, 'Multi-line flex and grid track distribution along the cross/block axis.', justifyContentValues),
+  property('align-items', 'p1', true, 'Static Row / Column / Grid cross-axis child alignment consumed by native UI projection compilation.', alignItemsValues),
+  property('align-self', 'p1', true, 'Per-child cross-axis alignment override for Row / Column / Grid layout (child property).', alignSelfValues),
+  property('aspect-ratio', 'p1', true, 'Preferred width-to-height ratio used when one box dimension is auto.', [
+    value('16 / 9', 'Widescreen 16:9 aspect ratio.'),
+    value('1', 'Square 1:1 aspect ratio.'),
+    value('auto', 'Use intrinsic or content sizing.'),
+  ]),
+  property('background', 'p1', true, 'Shorthand for background color, asset/gradient image, position, size, and repeat.'),
   property('background-color', 'p0', true, 'Fill color for panels, buttons, and box surfaces.'),
+  property('border', 'p1', true, 'Shorthand for uniform border width, style, and color.'),
+  property('border-top', 'p1', true, 'Shorthand for top edge border width, style, and color.'),
+  property('border-right', 'p1', true, 'Shorthand for right edge border width, style, and color.'),
+  property('border-bottom', 'p1', true, 'Shorthand for bottom edge border width, style, and color.'),
+  property('border-left', 'p1', true, 'Shorthand for left edge border width, style, and color.'),
+  property('border-image', 'p1', true, 'Shorthand for nine-slice border-image source, slice, width, and repeat.'),
   property('border-color', 'p0', true, 'Border color for rectangular surfaces.'),
   property('border-top-color', 'p0', true, 'Top edge border color; overrides border-color for that side.'),
   property('border-right-color', 'p0', true, 'Right edge border color; overrides border-color for that side.'),
@@ -116,8 +131,11 @@ export const nativeQssProperties = [
   ]),
   property('object-fit', 'p0', true, 'Image fitting mode for image-like leaves.', imageFitValues),
   property('object-position', 'p1', true, 'Image origin for image-like leaves.', backgroundPositionValues),
-  property('display', 'p1', true, 'Native visibility fallback subset; only display: none is currently supported.', [
-    value('none', 'Hide the node and its children when no QUI show prop overrides it.'),
+  property('display', 'p1', true, 'Container layout mode or visibility suppression.', [
+    value('none', 'Hide the node and remove it from layout.'),
+    value('block', 'Lay out children vertically as CSS blocks.'),
+    value('flex', 'Lay out children with CSS Flexbox.'),
+    value('grid', 'Lay out children with CSS Grid.'),
   ]),
   property('position', 'p1', true, 'Static native structural layout positioning subset.', [
     value('relative', 'Participate in Row / Column / Grid structural flow.'),
@@ -149,29 +167,61 @@ export const nativeQssProperties = [
   property('margin-bottom', 'p1', true, 'Static bottom outer spacing consumed by native UI projection compilation.', spacingValues),
   property('gap', 'p1', true, 'Static Row / Column / Grid child spacing consumed by native UI projection compilation.', spacingValues),
   property('row-gap', 'p1', true, 'Static vertical child spacing consumed by native UI projection compilation.', spacingValues),
-  property('flex-grow', 'p1', true, 'Proportion of remaining main-axis free space this child claims in a Row or Column.', [
+  property('flex', 'p1', true, 'Shorthand for flex-grow, flex-shrink, and flex-basis.', [
+    value('1', 'Grow and shrink equally from a zero basis (1 1 0px).'),
+    value('auto', 'Grow and shrink from the item size (1 1 auto).'),
+    value('none', 'Inflexible item sized from its own bounds (0 0 auto).'),
+  ]),
+  property('flex-direction', 'p1', true, 'Main-axis direction for flex containers.', [
+    value('row', 'Lay out flex items left to right (default).'),
+    value('column', 'Lay out flex items top to bottom.'),
+    value('row-reverse', 'Lay out flex items right to left.'),
+    value('column-reverse', 'Lay out flex items bottom to top.'),
+  ]),
+  property('flex-grow', 'p1', true, 'Proportion of remaining main-axis free space this child claims in a flex container.', [
     value('0', 'Do not grow (default).'),
     value('1', 'Claim an equal share of free space.'),
   ]),
-  property('flex-shrink', 'p1', true, 'Proportion of main-axis overflow this child absorbs in a Row or Column.', [
+  property('flex-shrink', 'p1', true, 'Proportion of main-axis overflow this child absorbs in a flex container.', [
     value('1', 'Shrink proportionally (default).'),
     value('0', 'Do not shrink.'),
   ]),
-  property('flex-basis', 'p1', true, 'Initial main-axis size used for flex grow/shrink calculations in a Row or Column.', [
+  property('flex-basis', 'p1', true, 'Initial main-axis size used for flex grow/shrink calculations.', [
     value('auto', 'Use the resolved QSS bounds width or height (default).'),
     value('0', 'Treat the initial main size as zero before distribution.'),
     value('120px', 'Set an explicit logical initial main size.', '$1px'),
   ]),
-  property('flex-wrap', 'p1', true, 'Whether a Row or Column breaks its children onto several lines.', [
+  property('flex-wrap', 'p1', true, 'Whether a flex container breaks its children onto several lines.', [
     value('nowrap', 'Keep all children on one line (default).'),
     value('wrap', 'Start a new line when the next child does not fit.'),
+    value('wrap-reverse', 'Wrap lines in reverse cross-axis order.'),
   ]),
-  property('grid-template-columns', 'p1', true, 'Equal grid columns for a Grid.', [
+  property('grid-template-columns', 'p1', true, 'Explicit column track list for a Grid (px, %, fr, auto, minmax, repeat).', [
     value('repeat(3, 1fr)', 'Three equal columns.', 'repeat(${1:3}, 1fr)'),
+    value('200px 1fr', 'Fixed sidebar and flexible main column.'),
   ]),
-  property('grid-template-rows', 'p1', true, 'Equal grid rows for a Grid with a definite height.', [
+  property('grid-template-rows', 'p1', true, 'Explicit row track list for a Grid (px, %, fr, auto, minmax, repeat).', [
     value('repeat(2, 1fr)', 'Two equal rows.', 'repeat(${1:2}, 1fr)'),
   ]),
+  property('grid-auto-columns', 'p1', true, 'Size of implicit Grid columns.'),
+  property('grid-auto-rows', 'p1', true, 'Size of implicit Grid rows.'),
+  property('grid-auto-flow', 'p1', true, 'Auto-placement direction and packing mode for Grid items.', [
+    value('row', 'Fill each row in turn (default).'),
+    value('column', 'Fill each column in turn.'),
+    value('row dense', 'Fill rows and backfill earlier gaps.'),
+    value('column dense', 'Fill columns and backfill earlier gaps.'),
+  ]),
+  property('grid-column', 'p1', true, 'Shorthand for grid-column-start and grid-column-end (e.g. span 2, 1 / 3).'),
+  property('grid-column-start', 'p1', true, 'Starting vertical grid line or span for a Grid child.'),
+  property('grid-column-end', 'p1', true, 'Ending vertical grid line or span for a Grid child.'),
+  property('grid-row', 'p1', true, 'Shorthand for grid-row-start and grid-row-end (e.g. span 2, 1 / 3).'),
+  property('grid-row-start', 'p1', true, 'Starting horizontal grid line or span for a Grid child.'),
+  property('grid-row-end', 'p1', true, 'Ending horizontal grid line or span for a Grid child.'),
+  property('justify-items', 'p1', true, 'Default inline-axis alignment for Grid children.', alignItemsValues),
+  property('justify-self', 'p1', true, 'Per-child inline-axis alignment override in a Grid.', alignSelfValues),
+  property('place-content', 'p1', true, 'Shorthand for align-content and justify-content.'),
+  property('place-items', 'p1', true, 'Shorthand for align-items and justify-items.'),
+  property('place-self', 'p1', true, 'Shorthand for align-self and justify-self.'),
   property('column-gap', 'p1', true, 'Static horizontal child spacing consumed by native UI projection compilation.', spacingValues),
   property('overflow', 'p1', true, 'Child clipping mode emitted as resolved native UI projection metadata.', [
     value('visible', 'Allow child nodes to paint outside this node bounds.'),
@@ -192,7 +242,12 @@ export const nativeQssProperties = [
   ]),
   property('background-size', 'p1', true, 'Background image fitting mode for native surface image backgrounds.', imageFitValues),
   property('background-position', 'p1', true, 'Background image origin for native surface image backgrounds.', backgroundPositionValues),
-  property('background-repeat', 'p2', false, 'Background image repeat mode planned for native style IR.'),
+  property('background-repeat', 'p1', true, 'Background image repeat mode for native surface image backgrounds.', [
+    value('no-repeat', 'Paint the background image once without tiling (default).'),
+    value('repeat', 'Tile the background image on both axes.'),
+    value('repeat-x', 'Tile the background image horizontally.'),
+    value('repeat-y', 'Tile the background image vertically.'),
+  ]),
   property('border-style', 'p1', true, 'Limited native border style subset for rectangular surfaces.', [
     value('solid', 'Render the border using border-width and border-color.'),
     value('dashed', 'Render bounded dash segments using the authored border widths and colors.'),
@@ -283,21 +338,28 @@ export const nativeQssProperties = [
     value('transform 220ms cubic-bezier(0.19, 1, 0.22, 1)', 'Interpolate with a custom CSS timing function.'),
     value('none', 'Apply state changes immediately.'),
   ]),
-  property('rotate', 'p2', false, 'Transform longhand planned for native style IR.'),
+  property('transition-property', 'p1', true, 'Comma-separated properties interpolated on state change.'),
+  property('transition-duration', 'p1', true, 'Comma-separated transition durations (0ms..5s).'),
+  property('transition-timing-function', 'p1', true, 'Comma-separated transition timing functions.'),
+  property('transition-delay', 'p1', true, 'Comma-separated transition delays (0ms..5s).'),
+  property('rotate', 'p1', true, 'Standalone CSS rotation angle applied around the center.', [
+    value('45deg', 'Rotate 45 degrees clockwise.'),
+    value('none', 'No rotation.'),
+  ]),
 ] as const
 
 export type SupportedQssProperty = Extract<(typeof nativeQssProperties)[number], { nativeWgpu: true }>['name']
 
 /** Interactive variants repaint a laid-out node. */
 export const inlineStateProperties = [
-  'background-color', 'color', 'opacity', 'border-color', 'border-radius',
+  'background', 'background-color', 'color', 'opacity', 'border-color', 'border-radius',
   'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
   'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
   'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'line-height', 'text-decoration',
   'text-align', 'text-transform', 'text-overflow', 'white-space',
   'box-shadow', 'text-shadow', 'filter', 'backdrop-filter',
-  'background-image', 'background-size', 'background-position', 'object-fit', 'object-position',
-  'transform', 'translate', 'scale', 'transform-origin',
+  'background-image', 'background-size', 'background-position', 'background-repeat', 'object-fit', 'object-position',
+  'transform', 'translate', 'scale', 'rotate', 'transform-origin',
 ] as const satisfies readonly SupportedQssProperty[]
 
 function property<Name extends string, Supported extends boolean>(

@@ -13,6 +13,7 @@ import type {
 import type { NativeQuiSlotContent } from './composites.js'
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
 import type { NativeUiTemplateScope } from './template.js'
+import { imageLoadingFromProp } from '../shared/assets.js'
 import { canProjectNativeUiIntent } from '../shared/surface-intents.js'
 import {
   compositeExpansionForNode,
@@ -45,10 +46,7 @@ import {
   textFromNode,
 } from './node-values.js'
 import { resolveStyleForNode } from './selectors.js'
-import {
-
-  templateBooleanProp,
-} from './template.js'
+import { templateBooleanProp, templateStringProp } from './template.js'
 
 export interface CompileNativeUiSurfaceProjectionOptions {
   components?: Readonly<Record<string, NativeQuiDocument>>
@@ -173,6 +171,7 @@ function surfaceNodeFromQuiNode(
   const text = textFromNode(source, node, context.scope)
   const mediaKind = node.name === 'Video' ? 'video' : node.name === 'Audio' ? 'audio' : undefined
   const image = mediaKind ? undefined : imageFromProps(node.props)
+  const imageLoading = image && node.name === 'Image' && imageLoadingFromProp(templateStringProp(node.props, 'loading', context.scope))
   const asset = mediaKind && imageFromProps(node.props, mediaKind)
   const media = asset ? {
     ...asset,
@@ -198,6 +197,7 @@ function surfaceNodeFromQuiNode(
     scrollOffsetY: resolveNumberProp(node.props, 'scroll-y'),
     text,
     image,
+    ...(imageLoading ? { imageLoading } : {}),
     ...(mediaKind && media ? { [mediaKind]: media } : {}),
     intent: intent && context.mapIntent ? context.mapIntent(intent) : intent,
     style: resolveGradientGeometry(resolvedStyle.style, rect),
@@ -256,9 +256,11 @@ function applyResolvedTransform(
 
   const width = rect.width * transform.scaleX
   const height = rect.height * transform.scaleY
+  const tx = transform.translateX + (transform.translatePercentX ?? 0) * rect.width
+  const ty = transform.translateY + (transform.translatePercentY ?? 0) * rect.height
   return {
-    x: rect.x + transform.translateX + (rect.width - width) * transform.originX,
-    y: rect.y + transform.translateY + (rect.height - height) * transform.originY,
+    x: rect.x + tx + (rect.width - width) * transform.originX,
+    y: rect.y + ty + (rect.height - height) * transform.originY,
     width,
     height,
   }

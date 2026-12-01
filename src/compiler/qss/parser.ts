@@ -122,6 +122,20 @@ function parseAtRule(
   const header = source.slice(offset, nextOpen).trim()
   const body = source.slice(nextOpen + 1, close)
   const atRule = createAtRule(header, body, offset, close + 1, lineStarts)
+  if (atRule.kind === 'media' || atRule.kind === 'supports') {
+    const nested = parseQssItems(source, masked, nextOpen + 1, close, lineStarts, diagnostics)
+    atRule.rules = nested.flatMap((item) => {
+      if (!item.rule)
+        return []
+      return [{
+        ...item.rule,
+        ...(atRule.kind === 'media' ? { media: atRule.prelude } : { supports: atRule.prelude }),
+      }]
+    })
+  }
+  else if (atRule.kind === 'tokens' || atRule.kind === 'theme') {
+    atRule.declarations = parseDeclarations(source, masked, nextOpen + 1, close, lineStarts, diagnostics)
+  }
   return {
     header,
     atRule,

@@ -2,6 +2,7 @@ import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
+import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
 
 export type { NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
@@ -40,11 +41,15 @@ export interface SceneSurfaceHost<Handle, Image extends ImageSize> extends Scene
   setNodeSprite: (handle: Handle, image: Image, options: { mode: 'sprite' | 'tiled', filter?: { blur: number } }) => void
 }
 
+function sceneVariant(node: Node, state?: ScenePaintState) {
+  const variants = node.stateStyles
+  return state === 'focus-visible' ? variants?.['focus-visible'] || variants?.focus || variants?.hover : state ? variants?.[state] : undefined
+}
+
 export function paintSceneNode<Handle>(
   nodes: ScenePaintHost<Handle>, node: Node, handle: Handle, origin: Point, state?: ScenePaintState, paintZ = node.zIndex ?? 0,
 ): Style {
-  const variants = node.stateStyles
-  const variant = state === 'focus-visible' ? variants?.['focus-visible'] || variants?.focus || variants?.hover : state ? variants?.[state] : undefined
+  const variant = sceneVariant(node, state)
   const style = { ...node.style, ...variant?.style }
   if (state === 'focus-visible' && !variant) {
     style.borderColor = style.color || '#ffffff'
@@ -85,6 +90,10 @@ export function paintSceneNode<Handle>(
 
 export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   nodes: SceneSurfaceHost<Handle, Image>
+  /** Supply the visible rectangle in the host parent's logical coordinates to
+   * defer images. Render again after scrolling or resizing. Hosts that retain
+   * and move handles without another traversal can omit this for eager loading. */
+  viewport?: Rect
   resolveImage?: (image: NonNullable<Node['image']>, node: Node, provenance: Node['provenance']) => Promise<Image | undefined>
   /** Bind the host's player to this node. The host reconciles playback by stable node ID. */
   presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
@@ -98,13 +107,36 @@ function createsContext(node: Node) {
   return establishesStackingContext(node)
 }
 
+type ImageArea = { left: number, top: number, right: number, bottom: number }
+
+function clipImageArea(rect: Rect, dx: number, dy: number, margin: number, parent?: ImageArea): ImageArea {
+  return {
+    left: Math.max(parent?.left ?? -Infinity, rect.x + dx - margin),
+    top: Math.max(parent?.top ?? -Infinity, rect.y + dy - margin),
+    right: Math.min(parent?.right ?? Infinity, rect.x + dx + rect.width + margin),
+    bottom: Math.min(parent?.bottom ?? Infinity, rect.y + dy + rect.height + margin),
+  }
+}
+
+function imageInRange(bounds: Rect, scroll: Point, region: ImageArea, rotateDeg = 0) {
+  if (rotateDeg % 360 !== 0) {
+    const radians = rotateDeg * Math.PI / 180
+    const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians))
+    const width = bounds.width * cos + bounds.height * sin
+    const height = bounds.width * sin + bounds.height * cos
+    bounds = { x: bounds.x + (bounds.width - width) / 2, y: bounds.y + (bounds.height - height) / 2, width, height }
+  }
+  const area = clipImageArea(bounds, -scroll.x, -scroll.y, 0, region)
+  return area.left <= area.right && area.top <= area.bottom
+}
+
 export function sceneMediaBox(node: Node, resource: ImageSize, background = false) {
   const style = node.style
   const bounds = background ? nativeQssPaddingBounds(node.bounds, style) : nativeQssContentBounds(node.bounds, style)
   const clip = { ...bounds, x: bounds.x - node.bounds.x, y: bounds.y - node.bounds.y }
   const fit = background ? style?.backgroundSize ?? 'fill' : style?.objectFit ?? node.video?.objectFit ?? 'fill'
   const position = (background ? style?.backgroundPosition : style?.objectPosition) ?? { x: 0.5, y: 0.5 }
-  const tiled = background && fit === 'none'
+  const tiled = background && (style?.backgroundRepeat ? style.backgroundRepeat !== 'no-repeat' : fit === 'none')
   const width = resource.width ?? 0, height = resource.height ?? 0
   if (fit === 'fill' || tiled || width <= 0 || height <= 0) return { clip, rect: clip, tiled }
   const contain = Math.min(clip.width / width, clip.height / height)
@@ -121,7 +153,7 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
 ): Promise<void> {
   const { nodes } = options
   const ranks = nativeUiPaintOrder(root)
-  type Level = { handle: Handle, screen: Point, rank: number }
+  type Level = { handle: Handle, screen: Point, rank: number, imageArea?: ImageArea }
   // A neutral ancestor cannot trap an explicitly stacked descendant. Move its
   // paint handle to the owning context and carry over ancestor overflow clips.
   async function visit(node: Node, parent: Level, context: Level, scroll: Point, clips: Rect[], inherited?: Node['provenance']) {
@@ -146,7 +178,9 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     const origin = { x: parentScreen.x + scroll.x, y: parentScreen.y + scroll.y }
     const handle = nodes.createNode(node.kind, { parent: physicalParent, name: node.id })
     const z = rank - parentRank
-    const style = paintSceneNode(nodes, node, handle, origin, options.stateFor?.(node), z)
+    const state = options.stateFor?.(node)
+    const style = paintSceneNode(nodes, node, handle, origin, state, z)
+    const bounds = sceneVariant(node, state)?.bounds ?? node.bounds
     options.onNode?.(node, handle, parent.handle, origin, style, { z, lifted, logicalOrigin: { x: parent.screen.x + scroll.x, y: parent.screen.y + scroll.y } })
 
     if (node.style?.backdropFilter?.blurRadius && options.captureBackdrop) {
@@ -181,7 +215,8 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       nodes.setNodeSprite(imageNode, resource, { mode: box.tiled ? 'tiled' : 'sprite' })
     }
     await paintImage(node.style?.backgroundImage, true)
-    await paintImage(node.image, false)
+    if (node.image && (node.imageLoading !== 'lazy' || !parent.imageArea || imageInRange(bounds, scroll, parent.imageArea, style.rotateDeg)))
+      await paintImage(node.image, false)
     const media = node.video || node.audio
     if (media) {
       if (!options.presentMedia) throw new Error(`Missing media host for ${node.id}`)
@@ -194,7 +229,13 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       const requested = options.scrollOffset?.(node, extent) ?? { x: node.scrollOffsetX ?? 0, y: node.scrollOffsetY ?? 0 }
       offset = { x: Math.max(0, Math.min(extent.x, requested.x)), y: Math.max(0, Math.min(extent.y, requested.y)) }
     }
-    const level = { handle, screen: { x: node.bounds.x - scroll.x, y: node.bounds.y - scroll.y }, rank }
+    // Logical clips also apply across stacking contexts and lifted handles.
+    // A host may move the entire subtree in an interaction state.
+    const moved = (style.rotateDeg ?? 0) % 360 !== 0 || bounds.x !== node.bounds.x || bounds.y !== node.bounds.y
+    let imageArea = moved ? undefined : parent.imageArea
+    if (overflow && options.viewport)
+      imageArea = clipImageArea(padding, -scroll.x, -scroll.y, node.kind === 'Scroll' ? LAZY_IMAGE_MARGIN : 0, imageArea)
+    const level = { handle, screen: { x: node.bounds.x - scroll.x, y: node.bounds.y - scroll.y }, rank, imageArea }
     const childContext = node === root || createsContext(node) ? level : context
     let childClips = childContext === level ? [] : clips
     if (overflow)
@@ -203,6 +244,7 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     for (const child of node.children || [])
       await visit(child, level, childContext, childScroll, childClips, provenance)
   }
-  const stage = { handle: parent, screen: origin, rank: 0 }
+  const imageArea = options.viewport && clipImageArea(options.viewport, origin.x, origin.y, LAZY_IMAGE_MARGIN)
+  const stage = { handle: parent, screen: origin, rank: 0, imageArea }
   await visit(root, stage, stage, { x: 0, y: 0 }, [])
 }

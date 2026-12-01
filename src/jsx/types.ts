@@ -52,8 +52,12 @@ type CamelCase<Key extends string> = Key extends `${infer Head}-${infer Tail}`
   ? `${Head}${Capitalize<CamelCase<Tail>>}` : Key
 type QssKey = import('../compiler/registry/qss.js').SupportedQssProperty
 type StateKey = (typeof import('../compiler/registry/qss.js').inlineStateProperties)[number]
-type InlineProperties = Partial<Record<CamelCase<QssKey>, string | number>>
-type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>>
+type InlineProperties = Partial<Record<CamelCase<QssKey>, string | number>> & {
+  readonly [custom: `--${string}`]: string | number | undefined
+}
+type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>> & {
+  readonly [custom: `--${string}`]: string | number | undefined
+}
 export type UiStyle = InlineProperties & {
   readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled' | ':checked']?: StateProperties
 }
@@ -185,6 +189,7 @@ export interface QuiControlOption {
 }
 
 export interface SliderProps extends QuiBaseProps {
+  children?: QuiChildren
   disabled?: boolean
   selectedIndex: number
   options: readonly QuiControlOption[]
@@ -192,6 +197,7 @@ export interface SliderProps extends QuiBaseProps {
 }
 
 export interface SwitchProps extends QuiBaseProps {
+  children?: QuiChildren
   disabled?: boolean
   selectedIndex: number
   options: readonly [QuiControlOption, QuiControlOption]
@@ -199,6 +205,7 @@ export interface SwitchProps extends QuiBaseProps {
 }
 
 export interface SelectProps extends QuiBaseProps {
+  children?: QuiChildren
   disabled?: boolean
   selectedIndex: number
   options: readonly QuiControlOption[]
@@ -278,6 +285,8 @@ export interface ImageProps extends QuiBaseProps {
   src: string
   assetType?: string
   alt?: string
+  /** Like HTML img.loading. Lazy images can wait until they approach the viewport. */
+  loading?: import('../compiler/model/surface.js').ImageLoading
   objectFit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down'
   objectPosition?: string
 }

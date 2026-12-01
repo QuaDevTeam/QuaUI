@@ -84,6 +84,60 @@ export const trees = {
   emptyBoxTakesPadding: <Column style={{ width: 100 }}>{b({ padding: 4 })}</Column>,
   scrollStacksBlocks: <Scroll style={{ width: 100, height: 30 }}>{b({ height: 20 })}{b({ height: 20, marginTop: 4 })}</Scroll>,
   compositeFallbackId: <Row style={{ width: 100, height: 20 }}><Slider selectedIndex={0} options={[{ label: 'Low', intent: 'low' }, { label: 'High', intent: 'high' }]} /></Row>,
+  flexDirectionReverse: (
+    <Box style={{ width: 120, height: 20, display: 'flex', flexDirection: 'row-reverse', gap: 10 }}>
+      {b({ width: 30, height: 20 })}{b({ width: 20, height: 20 })}
+    </Box>
+  ),
+  flexColumnOnBox: (
+    <Box style={{ width: 100, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {b({ height: 12 })}{b({ height: 18 })}
+    </Box>
+  ),
+  wrapReverseAlignContent: (
+    <Row style={{ width: 100, height: 100, flexWrap: 'wrap-reverse', alignContent: 'space-between' }}>
+      {b({ width: 60, height: 20 })}{b({ width: 60, height: 10 })}
+    </Row>
+  ),
+  flexShorthand: (
+    <Row style={{ width: 200, height: 20 }}>
+      {b({ flex: 1, height: 20 })}{b({ width: 40, flex: 'none', height: 20 })}{b({ width: 20, flex: 'auto', height: 20 })}
+    </Row>
+  ),
+  aspectRatioBox: (
+    <Column style={{ width: 160, gap: 4 }}>
+      {b({ aspectRatio: '16 / 9' })}
+      {b({ width: 80, padding: 10, boxSizing: 'border-box', aspectRatio: '2 / 1' })}
+    </Column>
+  ),
+  negativeMargins: (
+    <Row style={{ width: 100, height: 20 }}>
+      {b({ width: 40, height: 20 })}{b({ width: 40, height: 20, marginLeft: -10 })}
+    </Row>
+  ),
+  percentPaddingAndMargin: (
+    <Box style={{ width: 200 }}>
+      {b({ height: 20, padding: '5% 10%', margin: '5% 10%' })}
+    </Box>
+  ),
+  translatePercentCenter: (
+    <Box style={{ width: 200, height: 100 }}>
+      {b({ position: 'absolute', left: '50%', top: '50%', width: 60, height: 30, translate: '-50% -50%' })}
+    </Box>
+  ),
+  gridMixedTracksAndSpan: (
+    <Grid style={{ width: 200, gridTemplateColumns: '50px 1fr 2fr', gridAutoRows: 20, columnGap: 10, rowGap: 6 }}>
+      {b({ height: 20 })}
+      {b({ gridColumn: 'span 2' })}
+      {b({ gridColumn: '1 / -1', width: 80, justifySelf: 'center' })}
+    </Grid>
+  ),
+  gridMinmaxAndDense: (
+    <Grid style={{ width: 180, gridTemplateColumns: 'minmax(80px, 1fr) 1fr', gridAutoFlow: 'row dense', gap: 10 }}>
+      {b({ gridColumn: 2, height: 16 })}
+      {b({ height: 16 })}
+    </Grid>
+  ),
 }
 
 export const viewportTrees = {

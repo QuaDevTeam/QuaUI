@@ -3,6 +3,7 @@ import type {
   NativeUiSurfaceNodeProjection as Node,
 } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
+import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { applyQuiStyle } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
 
@@ -45,6 +46,7 @@ export interface DomSurfaceOptions {
 export function createDomSurface(options: DomSurfaceOptions) {
   type Entry = ReturnType<typeof createEntry>
   const entries = new Map<string, Entry>()
+  let imageObserver: IntersectionObserver | undefined
   let disposed = false
   let revision = 0
   let lastRoot: Node | undefined
@@ -89,8 +91,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       pressed: false,
       focused: false,
       effectiveVisible: true,
-      source: { key: '', url: undefined, lease: undefined } as AssetSlot,
-      background: { key: '', url: undefined, lease: undefined } as AssetSlot,
+      source: { key: '' } as AssetSlot,
+      background: { key: '' } as AssetSlot,
       playing: false,
       provenance: undefined as Node['provenance'],
       requestedScrollX: undefined as number | undefined,
@@ -194,7 +196,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const bounds = variant?.bounds || node.bounds
     entry.paintBounds = bounds
     // An interaction state may show its own background asset.
-    bindAsset(entry, entry.background, variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
+    bindAsset(entry, 'background', variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
     const style = { ...node.style, ...variant?.style }
     element.style.cssText = 'all:initial;box-sizing:border-box;position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0 solid transparent;outline:none;font-family:"Noto Sans";font-size:24px;color:#fff;pointer-events:none;'
     Object.assign(element.style, {
@@ -361,7 +363,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         entry.playing = play
       }
     }
-    element.style.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
+    element.style.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale', 'rotate'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
     for (const childElement of element.children) {
@@ -372,29 +374,70 @@ export function createDomSurface(options: DomSurfaceOptions) {
       child.element.style.top = `${child.paintBounds.y - child.parentY - borderInset(element, 'Top')}px`
     }
   }
-  interface AssetSlot { key: string, url?: string, lease?: { dispose: () => void } }
-  function bindAsset(entry: Entry, slot: AssetSlot, asset: Node['image'], provenance: Node['provenance']) {
+  interface AssetSlot { key: string, url?: string, lease?: { dispose: () => void }, resume?: () => void }
+
+  // Relative URLs use the browser's native img.loading. Observing is only
+  // necessary when acquiring the URL itself can start package I/O.
+  function getImageObserver() {
+    const Observer = options.container.ownerDocument.defaultView?.IntersectionObserver
+    if (!imageObserver && Observer) {
+      const margin = `${LAZY_IMAGE_MARGIN}px`
+      imageObserver = new Observer((changes) => {
+        for (const { target, isIntersecting } of changes) {
+          if (!isIntersecting) continue
+          const entry = entries.get((target as HTMLElement).dataset.quiId!)
+          if (entry?.element === target && entry.effectiveVisible) {
+            try { entry.source.resume?.() }
+            catch (error) { options.onError?.(error) }
+          }
+        }
+      }, 'scrollMargin' in Observer.prototype ? { scrollMargin: margin } : { rootMargin: margin })
+    }
+    return imageObserver
+  }
+
+  function bindAsset(entry: Entry, name: 'source' | 'background', asset: Node['image'], provenance: Node['provenance'], lazy = false) {
     const key = JSON.stringify([asset, provenance, revision])
-    if (key === slot.key) return
-    slot.key = key
-    slot.lease?.dispose()
-    slot.lease = undefined
-    slot.url = undefined
+    const previous = entry[name]
+    if (key === previous.key) {
+      if (!lazy) previous.resume?.()
+      return
+    }
+    const slot: AssetSlot = { key }
+    entry[name] = slot
+    if (previous.resume) imageObserver?.unobserve(entry.element)
+    previous.lease?.dispose()
     if (!asset) return
     const acquire = options.acquireAsset || options.acquireImage
     if (!acquire) {
       slot.url = asset.assetName
       return
     }
-    slot.lease = acquire(asset, provenance, revision, (url, error) => {
-      if (disposed || slot.key !== key || entries.get(entry.node.id) !== entry) return
-      slot.url = url
-      paintEntry(entry)
-      if (error) options.onError?.(error)
-    })
+    const isCurrent = () => !disposed && entry[name] === slot && entries.get(entry.node.id) === entry
+    const start = () => {
+      const lease = acquire(asset, provenance, revision, (url, error) => {
+        if (!isCurrent()) return
+        slot.url = url
+        paintEntry(entry)
+        if (error) options.onError?.(error)
+      })
+      if (isCurrent()) slot.lease = lease
+      else lease.dispose()
+    }
+    const observer = lazy && getImageObserver()
+    if (observer) {
+      slot.resume = () => {
+        observer.unobserve(entry.element)
+        slot.resume = undefined
+        start()
+      }
+      observer.observe(entry.element)
+    }
+    else start()
   }
   function removeEntry(entry: Entry) {
     entries.delete(entry.node.id)
+    if (entry.source.resume) imageObserver?.unobserve(entry.element)
     if (entry.element.tagName === 'AUDIO' || entry.element.tagName === 'VIDEO') {
       const media = entry.element as HTMLMediaElement
       media.pause()
@@ -462,8 +505,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
         (element as HTMLInputElement).value = node.control.value
       const provenance = node.provenance || inheritedProvenance
-      bindAsset(entry, entry.source, node.audio || node.video || node.image, provenance)
       entry.provenance = provenance
+      if (element.tagName === 'IMG') {
+        if (node.imageLoading) element.setAttribute('loading', node.imageLoading)
+        else element.removeAttribute('loading')
+      }
+      bindAsset(entry, 'source', node.audio || node.video || node.image, provenance, element.tagName === 'IMG' && node.imageLoading === 'lazy')
       paintEntry(entry)
       // Range controls paint their shared subparts as siblings beneath the input.
       const childHost = node.control?.kind === 'range' ? parent : element
@@ -534,6 +581,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     dispose() {
       disposed = true
       lastRoot = undefined
+      imageObserver?.disconnect()
       for (const entry of entries.values()) {
         removeEntry(entry)
       }

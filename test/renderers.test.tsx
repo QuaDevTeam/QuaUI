@@ -98,7 +98,7 @@ it('resolves reusable inline style, stylesheet rules and sparse interaction over
   expect(disabled.style).toEqual({ ...node.style, opacity: 0.25 })
   expect(disabled.intent).toBeUndefined()
   expect(disabled.stateStyles).toBeUndefined()
-  expect(() => compileQuiTsxProjection(<Box style={{ width: '2vh' }} />)).toThrow(/width.*vh/)
+  expect(() => compileQuiTsxProjection(<Box style={{ width: '2pt' }} />)).toThrow(/width.*pt/)
   // Untyped consumers receive actionable diagnostics for unsupported layout changes.
   expect(() => compileQuiTsxProjection(<Box style={{ ':hover': { width: 20 } } as UiStyle} />)).toThrow(/hover.*width/)
 })

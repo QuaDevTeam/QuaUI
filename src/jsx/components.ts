@@ -119,16 +119,16 @@ export function Video({ class: c, id, show, opacity, src, assetType, objectFit, 
 
 // ─── Control components ─────────────────────────────────────────────────────
 
-export function Slider({ class: c, id, show, opacity, selectedIndex, options, parts, ...rest }: SliderProps): QuiNode {
-  return createNode('Slider', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, undefined)
+export function Slider({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SliderProps): QuiNode {
+  return createNode('Slider', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
 }
 
-export function Switch({ class: c, id, show, opacity, selectedIndex, options, parts, ...rest }: SwitchProps): QuiNode {
-  return createNode('Switch', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, undefined)
+export function Switch({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SwitchProps): QuiNode {
+  return createNode('Switch', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
 }
 
-export function Select({ class: c, id, show, opacity, selectedIndex, options, parts, ...rest }: SelectProps): QuiNode {
-  return createNode('Select', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, undefined)
+export function Select({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SelectProps): QuiNode {
+  return createNode('Select', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
 }
 
 export function TextField({ class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, onSubmit, ...rest }: TextFieldProps): QuiNode {

@@ -33,6 +33,7 @@ export {
 } from './components.js'
 
 export { action, isQuiIntent, makeIntent, ui } from './intents.js'
+export type { ImageLoading } from '../compiler/model/surface.js'
 
 // Fragment is exported for explicit <Fragment> usage; the JSX transform also
 // resolves it automatically from the runtime.

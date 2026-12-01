@@ -94,6 +94,16 @@ pub struct UiSurfaceImageProjection {
     pub asset_name: String,
 }
 
+/// The HTML `img` loading policy. Only the foreground image uses this hint.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageLoading {
+    Lazy,
+    #[default]
+    #[serde(other)]
+    Eager,
+}
+
 /// A host-resolved playback request. The host owns the decoder and its lifetime.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -197,6 +207,8 @@ pub struct UiSurfaceNodeProjection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<UiSurfaceImageProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_loading: Option<ImageLoading>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<UiSurfaceMedia>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<UiSurfaceMedia>,
@@ -260,6 +272,7 @@ impl UiSurfaceNodeProjection {
             scroll_offset_y: 0.0,
             text: None,
             image: None,
+            image_loading: None,
             video: None,
             audio: None,
             intent: None,

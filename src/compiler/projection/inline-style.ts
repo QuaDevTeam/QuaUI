@@ -13,13 +13,25 @@ function properties(value: unknown) {
   return Object.entries(value)
 }
 
+const PX_NUMERIC_INLINE_PROPERTIES = new Set([
+  'grid-auto-columns',
+  'grid-auto-rows',
+  'line-height',
+])
+
 function declaration(key: string, value: unknown, state?: string): NativeQssDeclaration {
-  const name = key.replace(/[A-Z]/g, ch => '-' + ch.toLowerCase())
-  if (state && !stateProperties.has(name))
+  const isCustom = key.startsWith('--')
+  const name = isCustom ? key : key.replace(/[A-Z]/g, ch => '-' + ch.toLowerCase())
+  if (state && !isCustom && !stateProperties.has(name))
     throw new TypeError(`QuaUI style :${state} cannot change "${key}"; use a paint property or transform`)
   if (typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value)))
     throw new TypeError(`QuaUI style "${key}" expects a string or finite number`)
-  const entry = { name, value: String(value), range, nameRange: range, valueRange: range }
+  // In JSX inline styles, plain numbers denote logical pixels for length-like properties
+  // such as `lineHeight: 18`, whereas string `'1.25'` denotes a CSS unitless multiplier.
+  const formatted = typeof value === 'number' && PX_NUMERIC_INLINE_PROPERTIES.has(name)
+    ? `${value}px`
+    : String(value)
+  const entry = { name, value: formatted, range, nameRange: range, valueRange: range }
   const error = validationError(entry)
   if (error !== undefined)
     throw new TypeError(`QuaUI style "${key}": ${error}`)

@@ -33,7 +33,13 @@ export function analyzeQssSource(source: string, options: NativeUiLanguageOption
     ...collectBalancedDelimiterDiagnostics(source, lineStarts, 'qss'),
   ]
   const items = parseQssItems(source, masked, 0, source.length, lineStarts, diagnostics)
-  const rules = items.flatMap(item => item.rule ? [item.rule] : [])
+  const rules = items.flatMap((item) => {
+    if (item.rule)
+      return [item.rule]
+    if (item.atRule?.rules)
+      return item.atRule.rules
+    return []
+  })
   const atRules = items.flatMap(item => item.atRule ? [item.atRule] : [])
 
   for (const atRule of atRules)
@@ -73,6 +79,18 @@ export function formatQssSource(source: string, options: NativeUiLanguageOptions
 
     if (item.bodyStart === undefined || item.bodyEnd === undefined) {
       output.push(`${item.header.trim()};`)
+      output.push('')
+      continue
+    }
+
+    if (item.atRule.rules?.length) {
+      output.push(`${item.header.trim()} {`)
+      item.atRule.rules.forEach((nestedRule, idx) => {
+        if (idx > 0)
+          output.push('')
+        pushRule(output, nestedRule, indent)
+      })
+      output.push('}')
       output.push('')
       continue
     }

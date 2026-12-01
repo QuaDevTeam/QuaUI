@@ -1,7 +1,8 @@
 //! Paint modifiers shared by elements and their `hover`, `active` and `focus` overrides.
 use crate::{
     FontFamilyProjection, FontWeightProjection, UiSurfaceBackdropFilterProjection,
-    UiSurfaceBackgroundPositionProjection as Position, UiSurfaceBorderImageProjection,
+    UiSurfaceBackgroundPositionProjection as Position,
+    UiSurfaceBackgroundRepeatProjection as BackgroundRepeat, UiSurfaceBorderImageProjection,
     UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceFilterProjection as Filter,
     UiSurfaceFontStyleProjection as FontStyle, UiSurfaceGradientProjection,
     UiSurfaceImageProjection, UiSurfaceObjectFitProjection as ObjectFit,
@@ -492,6 +493,12 @@ pub trait Styled: Sized {
             x: x.into(),
             y: y.into(),
         });
+        self
+    }
+
+    /// CSS `background-repeat` tiling mode (`Repeat`, `NoRepeat`, `RepeatX`, `RepeatY`).
+    fn bg_repeat(mut self, repeat: BackgroundRepeat) -> Self {
+        self.paint_mut().background_repeat = Some(repeat);
         self
     }
 

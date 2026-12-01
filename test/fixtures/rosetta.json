@@ -751,6 +751,42 @@
       }
     }
   },
+  "lazyImage": {
+    "root": {
+      "id": "Image:1",
+      "kind": "Image",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "image": {
+        "assetName": "media/picture.png",
+        "assetType": "images"
+      },
+      "imageLoading": "lazy"
+    }
+  },
+  "eagerImage": {
+    "root": {
+      "id": "Image:1",
+      "kind": "Image",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "image": {
+        "assetName": "media/picture.png",
+        "assetType": "images"
+      },
+      "imageLoading": "eager"
+    }
+  },
   "bgImage": {
     "root": {
       "id": "Box:1",
@@ -936,6 +972,36 @@
       }
     }
   },
+  "standaloneRotate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "style": {
+        "rotateDeg": 30
+      },
+      "stateStyles": {
+        "hover": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "rotateDeg": 0
+          }
+        }
+      }
+    }
+  },
   "hoverRotate": {
     "root": {
       "id": "Box:1",
@@ -960,6 +1026,77 @@
           }
         }
       }
+    }
+  },
+  "bgRepeat": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "backgroundRepeat": "repeat"
+      }
+    }
+  },
+  "borderShorthand": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "style": {
+        "borderWidth": 2,
+        "borderStyle": "solid",
+        "borderColor": "#334455"
+      }
+    }
+  },
+  "negativeLetterSpacing": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hi",
+      "style": {
+        "letterSpacing": -1
+      }
+    }
+  },
+  "transitionRotate": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "durationMs": 200,
+          "easing": "ease",
+          "property": "rotate"
+        }
+      ]
     }
   },
   "hoverPaint": {

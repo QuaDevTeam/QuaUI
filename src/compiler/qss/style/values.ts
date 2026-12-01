@@ -5,8 +5,10 @@ import type {
   NativeQssBackgroundPositionValue,
   NativeQssBorderStyleValue,
   NativeQssBoxSizingValue,
+  NativeQssDisplayValue,
   NativeQssEdgeInsetsValue,
   NativeQssFilterValue,
+  NativeQssFlexDirectionValue,
   NativeQssFontStyleValue,
   NativeQssFontWeightValue,
   NativeQssGradientStop,
@@ -27,6 +29,15 @@ import type {
   NativeQssWhiteSpaceValue,
 } from '../../model/types.js'
 import { isSafeNativeAssetType, isSafePackageAssetName } from '../../shared/assets.js'
+import {
+  DEFAULT_QSS_ROOT_FONT_SIZE,
+  evaluateCalcLength,
+  parseQssAngleDegrees,
+  parseQssLengthOrPercent,
+  parseQssLengthPx,
+  parseQssNumber,
+  type NativeQssUnitContext,
+} from './units.js'
 import {
   parseNativeQssColor,
   parseNativeQssCoordinateNumber,
@@ -58,16 +69,18 @@ const BOX_SIZING_VALUES = new Set<NativeQssBoxSizingValue>(['border-box', 'conte
 const FONT_STYLE_VALUES = new Set<NativeQssFontStyleValue>(['italic', 'normal'])
 const POSITION_VALUES = new Set<NativeQssPositionValue>(['absolute', 'fixed', 'relative'])
 const POINTER_EVENTS_VALUES = new Set<NativeQssPointerEventsValue>(['auto', 'none'])
-const ALIGN_ITEMS_VALUES = new Set<NativeQssAlignItemsValue>(['center', 'flex-end', 'flex-start', 'stretch'])
+const ALIGN_ITEMS_VALUES = new Set<NativeQssAlignItemsValue>(['center', 'end', 'flex-end', 'flex-start', 'start', 'stretch'])
 const JUSTIFY_CONTENT_VALUES = new Set<NativeQssJustifyContentValue>([
   'center',
+  'end',
   'flex-end',
   'flex-start',
   'space-around',
   'space-between',
   'space-evenly',
+  'start',
 ])
-const TRANSITION_PROPERTIES = new Set<NativeQssTransitionProperty>([
+export const TRANSITION_PROPERTIES = new Set<NativeQssTransitionProperty>([
   'all',
   'background-color',
   'border-color',
@@ -75,6 +88,7 @@ const TRANSITION_PROPERTIES = new Set<NativeQssTransitionProperty>([
   'color',
   'filter',
   'opacity',
+  'rotate',
   'scale',
   'transform',
   'translate',
@@ -92,7 +106,7 @@ const TRANSITION_EASING_KEYWORDS = new Set<NativeQssTransitionEasing>([
  * points must stay inside the unit interval so the curve remains a function of
  * time, matching CSS and the native renderer's validation.
  */
-function isNativeQssTransitionEasing(value: string): value is NativeQssTransitionEasing {
+export function isNativeQssTransitionEasing(value: string): value is NativeQssTransitionEasing {
   if (TRANSITION_EASING_KEYWORDS.has(value as NativeQssTransitionEasing)) {
     return true
   }
@@ -195,25 +209,46 @@ export function parseNativeQssFilter(value: string): NativeQssFilterValue | unde
 
 /** Parse `flex-grow: <number>` — non-negative finite number. */
 export function parseNativeQssFlexGrow(value: string): number | undefined {
-  const n = parseNativeQssLogicalNumber(value.trim())
-  return n !== undefined ? n : undefined
+  return parseQssNumber(value.trim(), false)
 }
 
 /** Parse `flex-shrink: <number>` — non-negative finite number. */
 export function parseNativeQssFlexShrink(value: string): number | undefined {
-  return parseNativeQssLogicalNumber(value.trim())
+  return parseQssNumber(value.trim(), false)
 }
 
 /**
  * Parse `flex-basis: auto | <length>`.
- * Returns `'auto'` for the keyword or a non-negative number for a px/unitless value.
+ * Returns `'auto'` for the keyword or a non-negative number for a length/unitless value.
  */
-export function parseNativeQssFlexBasis(value: string): number | 'auto' | undefined {
+export function parseNativeQssFlexBasis(value: string, context?: NativeQssUnitContext): number | 'auto' | undefined {
   const trimmed = value.trim().toLowerCase()
   if (trimmed === 'auto')
     return 'auto'
-  const n = parseNativeQssLogicalNumber(trimmed)
-  return n !== undefined ? n : undefined
+  return parseNativeQssLogicalNumber(trimmed, context)
+}
+
+/** Parse `line-height: normal | <number> | <length-percentage>`. */
+export function parseNativeQssLineHeight(value: string, context?: NativeQssUnitContext): number | 'normal' | undefined {
+  const trimmed = value.trim()
+  if (trimmed.toLowerCase() === 'normal')
+    return 'normal'
+  if (/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) {
+    const mult = Number(trimmed)
+    if (!Number.isFinite(mult) || mult < 0)
+      return undefined
+    const fs = context?.fontSize ?? context?.rootFontSize ?? DEFAULT_QSS_ROOT_FONT_SIZE
+    return mult * fs
+  }
+  const len = parseQssLengthOrPercent(trimmed, { allowNegative: false, allowPercent: true, allowUnitless: false, context })
+  if (!len)
+    return undefined
+  const fs = context?.fontSize ?? context?.rootFontSize ?? DEFAULT_QSS_ROOT_FONT_SIZE
+  if (len.kind === 'px')
+    return len.value
+  if (len.kind === 'percent')
+    return len.value * fs
+  return Math.max(0, evaluateCalcLength(len.expr, fs))
 }
 
 /** Parse `align-self: auto | flex-start | center | flex-end`. */
@@ -229,15 +264,15 @@ export function parseNativeQssAlignSelf(value: string): NativeQssAlignItemsValue
  * Only the blur() function is supported; other filter functions are ignored
  * since backdrop-filter has a separate Rust pipeline from `filter`.
  */
-export function parseNativeQssBackdropFilter(value: string): NativeQssBackdropFilterValue | undefined {
+export function parseNativeQssBackdropFilter(value: string, context?: NativeQssUnitContext): NativeQssBackdropFilterValue | undefined {
   const source = value.trim()
   if (source.toLowerCase() === 'none')
     return { blurRadius: 0 }
-  const match = /^blur\(\s*(\d+(?:\.\d+)?)px\s*\)$/i.exec(source)
+  const match = /^blur\(\s*(.+?)\s*\)$/i.exec(source)
   if (!match)
     return undefined
-  const blurRadius = Number(match[1])
-  if (!Number.isFinite(blurRadius) || blurRadius < 0)
+  const blurRadius = parseQssLengthPx(match[1], { allowNegative: false, allowUnitless: match[1].trim() === '0', context })
+  if (blurRadius === undefined)
     return undefined
   return { blurRadius }
 }
@@ -377,7 +412,7 @@ function isTransitionTimeToken(value: string): boolean {
   return /^-?\d+(?:\.\d+)?(?:ms|s)$/.test(value)
 }
 
-function parseTransitionDuration(value: string): number | undefined {
+export function parseTransitionDuration(value: string): number | undefined {
   const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value)
   if (!match)
     return undefined
@@ -387,7 +422,30 @@ function parseTransitionDuration(value: string): number | undefined {
     : undefined
 }
 
-export function parseNativeQssTransform(value: string): NativeQssTransformValue | undefined {
+export interface ParsedTranslateAxis {
+  px: number
+  percent?: number
+}
+
+function parseTranslateAxis(token: string, context?: NativeQssUnitContext): ParsedTranslateAxis | undefined {
+  const parsed = parseQssLengthOrPercent(token, { allowNegative: true, allowPercent: true, context })
+  if (!parsed)
+    return undefined
+  if (parsed.kind === 'px')
+    return { px: parsed.value }
+  if (parsed.kind === 'percent')
+    return { px: 0, ...(parsed.value !== 0 ? { percent: parsed.value } : {}) }
+  // Affine `calc(50% - 12px)`: `f(0)` is the px offset and `f(1) - f(0)` is the fraction.
+  const at0 = evaluateCalcLength(parsed.expr, 0)
+  const at1 = evaluateCalcLength(parsed.expr, 1)
+  const at2 = evaluateCalcLength(parsed.expr, 2)
+  if (Math.abs((at2 - at1) - (at1 - at0)) > 1e-6)
+    return undefined
+  const pct = at1 - at0
+  return { px: at0, ...(pct !== 0 ? { percent: pct } : {}) }
+}
+
+export function parseNativeQssTransform(value: string, context?: NativeQssUnitContext): NativeQssTransformValue | undefined {
   const source = value.trim()
   const result = defaultNativeQssTransform()
   if (source.toLowerCase() === 'none')
@@ -395,48 +453,129 @@ export function parseNativeQssTransform(value: string): NativeQssTransformValue 
 
   let cursor = 0
   let matched = false
-  const pattern = /(translate|scale|rotate)\(([^)]*)\)/gi
-  for (const match of source.matchAll(pattern)) {
-    if (source.slice(cursor, match.index).trim())
-      return undefined
-    cursor = match.index + match[0].length
+  const fns = matchTransformFunctions(source)
+  if (!fns)
+    return undefined
+  for (const { name, args } of fns) {
     matched = true
-    const fn_ = match[1].toLowerCase()
+    const fn_ = name.toLowerCase()
     if (fn_ === 'translate') {
-      const translate = parseNativeQssTranslate(match[2])
+      const translate = parseNativeQssTranslate(args, context)
       if (!translate)
         return undefined
       result.translateX = translate.x
       result.translateY = translate.y
+      result.translatePercentX = translate.percentX
+      result.translatePercentY = translate.percentY
+    }
+    else if (fn_ === 'translatex') {
+      const tx = parseTranslateAxis(args, context)
+      if (!tx)
+        return undefined
+      result.translateX = tx.px
+      result.translatePercentX = tx.percent
+    }
+    else if (fn_ === 'translatey') {
+      const ty = parseTranslateAxis(args, context)
+      if (!ty)
+        return undefined
+      result.translateY = ty.px
+      result.translatePercentY = ty.percent
     }
     else if (fn_ === 'scale') {
-      const scale = parseNativeQssScale(match[2])
+      const scale = parseNativeQssScale(args)
       if (!scale)
         return undefined
       result.scaleX = scale.x
       result.scaleY = scale.y
     }
-    else {
-      const rotateDeg = parseNativeQssRotate(match[2])
+    else if (fn_ === 'scalex') {
+      const sx = parseBoundedScale(args.trim())
+      if (sx === undefined)
+        return undefined
+      result.scaleX = sx
+    }
+    else if (fn_ === 'scaley') {
+      const sy = parseBoundedScale(args.trim())
+      if (sy === undefined)
+        return undefined
+      result.scaleY = sy
+    }
+    else if (fn_ === 'rotate') {
+      const rotateDeg = parseNativeQssRotate(args)
       if (rotateDeg === undefined)
         return undefined
       result.rotateDeg = rotateDeg
     }
+    else {
+      return undefined
+    }
+    cursor += 1
   }
-  return matched && !source.slice(cursor).trim() ? result : undefined
+  if (!matched || cursor === 0)
+    return undefined
+  if (result.translatePercentX === undefined)
+    delete result.translatePercentX
+  if (result.translatePercentY === undefined)
+    delete result.translatePercentY
+  return result
 }
 
-export function parseNativeQssTranslate(value: string): { x: number, y: number } | undefined {
-  const parts = value.trim().split(/[\s,]+/).filter(Boolean)
+function matchTransformFunctions(source: string): Array<{ name: string, args: string }> | undefined {
+  const out: Array<{ name: string, args: string }> = []
+  let i = 0
+  while (i < source.length) {
+    while (i < source.length && /\s/.test(source[i]))
+      i += 1
+    if (i >= source.length)
+      break
+    const head = /^([a-z]+)\(/i.exec(source.slice(i))
+    if (!head)
+      return undefined
+    const name = head[1]
+    const open = i + name.length
+    let depth = 1
+    let j = open + 1
+    while (j < source.length && depth > 0) {
+      if (source[j] === '(') depth += 1
+      else if (source[j] === ')') depth -= 1
+      j += 1
+    }
+    if (depth !== 0)
+      return undefined
+    out.push({ name, args: source.slice(open + 1, j - 1) })
+    i = j
+  }
+  return out.length > 0 ? out : undefined
+}
+
+export function parseNativeQssTranslate(
+  value: string,
+  context?: NativeQssUnitContext,
+): { x: number, y: number, percentX?: number, percentY?: number } | undefined {
+  const trimmed = value.trim()
+  if (trimmed.toLowerCase() === 'none')
+    return { x: 0, y: 0 }
+  const parts = trimmed.includes(',') ? splitQssCommaComponents(trimmed) : splitQssValueComponents(trimmed)
   if (parts.length < 1 || parts.length > 2)
     return undefined
-  const x = parseNativeQssCoordinateNumber(parts[0])
-  const y = parts[1] === undefined ? 0 : parseNativeQssCoordinateNumber(parts[1])
-  return x === undefined || y === undefined ? undefined : { x, y }
+  const x = parseTranslateAxis(parts[0], context)
+  const y = parts[1] === undefined ? { px: 0 } : parseTranslateAxis(parts[1], context)
+  if (!x || !y)
+    return undefined
+  return {
+    x: x.px,
+    y: y.px,
+    ...(x.percent !== undefined ? { percentX: x.percent } : {}),
+    ...(y.percent !== undefined ? { percentY: y.percent } : {}),
+  }
 }
 
 export function parseNativeQssScale(value: string): { x: number, y: number } | undefined {
-  const parts = value.trim().split(/[\s,]+/).filter(Boolean)
+  const trimmed = value.trim()
+  if (trimmed.toLowerCase() === 'none')
+    return { x: 1, y: 1 }
+  const parts = trimmed.includes(',') ? splitQssCommaComponents(trimmed) : splitQssValueComponents(trimmed)
   if (parts.length < 1 || parts.length > 2)
     return undefined
   const x = parseBoundedScale(parts[0])
@@ -460,35 +599,26 @@ export function defaultNativeQssTransform(): NativeQssTransformValue {
 }
 
 /**
- * Parses a CSS `rotate()` angle argument and returns the equivalent degrees.
- * Supports `deg`, `rad`, and `turn` units. Returns `undefined` for invalid input.
+ * Parses a CSS `rotate` angle (`deg`, `rad`, `turn`, `grad`, `0`, `none`, or `calc(...)`)
+ * and returns the equivalent degrees.
  */
-export function parseNativeQssRotate(value: string): number | undefined {
+export function parseNativeQssRotate(value: string, allowNone = false): number | undefined {
   const trimmed = value.trim()
-  const match = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(deg|rad|turn)$/i.exec(trimmed)
-  if (!match)
-    return undefined
-  const amount = Number(match[1])
-  if (!Number.isFinite(amount))
-    return undefined
-  const unit = match[2].toLowerCase()
-  switch (unit) {
-    case 'deg':
-      return amount
-    case 'rad':
-      return amount * (180 / Math.PI)
-    case 'turn':
-      return amount * 360
-    default:
-      return undefined
-  }
+  if (allowNone && trimmed.toLowerCase() === 'none')
+    return 0
+  if (trimmed === '0')
+    return 0
+  return parseQssAngleDegrees(trimmed)
 }
 
 function parseBoundedScale(value: string): number | undefined {
-  if (!/^\d+(?:\.\d+)?$/.test(value))
-    return undefined
-  const scale = Number(value)
-  return Number.isFinite(scale) && scale >= 0 && scale <= 8 ? scale : undefined
+  const trimmed = value.trim()
+  if (trimmed.endsWith('%')) {
+    const pct = parseQssNumber(trimmed.slice(0, -1), false)
+    return pct !== undefined && pct <= 800 ? pct / 100 : undefined
+  }
+  const scale = parseQssNumber(trimmed, false)
+  return scale !== undefined && scale <= 8 ? scale : undefined
 }
 
 function parseFilterAmount(value: string): number | undefined {
@@ -682,7 +812,7 @@ function parseRadialGradientDescriptor(value: string): {
   }
 }
 
-function splitQssCommaComponents(value: string): string[] {
+export function splitQssCommaComponents(value: string): string[] {
   const parts: string[] = []
   let current = ''
   let depth = 0
@@ -769,7 +899,7 @@ function parseNativeQssShadowParts(
   return { blurRadius, color, inset, offsetX, offsetY, spreadRadius }
 }
 
-function splitQssValueComponents(value: string): string[] {
+export function splitQssValueComponents(value: string): string[] {
   const parts: string[] = []
   let current = ''
   let depth = 0
@@ -912,8 +1042,17 @@ export function parseNativeQssVisibility(value: string): boolean | undefined {
   }
 }
 
-export function parseNativeQssDisplay(value: string): false | undefined {
-  return value.toLowerCase() === 'none' ? false : undefined
+const DISPLAY_VALUES = new Set<NativeQssDisplayValue>(['none', 'block', 'flex', 'grid'])
+const FLEX_DIRECTION_VALUES = new Set<NativeQssFlexDirectionValue>(['row', 'column', 'row-reverse', 'column-reverse'])
+
+export function parseNativeQssDisplay(value: string): NativeQssDisplayValue | undefined {
+  const lower = value.trim().toLowerCase() as NativeQssDisplayValue
+  return DISPLAY_VALUES.has(lower) ? lower : undefined
+}
+
+export function parseNativeQssFlexDirection(value: string): NativeQssFlexDirectionValue | undefined {
+  const lower = value.trim().toLowerCase() as NativeQssFlexDirectionValue
+  return FLEX_DIRECTION_VALUES.has(lower) ? lower : undefined
 }
 
 export function parseNativeQssObjectFit(value: string): NativeQssObjectFitValue | undefined {
@@ -966,8 +1105,9 @@ export function parseNativeQssBoxSizing(value: string): NativeQssBoxSizingValue 
 }
 
 export function parseNativeQssOverflow(value: string): boolean | undefined {
-  switch (value.toLowerCase()) {
+  switch (value.trim().toLowerCase()) {
     case 'hidden':
+    case 'clip':
       return true
     case 'visible':
       return false

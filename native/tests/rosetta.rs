@@ -131,6 +131,14 @@ fn trees() -> Vec<(&'static str, Element)> {
         ("backdropBlur", boxed().backdrop_blur(8)),
         ("backdropNone", boxed().backdrop_blur(0)),
         // Images
+        (
+            "lazyImage",
+            sized(image("media/picture.png")).loading(ImageLoading::Lazy),
+        ),
+        (
+            "eagerImage",
+            sized(image("media/picture.png")).loading(ImageLoading::Eager),
+        ),
         ("bgImage", boxed().bg_image("ui/panel.png")),
         (
             "bgImageTyped",
@@ -168,7 +176,18 @@ fn trees() -> Vec<(&'static str, Element)> {
         ),
         // Transforms
         ("rotate", boxed().rotate(45)),
+        ("standaloneRotate", boxed().rotate(30).hover(|s| s.rotate(0))),
         ("hoverRotate", boxed().hover(|s| s.rotate(10))),
+        ("bgRepeat", boxed().bg_repeat(BackgroundRepeat::Repeat)),
+        (
+            "borderShorthand",
+            boxed().border_box().border(2).border_color("#334455"),
+        ),
+        ("negativeLetterSpacing", txt().letter_spacing(-1)),
+        (
+            "transitionRotate",
+            boxed().transition(TransitionProperty::Rotate, 200, Easing::Ease),
+        ),
         // Interactive states repaint every paint property
         (
             "hoverPaint",

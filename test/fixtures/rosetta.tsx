@@ -82,6 +82,8 @@ export const trees = {
   backdropNone: box({ backdropFilter: 'none' }),
 
   // Images
+  lazyImage: <Image src="media/picture.png" loading="lazy" style={size} />,
+  eagerImage: <img src="media/picture.png" loading="eager" style={size} />,
   bgImage: box({ backgroundImage: 'asset("ui/panel.png")' }),
   bgImageTyped: box({ backgroundImage: 'asset("ui/panel.png", "ui")' }),
   bgGradient: box({ backgroundImage: 'linear-gradient(90deg, #000000, #ffffff 25%, #ff0000)' }),
@@ -93,7 +95,12 @@ export const trees = {
 
   // Transforms
   rotate: box({ transform: 'rotate(45deg)' }),
+  standaloneRotate: box({ rotate: '30deg', ':hover': { rotate: '0deg' } }),
   hoverRotate: box({ ':hover': { transform: 'rotate(10deg)' } }),
+  bgRepeat: box({ backgroundRepeat: 'repeat' }),
+  borderShorthand: box({ boxSizing: 'border-box', border: '2px solid #334455' }),
+  negativeLetterSpacing: text({ letterSpacing: -1 }),
+  transitionRotate: box({ transition: 'rotate 200ms ease' }),
 
   // Interactive states repaint every paint property
   hoverPaint: text({

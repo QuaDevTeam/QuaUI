@@ -1,5 +1,13 @@
-import type { NativeQssResolvedBounds, NativeQssResolvedLayout, NativeQssResolvedStyle, NativeQssTransformValue } from '../model/qss.js'
+import type {
+  NativeQssCalcExpr,
+  NativeQssEdgeInsetsValue,
+  NativeQssResolvedBounds,
+  NativeQssResolvedLayout,
+  NativeQssResolvedStyle,
+  NativeQssTransformValue,
+} from '../model/qss.js'
 import type { NativeUiSurfaceNodeKind, NativeUiSurfaceRect } from '../model/surface.js'
+import { evaluateCalcLength } from '../qss/style/units.js'
 import { clampSize, layoutFlowContainer, placeNode, type FlowItem, type FlowMode, type SizeLimits } from './flow.js'
 import {
   nativeQssBoxInsets,
@@ -46,6 +54,8 @@ export interface TsxNodeLayout {
   bounds: NativeUiSurfaceRect
   children: Node[]
   intrinsic: Omit<FlowItem, 'relayout'>
+  style?: NativeQssResolvedStyle
+  layout?: NativeQssResolvedLayout
 }
 
 function lazy(compute: () => number): () => number {
@@ -53,18 +63,53 @@ function lazy(compute: () => number): () => number {
   return () => (value ??= compute())
 }
 
-function flowMode(kind: NativeUiSurfaceNodeKind): FlowMode {
+function flowMode(kind: NativeUiSurfaceNodeKind, layout?: NativeQssResolvedLayout): FlowMode {
+  if (layout?.display === 'block')
+    return 'block'
+  if (layout?.display === 'grid')
+    return 'grid'
+  if (layout?.display === 'flex') {
+    const dir = layout.flexDirection
+    return dir === 'column' || dir === 'column-reverse' ? 'column' : 'row'
+  }
   switch (kind) {
     case 'Row':
-      return 'row'
-    case 'Column':
-      return 'column'
+    case 'Column': {
+      const dir = layout?.flexDirection
+      if (dir)
+        return dir === 'column' || dir === 'column-reverse' ? 'column' : 'row'
+      return kind === 'Row' ? 'row' : 'column'
+    }
     case 'Grid':
       return 'grid'
     case 'Stack':
       return 'overlay'
     default:
       return 'block'
+  }
+}
+
+function resolveInsetCalcMap(
+  baseInsets: NativeQssEdgeInsetsValue | undefined,
+  calcMap: Partial<Record<keyof NativeQssEdgeInsetsValue, NativeQssCalcExpr>> | undefined,
+  inlineBase: number | undefined,
+  clampNonNegative: boolean,
+): NativeQssEdgeInsetsValue | undefined {
+  if (!calcMap || Object.keys(calcMap).length === 0)
+    return baseInsets
+  const basis = inlineBase ?? 0
+  const evalSide = (side: keyof NativeQssEdgeInsetsValue) => {
+    const expr = calcMap[side]
+    if (!expr)
+      return baseInsets?.[side] ?? 0
+    const v = evaluateCalcLength(expr, basis)
+    return clampNonNegative ? Math.max(0, v) : v
+  }
+  return {
+    top: evalSide('top'),
+    right: evalSide('right'),
+    bottom: evalSide('bottom'),
+    left: evalSide('left'),
   }
 }
 
@@ -75,26 +120,63 @@ function flowMode(kind: NativeUiSurfaceNodeKind): FlowMode {
  * layout box; the parent positions it and applies offsets and transforms.
  */
 export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
-  const { constraint, style, props } = input
-  const layout = gridLayout(input)
-  const percent = layout?.percent
-  const insetFix = layout?.percentInset ?? { x: 0, y: 0 }
+  const { constraint, props } = input
+  let layout = gridLayout(input)
   const absolute = layout?.position === 'absolute'
   const base = absolute
     ? { width: input.parentBounds?.width, height: input.parentBounds?.height }
     : constraint.percentBase ?? {}
-  const fraction = (value: number | undefined, of: number | undefined, inset = 0) =>
-    value === undefined || of === undefined ? undefined : value * of + inset
-  const num = (key: string) => typeof props[key] === 'number' ? props[key] as number : undefined
 
-  // Explicit sizes: a prop, a px length, then a percentage of the containing block.
-  const width = num('width') ?? input.resolved?.width ?? fraction(percent?.width, base.width, insetFix.x)
-  const height = num('height') ?? input.resolved?.height ?? fraction(percent?.height, base.height, insetFix.y)
+  // CSS resolves percentage padding and margin on all four edges against the containing block's inline size (`width`).
+  let style = input.style
+  let dynPadX = 0
+  let dynPadY = 0
+  if (layout?.paddingCalc) {
+    const prevPad = style?.padding
+    const resolvedPadding = resolveInsetCalcMap(prevPad, layout.paddingCalc, base.width, true)
+    style = { ...style, padding: resolvedPadding }
+    if (layout.boxSizing !== 'border-box' && resolvedPadding) {
+      dynPadX = (resolvedPadding.left + resolvedPadding.right) - ((prevPad?.left ?? 0) + (prevPad?.right ?? 0))
+      dynPadY = (resolvedPadding.top + resolvedPadding.bottom) - ((prevPad?.top ?? 0) + (prevPad?.bottom ?? 0))
+    }
+  }
+  if (layout?.marginCalc) {
+    const resolvedMargin = resolveInsetCalcMap(layout.margin, layout.marginCalc, base.width, false)
+    layout = { ...layout, margin: resolvedMargin }
+  }
+
+  const percent = layout?.percent
+  const calc = layout?.calc
+  const insetFix = {
+    x: (layout?.percentInset?.x ?? 0) + dynPadX,
+    y: (layout?.percentInset?.y ?? 0) + dynPadY,
+  }
+  const resolveRelative = (
+    pctVal: number | undefined,
+    calcExpr: NativeQssCalcExpr | undefined,
+    of: number | undefined,
+    inset = 0,
+    clampMinZero = false,
+  ) => {
+    if (pctVal !== undefined)
+      return of === undefined ? undefined : (clampMinZero ? Math.max(0, pctVal * of + inset) : pctVal * of + inset)
+    if (calcExpr !== undefined)
+      return of === undefined ? undefined : (clampMinZero ? Math.max(0, evaluateCalcLength(calcExpr, of) + inset) : evaluateCalcLength(calcExpr, of) + inset)
+    return undefined
+  }
+  const num = (key: string) => typeof props[key] === 'number' ? props[key] as number : undefined
+  const addPad = (val: number | undefined, delta: number) => val === undefined ? undefined : Math.max(0, val + delta)
+
+  // Explicit sizes: a prop, a px length, then a percentage or calc() of the containing block.
+  const resolvedWidth = addPad(input.resolved?.width, dynPadX)
+  const resolvedHeight = addPad(input.resolved?.height, dynPadY)
+  const width = num('width') ?? resolvedWidth ?? resolveRelative(percent?.width, calc?.width, base.width, insetFix.x, true)
+  const height = num('height') ?? resolvedHeight ?? resolveRelative(percent?.height, calc?.height, base.height, insetFix.y, true)
   const limits: SizeLimits = {
-    minWidth: layout?.minWidth ?? fraction(percent?.minWidth, base.width, insetFix.x),
-    maxWidth: layout?.maxWidth ?? fraction(percent?.maxWidth, base.width, insetFix.x),
-    minHeight: layout?.minHeight ?? fraction(percent?.minHeight, base.height, insetFix.y),
-    maxHeight: layout?.maxHeight ?? fraction(percent?.maxHeight, base.height, insetFix.y),
+    minWidth: addPad(layout?.minWidth, dynPadX) ?? resolveRelative(percent?.minWidth, calc?.minWidth, base.width, insetFix.x, true),
+    maxWidth: addPad(layout?.maxWidth, dynPadX) ?? resolveRelative(percent?.maxWidth, calc?.maxWidth, base.width, insetFix.x, true),
+    minHeight: addPad(layout?.minHeight, dynPadY) ?? resolveRelative(percent?.minHeight, calc?.minHeight, base.height, insetFix.y, true),
+    maxHeight: addPad(layout?.maxHeight, dynPadY) ?? resolveRelative(percent?.maxHeight, calc?.maxHeight, base.height, insetFix.y, true),
   }
   // `position: fixed` places a box at stage coordinates, out of flow, and the
   // `x` / `y` props are shorthand for it (Rust `.fixed()` and `.at(x, y)`).
@@ -102,14 +184,17 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   const stageX = num('x')
   const stageY = num('y')
   const stage = layout?.position === 'fixed' || (!absolute && (stageX !== undefined || stageY !== undefined))
-  const left = (absolute || stage ? stageX : undefined) ?? input.resolved?.x ?? fraction(percent?.left, base.width)
-  const top = (absolute || stage ? stageY : undefined) ?? input.resolved?.y ?? fraction(percent?.top, base.height)
-  const right = input.resolved?.right ?? fraction(percent?.right, base.width)
-  const bottom = input.resolved?.bottom ?? fraction(percent?.bottom, base.height)
+  const left = (absolute || stage ? stageX : undefined) ?? input.resolved?.x ?? resolveRelative(percent?.left, calc?.left, base.width)
+  const top = (absolute || stage ? stageY : undefined) ?? input.resolved?.y ?? resolveRelative(percent?.top, calc?.top, base.height)
+  const right = input.resolved?.right ?? resolveRelative(percent?.right, calc?.right, base.width)
+  const bottom = input.resolved?.bottom ?? resolveRelative(percent?.bottom, calc?.bottom, base.height)
   const margin = layout?.margin
   const insets = nativeQssBoxInsets(style)
   const insetX = insets.left + insets.right
   const insetY = insets.top + insets.bottom
+  const ratio = typeof layout?.aspectRatio === 'number' && layout.aspectRatio > 0 ? layout.aspectRatio : undefined
+  const arInsetX = layout?.boxSizing === 'border-box' ? 0 : insetX
+  const arInsetY = layout?.boxSizing === 'border-box' ? 0 : insetY
 
   let box: NativeUiSurfaceRect
   let offset = { x: 0, y: 0 }
@@ -127,11 +212,11 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   const authoredWidth = width !== undefined || (absolute && left !== undefined && right !== undefined)
   const authoredHeight = height !== undefined || (absolute && top !== undefined && bottom !== undefined)
   let autoWidth = !authoredWidth && constraint.width === undefined
-  const autoHeight = !authoredHeight && constraint.height === undefined
+  let autoHeight = !authoredHeight && constraint.height === undefined
   if (constraint.width !== undefined)
     box.width = constraint.width
-  else if (autoWidth && !absolute && !stage && constraint.fillWidth !== undefined) {
-    // A block-level box fills its container's width.
+  else if (autoWidth && !absolute && !stage && constraint.fillWidth !== undefined && !(authoredHeight && ratio !== undefined)) {
+    // A block-level box fills its container's width unless aspect-ratio derives width from an authored height.
     box.width = clampSize(constraint.fillWidth - (margin?.left ?? 0) - (margin?.right ?? 0), limits.minWidth, limits.maxWidth)
     autoWidth = false
   }
@@ -142,12 +227,24 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   else if (!autoHeight)
     box.height = clampSize(box.height, limits.minHeight, limits.maxHeight)
 
+  // CSS `aspect-ratio`: derive the single auto axis from the definite axis.
+  if (ratio !== undefined) {
+    if (!autoWidth && autoHeight) {
+      box.height = clampSize(Math.max(0, box.width - arInsetX) / ratio + arInsetY, limits.minHeight, limits.maxHeight)
+      autoHeight = false
+    }
+    else if (autoWidth && !autoHeight) {
+      box.width = clampSize(Math.max(0, box.height - arInsetY) * ratio + arInsetX, limits.minWidth, limits.maxWidth)
+      autoWidth = false
+    }
+  }
+
   const wrapWidth = autoWidth
     ? constraint.availableWidth === undefined
       ? undefined
       : Math.max(0, constraint.availableWidth - (margin?.left ?? 0) - (margin?.right ?? 0) - insetX)
     : Math.max(0, box.width - insetX)
-  const mode = flowMode(input.projectedKind)
+  const mode = flowMode(input.projectedKind, layout)
   const contentWidth = autoWidth ? undefined : Math.max(0, box.width - insetX)
   const contentHeight = autoHeight ? undefined : Math.max(0, box.height - insetY)
   const childConstraint = (mode: FlowMode, width: number | undefined): TsxLayoutConstraint => ({
@@ -163,6 +260,7 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
     limits,
     offset,
     basisPercent: percent?.flexBasis,
+    basisCalc: calc?.flexBasis,
     stage,
     transform: input.transform,
     stateTransforms: input.stateTransforms,
@@ -175,12 +273,18 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
       const size = measure(wrapWidth)
       if (autoWidth)
         box.width = clampSize(size.width + insetX, limits.minWidth, limits.maxWidth)
-      if (autoHeight)
-        box.height = clampSize((autoWidth ? size : measure(Math.max(0, box.width - insetX))).height + insetY, limits.minHeight, limits.maxHeight)
+      if (autoHeight) {
+        if (ratio !== undefined)
+          box.height = clampSize(Math.max(0, box.width - arInsetX) / ratio + arInsetY, limits.minHeight, limits.maxHeight)
+        else
+          box.height = clampSize((autoWidth ? size : measure(Math.max(0, box.width - insetX))).height + insetY, limits.minHeight, limits.maxHeight)
+      }
     }
     return {
       bounds: box,
       children,
+      style,
+      layout,
       intrinsic: {
         ...item,
         box,
@@ -194,9 +298,19 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   if (children.length === 0) {
     if (autoWidth)
       box.width = clampSize(insetX, limits.minWidth, limits.maxWidth)
-    if (autoHeight)
-      box.height = clampSize(insetY, limits.minHeight, limits.maxHeight)
-    return { bounds: box, children, intrinsic: { ...item, box, minContentWidth: () => insetX, contentHeight: () => insetY } }
+    if (autoHeight) {
+      if (ratio !== undefined && box.width > arInsetX)
+        box.height = clampSize(Math.max(0, box.width - arInsetX) / ratio + arInsetY, limits.minHeight, limits.maxHeight)
+      else
+        box.height = clampSize(insetY, limits.minHeight, limits.maxHeight)
+    }
+    return {
+      bounds: box,
+      children,
+      style,
+      layout,
+      intrinsic: { ...item, box, minContentWidth: () => insetX, contentHeight: () => insetY },
+    }
   }
 
   const scroll = input.projectedKind === 'Scroll'
@@ -210,10 +324,16 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
     collapseTop: mode === 'block' && !scroll && constraint.inBlock === true && insets.top === 0,
     collapseBottom: mode === 'block' && !scroll && constraint.inBlock === true && insets.bottom === 0,
   }, children)
+  let finalWidth = autoWidth ? clampSize(result.width, limits.minWidth, limits.maxWidth) : box.width
+  let finalHeight = autoHeight ? clampSize(result.height, limits.minHeight, limits.maxHeight) : box.height
+  if (ratio !== undefined) {
+    if (autoWidth && autoHeight)
+      finalHeight = clampSize(Math.max(0, finalWidth - arInsetX) / ratio + arInsetY, limits.minHeight, limits.maxHeight)
+  }
   const finalBox = {
     ...box,
-    width: autoWidth ? clampSize(result.width, limits.minWidth, limits.maxWidth) : box.width,
-    height: autoHeight ? clampSize(result.height, limits.minHeight, limits.maxHeight) : box.height,
+    width: finalWidth,
+    height: finalHeight,
   }
   children = result.children
   // A shrink-to-fit container re-runs its children at the width it settled on,
@@ -231,6 +351,8 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   return {
     bounds: finalBox,
     children,
+    style,
+    layout,
     intrinsic: {
       ...item,
       box: finalBox,
@@ -250,10 +372,14 @@ function gridLayout(input: TsxNodeLayoutInput): NativeQssResolvedLayout | undefi
   const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined
   const length = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
   const gap = length(props.gap)
+  const propCols = count(props.columns)
+  const propRows = count(props.rows)
   return {
     ...layout,
-    gridColumns: count(props.columns) ?? layout?.gridColumns,
-    gridRows: count(props.rows) ?? layout?.gridRows,
+    gridColumns: propCols ?? layout?.gridColumns,
+    gridTemplateColumns: propCols !== undefined ? undefined : layout?.gridTemplateColumns,
+    gridRows: propRows ?? layout?.gridRows,
+    gridTemplateRows: propRows !== undefined ? undefined : layout?.gridTemplateRows,
     columnGap: length(props.columnGap) ?? gap ?? layout?.columnGap,
     rowGap: length(props.rowGap) ?? gap ?? layout?.rowGap,
   }

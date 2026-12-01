@@ -13,6 +13,11 @@ interface QssAcceptanceCase {
 }
 
 const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
+  'align-content': {
+    validDeclarations: ['align-content: space-between'],
+    invalidDeclaration: 'align-content: baseline',
+    expected: { layout: { alignContent: 'space-between' }, style: {} },
+  },
   'align-items': {
     validDeclarations: ['align-items: flex-end'],
     invalidDeclaration: 'align-items: baseline',
@@ -22,6 +27,229 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     validDeclarations: ['align-self: center'],
     invalidDeclaration: 'align-self: baseline',
     expected: { layout: { alignSelf: 'center' }, style: {} },
+  },
+  'aspect-ratio': {
+    validDeclarations: ['aspect-ratio: 16 / 9'],
+    invalidDeclaration: 'aspect-ratio: 16 / 0',
+    expected: { layout: { aspectRatio: 16 / 9 }, style: {} },
+  },
+  'background': {
+    validDeclarations: ['background: #10141f'],
+    invalidDeclaration: 'background: bogus-token',
+    expected: { style: { backgroundColor: '#10141f' } },
+  },
+  'background-repeat': {
+    validDeclarations: ['background-repeat: repeat-x'],
+    invalidDeclaration: 'background-repeat: round',
+    expected: { style: { backgroundRepeat: 'repeat-x' } },
+  },
+  'border': {
+    validDeclarations: ['border: 2px solid #5ac8fa'],
+    invalidDeclaration: 'border: 2px dotted #5ac8fa',
+    expected: { style: { borderColor: '#5ac8fa', borderStyle: 'solid', borderWidth: 2 } },
+  },
+  'border-top': {
+    validDeclarations: ['border-top: 1px solid #5ac8fa'],
+    invalidDeclaration: 'border-top: 1px groove #5ac8fa',
+    expected: { style: { borderStyle: 'solid', borderTopColor: '#5ac8fa', borderTopWidth: 1, borderWidth: 3 } },
+  },
+  'border-right': {
+    validDeclarations: ['border-right: 1px solid #5ac8fa'],
+    invalidDeclaration: 'border-right: 1px groove #5ac8fa',
+    expected: { style: { borderRightColor: '#5ac8fa', borderRightWidth: 1, borderStyle: 'solid', borderWidth: 3 } },
+  },
+  'border-bottom': {
+    validDeclarations: ['border-bottom: 2px dashed #5ac8fa'],
+    invalidDeclaration: 'border-bottom: 2px ridge #5ac8fa',
+    expected: { style: { borderBottomColor: '#5ac8fa', borderBottomWidth: 2, borderStyle: 'dashed', borderWidth: 3 } },
+  },
+  'border-left': {
+    validDeclarations: ['border-left: 1px solid #5ac8fa'],
+    invalidDeclaration: 'border-left: 1px groove #5ac8fa',
+    expected: { style: { borderLeftColor: '#5ac8fa', borderLeftWidth: 1, borderStyle: 'solid', borderWidth: 3 } },
+  },
+  'border-image': {
+    validDeclarations: ['border-image: asset("ui/panel.png") 8 fill / 12px repeat'],
+    invalidDeclaration: 'border-image: panel.png 8',
+    expected: {
+      style: {
+        borderImage: {
+          fill: true,
+          repeat: 'repeat',
+          slice: { top: 8, right: 8, bottom: 8, left: 8 },
+          source: { assetName: 'ui/panel.png', assetType: 'images' },
+          width: { top: 12, right: 12, bottom: 12, left: 12 },
+        },
+      },
+    },
+  },
+  'flex': {
+    validDeclarations: ['flex: 1'],
+    invalidDeclaration: 'flex: -1',
+    expected: { layout: { flexBasis: 0, flexGrow: 1, flexShrink: 1 }, style: {} },
+  },
+  'flex-direction': {
+    validDeclarations: ['flex-direction: column-reverse'],
+    invalidDeclaration: 'flex-direction: inline',
+    expected: { layout: { flexDirection: 'column-reverse' }, style: {} },
+  },
+  'grid-auto-columns': {
+    validDeclarations: ['grid-auto-columns: 80px'],
+    invalidDeclaration: 'grid-auto-columns: -10px',
+    expected: { layout: { gridAutoColumns: { kind: 'px', value: 80 } }, style: {} },
+  },
+  'grid-auto-flow': {
+    validDeclarations: ['grid-auto-flow: row dense'],
+    invalidDeclaration: 'grid-auto-flow: stack',
+    expected: { layout: { gridAutoFlow: 'row dense' }, style: {} },
+  },
+  'grid-auto-rows': {
+    validDeclarations: ['grid-auto-rows: minmax(40px, auto)'],
+    invalidDeclaration: 'grid-auto-rows: minmax(1fr, 80px)',
+    expected: {
+      layout: {
+        gridAutoRows: { kind: 'minmax', min: { kind: 'px', value: 40 }, max: { kind: 'auto' } },
+      },
+      style: {},
+    },
+  },
+  'grid-column': {
+    validDeclarations: ['grid-column: 1 / span 2'],
+    invalidDeclaration: 'grid-column: span 2 / span 2',
+    expected: {
+      layout: {
+        gridColumn: { start: { kind: 'line', value: 1 }, end: { kind: 'span', value: 2 } },
+      },
+      style: {},
+    },
+  },
+  'grid-column-start': {
+    validDeclarations: ['grid-column-start: 2'],
+    invalidDeclaration: 'grid-column-start: 0',
+    expected: {
+      layout: {
+        gridColumn: { start: { kind: 'line', value: 2 }, end: { kind: 'auto' } },
+      },
+      style: {},
+    },
+  },
+  'grid-column-end': {
+    validDeclarations: ['grid-column-end: span 3'],
+    invalidDeclaration: 'grid-column-end: span 0',
+    expected: {
+      layout: {
+        gridColumn: { start: { kind: 'auto' }, end: { kind: 'span', value: 3 } },
+      },
+      style: {},
+    },
+  },
+  'grid-row': {
+    validDeclarations: ['grid-row: 2 / 4'],
+    invalidDeclaration: 'grid-row: 0 / 2',
+    expected: {
+      layout: {
+        gridRow: { start: { kind: 'line', value: 2 }, end: { kind: 'line', value: 4 } },
+      },
+      style: {},
+    },
+  },
+  'grid-row-start': {
+    validDeclarations: ['grid-row-start: 1'],
+    invalidDeclaration: 'grid-row-start: 0',
+    expected: {
+      layout: {
+        gridRow: { start: { kind: 'line', value: 1 }, end: { kind: 'auto' } },
+      },
+      style: {},
+    },
+  },
+  'grid-row-end': {
+    validDeclarations: ['grid-row-end: -1'],
+    invalidDeclaration: 'grid-row-end: 0',
+    expected: {
+      layout: {
+        gridRow: { start: { kind: 'auto' }, end: { kind: 'line', value: -1 } },
+      },
+      style: {},
+    },
+  },
+  'justify-items': {
+    validDeclarations: ['justify-items: center'],
+    invalidDeclaration: 'justify-items: space-between',
+    expected: { layout: { justifyItems: 'center' }, style: {} },
+  },
+  'justify-self': {
+    validDeclarations: ['justify-self: end'],
+    invalidDeclaration: 'justify-self: space-around',
+    expected: { layout: { justifySelf: 'end' }, style: {} },
+  },
+  'place-content': {
+    validDeclarations: ['place-content: center space-between'],
+    invalidDeclaration: 'place-content: invalid',
+    expected: { layout: { alignContent: 'center', justifyContent: 'space-between' }, style: {} },
+  },
+  'place-items': {
+    validDeclarations: ['place-items: center end'],
+    invalidDeclaration: 'place-items: space-between',
+    expected: { layout: { alignItems: 'center', justifyItems: 'end' }, style: {} },
+  },
+  'place-self': {
+    validDeclarations: ['place-self: stretch start'],
+    invalidDeclaration: 'place-self: space-evenly',
+    expected: { layout: { alignSelf: 'stretch', justifySelf: 'start' }, style: {} },
+  },
+  'rotate': {
+    validDeclarations: ['rotate: 45deg'],
+    invalidDeclaration: 'rotate: 45px',
+    expected: {
+      layout: {
+        transform: {
+          originX: 0.5,
+          originY: 0.5,
+          rotateDeg: 45,
+          scaleX: 1,
+          scaleY: 1,
+          translateX: 0,
+          translateY: 0,
+        },
+      },
+      style: { rotateDeg: 45 },
+    },
+  },
+  'transition-property': {
+    validDeclarations: ['transition-property: opacity, rotate', 'transition-duration: 200ms'],
+    invalidDeclaration: 'transition-property: width',
+    expected: {
+      style: {},
+      transitions: [
+        { durationMs: 200, easing: 'ease', property: 'opacity' },
+        { durationMs: 200, easing: 'ease', property: 'rotate' },
+      ],
+    },
+  },
+  'transition-duration': {
+    validDeclarations: ['transition-property: opacity', 'transition-duration: 250ms'],
+    invalidDeclaration: 'transition-duration: 9s',
+    expected: {
+      style: {},
+      transitions: [{ durationMs: 250, easing: 'ease', property: 'opacity' }],
+    },
+  },
+  'transition-timing-function': {
+    validDeclarations: ['transition-property: opacity', 'transition-duration: 200ms', 'transition-timing-function: ease-in-out'],
+    invalidDeclaration: 'transition-timing-function: bounce',
+    expected: {
+      style: {},
+      transitions: [{ durationMs: 200, easing: 'ease-in-out', property: 'opacity' }],
+    },
+  },
+  'transition-delay': {
+    validDeclarations: ['transition-property: opacity', 'transition-duration: 200ms', 'transition-delay: 50ms'],
+    invalidDeclaration: 'transition-delay: -50ms',
+    expected: {
+      style: {},
+      transitions: [{ delayMs: 50, durationMs: 200, easing: 'ease', property: 'opacity' }],
+    },
   },
   'flex-grow': {
     validDeclarations: ['flex-grow: 1'],
@@ -179,7 +407,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'bottom': {
     validDeclarations: ['bottom: 12px'],
-    invalidDeclaration: 'bottom: -2px',
+    invalidDeclaration: 'bottom: bogus',
     expected: { bounds: { bottom: 12 }, style: {} },
   },
   'box-shadow': {
@@ -217,12 +445,12 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'column-gap': {
     validDeclarations: ['column-gap: 16px'],
-    invalidDeclaration: 'column-gap: calc(1px)',
+    invalidDeclaration: 'column-gap: -4px',
     expected: { layout: { columnGap: 16 }, style: {} },
   },
   'display': {
     validDeclarations: ['display: none'],
-    invalidDeclaration: 'display: block',
+    invalidDeclaration: 'display: table',
     expected: { layout: { displayNone: true }, style: {}, visible: false },
   },
   'filter': {
@@ -276,18 +504,18 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'left': {
     validDeclarations: ['left: -12px'],
-    invalidDeclaration: 'left: calc(2px)',
+    invalidDeclaration: 'left: bogus',
     expected: { bounds: { x: -12 }, style: {} },
   },
   'letter-spacing': {
     validDeclarations: ['letter-spacing: normal'],
-    invalidDeclaration: 'letter-spacing: -1px',
+    invalidDeclaration: 'letter-spacing: auto',
     expected: { style: { letterSpacing: 0 } },
   },
   'line-height': {
     validDeclarations: ['line-height: 1.25'],
     invalidDeclaration: 'line-height: -1',
-    expected: { style: { lineHeight: 1.25 } },
+    expected: { style: { lineHeight: 30 } },
   },
   'margin': {
     validDeclarations: ['margin: 2px 4px 6px 8px'],
@@ -296,22 +524,22 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'margin-bottom': {
     validDeclarations: ['margin-bottom: 7px'],
-    invalidDeclaration: 'margin-bottom: -1px',
+    invalidDeclaration: 'margin-bottom: bogus',
     expected: { layout: { margin: { top: 0, right: 0, bottom: 7, left: 0 } }, style: {} },
   },
   'margin-left': {
     validDeclarations: ['margin-left: 7px'],
-    invalidDeclaration: 'margin-left: -1px',
+    invalidDeclaration: 'margin-left: bogus',
     expected: { layout: { margin: { top: 0, right: 0, bottom: 0, left: 7 } }, style: {} },
   },
   'margin-right': {
     validDeclarations: ['margin-right: 7px'],
-    invalidDeclaration: 'margin-right: -1px',
+    invalidDeclaration: 'margin-right: bogus',
     expected: { layout: { margin: { top: 0, right: 7, bottom: 0, left: 0 } }, style: {} },
   },
   'margin-top': {
     validDeclarations: ['margin-top: 7px'],
-    invalidDeclaration: 'margin-top: -1px',
+    invalidDeclaration: 'margin-top: bogus',
     expected: { layout: { margin: { top: 7, right: 0, bottom: 0, left: 0 } }, style: {} },
   },
   'max-height': {
@@ -356,12 +584,12 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'flex-wrap': {
     validDeclarations: ['flex-wrap: wrap'],
-    invalidDeclaration: 'flex-wrap: wrap-reverse',
+    invalidDeclaration: 'flex-wrap: balance',
     expected: { layout: { flexWrap: 'wrap' }, style: {} },
   },
   'grid-template-columns': {
     validDeclarations: ['grid-template-columns: repeat(3, 1fr)'],
-    invalidDeclaration: 'grid-template-columns: 100px auto',
+    invalidDeclaration: 'grid-template-columns: repeat(0, 1fr)',
     expected: { layout: { gridColumns: 3 }, style: {} },
   },
   'grid-template-rows': {
@@ -386,7 +614,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'overflow': {
     validDeclarations: ['overflow: hidden'],
-    invalidDeclaration: 'overflow: clip',
+    invalidDeclaration: 'overflow: paged',
     expected: { clipChildren: true, style: {} },
   },
   'padding': {
@@ -426,7 +654,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'right': {
     validDeclarations: ['right: 10px'],
-    invalidDeclaration: 'right: -2px',
+    invalidDeclaration: 'right: bogus',
     expected: { bounds: { right: 10 }, style: {} },
   },
   'row-gap': {
@@ -528,7 +756,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'translate': {
     validDeclarations: ['translate: 10px -3px'],
-    invalidDeclaration: 'translate: calc(1px) 0',
+    invalidDeclaration: 'translate: 1px 2px 3px',
     expected: {
       layout: {
         transform: {
@@ -562,7 +790,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'top': {
     validDeclarations: ['top: -4px'],
-    invalidDeclaration: 'top: calc(1px)',
+    invalidDeclaration: 'top: bogus',
     expected: { bounds: { y: -4 }, style: {} },
   },
   'visibility': {

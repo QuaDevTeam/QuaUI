@@ -175,7 +175,14 @@ pub fn resolve_font_size(style: &UiSurfaceResolvedStyle, fallback: f64) -> f64 {
 }
 
 pub fn resolve_letter_spacing(style: &UiSurfaceResolvedStyle) -> f64 {
-    resolve_positive_number(style.letter_spacing, 0.0)
+    style
+        .letter_spacing
+        .filter(|number| {
+            number.is_finite()
+                && (-MAX_NATIVE_UI_STYLE_LOGICAL_VALUE..=MAX_NATIVE_UI_STYLE_LOGICAL_VALUE)
+                    .contains(number)
+        })
+        .unwrap_or(0.0)
 }
 
 pub fn resolve_line_height(style: &UiSurfaceResolvedStyle, fallback: f64) -> f64 {

@@ -152,10 +152,10 @@
           "text": "Continue",
           "style": {
             "padding": {
-              "bottom": 4,
-              "left": 8,
+              "top": 4,
               "right": 8,
-              "top": 4
+              "bottom": 4,
+              "left": 8
             }
           }
         }
@@ -202,10 +202,10 @@
           "text": "Go",
           "style": {
             "padding": {
-              "bottom": 0,
-              "left": 8,
+              "top": 0,
               "right": 8,
-              "top": 0
+              "bottom": 0,
+              "left": 8
             }
           }
         }

@@ -1,17 +1,62 @@
 import type {
+  NativeQssBorderImageValue,
+  NativeQssCalcExpr,
   NativeQssDeclaration,
+  NativeQssDisplayValue,
+  NativeQssEdgeInsetsValue,
+  NativeQssPercentLengths,
+  NativeQssResolvedBounds,
   NativeQssResolvedNodeStyle,
-} from '../../model/types.js'
+  NativeQssTransitionEasing,
+  NativeQssTransitionProperty,
+  NativeQssTransitionValue,
+} from '../../model/qss.js'
 import {
   pruneUndefinedResolvedNodeStyle,
-  resolveNativeQssBound,
   resolveNativeQssEdgeInset,
   resolveNativeQssGap,
-  resolveNativeQssInset,
   resolveNativeQssLayoutGap,
-  resolveNativeQssLayoutMarginEdge,
 } from './resolve-helpers.js'
 import {
+  parseNativeQssCoordinateNumber,
+  parseNativeQssFlexWrap,
+  parseNativeQssMargin,
+  parseNativeQssPaddingShorthand,
+} from './primitives.js'
+import {
+  parseAlignContent,
+  parseAspectRatio,
+  parseBackgroundRepeat,
+  parseBackgroundShorthand,
+  parseBorderImageShorthand,
+  parseBorderShorthand,
+  parseFlexShorthand,
+  parseFourColors,
+  parseFourInsets,
+  parseFourLengths,
+  parseGridAutoFlow,
+  parseGridLine,
+  parseGridSpanShorthand,
+  parseGridTrackList,
+  parseJustifyItems,
+  parseJustifySelf,
+  parsePlaceContent,
+  parsePlaceItems,
+  parsePlaceSelf,
+  parseSingleGridTrack,
+  parseTransitionEasingList,
+  parseTransitionPropertyList,
+  parseTransitionTimeList,
+} from './shorthands.js'
+import {
+  DEFAULT_QSS_ROOT_FONT_SIZE,
+  evaluateCalcLength,
+  parseQssLengthOrPercent,
+  type NativeQssUnitContext,
+  type ResolvedQssLength,
+} from './units.js'
+import {
+  defaultNativeQssTransform,
   parseNativeQssAlignItems,
   parseNativeQssAlignSelf,
   parseNativeQssBackdropFilter,
@@ -26,25 +71,28 @@ import {
   parseNativeQssBoxShadow,
   parseNativeQssBoxSizing,
   parseNativeQssColor,
-  parseNativeQssCoordinateNumber,
   parseNativeQssDisplay,
   parseNativeQssEdgeInsets,
   parseNativeQssFilter,
   parseNativeQssFlexBasis,
+  parseNativeQssFlexDirection,
   parseNativeQssFlexGrow,
   parseNativeQssFlexShrink,
   parseNativeQssFontFamilyList,
   parseNativeQssFontStyle,
   parseNativeQssFontWeight,
+  parseNativeQssGap,
   parseNativeQssInteger,
   parseNativeQssJustifyContent,
   parseNativeQssLetterSpacing,
+  parseNativeQssLineHeight,
   parseNativeQssLogicalNumber,
   parseNativeQssObjectFit,
   parseNativeQssOpacity,
   parseNativeQssOverflow,
   parseNativeQssPointerEvents,
   parseNativeQssPosition,
+  parseNativeQssRotate,
   parseNativeQssScale,
   parseNativeQssTextAlign,
   parseNativeQssTextDecoration,
@@ -58,6 +106,7 @@ import {
   parseNativeQssVisibility,
   parseNativeQssWhiteSpace,
 } from './values.js'
+import { hasVariableReference, isCustomPropertyName, resolveCustomProperties } from './variables.js'
 
 export {
   parseNativeQssAlignItems,
@@ -79,6 +128,7 @@ export {
   parseNativeQssEdgeInsets,
   parseNativeQssFilter,
   parseNativeQssFlexBasis,
+  parseNativeQssFlexDirection,
   parseNativeQssFlexGrow,
   parseNativeQssFlexShrink,
   parseNativeQssFontFamilyList,
@@ -88,12 +138,14 @@ export {
   parseNativeQssInteger,
   parseNativeQssJustifyContent,
   parseNativeQssLetterSpacing,
+  parseNativeQssLineHeight,
   parseNativeQssLogicalNumber,
   parseNativeQssObjectFit,
   parseNativeQssOpacity,
   parseNativeQssOverflow,
   parseNativeQssPointerEvents,
   parseNativeQssPosition,
+  parseNativeQssRotate,
   parseNativeQssScale,
   parseNativeQssTextAlign,
   parseNativeQssTextDecoration,
@@ -106,26 +158,76 @@ export {
   parseNativeQssTranslate,
   parseNativeQssVisibility,
   parseNativeQssWhiteSpace,
-} from './values.js'
-import { parseNativeQssFlexWrap, parseNativeQssGridTemplate, parseNativeQssMargin, parseNativeQssPercent } from './primitives.js'
-import type { NativeQssPercentLengths, NativeQssResolvedBounds } from '../../model/qss.js'
+}
+
+export interface ResolveNativeQssOptions extends NativeQssUnitContext {
+  isRoot?: boolean
+  variables?: ReadonlyMap<string, string>
+}
 
 export function resolveNativeQssDeclarations(
   declarations: readonly NativeQssDeclaration[],
+  options?: ResolveNativeQssOptions,
 ): NativeQssResolvedNodeStyle {
+  const needsVarPass = Boolean(
+    options?.variables?.size
+    || declarations.some(d => isCustomPropertyName(d.name) || hasVariableReference(d.value)),
+  )
+  const effectiveDeclarations = needsVarPass
+    ? resolveCustomProperties(declarations, options?.variables).declarations
+    : declarations
+
+  const initialRootFontSize = options?.rootFontSize ?? DEFAULT_QSS_ROOT_FONT_SIZE
+  const parentFontSize = options?.parentFontSize ?? initialRootFontSize
+  let effectiveFontSize = options?.fontSize ?? parentFontSize
+  for (const decl of effectiveDeclarations) {
+    if (decl.name === 'font-size') {
+      const parsed = parseQssLengthOrPercent(decl.value, {
+        allowNegative: false,
+        allowPercent: true,
+        context: { fontSize: parentFontSize, parentFontSize, rootFontSize: initialRootFontSize, viewport: options?.viewport },
+        emBase: 'parent',
+      })
+      if (parsed?.kind === 'px')
+        effectiveFontSize = parsed.value
+      else if (parsed?.kind === 'percent')
+        effectiveFontSize = parsed.value * parentFontSize
+      else if (parsed?.kind === 'calc')
+        effectiveFontSize = Math.max(0, evaluateCalcLength(parsed.expr, parentFontSize))
+    }
+  }
+
+  // Per CSS Values & Units §6.1.1, `rem` on non-`font-size` properties of `:root`
+  // resolves against `:root`'s own computed `font-size`.
+  const rootFontSize = options?.isRoot ? effectiveFontSize : initialRootFontSize
+
+  const unitCtx: NativeQssUnitContext = {
+    fontSize: effectiveFontSize,
+    parentFontSize,
+    rootFontSize,
+    viewport: options?.viewport,
+  }
+
   const resolved: NativeQssResolvedNodeStyle = {
     style: {},
   }
   let boxSizing: ReturnType<typeof parseNativeQssBoxSizing> | undefined
-  let displayNone = false
+  let displayMode: NativeQssDisplayValue | undefined
+  let visibilityValue: boolean | undefined
 
-  // Accumulate border-image sub-properties across multiple declarations.
+  // Accumulate border-image sub-properties or shorthand across declarations.
+  let borderImageShorthand: NativeQssBorderImageValue | undefined
   let borderImageSource: ReturnType<typeof parseNativeQssBorderImageSource> | undefined
   let borderImageSliceResult: ReturnType<typeof parseNativeQssBorderImageSlice> | undefined
   let borderImageWidth: ReturnType<typeof parseNativeQssBorderImageWidth> | undefined
   let borderImageRepeat: ReturnType<typeof parseNativeQssBorderImageRepeat> | undefined
 
-  // A percentage and a px length for the same property replace each other.
+  // Accumulate transition longhands when authored separately from `transition`.
+  let transitionProps: NativeQssTransitionProperty[] | 'none' | undefined
+  let transitionDurations: number[] | undefined
+  let transitionEasings: NativeQssTransitionEasing[] | undefined
+  let transitionDelays: number[] | undefined
+
   const setPercent = (key: keyof NativeQssPercentLengths, fraction: number) => {
     resolved.layout = { ...resolved.layout, percent: { ...resolved.layout?.percent, [key]: fraction } }
   }
@@ -135,55 +237,238 @@ export function resolveNativeQssDeclarations(
     const { [key]: _cleared, ...rest } = resolved.layout.percent
     resolved.layout = { ...resolved.layout, percent: rest }
   }
-  const length = (
+  const setCalc = (key: keyof NativeQssPercentLengths, expr: NativeQssCalcExpr) => {
+    resolved.layout = { ...resolved.layout, calc: { ...resolved.layout?.calc, [key]: expr } }
+  }
+  const clearCalc = (key: keyof NativeQssPercentLengths) => {
+    if (resolved.layout?.calc?.[key] === undefined)
+      return
+    const { [key]: _cleared, ...rest } = resolved.layout.calc
+    resolved.layout = { ...resolved.layout, calc: rest }
+  }
+  const clearBound = (bound: keyof NativeQssResolvedBounds) => {
+    if (resolved.bounds?.[bound] === undefined)
+      return
+    const { [bound]: _cleared, ...rest } = resolved.bounds
+    resolved.bounds = rest
+  }
+
+  const applyResolvedLength = (
+    bound: keyof NativeQssResolvedBounds,
+    key: keyof NativeQssPercentLengths,
+    parsed: ResolvedQssLength,
+  ) => {
+    if (parsed.kind === 'px') {
+      resolved.bounds = { ...resolved.bounds, [bound]: parsed.value }
+      clearPercent(key)
+      clearCalc(key)
+      return
+    }
+    if (parsed.kind === 'percent') {
+      setPercent(key, parsed.value)
+      clearBound(bound)
+      clearCalc(key)
+      return
+    }
+    setCalc(key, parsed.expr)
+    clearBound(bound)
+    clearPercent(key)
+  }
+
+  const lengthOrKeyword = (
     bound: keyof NativeQssResolvedBounds,
     key: keyof NativeQssPercentLengths,
     value: string,
-    parser: (value: string) => number | undefined,
-    negative = false,
+    options_: { allowNegative?: boolean, resetKeyword?: 'auto' | 'none' } = {},
   ) => {
-    const fraction = parseNativeQssPercent(value, negative)
-    if (fraction === undefined) {
-      resolved.bounds = resolveNativeQssBound(resolved.bounds, bound, value, parser)
-      if (resolved.bounds?.[bound] !== undefined)
-        clearPercent(key)
+    const lower = value.toLowerCase()
+    if (options_.resetKeyword && lower === options_.resetKeyword) {
+      clearBound(bound)
+      clearPercent(key)
+      clearCalc(key)
       return
     }
-    setPercent(key, fraction)
-    if (resolved.bounds?.[bound] !== undefined) {
-      const { [bound]: _replaced, ...rest } = resolved.bounds
-      resolved.bounds = rest
-    }
-  }
-  const marginEdge = (edge: 'top' | 'right' | 'bottom' | 'left', value: string) => {
-    const auto = value.toLowerCase() === 'auto'
-    resolved.layout = resolveNativeQssLayoutMarginEdge(resolved.layout, edge, auto ? '0' : value)
-    const marginAuto = { ...resolved.layout?.marginAuto }
-    if (auto)
-      marginAuto[edge] = true
-    else
-      delete marginAuto[edge]
-    resolved.layout = { ...resolved.layout, marginAuto }
+    const parsed = parseQssLengthOrPercent(value, {
+      allowNegative: options_.allowNegative ?? false,
+      allowPercent: true,
+      context: unitCtx,
+    })
+    if (parsed)
+      applyResolvedLength(bound, key, parsed)
   }
 
-  for (const declaration of declarations) {
+  const applyFlexBasis = (basis: { kind: 'auto' } | ResolvedQssLength) => {
+    if (basis.kind === 'auto') {
+      resolved.layout = { ...resolved.layout, flexBasis: 'auto' }
+      clearPercent('flexBasis')
+      clearCalc('flexBasis')
+    }
+    else if (basis.kind === 'px') {
+      resolved.layout = { ...resolved.layout, flexBasis: basis.value }
+      clearPercent('flexBasis')
+      clearCalc('flexBasis')
+    }
+    else if (basis.kind === 'percent') {
+      setPercent('flexBasis', basis.value)
+      clearCalc('flexBasis')
+      resolved.layout = { ...resolved.layout, flexBasis: 'auto' }
+    }
+    else {
+      setCalc('flexBasis', basis.expr)
+      clearPercent('flexBasis')
+      resolved.layout = { ...resolved.layout, flexBasis: 'auto' }
+    }
+  }
+
+  const marginEdge = (edge: keyof NativeQssEdgeInsetsValue, value: string) => {
+    const lower = value.toLowerCase()
+    const marginAuto = { ...resolved.layout?.marginAuto }
+    const marginCalc = { ...resolved.layout?.marginCalc }
+    if (lower === 'auto') {
+      const margin = resolveNativeQssEdgeInset(resolved.layout?.margin, edge, '0', unitCtx, parseNativeQssCoordinateNumber)
+      marginAuto[edge] = true
+      delete marginCalc[edge]
+      resolved.layout = { ...resolved.layout, margin, marginAuto, marginCalc }
+      return
+    }
+    const parsed = parseQssLengthOrPercent(value, { allowNegative: true, allowPercent: true, context: unitCtx })
+    if (!parsed)
+      return
+    delete marginAuto[edge]
+    if (parsed.kind === 'px') {
+      delete marginCalc[edge]
+      const margin: NativeQssEdgeInsetsValue = {
+        top: resolved.layout?.margin?.top ?? 0,
+        right: resolved.layout?.margin?.right ?? 0,
+        bottom: resolved.layout?.margin?.bottom ?? 0,
+        left: resolved.layout?.margin?.left ?? 0,
+        [edge]: parsed.value,
+      }
+      resolved.layout = { ...resolved.layout, margin, marginAuto, marginCalc }
+    }
+    else {
+      marginCalc[edge] = parsed.kind === 'percent' ? { kind: 'percent', value: parsed.value } : parsed.expr
+      const margin: NativeQssEdgeInsetsValue = {
+        top: resolved.layout?.margin?.top ?? 0,
+        right: resolved.layout?.margin?.right ?? 0,
+        bottom: resolved.layout?.margin?.bottom ?? 0,
+        left: resolved.layout?.margin?.left ?? 0,
+        [edge]: 0,
+      }
+      resolved.layout = { ...resolved.layout, margin, marginAuto, marginCalc }
+    }
+  }
+
+  const paddingEdge = (edge: keyof NativeQssEdgeInsetsValue, value: string) => {
+    const parsed = parseQssLengthOrPercent(value, { allowNegative: false, allowPercent: true, context: unitCtx })
+    if (!parsed)
+      return
+    const paddingCalc = { ...resolved.layout?.paddingCalc }
+    if (parsed.kind === 'px') {
+      delete paddingCalc[edge]
+      resolved.style.padding = {
+        top: resolved.style.padding?.top ?? 0,
+        right: resolved.style.padding?.right ?? 0,
+        bottom: resolved.style.padding?.bottom ?? 0,
+        left: resolved.style.padding?.left ?? 0,
+        [edge]: parsed.value,
+      }
+      resolved.layout = { ...resolved.layout, paddingCalc }
+    }
+    else {
+      paddingCalc[edge] = parsed.kind === 'percent' ? { kind: 'percent', value: parsed.value } : parsed.expr
+      resolved.style.padding = {
+        top: resolved.style.padding?.top ?? 0,
+        right: resolved.style.padding?.right ?? 0,
+        bottom: resolved.style.padding?.bottom ?? 0,
+        left: resolved.style.padding?.left ?? 0,
+        [edge]: 0,
+      }
+      resolved.layout = { ...resolved.layout, paddingCalc }
+    }
+  }
+
+  const ensureTransform = () => resolved.layout?.transform ?? defaultNativeQssTransform()
+
+  for (const declaration of effectiveDeclarations) {
     const value = declaration.value.trim()
     switch (declaration.name) {
       case 'backdrop-filter':
-        resolved.style.backdropFilter = parseNativeQssBackdropFilter(value)
+        resolved.style.backdropFilter = parseNativeQssBackdropFilter(value, unitCtx)
         break
-      case 'align-items':
-        resolved.layout = {
-          ...resolved.layout,
-          alignItems: parseNativeQssAlignItems(value),
+      case 'align-content': {
+        const alignContent = parseAlignContent(value)
+        if (alignContent)
+          resolved.layout = { ...resolved.layout, alignContent }
+        break
+      }
+      case 'align-items': {
+        const alignItems = parseNativeQssAlignItems(value)
+        if (alignItems)
+          resolved.layout = { ...resolved.layout, alignItems }
+        break
+      }
+      case 'align-self': {
+        const alignSelf = parseNativeQssAlignSelf(value)
+        if (alignSelf)
+          resolved.layout = { ...resolved.layout, alignSelf }
+        break
+      }
+      case 'justify-items': {
+        const justifyItems = parseJustifyItems(value)
+        if (justifyItems)
+          resolved.layout = { ...resolved.layout, justifyItems }
+        break
+      }
+      case 'justify-self': {
+        const justifySelf = parseJustifySelf(value)
+        if (justifySelf)
+          resolved.layout = { ...resolved.layout, justifySelf }
+        break
+      }
+      case 'place-items': {
+        const pi = parsePlaceItems(value, parseNativeQssAlignItems)
+        if (pi)
+          resolved.layout = { ...resolved.layout, alignItems: pi.alignItems, justifyItems: pi.justifyItems }
+        break
+      }
+      case 'place-content': {
+        const pc = parsePlaceContent(value, parseNativeQssJustifyContent)
+        if (pc) {
+          resolved.layout = {
+            ...resolved.layout,
+            alignContent: pc.alignContent,
+            ...(pc.justifyContent ? { justifyContent: pc.justifyContent } : {}),
+          }
         }
         break
-      case 'align-self':
-        resolved.layout = {
-          ...resolved.layout,
-          alignSelf: parseNativeQssAlignSelf(value),
+      }
+      case 'place-self': {
+        const ps = parsePlaceSelf(value, parseNativeQssAlignSelf)
+        if (ps)
+          resolved.layout = { ...resolved.layout, alignSelf: ps.alignSelf, justifySelf: ps.justifySelf }
+        break
+      }
+      case 'aspect-ratio': {
+        const ar = parseAspectRatio(value)
+        if (ar !== undefined)
+          resolved.layout = { ...resolved.layout, aspectRatio: ar === 'auto' ? undefined : ar }
+        break
+      }
+      case 'flex': {
+        const flex = parseFlexShorthand(value, unitCtx)
+        if (flex) {
+          resolved.layout = { ...resolved.layout, flexGrow: flex.grow, flexShrink: flex.shrink }
+          applyFlexBasis(flex.basis)
         }
         break
+      }
+      case 'flex-direction': {
+        const dir = parseNativeQssFlexDirection(value)
+        if (dir)
+          resolved.layout = { ...resolved.layout, flexDirection: dir }
+        break
+      }
       case 'flex-grow': {
         const grow = parseNativeQssFlexGrow(value)
         if (grow !== undefined)
@@ -197,32 +482,126 @@ export function resolveNativeQssDeclarations(
         break
       }
       case 'flex-basis': {
-        const fraction = parseNativeQssPercent(value)
-        if (fraction !== undefined) {
-          setPercent('flexBasis', fraction)
-          resolved.layout = { ...resolved.layout, flexBasis: 'auto' }
+        if (value.toLowerCase() === 'auto') {
+          applyFlexBasis({ kind: 'auto' })
           break
         }
-        const basis = parseNativeQssFlexBasis(value)
-        if (basis !== undefined) {
-          resolved.layout = { ...resolved.layout, flexBasis: basis }
-          clearPercent('flexBasis')
+        const parsed = parseQssLengthOrPercent(value, { allowNegative: false, allowPercent: true, context: unitCtx })
+        if (parsed)
+          applyFlexBasis(parsed)
+        break
+      }
+      case 'flex-wrap': {
+        const wrap = parseNativeQssFlexWrap(value)
+        if (wrap)
+          resolved.layout = { ...resolved.layout, flexWrap: wrap }
+        break
+      }
+      case 'grid-template-columns': {
+        const tracks = parseGridTrackList(value, unitCtx)
+        if (tracks) {
+          resolved.layout = {
+            ...resolved.layout,
+            gridColumns: tracks.equalFrCount,
+            gridTemplateColumns: tracks.equalFrCount !== undefined ? undefined : tracks.tracks,
+          }
         }
         break
       }
-      case 'flex-wrap':
-        resolved.layout = { ...resolved.layout, flexWrap: parseNativeQssFlexWrap(value) }
+      case 'grid-template-rows': {
+        const tracks = parseGridTrackList(value, unitCtx)
+        if (tracks) {
+          resolved.layout = {
+            ...resolved.layout,
+            gridRows: tracks.equalFrCount,
+            gridTemplateRows: tracks.equalFrCount !== undefined ? undefined : tracks.tracks,
+          }
+        }
         break
-      case 'grid-template-columns':
-        resolved.layout = { ...resolved.layout, gridColumns: parseNativeQssGridTemplate(value) }
+      }
+      case 'grid-auto-columns': {
+        const track = parseSingleGridTrack(value, unitCtx)
+        if (track)
+          resolved.layout = { ...resolved.layout, gridAutoColumns: track }
         break
-      case 'grid-template-rows':
-        resolved.layout = { ...resolved.layout, gridRows: parseNativeQssGridTemplate(value) }
+      }
+      case 'grid-auto-rows': {
+        const track = parseSingleGridTrack(value, unitCtx)
+        if (track)
+          resolved.layout = { ...resolved.layout, gridAutoRows: track }
         break
+      }
+      case 'grid-auto-flow': {
+        const flow = parseGridAutoFlow(value)
+        if (flow)
+          resolved.layout = { ...resolved.layout, gridAutoFlow: flow }
+        break
+      }
+      case 'grid-column': {
+        const span = parseGridSpanShorthand(value)
+        if (span)
+          resolved.layout = { ...resolved.layout, gridColumn: span }
+        break
+      }
+      case 'grid-column-start': {
+        const start = parseGridLine(value)
+        if (start) {
+          const prev = resolved.layout?.gridColumn ?? { start: { kind: 'auto' as const }, end: { kind: 'auto' as const } }
+          resolved.layout = { ...resolved.layout, gridColumn: { ...prev, start } }
+        }
+        break
+      }
+      case 'grid-column-end': {
+        const end = parseGridLine(value)
+        if (end) {
+          const prev = resolved.layout?.gridColumn ?? { start: { kind: 'auto' as const }, end: { kind: 'auto' as const } }
+          resolved.layout = { ...resolved.layout, gridColumn: { ...prev, end } }
+        }
+        break
+      }
+      case 'grid-row': {
+        const span = parseGridSpanShorthand(value)
+        if (span)
+          resolved.layout = { ...resolved.layout, gridRow: span }
+        break
+      }
+      case 'grid-row-start': {
+        const start = parseGridLine(value)
+        if (start) {
+          const prev = resolved.layout?.gridRow ?? { start: { kind: 'auto' as const }, end: { kind: 'auto' as const } }
+          resolved.layout = { ...resolved.layout, gridRow: { ...prev, start } }
+        }
+        break
+      }
+      case 'grid-row-end': {
+        const end = parseGridLine(value)
+        if (end) {
+          const prev = resolved.layout?.gridRow ?? { start: { kind: 'auto' as const }, end: { kind: 'auto' as const } }
+          resolved.layout = { ...resolved.layout, gridRow: { ...prev, end } }
+        }
+        break
+      }
+      case 'background': {
+        const bg = parseBackgroundShorthand(value)
+        if (bg) {
+          resolved.style.backgroundColor = bg.color
+          resolved.style.backgroundGradient = bg.gradient
+          resolved.style.backgroundImage = bg.gradient ? undefined : bg.image
+          resolved.style.backgroundPosition = bg.position
+          resolved.style.backgroundSize = bg.size
+          resolved.style.backgroundRepeat = bg.repeat
+        }
+        break
+      }
       case 'background-color':
         resolved.style.backgroundColor = parseNativeQssColor(value)
         break
       case 'background-image':
+        if (value.toLowerCase() === 'none') {
+          resolved.style.backgroundGradient = undefined
+          resolved.style.backgroundImage = undefined
+          break
+        }
         resolved.style.backgroundGradient = parseNativeQssBackgroundGradient(value)
         resolved.style.backgroundImage = resolved.style.backgroundGradient
           ? undefined
@@ -231,12 +610,81 @@ export function resolveNativeQssDeclarations(
       case 'background-position':
         resolved.style.backgroundPosition = parseNativeQssBackgroundPosition(value)
         break
+      case 'background-repeat':
+        resolved.style.backgroundRepeat = parseBackgroundRepeat(value)
+        break
       case 'background-size':
         resolved.style.backgroundSize = parseNativeQssObjectFit(value)
         break
-      case 'border-color':
-        resolved.style.borderColor = parseNativeQssColor(value)
+      case 'border': {
+        const b = parseBorderShorthand(value, unitCtx)
+        if (b) {
+          resolved.style.borderWidth = b.width
+          resolved.style.borderTopWidth = undefined
+          resolved.style.borderRightWidth = undefined
+          resolved.style.borderBottomWidth = undefined
+          resolved.style.borderLeftWidth = undefined
+          resolved.style.borderStyle = b.style ?? (b.width !== undefined || b.color !== undefined ? 'solid' : 'none')
+          resolved.style.borderColor = b.color
+          resolved.style.borderTopColor = undefined
+          resolved.style.borderRightColor = undefined
+          resolved.style.borderBottomColor = undefined
+          resolved.style.borderLeftColor = undefined
+        }
         break
+      }
+      case 'border-top':
+      case 'border-right':
+      case 'border-bottom':
+      case 'border-left': {
+        const b = parseBorderShorthand(value, unitCtx)
+        if (b) {
+          const isNone = b.style === 'none'
+          const sideWidth = isNone ? 0 : (b.width ?? 3)
+          if (declaration.name === 'border-top') {
+            resolved.style.borderTopWidth = sideWidth
+            if (b.color) resolved.style.borderTopColor = b.color
+          }
+          else if (declaration.name === 'border-right') {
+            resolved.style.borderRightWidth = sideWidth
+            if (b.color) resolved.style.borderRightColor = b.color
+          }
+          else if (declaration.name === 'border-bottom') {
+            resolved.style.borderBottomWidth = sideWidth
+            if (b.color) resolved.style.borderBottomColor = b.color
+          }
+          else {
+            resolved.style.borderLeftWidth = sideWidth
+            if (b.color) resolved.style.borderLeftColor = b.color
+          }
+          if (!isNone)
+            resolved.style.borderStyle = b.style ?? resolved.style.borderStyle ?? 'solid'
+          else if (resolved.style.borderStyle === undefined)
+            resolved.style.borderStyle = 'none'
+        }
+        break
+      }
+      case 'border-color': {
+        const colors = parseFourColors(value)
+        if (colors) {
+          const [t, r, b, l] = colors
+          if (t === r && t === b && t === l) {
+            resolved.style.borderColor = t
+            resolved.style.borderTopColor = undefined
+            resolved.style.borderRightColor = undefined
+            resolved.style.borderBottomColor = undefined
+            resolved.style.borderLeftColor = undefined
+          }
+          else {
+            resolved.style.borderColor = undefined
+            resolved.style.borderTopColor = t
+            resolved.style.borderRightColor = r
+            resolved.style.borderBottomColor = b
+            resolved.style.borderLeftColor = l
+          }
+        }
+        break
+      }
       case 'border-top-color':
         resolved.style.borderTopColor = parseNativeQssColor(value)
         break
@@ -249,50 +697,97 @@ export function resolveNativeQssDeclarations(
       case 'border-left-color':
         resolved.style.borderLeftColor = parseNativeQssColor(value)
         break
+      case 'border-image':
+        borderImageShorthand = parseBorderImageShorthand(value)
+        borderImageSource = undefined
+        borderImageSliceResult = undefined
+        borderImageWidth = undefined
+        borderImageRepeat = undefined
+        break
       case 'border-image-source':
+        borderImageShorthand = undefined
         borderImageSource = parseNativeQssBorderImageSource(value)
         break
       case 'border-image-slice':
+        borderImageShorthand = undefined
         borderImageSliceResult = parseNativeQssBorderImageSlice(value)
         break
       case 'border-image-width':
+        borderImageShorthand = undefined
         borderImageWidth = parseNativeQssBorderImageWidth(value)
         break
       case 'border-image-repeat':
+        borderImageShorthand = undefined
         borderImageRepeat = parseNativeQssBorderImageRepeat(value)
         break
-      case 'border-radius':
-        resolved.style.borderRadius = parseNativeQssLogicalNumber(value)
+      case 'border-radius': {
+        const radii = parseFourLengths(value, unitCtx, false)
+        if (radii) {
+          const [tl, tr, br, bl] = radii
+          if (tl === tr && tl === br && tl === bl) {
+            resolved.style.borderRadius = tl
+            resolved.style.borderTopLeftRadius = undefined
+            resolved.style.borderTopRightRadius = undefined
+            resolved.style.borderBottomRightRadius = undefined
+            resolved.style.borderBottomLeftRadius = undefined
+          }
+          else {
+            resolved.style.borderRadius = undefined
+            resolved.style.borderTopLeftRadius = tl
+            resolved.style.borderTopRightRadius = tr
+            resolved.style.borderBottomRightRadius = br
+            resolved.style.borderBottomLeftRadius = bl
+          }
+        }
         break
+      }
       case 'border-top-left-radius':
-        resolved.style.borderTopLeftRadius = parseNativeQssLogicalNumber(value)
+        resolved.style.borderTopLeftRadius = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-top-right-radius':
-        resolved.style.borderTopRightRadius = parseNativeQssLogicalNumber(value)
+        resolved.style.borderTopRightRadius = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-bottom-right-radius':
-        resolved.style.borderBottomRightRadius = parseNativeQssLogicalNumber(value)
+        resolved.style.borderBottomRightRadius = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-bottom-left-radius':
-        resolved.style.borderBottomLeftRadius = parseNativeQssLogicalNumber(value)
+        resolved.style.borderBottomLeftRadius = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-style':
         resolved.style.borderStyle = parseNativeQssBorderStyle(value)
         break
-      case 'border-width':
-        resolved.style.borderWidth = parseNativeQssLogicalNumber(value)
+      case 'border-width': {
+        const widths = parseFourLengths(value, unitCtx, false)
+        if (widths) {
+          const [t, r, b, l] = widths
+          if (t === r && t === b && t === l) {
+            resolved.style.borderWidth = t
+            resolved.style.borderTopWidth = undefined
+            resolved.style.borderRightWidth = undefined
+            resolved.style.borderBottomWidth = undefined
+            resolved.style.borderLeftWidth = undefined
+          }
+          else {
+            resolved.style.borderWidth = undefined
+            resolved.style.borderTopWidth = t
+            resolved.style.borderRightWidth = r
+            resolved.style.borderBottomWidth = b
+            resolved.style.borderLeftWidth = l
+          }
+        }
         break
+      }
       case 'border-top-width':
-        resolved.style.borderTopWidth = parseNativeQssLogicalNumber(value)
+        resolved.style.borderTopWidth = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-right-width':
-        resolved.style.borderRightWidth = parseNativeQssLogicalNumber(value)
+        resolved.style.borderRightWidth = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-bottom-width':
-        resolved.style.borderBottomWidth = parseNativeQssLogicalNumber(value)
+        resolved.style.borderBottomWidth = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-left-width':
-        resolved.style.borderLeftWidth = parseNativeQssLogicalNumber(value)
+        resolved.style.borderLeftWidth = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'box-sizing':
         boxSizing = parseNativeQssBoxSizing(value)
@@ -303,19 +798,33 @@ export function resolveNativeQssDeclarations(
       case 'color':
         resolved.style.color = parseNativeQssColor(value)
         break
-      case 'display':
-        if (parseNativeQssDisplay(value) === false)
-          displayNone = true
+      case 'display': {
+        const parsedDisplay = parseNativeQssDisplay(value)
+        if (parsedDisplay !== undefined)
+          displayMode = parsedDisplay
         break
+      }
       case 'filter':
         resolved.style.filter = parseNativeQssFilter(value)
         break
       case 'font-family':
         resolved.style.fontFamily = parseNativeQssFontFamilyList(value)
         break
-      case 'font-size':
-        resolved.style.fontSize = parseNativeQssLogicalNumber(value)
+      case 'font-size': {
+        const fs = parseQssLengthOrPercent(value, {
+          allowNegative: false,
+          allowPercent: true,
+          context: { fontSize: parentFontSize, parentFontSize, rootFontSize, viewport: options?.viewport },
+          emBase: 'parent',
+        })
+        if (fs?.kind === 'px')
+          resolved.style.fontSize = fs.value
+        else if (fs?.kind === 'percent')
+          resolved.style.fontSize = fs.value * parentFontSize
+        else if (fs?.kind === 'calc')
+          resolved.style.fontSize = Math.max(0, evaluateCalcLength(fs.expr, parentFontSize))
         break
+      }
       case 'font-style':
         resolved.style.fontStyle = parseNativeQssFontStyle(value)
         break
@@ -323,18 +832,29 @@ export function resolveNativeQssDeclarations(
         resolved.style.fontWeight = parseNativeQssFontWeight(value)
         break
       case 'gap':
-        resolved.layout = resolveNativeQssGap(resolved.layout, value)
+        resolved.layout = resolveNativeQssGap(resolved.layout, value, unitCtx)
         break
       case 'letter-spacing':
-        resolved.style.letterSpacing = parseNativeQssLetterSpacing(value)
+        resolved.style.letterSpacing = parseNativeQssLetterSpacing(value, unitCtx)
         break
-      case 'line-height':
-        resolved.style.lineHeight = parseNativeQssLogicalNumber(value)
+      case 'line-height': {
+        const lh = parseNativeQssLineHeight(value, unitCtx)
+        if (lh === 'normal')
+          resolved.style.lineHeight = undefined
+        else if (lh !== undefined)
+          resolved.style.lineHeight = lh
         break
+      }
       case 'margin': {
-        const margin = parseNativeQssMargin(value)
-        if (margin)
-          resolved.layout = { ...resolved.layout, margin: margin.insets, marginAuto: margin.auto }
+        const margin = parseNativeQssMargin(value, unitCtx)
+        if (margin) {
+          resolved.layout = {
+            ...resolved.layout,
+            margin: margin.insets,
+            marginAuto: margin.auto,
+            marginCalc: margin.calc,
+          }
+        }
         break
       }
       case 'margin-bottom':
@@ -350,41 +870,49 @@ export function resolveNativeQssDeclarations(
         marginEdge('top', value)
         break
       case 'height':
-        length('height', 'height', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('height', 'height', value, { resetKeyword: 'auto' })
         break
-      case 'justify-content':
-        resolved.layout = {
-          ...resolved.layout,
-          justifyContent: parseNativeQssJustifyContent(value),
-        }
+      case 'justify-content': {
+        const jc = parseNativeQssJustifyContent(value)
+        if (jc)
+          resolved.layout = { ...resolved.layout, justifyContent: jc }
         break
+      }
       case 'inset': {
-        const fraction = parseNativeQssPercent(value, true)
-        if (fraction === undefined) {
-          resolved.bounds = resolveNativeQssInset(resolved.bounds, value)
-          for (const key of ['left', 'top', 'right', 'bottom'] as const)
-            clearPercent(key)
-        }
-        else {
-          for (const key of ['left', 'top', 'right', 'bottom'] as const)
-            setPercent(key, fraction)
+        const tokens = parseFourInsets(value, unitCtx)
+        if (tokens) {
+          const [top, right, bottom, left] = tokens
+          const applyInsetSide = (bound: 'x' | 'y' | 'right' | 'bottom', key: 'left' | 'top' | 'right' | 'bottom', tok: (typeof tokens)[number]) => {
+            if (tok.kind === 'auto') {
+              clearBound(bound)
+              clearPercent(key)
+              clearCalc(key)
+            }
+            else {
+              applyResolvedLength(bound, key, tok)
+            }
+          }
+          applyInsetSide('y', 'top', top)
+          applyInsetSide('right', 'right', right)
+          applyInsetSide('bottom', 'bottom', bottom)
+          applyInsetSide('x', 'left', left)
         }
         break
       }
       case 'left':
-        length('x', 'left', value, parseNativeQssCoordinateNumber, true)
+        lengthOrKeyword('x', 'left', value, { allowNegative: true, resetKeyword: 'auto' })
         break
       case 'max-height':
-        length('maxHeight', 'maxHeight', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('maxHeight', 'maxHeight', value, { resetKeyword: 'none' })
         break
       case 'max-width':
-        length('maxWidth', 'maxWidth', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('maxWidth', 'maxWidth', value, { resetKeyword: 'none' })
         break
       case 'min-height':
-        length('minHeight', 'minHeight', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('minHeight', 'minHeight', value, { resetKeyword: 'auto' })
         break
       case 'min-width':
-        length('minWidth', 'minWidth', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('minWidth', 'minWidth', value, { resetKeyword: 'auto' })
         break
       case 'object-fit':
         resolved.style.objectFit = parseNativeQssObjectFit(value)
@@ -401,20 +929,25 @@ export function resolveNativeQssDeclarations(
       case 'pointer-events':
         resolved.interactive = parseNativeQssPointerEvents(value)
         break
-      case 'padding':
-        resolved.style.padding = parseNativeQssEdgeInsets(value)
+      case 'padding': {
+        const padded = parseNativeQssPaddingShorthand(value, unitCtx)
+        if (padded) {
+          resolved.style.padding = padded.insets
+          resolved.layout = { ...resolved.layout, paddingCalc: padded.calc }
+        }
         break
+      }
       case 'padding-bottom':
-        resolved.style.padding = resolveNativeQssEdgeInset(resolved.style.padding, 'bottom', value)
+        paddingEdge('bottom', value)
         break
       case 'padding-left':
-        resolved.style.padding = resolveNativeQssEdgeInset(resolved.style.padding, 'left', value)
+        paddingEdge('left', value)
         break
       case 'padding-right':
-        resolved.style.padding = resolveNativeQssEdgeInset(resolved.style.padding, 'right', value)
+        paddingEdge('right', value)
         break
       case 'padding-top':
-        resolved.style.padding = resolveNativeQssEdgeInset(resolved.style.padding, 'top', value)
+        paddingEdge('top', value)
         break
       case 'position':
         resolved.layout = {
@@ -423,19 +956,19 @@ export function resolveNativeQssDeclarations(
         }
         break
       case 'column-gap':
-        resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'columnGap', value)
+        resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'columnGap', value, unitCtx)
         break
       case 'right':
-        length('right', 'right', value, parseNativeQssLogicalNumber, true)
+        lengthOrKeyword('right', 'right', value, { allowNegative: true, resetKeyword: 'auto' })
         break
       case 'row-gap':
-        resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'rowGap', value)
+        resolved.layout = resolveNativeQssLayoutGap(resolved.layout, 'rowGap', value, unitCtx)
         break
       case 'bottom':
-        length('bottom', 'bottom', value, parseNativeQssLogicalNumber, true)
+        lengthOrKeyword('bottom', 'bottom', value, { allowNegative: true, resetKeyword: 'auto' })
         break
       case 'top':
-        length('y', 'top', value, parseNativeQssCoordinateNumber, true)
+        lengthOrKeyword('y', 'top', value, { allowNegative: true, resetKeyword: 'auto' })
         break
       case 'text-align':
         resolved.style.textAlign = parseNativeQssTextAlign(value)
@@ -453,18 +986,22 @@ export function resolveNativeQssDeclarations(
         resolved.style.textShadow = value.toLowerCase() === 'none' ? undefined : parseNativeQssTextShadow(value)
         break
       case 'transform': {
-        const transform = parseNativeQssTransform(value)
+        const transform = parseNativeQssTransform(value, unitCtx)
         if (transform) {
+          const prev = resolved.layout?.transform
           resolved.layout = {
             ...resolved.layout,
             transform: {
               ...transform,
-              originX: resolved.layout?.transform?.originX ?? transform.originX,
-              originY: resolved.layout?.transform?.originY ?? transform.originY,
+              originX: prev?.originX ?? transform.originX,
+              originY: prev?.originY ?? transform.originY,
             },
           }
           if (transform.rotateDeg !== undefined) {
             resolved.style.rotateDeg = transform.rotateDeg
+          }
+          else if (value.toLowerCase() === 'none') {
+            resolved.style.rotateDeg = undefined
           }
         }
         break
@@ -472,32 +1009,60 @@ export function resolveNativeQssDeclarations(
       case 'transform-origin': {
         const origin = parseNativeQssTransformOrigin(value)
         if (origin) {
+          const prev = ensureTransform()
           resolved.layout = {
             ...resolved.layout,
             transform: {
+              ...prev,
               originX: origin.x,
               originY: origin.y,
-              scaleX: resolved.layout?.transform?.scaleX ?? 1,
-              scaleY: resolved.layout?.transform?.scaleY ?? 1,
-              translateX: resolved.layout?.transform?.translateX ?? 0,
-              translateY: resolved.layout?.transform?.translateY ?? 0,
             },
           }
         }
         break
       }
       case 'translate': {
-        const translate = parseNativeQssTranslate(value)
+        const translate = parseNativeQssTranslate(value, unitCtx)
         if (translate) {
+          const prev = ensureTransform()
+          const next = {
+            ...prev,
+            translateX: translate.x,
+            translateY: translate.y,
+            translatePercentX: translate.percentX,
+            translatePercentY: translate.percentY,
+          }
+          if (next.translatePercentX === undefined) delete next.translatePercentX
+          if (next.translatePercentY === undefined) delete next.translatePercentY
+          resolved.layout = { ...resolved.layout, transform: next }
+        }
+        break
+      }
+      case 'scale': {
+        const scale = parseNativeQssScale(value)
+        if (scale) {
+          const prev = ensureTransform()
           resolved.layout = {
             ...resolved.layout,
             transform: {
-              originX: resolved.layout?.transform?.originX ?? 0.5,
-              originY: resolved.layout?.transform?.originY ?? 0.5,
-              scaleX: resolved.layout?.transform?.scaleX ?? 1,
-              scaleY: resolved.layout?.transform?.scaleY ?? 1,
-              translateX: translate.x,
-              translateY: translate.y,
+              ...prev,
+              scaleX: scale.x,
+              scaleY: scale.y,
+            },
+          }
+        }
+        break
+      }
+      case 'rotate': {
+        const rotateDeg = parseNativeQssRotate(value, true)
+        if (rotateDeg !== undefined) {
+          resolved.style.rotateDeg = rotateDeg
+          const prev = ensureTransform()
+          resolved.layout = {
+            ...resolved.layout,
+            transform: {
+              ...prev,
+              rotateDeg,
             },
           }
         }
@@ -505,46 +1070,78 @@ export function resolveNativeQssDeclarations(
       }
       case 'transition':
         resolved.transitions = parseNativeQssTransition(value)
+        transitionProps = undefined
+        transitionDurations = undefined
+        transitionEasings = undefined
+        transitionDelays = undefined
         break
-      case 'scale': {
-        const scale = parseNativeQssScale(value)
-        if (scale) {
-          resolved.layout = {
-            ...resolved.layout,
-            transform: {
-              originX: resolved.layout?.transform?.originX ?? 0.5,
-              originY: resolved.layout?.transform?.originY ?? 0.5,
-              scaleX: scale.x,
-              scaleY: scale.y,
-              translateX: resolved.layout?.transform?.translateX ?? 0,
-              translateY: resolved.layout?.transform?.translateY ?? 0,
-            },
-          }
-        }
+      case 'transition-property':
+        transitionProps = parseTransitionPropertyList(value)
         break
-      }
+      case 'transition-duration':
+        transitionDurations = parseTransitionTimeList(value)
+        break
+      case 'transition-timing-function':
+        transitionEasings = parseTransitionEasingList(value)
+        break
+      case 'transition-delay':
+        transitionDelays = parseTransitionTimeList(value)
+        break
       case 'visibility':
-        resolved.visible = parseNativeQssVisibility(value)
+        visibilityValue = parseNativeQssVisibility(value)
         break
       case 'white-space':
         resolved.style.whiteSpace = parseNativeQssWhiteSpace(value)
         break
       case 'width':
-        length('width', 'width', value, parseNativeQssLogicalNumber)
+        lengthOrKeyword('width', 'width', value, { resetKeyword: 'auto' })
         break
       case 'z-index':
-        resolved.zIndex = parseNativeQssInteger(value)
+        resolved.zIndex = value.toLowerCase() === 'auto' ? undefined : parseNativeQssInteger(value)
         break
     }
   }
 
-  if (displayNone) {
-    resolved.visible = false
-    resolved.layout = { ...resolved.layout, displayNone: true }
+  if (transitionProps !== undefined || transitionDurations !== undefined || transitionEasings !== undefined || transitionDelays !== undefined) {
+    if (transitionProps === 'none') {
+      resolved.transitions = []
+    }
+    else {
+      const props = transitionProps ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.property) : ['all' as const])
+      const durations = transitionDurations ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.durationMs) : [0])
+      const easings = transitionEasings ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.easing) : ['ease' as const])
+      const delays = transitionDelays ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.delayMs ?? 0) : [0])
+      const combined: NativeQssTransitionValue[] = []
+      const seen = new Set<NativeQssTransitionProperty>()
+      for (let i = 0; i < props.length; i++) {
+        const property = props[i]
+        if (seen.has(property))
+          continue
+        seen.add(property)
+        const durationMs = durations[i % durations.length]
+        const easing = easings[i % easings.length]
+        const delayMs = delays[i % delays.length]
+        combined.push(delayMs > 0 ? { delayMs, durationMs, easing, property } : { durationMs, easing, property })
+      }
+      resolved.transitions = combined
+    }
   }
 
-  // Merge border-image sub-properties into a single resolved value.
-  if (borderImageSource && borderImageSliceResult) {
+  if (displayMode === 'none') {
+    resolved.visible = false
+    resolved.layout = { ...resolved.layout, displayNone: true, display: undefined }
+  }
+  else {
+    if (displayMode !== undefined)
+      resolved.layout = { ...resolved.layout, displayNone: undefined, display: displayMode }
+    if (visibilityValue !== undefined)
+      resolved.visible = visibilityValue
+  }
+
+  if (borderImageShorthand) {
+    resolved.style.borderImage = borderImageShorthand
+  }
+  else if (borderImageSource && borderImageSliceResult) {
     resolved.style.borderImage = {
       source: borderImageSource,
       slice: borderImageSliceResult.slice,

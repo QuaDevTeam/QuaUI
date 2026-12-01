@@ -9,6 +9,14 @@ export function isSafePackageAssetName(value: string): boolean {
     && !isForbiddenCodeAsset(value)
 }
 
+export function imageLoadingFromProp(value: unknown) {
+  const mode = typeof value === 'string' ? value.toLowerCase() : undefined
+  return mode === 'eager' || mode === 'lazy' ? mode : undefined
+}
+
+/** Preload distance in logical pixels for host-resolved images. */
+export const LAZY_IMAGE_MARGIN = 256
+
 export function literalStringValue(value: string | undefined): string | undefined {
   if (!value || value.length < 2)
     return undefined

@@ -1,13 +1,60 @@
 //! Stage placement and CSS transforms. Layout uses the untransformed box;
 //! transforms move and scale the painted box afterwards, as in CSS and TSX.
-use super::{Element, Styled};
+use super::{DefiniteLength, Element, Pixels, Styled};
 use crate::{UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Paint};
+
+/// A translation offset on one axis: logical pixels or a fraction of the element's own box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Translate {
+    Px(f64),
+    Fraction(f64),
+}
+
+impl From<i32> for Translate {
+    fn from(value: i32) -> Self {
+        Self::Px(f64::from(value))
+    }
+}
+
+impl From<u32> for Translate {
+    fn from(value: u32) -> Self {
+        Self::Px(f64::from(value))
+    }
+}
+
+impl From<f32> for Translate {
+    fn from(value: f32) -> Self {
+        Self::Px(f64::from(value))
+    }
+}
+
+impl From<f64> for Translate {
+    fn from(value: f64) -> Self {
+        Self::Px(value)
+    }
+}
+
+impl From<Pixels> for Translate {
+    fn from(value: Pixels) -> Self {
+        Self::Px(f64::from(value.0))
+    }
+}
+
+impl From<DefiniteLength> for Translate {
+    fn from(value: DefiniteLength) -> Self {
+        match value {
+            DefiniteLength::Px(px) => Self::Px(f64::from(px)),
+            DefiniteLength::Fraction(f) => Self::Fraction(f64::from(f)),
+        }
+    }
+}
 
 /// The parts of a CSS transform set on an element or one of its states. A
 /// state keeps the element's parts it does not set, as CSS cascades them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
     pub translate: Option<(f64, f64)>,
+    pub translate_percent: Option<(f64, f64)>,
     pub scale: Option<(f64, f64)>,
     /// `transform-origin` as fractions of the box: (0.5, 0.5) is the center.
     pub origin: Option<(f64, f64)>,
@@ -15,13 +62,26 @@ pub struct Transform {
 
 impl Transform {
     pub fn is_set(&self) -> bool {
-        self.translate.is_some() || self.scale.is_some() || self.origin.is_some()
+        self.translate.is_some()
+            || self.translate_percent.is_some()
+            || self.scale.is_some()
+            || self.origin.is_some()
     }
 
     /// This transform's parts, falling back to `base` for those it leaves unset.
     pub fn over(self, base: Transform) -> Transform {
+        let has_translate = self.translate.is_some() || self.translate_percent.is_some();
         Transform {
-            translate: self.translate.or(base.translate),
+            translate: if has_translate {
+                self.translate
+            } else {
+                base.translate
+            },
+            translate_percent: if has_translate {
+                self.translate_percent
+            } else {
+                base.translate_percent
+            },
             scale: self.scale.or(base.scale),
             origin: self.origin.or(base.origin),
         }
@@ -29,7 +89,10 @@ impl Transform {
 
     /// The painted box: scale about the origin, then translate.
     pub fn apply(&self, rect: Rect) -> Rect {
-        let (tx, ty) = self.translate.unwrap_or((0.0, 0.0));
+        let (px_x, px_y) = self.translate.unwrap_or((0.0, 0.0));
+        let (pct_x, pct_y) = self.translate_percent.unwrap_or((0.0, 0.0));
+        let tx = px_x + pct_x * rect.width;
+        let ty = px_y + pct_y * rect.height;
         let (sx, sy) = self.scale.unwrap_or((1.0, 1.0));
         let (ox, oy) = self.origin.unwrap_or((0.5, 0.5));
         let width = rect.width * sx;
@@ -61,9 +124,23 @@ impl Styled for StateStyle {
 pub trait Transformable: Sized {
     fn transform_mut(&mut self) -> &mut Transform;
 
-    /// CSS `translate: x y` in logical pixels.
-    fn translate(mut self, x: impl Into<f64>, y: impl Into<f64>) -> Self {
-        self.transform_mut().translate = Some((x.into(), y.into()));
+    /// CSS `translate: x y` in logical pixels or `relative(f)` fractions of the element's own box.
+    fn translate(mut self, x: impl Into<Translate>, y: impl Into<Translate>) -> Self {
+        let (px_x, pct_x) = match x.into() {
+            Translate::Px(v) => (v, 0.0),
+            Translate::Fraction(f) => (0.0, f),
+        };
+        let (px_y, pct_y) = match y.into() {
+            Translate::Px(v) => (v, 0.0),
+            Translate::Fraction(f) => (0.0, f),
+        };
+        let t = self.transform_mut();
+        t.translate = Some((px_x, px_y));
+        t.translate_percent = if pct_x != 0.0 || pct_y != 0.0 {
+            Some((pct_x, pct_y))
+        } else {
+            None
+        };
         self
     }
 

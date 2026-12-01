@@ -9,7 +9,7 @@ import {
 } from '../../registry/index.js'
 import { splitTopLevel } from '../../shared/source.js'
 
-const ATTR_SELECTOR_PATTERN = /\[[A-Z_][\w-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[\w-]+))?\]/gi
+const ATTR_SELECTOR_PATTERN = /\[\s*[A-Z_][\w-]*(?:\s*(?:=|~=|\|=|\^=|\$=|\*=)\s*(?:"[^"]*"|'[^']*'|[\w-]+))?(?:\s+[is])?\s*\]/gi
 const PART_SELECTOR_PATTERN = /([A-Z]\w*)::part\(([A-Za-z_][\w-]*)\)/g
 const PSEUDO_PATTERN = /:([A-Z-]+)(?![A-Z-(])/gi
 

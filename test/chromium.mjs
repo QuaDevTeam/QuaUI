@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
+import { checkLazyImages } from './chromium-lazy-images.mjs'
 
 const fixture = new URL('./fixtures/', import.meta.url)
 const root = JSON.parse(await readFile(new URL('authoring.json', fixture), 'utf8')).root
@@ -70,11 +71,12 @@ try {
     const tree = createDomSurface({ container: marker })
     const results = []
     for (const css of ['width:20px;height:12px;border-width:8px', 'width:20px;height:12px;border-style:solid',
-      'width:2px;height:2px;padding:5px;border:3px solid;box-sizing:border-box']) {
+      'width:2px;height:2px;padding:5px;border:3px solid;box-sizing:border-box',
+      'width:calc(160px - 16px);aspect-ratio:16 / 9;border:2px solid #334;box-sizing:border-box']) {
       const oracle = document.createElement('div')
       oracle.style.cssText = 'all:initial;position:absolute;display:block;' + css
       document.body.append(oracle)
-      const root = compileQuiTsxProjection(Box({ id: 'case' }), { qss: analyzeQssSource('Box {' + css.replace('border:3px solid', 'border-width:3px;border-style:solid') + ';}') }).root
+      const root = compileQuiTsxProjection(Box({ id: 'case' }), { qss: analyzeQssSource('Box {' + css + ';}') }).root
       tree.update(root)
       results.push([oracle.offsetWidth, oracle.offsetHeight, ...[root.bounds.width, root.bounds.height], marker.firstChild.offsetWidth, marker.firstChild.offsetHeight])
       oracle.remove()
@@ -84,6 +86,57 @@ try {
     return results
   })
   for (const [w,h,rw,rh,pw,ph] of borderBoxes) assert.deepEqual([rw,rh,pw,ph], [w,h,w,h])
+  const extendedBoxes = await page.evaluate(async () => {
+    const { Box, Column, Grid, Row } = await import('/dist/jsx/index.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const host = document.createElement('div')
+    host.style.cssText = 'all:initial;position:absolute;left:0;top:700px;'
+    host.innerHTML = `
+      <div id="g-root" style="display:grid;width:200px;grid-template-columns:50px 1fr 2fr;grid-auto-rows:20px;column-gap:10px;row-gap:6px">
+        <div id="g-a" style="height:20px"></div>
+        <div id="g-b" style="grid-column:span 2"></div>
+        <div id="g-c" style="grid-column:1 / -1;width:80px;justify-self:center"></div>
+      </div>
+      <div id="w-root" style="display:flex;width:100px;height:100px;flex-wrap:wrap-reverse;align-content:space-between">
+        <div id="w-a" style="width:60px;height:20px"></div>
+        <div id="w-b" style="width:60px;height:10px"></div>
+      </div>
+      <div id="t-root" style="position:relative;width:200px;height:100px">
+        <div id="t-c" style="position:absolute;left:50%;top:50%;width:60px;height:30px;translate:-50% -50%"></div>
+      </div>
+    `
+    document.body.append(host)
+    const rel = (rootId, childId) => {
+      const o = host.querySelector('#' + rootId).getBoundingClientRect()
+      const r = host.querySelector('#' + childId).getBoundingClientRect()
+      return [r.x - o.x, r.y - o.y, r.width, r.height]
+    }
+    const gTree = compileQuiTsxProjection(Grid({ id: 'g-root', style: { width: 200, gridTemplateColumns: '50px 1fr 2fr', gridAutoRows: 20, columnGap: 10, rowGap: 6 }, children: [
+      Box({ id: 'g-a', style: { height: 20 } }),
+      Box({ id: 'g-b', style: { gridColumn: 'span 2' } }),
+      Box({ id: 'g-c', style: { gridColumn: '1 / -1', width: 80, justifySelf: 'center' } }),
+    ] })).root
+    const wTree = compileQuiTsxProjection(Row({ id: 'w-root', style: { width: 100, height: 100, flexWrap: 'wrap-reverse', alignContent: 'space-between' }, children: [
+      Box({ id: 'w-a', style: { width: 60, height: 20 } }),
+      Box({ id: 'w-b', style: { width: 60, height: 10 } }),
+    ] })).root
+    const tTree = compileQuiTsxProjection(Box({ id: 't-root', style: { width: 200, height: 100 }, children: [
+      Box({ id: 't-c', style: { position: 'absolute', left: '50%', top: '50%', width: 60, height: 30, translate: '-50% -50%' } }),
+    ] })).root
+    const rectOf = n => [n.bounds.x, n.bounds.y, n.bounds.width, n.bounds.height]
+    const out = [
+      ['g-a', rel('g-root', 'g-a'), rectOf(gTree.children[0])],
+      ['g-b', rel('g-root', 'g-b'), rectOf(gTree.children[1])],
+      ['g-c', rel('g-root', 'g-c'), rectOf(gTree.children[2])],
+      ['w-a', rel('w-root', 'w-a'), rectOf(wTree.children[0])],
+      ['w-b', rel('w-root', 'w-b'), rectOf(wTree.children[1])],
+      ['t-c', rel('t-root', 't-c'), rectOf(tTree.children[0])],
+    ]
+    host.remove()
+    return out
+  })
+  for (const [id, expected, observed] of extendedBoxes)
+    observed.forEach((v, i) => assert(Math.abs(v - expected[i]) < 0.05, `${id}: ${observed} vs CSS ${expected}`))
   // Content sizing: text measured with the DOM's fonts must give the boxes an
   // independently authored CSS flex layout gives, and fit what the DOM paints.
   const contentBoxes = await page.evaluate(async () => {
@@ -160,7 +213,8 @@ try {
     window.surface.dispose()
     return retained && video.paused && audio.paused && !video.hasAttribute('src') && !audio.hasAttribute('src')
   }, root), true)
-  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Image decode, audio/video playback and teardown passed.`)
+  await checkLazyImages(page)
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

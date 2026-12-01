@@ -1,7 +1,7 @@
 //! Element constructors and layout, identity and interaction modifiers.
-use super::{Element, IntoElement, Kind, Length, Margin, Pixels};
+use super::{DefiniteLength, Element, GridTrack, IntoElement, Kind, Length, Pixels};
 use crate::{
-    Actions, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
+    Actions, ImageLoading, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
     UiSurfaceControlProjection, UiSurfaceImageProjection, UiSurfaceMedia,
 };
 use taffy::prelude::*;
@@ -163,6 +163,14 @@ pub fn video(source: impl MediaSource) -> Element {
 
 /// Identity, structure and interaction.
 impl Element {
+    /// Set the loading policy of an image, like `<img loading="lazy">`.
+    pub fn loading(mut self, loading: ImageLoading) -> Self {
+        if self.node.kind == Kind::Image {
+            self.node.image_loading = Some(loading);
+        }
+        self
+    }
+
     /// A stable id, unique within the surface. Hosts keep focus, players and
     /// other transient state for an id across updates.
     pub fn id(mut self, id: impl Into<String>) -> Self {
@@ -318,76 +326,76 @@ impl Element {
         self
     }
 
-    /// Padding on all four edges.
-    pub fn p(self, inset: impl Into<Pixels>) -> Self {
+    /// Padding on all four edges (logical pixels or `relative(f)` percentage of parent width).
+    pub fn p(self, inset: impl Into<DefiniteLength>) -> Self {
         let inset = inset.into();
         self.px(inset).py(inset)
     }
 
     /// Left and right padding.
-    pub fn px(self, inset: impl Into<Pixels>) -> Self {
+    pub fn px(self, inset: impl Into<DefiniteLength>) -> Self {
         let inset = inset.into();
         self.pl(inset).pr(inset)
     }
 
     /// Top and bottom padding.
-    pub fn py(self, inset: impl Into<Pixels>) -> Self {
+    pub fn py(self, inset: impl Into<DefiniteLength>) -> Self {
         let inset = inset.into();
         self.pt(inset).pb(inset)
     }
 
-    pub fn pt(mut self, inset: impl Into<Pixels>) -> Self {
+    pub fn pt(mut self, inset: impl Into<DefiniteLength>) -> Self {
         self.layout.padding.top = inset.into().into();
         self
     }
 
-    pub fn pr(mut self, inset: impl Into<Pixels>) -> Self {
+    pub fn pr(mut self, inset: impl Into<DefiniteLength>) -> Self {
         self.layout.padding.right = inset.into().into();
         self
     }
 
-    pub fn pb(mut self, inset: impl Into<Pixels>) -> Self {
+    pub fn pb(mut self, inset: impl Into<DefiniteLength>) -> Self {
         self.layout.padding.bottom = inset.into().into();
         self
     }
 
-    pub fn pl(mut self, inset: impl Into<Pixels>) -> Self {
+    pub fn pl(mut self, inset: impl Into<DefiniteLength>) -> Self {
         self.layout.padding.left = inset.into().into();
         self
     }
 
     /// Margin on all four edges. `mx(auto())` centers a sized block horizontally.
-    pub fn m(self, margin: impl Into<Margin>) -> Self {
+    pub fn m(self, margin: impl Into<Length>) -> Self {
         let margin = margin.into();
         self.mx(margin).my(margin)
     }
 
-    pub fn mx(self, margin: impl Into<Margin>) -> Self {
+    pub fn mx(self, margin: impl Into<Length>) -> Self {
         let margin = margin.into();
         self.ml(margin).mr(margin)
     }
 
-    pub fn my(self, margin: impl Into<Margin>) -> Self {
+    pub fn my(self, margin: impl Into<Length>) -> Self {
         let margin = margin.into();
         self.mt(margin).mb(margin)
     }
 
-    pub fn mt(mut self, margin: impl Into<Margin>) -> Self {
+    pub fn mt(mut self, margin: impl Into<Length>) -> Self {
         self.layout.margin.top = margin.into().into();
         self
     }
 
-    pub fn mr(mut self, margin: impl Into<Margin>) -> Self {
+    pub fn mr(mut self, margin: impl Into<Length>) -> Self {
         self.layout.margin.right = margin.into().into();
         self
     }
 
-    pub fn mb(mut self, margin: impl Into<Margin>) -> Self {
+    pub fn mb(mut self, margin: impl Into<Length>) -> Self {
         self.layout.margin.bottom = margin.into().into();
         self
     }
 
-    pub fn ml(mut self, margin: impl Into<Margin>) -> Self {
+    pub fn ml(mut self, margin: impl Into<Length>) -> Self {
         self.layout.margin.left = margin.into().into();
         self
     }
@@ -422,6 +430,27 @@ impl Element {
 
 /// Flex, grid and positioning.
 impl Element {
+    /// Lay out children vertically as CSS blocks (`display: block`).
+    pub fn block(mut self) -> Self {
+        self.layout.display = Display::Block;
+        self
+    }
+
+    /// Lay out children with CSS Grid (`display: grid`).
+    pub fn grid_display(mut self) -> Self {
+        self.layout.display = Display::Grid;
+        self
+    }
+
+    /// Preferred width-to-height ratio (`width / height`), as CSS `aspect-ratio`.
+    pub fn aspect_ratio(mut self, ratio: impl Into<f64>) -> Self {
+        let r = ratio.into();
+        if r.is_finite() && r > 0.0 {
+            self.layout.aspect_ratio = Some(r as f32);
+        }
+        self
+    }
+
     /// Lay out children with flexbox, in a row unless `flex_col` is set.
     pub fn flex(mut self) -> Self {
         self.layout.display = Display::Flex;
@@ -433,13 +462,33 @@ impl Element {
         self.flex()
     }
 
+    pub fn flex_row_reverse(mut self) -> Self {
+        self.layout.flex_direction = FlexDirection::RowReverse;
+        self.flex()
+    }
+
     pub fn flex_col(mut self) -> Self {
         self.layout.flex_direction = FlexDirection::Column;
         self.flex()
     }
 
+    pub fn flex_col_reverse(mut self) -> Self {
+        self.layout.flex_direction = FlexDirection::ColumnReverse;
+        self.flex()
+    }
+
+    pub fn flex_nowrap(mut self) -> Self {
+        self.layout.flex_wrap = FlexWrap::NoWrap;
+        self
+    }
+
     pub fn flex_wrap(mut self) -> Self {
         self.layout.flex_wrap = FlexWrap::Wrap;
+        self
+    }
+
+    pub fn flex_wrap_reverse(mut self) -> Self {
+        self.layout.flex_wrap = FlexWrap::WrapReverse;
         self
     }
 
@@ -568,6 +617,81 @@ impl Element {
         self
     }
 
+    pub fn content_start(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::FlexStart);
+        self
+    }
+
+    pub fn content_center(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::Center);
+        self
+    }
+
+    pub fn content_end(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::FlexEnd);
+        self
+    }
+
+    pub fn content_between(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::SpaceBetween);
+        self
+    }
+
+    pub fn content_around(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::SpaceAround);
+        self
+    }
+
+    pub fn content_evenly(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::SpaceEvenly);
+        self
+    }
+
+    pub fn content_stretch(mut self) -> Self {
+        self.layout.align_content = Some(AlignContent::Stretch);
+        self
+    }
+
+    pub fn justify_items_start(mut self) -> Self {
+        self.layout.justify_items = Some(AlignItems::Start);
+        self
+    }
+
+    pub fn justify_items_center(mut self) -> Self {
+        self.layout.justify_items = Some(AlignItems::Center);
+        self
+    }
+
+    pub fn justify_items_end(mut self) -> Self {
+        self.layout.justify_items = Some(AlignItems::End);
+        self
+    }
+
+    pub fn justify_items_stretch(mut self) -> Self {
+        self.layout.justify_items = Some(AlignItems::Stretch);
+        self
+    }
+
+    pub fn justify_self_start(mut self) -> Self {
+        self.layout.justify_self = Some(AlignSelf::Start);
+        self
+    }
+
+    pub fn justify_self_center(mut self) -> Self {
+        self.layout.justify_self = Some(AlignSelf::Center);
+        self
+    }
+
+    pub fn justify_self_end(mut self) -> Self {
+        self.layout.justify_self = Some(AlignSelf::End);
+        self
+    }
+
+    pub fn justify_self_stretch(mut self) -> Self {
+        self.layout.justify_self = Some(AlignSelf::Stretch);
+        self
+    }
+
     /// Equal-width grid columns.
     pub fn grid_cols(mut self, count: u16) -> Self {
         self.layout.display = Display::Grid;
@@ -579,6 +703,132 @@ impl Element {
     pub fn grid_rows(mut self, count: u16) -> Self {
         self.layout.display = Display::Grid;
         self.layout.grid_template_rows = evenly_sized_tracks(count);
+        self
+    }
+
+    /// Explicit CSS `grid-template-columns` track list.
+    pub fn grid_template_cols<I, T>(mut self, tracks: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<GridTrack>,
+    {
+        self.layout.display = Display::Grid;
+        self.layout.grid_template_columns = tracks
+            .into_iter()
+            .map(|t| t.into().0.into())
+            .collect();
+        self
+    }
+
+    /// Append one column track to `grid-template-columns`.
+    pub fn col_track(mut self, track: impl Into<GridTrack>) -> Self {
+        self.layout.display = Display::Grid;
+        self.layout
+            .grid_template_columns
+            .push(track.into().0.into());
+        self
+    }
+
+    /// Explicit CSS `grid-template-rows` track list.
+    pub fn grid_template_rows<I, T>(mut self, tracks: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<GridTrack>,
+    {
+        self.layout.display = Display::Grid;
+        self.layout.grid_template_rows = tracks
+            .into_iter()
+            .map(|t| t.into().0.into())
+            .collect();
+        self
+    }
+
+    /// Append one row track to `grid-template-rows`.
+    pub fn row_track(mut self, track: impl Into<GridTrack>) -> Self {
+        self.layout.display = Display::Grid;
+        self.layout.grid_template_rows.push(track.into().0.into());
+        self
+    }
+
+    /// CSS `grid-auto-columns` implicit column track size.
+    pub fn grid_auto_cols(mut self, track: impl Into<GridTrack>) -> Self {
+        self.layout.grid_auto_columns = vec![track.into().0];
+        self
+    }
+
+    /// CSS `grid-auto-rows` implicit row track size.
+    pub fn grid_auto_rows(mut self, track: impl Into<GridTrack>) -> Self {
+        self.layout.grid_auto_rows = vec![track.into().0];
+        self
+    }
+
+    pub fn grid_flow_row(mut self) -> Self {
+        self.layout.grid_auto_flow = GridAutoFlow::Row;
+        self
+    }
+
+    pub fn grid_flow_col(mut self) -> Self {
+        self.layout.grid_auto_flow = GridAutoFlow::Column;
+        self
+    }
+
+    pub fn grid_flow_row_dense(mut self) -> Self {
+        self.layout.grid_auto_flow = GridAutoFlow::RowDense;
+        self
+    }
+
+    pub fn grid_flow_col_dense(mut self) -> Self {
+        self.layout.grid_auto_flow = GridAutoFlow::ColumnDense;
+        self
+    }
+
+    /// Span `count` grid columns (`grid-column-end: span N`).
+    pub fn col_span(mut self, count: u16) -> Self {
+        self.layout.grid_column.end = span(count);
+        self
+    }
+
+    /// Span `count` grid rows (`grid-row-end: span N`).
+    pub fn row_span(mut self, count: u16) -> Self {
+        self.layout.grid_row.end = span(count);
+        self
+    }
+
+    pub fn col_start(mut self, grid_line: i16) -> Self {
+        self.layout.grid_column.start = line(grid_line);
+        self
+    }
+
+    pub fn col_end(mut self, grid_line: i16) -> Self {
+        self.layout.grid_column.end = line(grid_line);
+        self
+    }
+
+    /// CSS `grid-column: start / end` with explicit line numbers (negative counts from the end).
+    pub fn grid_col(mut self, start_line: i16, end_line: i16) -> Self {
+        self.layout.grid_column = taffy::Line {
+            start: line(start_line),
+            end: line(end_line),
+        };
+        self
+    }
+
+    pub fn row_start(mut self, grid_line: i16) -> Self {
+        self.layout.grid_row.start = line(grid_line);
+        self
+    }
+
+    pub fn row_end(mut self, grid_line: i16) -> Self {
+        self.layout.grid_row.end = line(grid_line);
+        self
+    }
+
+    /// CSS `grid-row: start / end` with explicit line numbers.
+    pub fn grid_row(mut self, start_line: i16, end_line: i16) -> Self {
+        self.layout.grid_row = taffy::Line {
+            start: line(start_line),
+            end: line(end_line),
+        };
         self
     }
 

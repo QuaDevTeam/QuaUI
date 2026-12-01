@@ -203,6 +203,103 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .size(100, 20)
                 .child(slider(0, [("Low", "low"), ("High", "high")])),
         ),
+        (
+            "flexDirectionReverse",
+            div()
+                .size(120, 20)
+                .flex_row_reverse()
+                .gap(10)
+                .child(div().size(30, 20))
+                .child(div().size(20, 20)),
+        ),
+        (
+            "flexColumnOnBox",
+            div()
+                .w(100)
+                .flex_col()
+                .gap(6)
+                .child(div().h(12))
+                .child(div().h(18)),
+        ),
+        (
+            "wrapReverseAlignContent",
+            row()
+                .size(100, 100)
+                .flex_wrap_reverse()
+                .content_between()
+                .child(div().size(60, 20))
+                .child(div().size(60, 10)),
+        ),
+        (
+            "flexShorthand",
+            row()
+                .size(200, 20)
+                .child(div().flex_1().h(20))
+                .child(div().size(40, 20).flex_none())
+                .child(div().size(20, 20).flex_auto()),
+        ),
+        (
+            "aspectRatioBox",
+            column()
+                .w(160)
+                .gap(4)
+                .child(div().aspect_ratio(16.0 / 9.0))
+                .child(div().w(80).p(10).border_box().aspect_ratio(2.0)),
+        ),
+        (
+            "negativeMargins",
+            row()
+                .size(100, 20)
+                .child(div().size(40, 20))
+                .child(div().size(40, 20).ml(-10)),
+        ),
+        (
+            "percentPaddingAndMargin",
+            div().w(200).child(
+                div()
+                    .h(20)
+                    .px(relative(0.1))
+                    .py(relative(0.05))
+                    .mx(relative(0.1))
+                    .my(relative(0.05)),
+            ),
+        ),
+        (
+            "translatePercentCenter",
+            div().size(200, 100).child(
+                div()
+                    .absolute()
+                    .left(relative(0.5))
+                    .top(relative(0.5))
+                    .size(60, 30)
+                    .translate(relative(-0.5), relative(-0.5)),
+            ),
+        ),
+        (
+            "gridMixedTracksAndSpan",
+            grid()
+                .w(200)
+                .col_track(50)
+                .col_track(fr(1))
+                .col_track(fr(2))
+                .grid_auto_rows(20)
+                .gap_x(10)
+                .gap_y(6)
+                .child(div().h(20))
+                .child(div().col_span(2))
+                .child(div().grid_col(1, -1).w(80).justify_self_center()),
+        ),
+        (
+            "gridMinmaxAndDense",
+            grid()
+                .w(180)
+                .col_track(minmax(80, fr(1)))
+                .col_track(fr(1))
+                .grid_flow_row_dense()
+                .gap(10)
+                .child(div().col_start(2).h(16))
+                .child(div().h(16)),
+        ),
     ]
 }
 
