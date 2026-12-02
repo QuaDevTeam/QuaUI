@@ -19,8 +19,8 @@ mod styled;
 mod transform;
 mod unit;
 pub use builders::{
-    audio, button, checkbox, column, div, grid, image, label, panel, progress, radio, row, scroll,
-    text, text_area, text_field, video, MediaSource,
+    audio, button, checkbox, column, div, embed, grid, image, label, panel, progress, radio, row,
+    scroll, text, text_area, text_field, video, MediaSource,
 };
 pub use kinds::{
     backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,

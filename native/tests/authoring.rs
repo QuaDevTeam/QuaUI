@@ -470,3 +470,42 @@ fn scroll_viewports_and_toggle_buttons_match_their_tsx_props() {
     assert_eq!(done.accessibility.as_ref().unwrap().pressed, Some(true));
     assert_eq!(done.bounds.height, 80.0);
 }
+
+#[test]
+fn embed_authoring_builds_and_roundtrips_styled_embed_surface_node() {
+    use quaui::prelude::*;
+    use quaui::{UiSurfaceEmbedProjection, UiSurfaceNodeKind};
+
+    let surface = embed()
+        .id("avatar")
+        .embed_type("live2d")
+        .embed_src("live2d/haru/haru.model3.json")
+        .size(240.0, 320.0)
+        .p(10.0)
+        .border(2.0)
+        .rounded(16.0)
+        .embed_prop("model", "haru")
+        .embed_prop("scale", 1.25)
+        .on_click("tap_avatar")
+        .compile_in(240.0, 320.0)
+        .unwrap();
+
+    let json = serde_json::to_string(&surface).unwrap();
+    let roundtrip: Surface = serde_json::from_str(&json).unwrap();
+    assert_eq!(roundtrip, surface);
+
+    let root = roundtrip.root.unwrap();
+    assert_eq!(root.kind, UiSurfaceNodeKind::Embed);
+    assert_eq!(
+        root.embed,
+        Some(
+            UiSurfaceEmbedProjection::typed("live2d")
+                .with_src("live2d/haru/haru.model3.json")
+                .prop("model", "haru")
+                .prop("scale", 1.25)
+        )
+    );
+    assert_eq!(root.content_box().width, 240.0);
+    assert_eq!(root.bounds.width, 264.0);
+    assert_eq!(root.intent.unwrap().action.as_deref(), Some("tap_avatar"));
+}

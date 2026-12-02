@@ -38,6 +38,7 @@ import {
   ZERO_RECT,
 } from './node-helpers.js'
 import {
+  embedFromQuiProps,
   imageFromProps,
   intentFromNode,
   isSupportedSurfaceKind,
@@ -172,6 +173,7 @@ function surfaceNodeFromQuiNode(
   const mediaKind = node.name === 'Video' ? 'video' : node.name === 'Audio' ? 'audio' : undefined
   const image = mediaKind ? undefined : imageFromProps(node.props)
   const imageLoading = image && node.name === 'Image' && imageLoadingFromProp(templateStringProp(node.props, 'loading', context.scope))
+  const embed = node.name === 'Embed' ? embedFromQuiProps(node.props, context.scope) : undefined
   const asset = mediaKind && imageFromProps(node.props, mediaKind)
   const media = asset ? {
     ...asset,
@@ -198,6 +200,7 @@ function surfaceNodeFromQuiNode(
     text,
     image,
     ...(imageLoading ? { imageLoading } : {}),
+    ...(embed ? { embed } : {}),
     ...(mediaKind && media ? { [mediaKind]: media } : {}),
     intent: intent && context.mapIntent ? context.mapIntent(intent) : intent,
     style: resolveGradientGeometry(resolvedStyle.style, rect),

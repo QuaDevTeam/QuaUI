@@ -70,6 +70,10 @@ export function pruneSurfaceNode(node: NativeUiSurfaceNodeProjection): NativeUiS
     delete node.intent
   if (!node.control)
     delete node.control
+  if (node.kind === 'Embed')
+    node.embed ??= {}
+  else
+    delete node.embed
   if (!node.style || Object.keys(node.style).length === 0)
     delete node.style
   if (!node.stateStyles || Object.keys(node.stateStyles).length === 0)

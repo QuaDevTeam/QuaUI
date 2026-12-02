@@ -22,10 +22,10 @@ import { parseNativeQssBackgroundPosition, parseNativeQssObjectFit } from '../qs
 import { imageLoadingFromProp, isSafeNativeAssetType, isSafePackageAssetName } from '../shared/assets.js'
 import { nativeUiSurfaceEvents } from '../shared/surface-events.js'
 import {
-
   stripNativeQssCompilerLayout,
 } from './layout.js'
 import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
+import { isSafeEmbedSrc, isSafeEmbedType, sanitizeEmbedProps } from './node-values.js'
 import { resolveStyleForNodeWithCascade, type NativeQuiPartOwner } from './selectors.js'
 import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
 import { placeNode, transformRect } from './flow.js'
@@ -510,7 +510,29 @@ function surfaceNodeFromQuiNode(
   const imageLoading = image && imageLoadingFromProp(props.loading)
   const video = node.kind === 'Video' ? mediaFromProps(props, 'video') : undefined
   const audio = node.kind === 'Audio' ? mediaFromProps(props, 'audio') : undefined
-  if (node.kind === 'Image' || node.kind === 'Video') {
+  let embed: NativeUiCompilerSurfaceNodeProjection['embed']
+  if (node.kind === 'Embed') {
+    const nodeLabel = typeof node.id === 'string' && node.id ? node.id : 'Embed'
+    let rawType: string | undefined
+    if (props.type !== undefined) {
+      rawType = typeof props.type === 'string' ? props.type.trim() : ''
+      if (!rawType || !isSafeEmbedType(rawType))
+        throw new TypeError(`Embed node "${nodeLabel}" requires a safe non-empty type identifier`)
+    }
+    let rawSrc: string | undefined
+    if (props.src !== undefined) {
+      rawSrc = typeof props.src === 'string' ? props.src.trim() : ''
+      if (!rawSrc || !isSafeEmbedSrc(rawSrc))
+        throw new TypeError(`Embed node "${nodeLabel}" requires a safe package-relative src reference`)
+    }
+    const embedProps = sanitizeEmbedProps(props.props)
+    embed = {
+      ...(rawType ? { type: rawType } : {}),
+      ...(rawSrc ? { src: rawSrc } : {}),
+      ...(embedProps ? { props: embedProps } : {}),
+    }
+  }
+  if (node.kind === 'Image' || node.kind === 'Video' || node.kind === 'Embed') {
     const fit = typeof props.objectFit === 'string' ? parseNativeQssObjectFit(props.objectFit) : undefined
     const position = typeof props.objectPosition === 'string' ? parseNativeQssBackgroundPosition(props.objectPosition) : undefined
     if (fit) resolvedStyle.style.objectFit = fit
@@ -561,6 +583,7 @@ function surfaceNodeFromQuiNode(
     ...(intent ? { intent } : {}),
     ...(events ? { events } : {}),
     ...(control ? { control } : {}),
+    ...(embed ? { embed } : {}),
     style: resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds),
     stateStyles: resolvedStyle.stateStyles
       ? Object.fromEntries(

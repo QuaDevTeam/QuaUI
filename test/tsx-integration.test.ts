@@ -1,9 +1,11 @@
-import { Box, Button, Column, Panel, makeIntent, Stack, Text, ui } from '../src/jsx/index'
+import { Box, Button, Column, defineQuiEmbed, Embed, makeIntent, Panel, Stack, Text, ui } from '../src/jsx/index'
 import { describe, expect, it } from 'vitest'
 import {
   analyzeQssSource,
+  compileNativeUiSurfaceProjection,
   compileQuiTsxProjection,
 } from '../src/compiler/index'
+import type { NativeQuiDocument } from '../src/compiler/index'
 describe('@quajs/quaui Button children → projection text', () => {
   it('maps Button string children to text field in projection', () => {
     const root = Button({ id: 'btn', x: 0, y: 0, width: 100, height: 40, children: 'CLICK ME' })
@@ -219,5 +221,57 @@ describe('disabled native controls', () => {
     expect(result.root?.intent?.action).toBe('open')
     expect(result.root?.style).toMatchObject({ color: 'white', opacity: 1 })
     expect(result.root?.stateStyles?.hover?.style.color).toBe('red')
+  })
+})
+
+describe('Embed compilation in TSX and .qui', () => {
+  it('validates embed identifiers/src and lowers TSX & .qui Embed attributes including id-only embeds', () => {
+    expect(() => compileQuiTsxProjection(Embed({ id: 'bad', type: 'bad type!' }))).toThrow(/safe non-empty type/i)
+    expect(() => compileQuiTsxProjection(Embed({ id: 'bad-src', src: '../secret.png' }))).toThrow(/safe package-relative src/i)
+
+    const idOnly = compileQuiTsxProjection(Embed({ id: 'live-canvas', width: 200, height: 120 }))
+    expect(idOnly.root?.kind).toBe('Embed')
+    expect(idOnly.root?.embed).toEqual({})
+
+    const TypedEmbed = defineQuiEmbed<{ src?: string, model?: string }>('live2d')
+    const typedTree = compileQuiTsxProjection(TypedEmbed({ id: 'typed', src: 'live2d/haru.model3.json', width: 100, height: 100 }))
+    expect(typedTree.root?.embed).toEqual({ type: 'live2d', src: 'live2d/haru.model3.json' })
+
+    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }
+    const doc: NativeQuiDocument = {
+      kind: 'qui',
+      source: '',
+      actions: [],
+      diagnostics: [],
+      imports: [],
+      props: [],
+      nodes: [],
+      tree: [{
+        kind: 'component',
+        name: 'Embed',
+        classes: [],
+        actions: [],
+        children: [],
+        nameRange: range,
+        range,
+        props: [
+          { name: 'id', value: '"avatar"', nameRange: range, valueRange: range, range },
+          { name: 'type', value: '"spine"', nameRange: range, valueRange: range, range },
+          { name: 'src', value: '"spine/summer/avatar.json"', nameRange: range, valueRange: range, range },
+          { name: 'skin', value: 'currentSkin', nameRange: range, valueRange: range, range },
+          { name: 'timeScale', value: '1.5', nameRange: range, valueRange: range, range },
+          { name: 'width', value: '300', nameRange: range, valueRange: range, range },
+          { name: 'height', value: '400', nameRange: range, valueRange: range, range },
+        ],
+      }],
+    }
+    const surface = compileNativeUiSurfaceProjection(doc, { context: { currentSkin: 'summer' } })
+    expect(surface.root?.kind).toBe('Embed')
+    expect(surface.root?.bounds).toMatchObject({ width: 300, height: 400 })
+    expect(surface.root?.embed).toEqual({
+      type: 'spine',
+      src: 'spine/summer/avatar.json',
+      props: { skin: 'summer', timeScale: 1.5 },
+    })
   })
 })

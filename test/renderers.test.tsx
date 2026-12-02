@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { action, Backdrop, Box, Button, makeIntent, Panel, Row, Select, TextField, ui, type UiStyle } from '@quajs/quaui'
+import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, makeIntent, Panel, Row, Select, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
 import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
@@ -205,4 +205,164 @@ it('paints a text field value or its muted placeholder through scene hosts', asy
   expect(await paint('')).toEqual([['field', 'Name', expect.objectContaining({ placeholder: true, color: '#123456', verticalAlign: 'center' })]])
   const [[, text, style]] = await paint('Ada')
   expect([text, style.placeholder]).toEqual(['Ada', undefined])
+})
+
+it('renders styled Embed and defineQuiEmbed components across DOM (handlers + arbitrary elements) and scene hosts', async () => {
+  const AvatarEmbed = defineQuiEmbed<{ model: string, motion?: string }>('live2d', props => ({
+    model: props.model,
+    ...(props.motion ? { motion: props.motion } : {}),
+  }))
+  const qss = analyzeQssSource(`
+    Embed.card {
+      padding: 8px;
+      border-width: 2px;
+      border-style: solid;
+      border-color: #334455;
+      border-radius: 16px;
+      object-fit: contain;
+    }
+    Embed.card:hover { opacity: 0.9; }
+  `)
+  expect(qss.diagnostics).toEqual([])
+  const buildTree = (motion: string) => (
+    <Box id="stage" width={320} height={240}>
+      <AvatarEmbed id="hero" class="card" x={10} y={20} width={160} height={180} model="haru" motion={motion} onClick={ui.open('inspect')}>
+        <Text id="badge" x={18} y={28} width={60} height={24}>LIVE</Text>
+      </AvatarEmbed>
+      <Embed id="preview-canvas" width={80} height={60} objectFit="cover" />
+      <Embed id="watermark" type="watermark" src="embeds/wm.bin" props={{ alpha: 0.5 }} width={40} height={20} />
+    </Box>
+  )
+  const first = compileQuiTsxProjection(buildTree('Idle'), { qss, contentPackageId: 'pkg.demo' }).root!
+  const heroNode = first.children![0]!
+  expect(heroNode.kind).toBe('Embed')
+  expect(heroNode.embed).toEqual({ type: 'live2d', props: { model: 'haru', motion: 'Idle' } })
+  expect(heroNode.intent).toEqual({ event: 'ui/intent', action: 'open', metadata: { arg0: 'inspect' } })
+  expect(heroNode.style).toMatchObject({ borderRadius: 16, objectFit: 'contain' })
+
+  const directCanvas = document.createElement('canvas')
+  const updateMock = vi.fn()
+  const disposeMock = vi.fn()
+  const mountMock = vi.fn(() => ({ update: updateMock, dispose: disposeMock }))
+  const resolveEmbed = vi.fn()
+  const onIntent = vi.fn()
+  const container = document.createElement('div')
+  const dom = createDomSurface({
+    container,
+    onIntent,
+    embeds: {
+      live2d: mountMock,
+      'preview-canvas': directCanvas,
+    },
+    resolveEmbed,
+  })
+  dom.update(first)
+  const heroEl = container.querySelector<HTMLElement>('[data-qui-id="hero"]')!
+  const embedHost = heroEl.querySelector<HTMLElement>('.qui-embed-host')!
+  expect(heroEl.dataset.quiEmbedType).toBe('live2d')
+  expect(embedHost).toBeTruthy()
+  expect(embedHost.style.width).toBe('140px')
+  expect(embedHost.style.height).toBe('160px')
+  expect(mountMock).toHaveBeenCalledTimes(1)
+
+  const canvasHost = container.querySelector<HTMLElement>('[data-qui-id="preview-canvas"] .qui-embed-host')!
+  expect(directCanvas.parentElement).toBe(canvasHost)
+  expect(directCanvas.style.width).toBe('100%')
+  expect(directCanvas.style.objectFit).toBe('cover')
+  expect(resolveEmbed).toHaveBeenCalledWith(
+    { type: 'watermark', src: 'embeds/wm.bin', props: { alpha: 0.5 } },
+    expect.objectContaining({ provenance: { contentPackageId: 'pkg.demo' } }),
+  )
+
+  heroEl.click()
+  expect(onIntent).toHaveBeenCalledWith(heroNode.intent)
+
+  const second = compileQuiTsxProjection(buildTree('TapBody'), { qss, contentPackageId: 'pkg.demo' }).root!
+  dom.update(second)
+  expect(mountMock).toHaveBeenCalledTimes(1)
+  expect(directCanvas.parentElement).toBe(canvasHost)
+  expect(updateMock).toHaveBeenCalledWith({ type: 'live2d', props: { model: 'haru', motion: 'TapBody' } }, expect.objectContaining({
+    node: second.children![0],
+    provenance: { contentPackageId: 'pkg.demo' },
+  }))
+  expect(disposeMock).not.toHaveBeenCalled()
+
+  const presentEmbed = vi.fn()
+  const nodes = {
+    createNode: (_kind: string, { name }: { name?: string }) => name ?? 'anon',
+    setNodeTransform: vi.fn(),
+    setNodeText: vi.fn(),
+    setNodeSprite: vi.fn(),
+  }
+  await renderSceneSurface(first, 'scene-root', { nodes, presentEmbed })
+  expect(presentEmbed).toHaveBeenCalledTimes(3)
+  expect(presentEmbed).toHaveBeenNthCalledWith(1, { type: 'live2d', props: { model: 'haru', motion: 'Idle' } }, heroNode, 'hero', { contentPackageId: 'pkg.demo' })
+  expect(presentEmbed).toHaveBeenNthCalledWith(2, {}, first.children![1]!, 'preview-canvas', { contentPackageId: 'pkg.demo' })
+
+  dom.dispose()
+  expect(disposeMock).toHaveBeenCalledOnce()
+  expect(directCanvas.parentElement).toBeNull()
+})
+
+it('hot-swaps multiple bindings dynamically on the same Embed slot via setEmbed and clearEmbeds', () => {
+  const qss = analyzeQssSource('Embed.slot { border-radius: 12px; padding: 6px; border-width: 2px; border-style: solid; border-color: #ffffff; }')
+  expect(qss.diagnostics).toEqual([])
+  const root = compileQuiTsxProjection(
+    <Box id="stage" width={400} height={300}>
+      <Embed id="main-slot" class="slot" x={20} y={30} width={200} height={150} />
+      <Embed id="side-slot" class="slot" x={240} y={30} width={120} height={150} />
+    </Box>,
+    { qss },
+  ).root!
+
+  const disposeA = vi.fn()
+  const disposeB = vi.fn()
+  const canvasA = document.createElement('canvas')
+  const videoB = document.createElement('video')
+  const sideUpdate = vi.fn()
+  const sideDispose = vi.fn()
+
+  const container = document.createElement('div')
+  const dom = createDomSurface({
+    container,
+    embeds: {
+      'side-slot': { update: sideUpdate, dispose: sideDispose },
+    },
+  })
+  dom.update(root)
+
+  // Unbound main-slot renders QSS container without any child embed content yet.
+  const mainEl = container.querySelector<HTMLElement>('[data-qui-id="main-slot"]')!
+  expect(mainEl.style.borderRadius).toBe('12px')
+  expect(mainEl.querySelector('.qui-embed-host')).toBeNull()
+
+  // Bind handler A onto main-slot live without re-calling update().
+  dom.setEmbed('main-slot', (host) => {
+    host.append(canvasA)
+    return { element: canvasA, dispose: disposeA }
+  })
+  expect(canvasA.parentElement).toBe(mainEl.querySelector('.qui-embed-host'))
+  expect(sideUpdate).toHaveBeenCalledTimes(2)
+  expect(sideDispose).not.toHaveBeenCalled()
+
+  // Switch the exact same Embed slot to handler B; A disposes cleanly and side-slot stays live.
+  dom.setEmbed('main-slot', (host) => {
+    host.append(videoB)
+    return { element: videoB, dispose: disposeB }
+  })
+  expect(disposeA).toHaveBeenCalledOnce()
+  expect(canvasA.parentElement).toBeNull()
+  expect(videoB.parentElement).toBe(mainEl.querySelector('.qui-embed-host'))
+  expect(sideDispose).not.toHaveBeenCalled()
+
+  // Delete single slot binding cleanly.
+  dom.setEmbed('main-slot', undefined)
+  expect(disposeB).toHaveBeenCalledOnce()
+  expect(mainEl.querySelector('.qui-embed-host')).toBeNull()
+  expect(sideDispose).not.toHaveBeenCalled()
+
+  // Clear all remaining embed bindings.
+  dom.clearEmbeds()
+  expect(sideDispose).toHaveBeenCalledOnce()
+  dom.dispose()
 })

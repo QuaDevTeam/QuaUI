@@ -10,9 +10,9 @@ pub use control::{
 };
 pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
 pub use node::{
-    ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceImageProjection, UiSurfaceMedia,
-    UiSurfaceNodeKind, UiSurfaceNodeProjection, UiSurfaceNodeRect, UiSurfaceNodeStateProjection,
-    UiSurfacePseudoStateProjection,
+    ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceEmbedProjection,
+    UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind, UiSurfaceNodeProjection,
+    UiSurfaceNodeRect, UiSurfaceNodeStateProjection, UiSurfacePseudoStateProjection,
 };
 pub use style::{
     UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection,

@@ -2,6 +2,7 @@ export const nativeUiIntentSurfaceKinds = [
   'Backdrop',
   'Box',
   'Button',
+  'Embed',
   'Panel',
 ] as const
 

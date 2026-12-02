@@ -6,6 +6,8 @@ import type {
   CheckboxProps,
   ColumnProps,
   DividerProps,
+  EmbedComponentProps,
+  EmbedProps,
   GridProps,
   ImageProps,
   LabelProps,
@@ -115,6 +117,67 @@ export function Audio(props: AudioProps): QuiNode {
 
 export function Video({ class: c, id, show, opacity, src, assetType, objectFit, looped, muted, playbackRate, ...rest }: VideoProps): QuiNode {
   return createNode('Video', { class: c, id, show, opacity, src, assetType, objectFit, looped, muted, playbackRate, ...rest }, undefined)
+}
+
+// ─── Embed components ────────────────────────────────────────────────────────
+
+const EMBED_CONTAINER_PROP_KEYS = new Set([
+  'style',
+  'shaders',
+  'x',
+  'y',
+  'width',
+  'height',
+  'id',
+  'class',
+  'role',
+  'ariaLabel',
+  'ariaPressed',
+  'show',
+  'opacity',
+  'scrollX',
+  'scrollY',
+  'onClick',
+  'disabled',
+  'objectFit',
+  'objectPosition',
+  'src',
+  'children',
+  'key',
+])
+
+export function Embed({ class: c, id, children, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }: EmbedProps): QuiNode {
+  return createNode('Embed', { class: c, id, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }, children)
+}
+
+/** Bind a typed TSX wrapper around `<Embed type={type} />`, forwarding container/style/intent/src props cleanly. */
+export function defineQuiEmbed<P extends object = Record<string, unknown>>(
+  type: string,
+  mapProps?: (props: P) => Record<string, unknown>,
+): (props: EmbedComponentProps<P>) => QuiNode {
+  return (allProps: EmbedComponentProps<P>): QuiNode => {
+    const container: Record<string, unknown> = {}
+    const domain: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(allProps)) {
+      if (EMBED_CONTAINER_PROP_KEYS.has(key))
+        container[key] = value
+      else if (value !== undefined)
+        domain[key] = value
+    }
+    const mapped = mapProps ? mapProps(domain as P) : domain
+    const mappedSrc = typeof mapped.src === 'string' && container.src === undefined ? mapped.src : undefined
+    const embedProps: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(mapped)) {
+      if (value !== undefined && !(mappedSrc !== undefined && key === 'src'))
+        embedProps[key] = value
+    }
+    return Embed({
+      ...(container as Omit<EmbedProps, 'type' | 'props'>),
+      ...(mappedSrc ? { src: mappedSrc } : {}),
+      type,
+      ...(Object.keys(embedProps).length > 0 ? { props: embedProps } : {}),
+    })
+  }
 }
 
 // ─── Control components ─────────────────────────────────────────────────────

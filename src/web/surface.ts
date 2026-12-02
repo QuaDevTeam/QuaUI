@@ -4,6 +4,7 @@ import type {
 } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
+import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import { applyQuiStyle } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
 
@@ -25,10 +26,36 @@ function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
   return Number.parseFloat(element.style[`border${side}Width`]) || 0
 }
 
+export type DomEmbedTarget = HTMLElement | SVGElement
+
+export interface DomEmbedMountContext {
+  node: Node
+  provenance?: Node['provenance']
+  contentBounds: { x: number, y: number, width: number, height: number }
+}
+
+export interface DomEmbedHandle {
+  element?: DomEmbedTarget
+  update?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => void
+  dispose?: () => void
+}
+
+export type DomEmbedHandler = (
+  container: HTMLElement,
+  embed: NonNullable<Node['embed']>,
+  context: DomEmbedMountContext,
+) => DomEmbedHandle | DomEmbedTarget | (() => void) | void
+
+export type DomEmbedBinding = DomEmbedTarget | DomEmbedHandle | DomEmbedHandler
+
 export interface DomSurfaceOptions {
   container: HTMLElement
   /** Handlers for named ui/intent actions. Each activation calls one matching handler. */
   actions?: Readonly<Record<string, (intent: Intent) => void>>
+  /** Arbitrary on-screen DOM elements, handles, or mount callbacks keyed by `<Embed>` `src`, `id`, or `type`. */
+  embeds?: Readonly<Record<string, DomEmbedBinding>>
+  /** Optional fallback resolver when an `<Embed>` node's `src`, `id`, or `type` is not statically registered in `embeds`. */
+  resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
   /** Receives unbound actions and custom events. */
   onIntent?: (intent: Intent) => void
   onError?: (error: unknown) => void
@@ -47,6 +74,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   type Entry = ReturnType<typeof createEntry>
   const entries = new Map<string, Entry>()
   let imageObserver: IntersectionObserver | undefined
+  const embedBindings = new Map<string, DomEmbedBinding>(Object.entries(options.embeds ?? {}))
   let disposed = false
   let revision = 0
   let lastRoot: Node | undefined
@@ -94,9 +122,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
       source: { key: '' } as AssetSlot,
       background: { key: '' } as AssetSlot,
       playing: false,
-      provenance: undefined as Node['provenance'],
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
+      provenance: undefined as Node['provenance'],
+      embedMount: undefined as { binding: DomEmbedBinding, key: string, host: HTMLElement, element?: DomEmbedTarget, handle?: DomEmbedHandle } | undefined,
     }
     const paint = () => paintEntry(entry)
     bindSurfaceEvents(element, entry, dispatch)
@@ -366,6 +395,11 @@ export function createDomSurface(options: DomSurfaceOptions) {
     element.style.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale', 'rotate'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
+    if (entry.embedMount) {
+      layoutEmbedHost(entry.embedMount.host, bounds, style)
+      if (entry.embedMount.element)
+        applyEmbedElementFit(entry.embedMount.element, style)
+    }
     for (const childElement of element.children) {
       const child = entries.get((childElement as HTMLElement).dataset.quiId || '')
       if (!child)
@@ -394,6 +428,150 @@ export function createDomSurface(options: DomSurfaceOptions) {
       }, 'scrollMargin' in Observer.prototype ? { scrollMargin: margin } : { rootMargin: margin })
     }
     return imageObserver
+  }
+
+  function isDomEmbedTarget(value: unknown): value is DomEmbedTarget {
+    return typeof value === 'object' && value !== null && 'nodeType' in value && (value as { nodeType?: unknown }).nodeType === 1 && 'style' in value
+  }
+  function applyEmbedElementFit(target: DomEmbedTarget, style: Node['style']) {
+    target.style.width = '100%'
+    target.style.height = '100%'
+    target.style.display = 'block'
+    target.style.objectFit = style?.objectFit || ''
+    target.style.objectPosition = style?.objectPosition
+      ? `${style.objectPosition.x * 100}% ${style.objectPosition.y * 100}%`
+      : ''
+  }
+  function layoutEmbedHost(host: HTMLElement, bounds: Node['bounds'], style: Node['style']) {
+    const paddingBox = nativeQssPaddingBounds(bounds, style)
+    const contentBox = nativeQssContentBounds(bounds, style)
+    const padding = style?.padding
+    const hasPadding = !!(padding && (padding.left > 0 || padding.right > 0 || padding.top > 0 || padding.bottom > 0))
+    Object.assign(host.style, {
+      position: 'absolute',
+      left: `${contentBox.x - paddingBox.x}px`,
+      top: `${contentBox.y - paddingBox.y}px`,
+      width: `${contentBox.width}px`,
+      height: `${contentBox.height}px`,
+      overflow: 'hidden',
+      pointerEvents: 'none',
+      borderRadius: hasPadding ? '0' : 'inherit',
+    })
+  }
+  function resolveEmbedBinding(embed: NonNullable<Node['embed']>, node: Node, context: DomEmbedMountContext): DomEmbedBinding | undefined {
+    return (embed.src ? embedBindings.get(embed.src) : undefined)
+      ?? embedBindings.get(node.id)
+      ?? (embed.type ? embedBindings.get(embed.type) : undefined)
+      ?? options.resolveEmbed?.(embed, context)
+  }
+  function disposeEmbedMount(entry: Entry) {
+    if (!entry.embedMount)
+      return
+    try {
+      entry.embedMount.handle?.dispose?.()
+    }
+    finally {
+      const mountedElement = entry.embedMount.element
+      if (mountedElement && mountedElement.parentElement === entry.embedMount.host)
+        mountedElement.remove()
+      entry.embedMount.host.remove()
+      entry.embedMount = undefined
+    }
+  }
+  function syncEmbed(entry: Entry, provenance: Node['provenance']) {
+    const { element, node } = entry
+    if (node.kind !== 'Embed') {
+      delete element.dataset.quiEmbedType
+      delete element.dataset.quiEmbedSrc
+      disposeEmbedMount(entry)
+      return
+    }
+    const embed = node.embed ?? {}
+    if (embed.type)
+      element.dataset.quiEmbedType = embed.type
+    else
+      delete element.dataset.quiEmbedType
+    if (embed.src)
+      element.dataset.quiEmbedSrc = embed.src
+    else
+      delete element.dataset.quiEmbedSrc
+    const contentBounds = nativeQssContentBounds(entry.paintBounds, node.style)
+    const context: DomEmbedMountContext = {
+      node,
+      provenance,
+      contentBounds,
+    }
+    const binding = resolveEmbedBinding(embed, node, context)
+    if (!binding) {
+      disposeEmbedMount(entry)
+      return
+    }
+    const mountKey = `${embed.type ?? ''}\0${embed.src ?? ''}`
+    if (entry.embedMount && entry.embedMount.binding === binding && entry.embedMount.key === mountKey) {
+      layoutEmbedHost(entry.embedMount.host, entry.paintBounds, node.style)
+      if (entry.embedMount.element) {
+        if (entry.embedMount.element.parentElement !== entry.embedMount.host)
+          entry.embedMount.host.append(entry.embedMount.element)
+        applyEmbedElementFit(entry.embedMount.element, node.style)
+      }
+      entry.embedMount.handle?.update?.(embed, context)
+      return
+    }
+    disposeEmbedMount(entry)
+    const host = options.container.ownerDocument.createElement('div')
+    host.className = 'qui-embed-host'
+    host.dataset.quiEmbedHost = embed.type || embed.src || node.id
+    layoutEmbedHost(host, entry.paintBounds, node.style)
+    element.prepend(host)
+    entry.embedMount = {
+      binding,
+      key: mountKey,
+      host,
+      element: undefined,
+      handle: undefined,
+    }
+    try {
+      if (isDomEmbedTarget(binding)) {
+        host.append(binding)
+        applyEmbedElementFit(binding, node.style)
+        entry.embedMount.element = binding
+      }
+      else if (typeof binding === 'function') {
+        const result = binding(host, embed, context)
+        if (isDomEmbedTarget(result)) {
+          if (result.parentElement !== host)
+            host.append(result)
+          applyEmbedElementFit(result, node.style)
+          entry.embedMount.element = result
+        }
+        else if (typeof result === 'function') {
+          entry.embedMount.handle = { dispose: result }
+        }
+        else if (result && typeof result === 'object') {
+          entry.embedMount.handle = result
+          if (result.element && isDomEmbedTarget(result.element)) {
+            if (result.element.parentElement !== host)
+              host.append(result.element)
+            applyEmbedElementFit(result.element, node.style)
+            entry.embedMount.element = result.element
+          }
+        }
+      }
+      else if (binding && typeof binding === 'object') {
+        entry.embedMount.handle = binding
+        if (binding.element && isDomEmbedTarget(binding.element)) {
+          if (binding.element.parentElement !== host)
+            host.append(binding.element)
+          applyEmbedElementFit(binding.element, node.style)
+          entry.embedMount.element = binding.element
+        }
+        binding.update?.(embed, context)
+      }
+    }
+    catch (error) {
+      disposeEmbedMount(entry)
+      throw error
+    }
   }
 
   function bindAsset(entry: Entry, name: 'source' | 'background', asset: Node['image'], provenance: Node['provenance'], lazy = false) {
@@ -438,6 +616,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function removeEntry(entry: Entry) {
     entries.delete(entry.node.id)
     if (entry.source.resume) imageObserver?.unobserve(entry.element)
+    disposeEmbedMount(entry)
     if (entry.element.tagName === 'AUDIO' || entry.element.tagName === 'VIDEO') {
       const media = entry.element as HTMLMediaElement
       media.pause()
@@ -472,9 +651,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.parentX = parentX
       entry.parentY = parentY
       const element = entry.element
-      const siblings = order.get(parent) || []
-      siblings.push(element)
-      order.set(parent, siblings)
       element.removeAttribute('role')
       element.removeAttribute('aria-level')
       element.removeAttribute('aria-disabled')
@@ -499,7 +675,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (node.accessibility?.pressed !== undefined)
         element.setAttribute('aria-pressed', String(node.accessibility.pressed))
       else element.removeAttribute('aria-pressed')
-      if (!node.control && node.text !== undefined && element.textContent !== node.text)
+      if (!node.control && node.kind !== 'Embed' && node.text !== undefined && element.textContent !== node.text)
         element.textContent = node.text
       // Only a new surface sets the field's text, so repaints keep in-progress edits.
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
@@ -511,7 +687,17 @@ export function createDomSurface(options: DomSurfaceOptions) {
         else element.removeAttribute('loading')
       }
       bindAsset(entry, 'source', node.audio || node.video || node.image, provenance, element.tagName === 'IMG' && node.imageLoading === 'lazy')
+      bindAsset(entry, 'background', node.style?.backgroundImage, provenance)
       paintEntry(entry)
+      syncEmbed(entry, provenance)
+      const siblings = order.get(parent) || []
+      siblings.push(element)
+      order.set(parent, siblings)
+      if (entry.embedMount) {
+        const owned = order.get(element) || []
+        owned.push(entry.embedMount.host)
+        order.set(element, owned)
+      }
       // Range controls paint their shared subparts as siblings beneath the input.
       const childHost = node.control?.kind === 'range' ? parent : element
       const childX = node.control?.kind === 'range' ? parentX : node.bounds.x
@@ -577,6 +763,19 @@ export function createDomSurface(options: DomSurfaceOptions) {
     refreshAssets() {
       revision++
       update(lastRoot)
+    },
+    setEmbed(key: string, binding: DomEmbedBinding | undefined) {
+      if (binding === undefined)
+        embedBindings.delete(key)
+      else
+        embedBindings.set(key, binding)
+      if (!disposed && lastRoot)
+        update(lastRoot)
+    },
+    clearEmbeds() {
+      embedBindings.clear()
+      if (!disposed && lastRoot)
+        update(lastRoot)
     },
     dispose() {
       disposed = true

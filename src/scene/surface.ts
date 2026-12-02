@@ -97,6 +97,8 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   resolveImage?: (image: NonNullable<Node['image']>, node: Node, provenance: Node['provenance']) => Promise<Image | undefined>
   /** Bind the host's player to this node. The host reconciles playback by stable node ID. */
   presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
+  /** Mount or update an embedded presenter or external visual target inside `<Embed />`. */
+  presentEmbed?: (embed: NonNullable<Node['embed']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
   onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style, placement: { z: number, lifted: boolean, logicalOrigin: Point }) => void
@@ -221,6 +223,9 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     if (media) {
       if (!options.presentMedia) throw new Error(`Missing media host for ${node.id}`)
       await options.presentMedia(node.video ? 'video' : 'audio', media, node, handle, provenance)
+    }
+    if (node.kind === 'Embed') {
+      await options.presentEmbed?.(node.embed ?? {}, node, handle, provenance)
     }
     let offset: Point = { x: 0, y: 0 }
     if (node.kind === 'Scroll') {

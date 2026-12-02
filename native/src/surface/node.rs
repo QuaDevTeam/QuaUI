@@ -20,6 +20,7 @@ pub enum UiSurfaceNodeKind {
     Button,
     Column,
     Divider,
+    Embed,
     Fragment,
     Grid,
     Layer,
@@ -69,6 +70,7 @@ impl UiSurfaceNodeKind {
             Self::Image => "Image",
             Self::Panel => "Panel",
             Self::Scroll => "Scroll",
+            Self::Embed => "Embed",
         }
     }
 }
@@ -167,6 +169,45 @@ impl UiSurfaceImageProjection {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UiSurfaceEmbedProjection {
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub embed_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub src: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub props: BTreeMap<String, serde_json::Value>,
+}
+
+impl UiSurfaceEmbedProjection {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn typed(embed_type: impl Into<String>) -> Self {
+        Self {
+            embed_type: Some(embed_type.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn with_type(mut self, embed_type: impl Into<String>) -> Self {
+        self.embed_type = Some(embed_type.into());
+        self
+    }
+
+    pub fn with_src(mut self, src: impl Into<String>) -> Self {
+        self.src = Some(src.into());
+        self
+    }
+
+    pub fn prop(mut self, key: impl Into<String>, value: impl Into<serde_json::Value>) -> Self {
+        self.props.insert(key.into(), value.into());
+        self
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UiSurfaceAccessibilityProjection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -227,6 +268,8 @@ pub struct UiSurfaceNodeProjection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control: Option<UiSurfaceControlProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embed: Option<UiSurfaceEmbedProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     #[serde(default)]
     pub style: UiSurfaceResolvedStyle,
@@ -279,6 +322,7 @@ impl UiSurfaceNodeProjection {
             events: Default::default(),
             label_for: None,
             control: None,
+            embed: None,
             role: None,
             style: UiSurfaceResolvedStyle::default(),
             state_styles: BTreeMap::new(),
@@ -358,6 +402,11 @@ impl UiSurfaceNodeProjection {
 
     pub fn with_image(mut self, image: UiSurfaceImageProjection) -> Self {
         self.image = Some(image);
+        self
+    }
+
+    pub fn with_embed(mut self, embed: UiSurfaceEmbedProjection) -> Self {
+        self.embed = Some(embed);
         self
     }
 

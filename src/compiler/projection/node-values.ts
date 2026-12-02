@@ -4,6 +4,7 @@ import type {
   NativeQuiActionArgumentValue,
   NativeQuiAstNode,
   NativeQuiProp,
+  NativeUiSurfaceEmbedProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceNodeKind,
 } from '../model/types.js'
@@ -16,7 +17,7 @@ import {
 } from './props.js'
 import {
   currentLoopScopedKey,
-
+  evaluateQuiExpression,
   resolvedActionArgument,
   scopedNodeId,
   templateStringProp,
@@ -36,6 +37,7 @@ export const BASE_NODE_KINDS = new Set<NativeUiSurfaceNodeKind>([
   'Button',
   'Column',
   'Divider',
+  'Embed',
   'Fragment',
   'Grid',
   'Image',
@@ -127,6 +129,131 @@ export function imageFromProps(props: readonly NativeQuiProp[], defaultType = 'i
     return undefined
 
   return { assetType, assetName: src }
+}
+
+const EMBED_TYPE_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,63}$/i
+const MAX_EMBED_PROP_DEPTH = 8
+const QUI_EMBED_RESERVED_PROPS = new Set([
+  'id',
+  'key',
+  'class',
+  'style',
+  'show',
+  'opacity',
+  'scroll-x',
+  'scroll-y',
+  'x',
+  'y',
+  'width',
+  'height',
+  'type',
+  'src',
+  'props',
+  'if',
+  'else-if',
+  'else',
+  'for',
+  'slot',
+  'object-fit',
+  'object-position',
+  'text',
+  'label',
+  'role',
+  'disabled',
+])
+
+export function isSafeEmbedType(value: string): boolean {
+  return EMBED_TYPE_PATTERN.test(value)
+}
+
+export function isSafeEmbedSrc(value: string): boolean {
+  return isSafePackageAssetName(value)
+}
+
+export function sanitizeEmbedProps(raw: unknown, depth = 0): Record<string, unknown> | undefined {
+  if (raw === undefined || raw === null)
+    return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw))
+    throw new TypeError('Embed props must be a plain object')
+  if (depth >= MAX_EMBED_PROP_DEPTH)
+    throw new TypeError('Embed props exceed maximum nesting depth')
+
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (value === undefined)
+      continue
+    result[key] = sanitizeEmbedJsonValue(value, depth + 1)
+  }
+  return Object.keys(result).length > 0 ? result : undefined
+}
+
+function sanitizeEmbedJsonValue(value: unknown, depth: number): unknown {
+  if (depth > MAX_EMBED_PROP_DEPTH)
+    throw new TypeError('Embed props exceed maximum nesting depth')
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return value
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value))
+      throw new TypeError('Embed props numeric values must be finite')
+    return value
+  }
+  if (Array.isArray(value))
+    return value.map(item => item === undefined ? null : sanitizeEmbedJsonValue(item, depth + 1))
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (entry !== undefined)
+        out[key] = sanitizeEmbedJsonValue(entry, depth + 1)
+    }
+    return out
+  }
+  throw new TypeError(`Unsupported Embed prop value type: ${typeof value}`)
+}
+
+export function embedFromQuiProps(
+  props: readonly NativeQuiProp[],
+  scope: NativeUiTemplateScope,
+): NativeUiSurfaceEmbedProjection {
+  const type = templateStringProp(props, 'type', scope)?.trim()
+  if (type && !isSafeEmbedType(type))
+    throw new TypeError(`Embed node requires a safe non-empty type identifier (received "${type}")`)
+  const src = templateStringProp(props, 'src', scope)?.trim()
+  if (src && !isSafeEmbedSrc(src))
+    throw new TypeError(`Embed node requires a safe package-relative src reference (received "${src}")`)
+
+  const merged: Record<string, unknown> = {}
+  const explicitProps = props.find(prop => prop.name === 'props')?.value?.trim()
+  if (explicitProps) {
+    const evaluated = evaluateQuiExpression(explicitProps, scope)
+    if (evaluated && typeof evaluated === 'object' && !Array.isArray(evaluated))
+      Object.assign(merged, sanitizeEmbedProps(evaluated) ?? {})
+    else if (typeof evaluated === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(evaluated)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+          Object.assign(merged, sanitizeEmbedProps(parsed) ?? {})
+      }
+      catch {
+        // Ignore invalid literal JSON strings in template props; direct props may still supply attributes.
+      }
+    }
+  }
+
+  for (const prop of props) {
+    if (QUI_EMBED_RESERVED_PROPS.has(prop.name))
+      continue
+    const evaluated = prop.value !== undefined ? evaluateQuiExpression(prop.value, scope) : true
+    const resolved = evaluated !== undefined ? evaluated : stripQuotes(prop.value ?? '')
+    if (resolved !== undefined)
+      merged[prop.name] = sanitizeEmbedJsonValue(resolved, 1)
+  }
+
+  const sanitized = Object.keys(merged).length > 0 ? sanitizeEmbedProps(merged) : undefined
+  return {
+    ...(type ? { type } : {}),
+    ...(src ? { src } : {}),
+    ...(sanitized ? { props: sanitized } : {}),
+  }
 }
 
 export function intentFromNode(

@@ -2,7 +2,7 @@
 use super::{DefiniteLength, Element, GridTrack, IntoElement, Kind, Length, Pixels};
 use crate::{
     Actions, ImageLoading, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
-    UiSurfaceControlProjection, UiSurfaceImageProjection, UiSurfaceMedia,
+    UiSurfaceControlProjection, UiSurfaceEmbedProjection, UiSurfaceImageProjection, UiSurfaceMedia,
 };
 use taffy::prelude::*;
 use taffy::style_helpers::evenly_sized_tracks;
@@ -161,6 +161,13 @@ pub fn video(source: impl MediaSource) -> Element {
     element
 }
 
+/// An embedded surface box backed by any host target, texture, or presenter bound by `id`, `src`, or `type`.
+pub fn embed() -> Element {
+    let mut element = Element::new(Kind::Embed);
+    element.node.embed = Some(UiSurfaceEmbedProjection::new());
+    element
+}
+
 /// Identity, structure and interaction.
 impl Element {
     /// Set the loading policy of an image, like `<img loading="lazy">`.
@@ -268,6 +275,38 @@ impl Element {
 
     pub fn shader(mut self, shader: LayerShader) -> Self {
         self.node = self.node.with_shader(shader);
+        self
+    }
+
+    /// Set the presenter type on an `Embed` element's projection payload.
+    pub fn embed_type(mut self, embed_type: impl Into<String>) -> Self {
+        self.node
+            .embed
+            .get_or_insert_with(UiSurfaceEmbedProjection::new)
+            .embed_type = Some(embed_type.into());
+        self
+    }
+
+    /// Set the asset or target source on an `Embed` element's projection payload.
+    pub fn embed_src(mut self, src: impl Into<String>) -> Self {
+        self.node
+            .embed
+            .get_or_insert_with(UiSurfaceEmbedProjection::new)
+            .src = Some(src.into());
+        self
+    }
+
+    /// Attach or update a JSON property on an `Embed` element's projection payload.
+    pub fn embed_prop(
+        mut self,
+        key: impl Into<String>,
+        value: impl Into<serde_json::Value>,
+    ) -> Self {
+        let embed = self
+            .node
+            .embed
+            .get_or_insert_with(UiSurfaceEmbedProjection::new);
+        embed.props.insert(key.into(), value.into());
         self
     }
 }

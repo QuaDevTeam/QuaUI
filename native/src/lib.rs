@@ -17,7 +17,7 @@ pub mod author;
 /// ```
 pub mod prelude {
     pub use crate::author::{
-        audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
+        audio, auto, black, button, checkbox, class, column, div, embed, fr, grid, image, label,
         max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
         scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
         GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,

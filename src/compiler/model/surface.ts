@@ -26,6 +26,7 @@ export type NativeUiSurfaceNodeKind
     | 'Checkbox'
     | 'Column'
     | 'Divider'
+    | 'Embed'
     | 'Fragment'
     | 'Grid'
     | 'Image'
@@ -199,6 +200,12 @@ export interface NativeUiSurfaceVideoProjection extends NativeUiSurfaceMediaProj
 
 export type ImageLoading = 'eager' | 'lazy'
 
+export interface NativeUiSurfaceEmbedProjection {
+  type?: string
+  src?: string
+  props?: Record<string, unknown>
+}
+
 export interface NativeUiSurfaceNodeProjection {
   shaders?: readonly import('../../jsx/types.js').LayerShader[]
   audio?: NativeUiSurfaceMediaProjection
@@ -209,6 +216,7 @@ export interface NativeUiSurfaceNodeProjection {
   children?: NativeUiSurfaceNodeProjection[]
   clipChildren?: boolean
   control?: NativeUiSurfaceControlProjection
+  embed?: NativeUiSurfaceEmbedProjection
   id: string
   image?: NativeQssBackgroundImageValue
   /** Loading policy for the foreground image. Omission means eager. */

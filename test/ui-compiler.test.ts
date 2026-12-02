@@ -17,6 +17,7 @@ const EXPECTED_NATIVE_WGPU_QUI_COMPONENTS = [
   'Checkbox',
   'Column',
   'Divider',
+  'Embed',
   'Fragment',
   'Grid',
   'Image',

@@ -10,6 +10,7 @@ export type QuiNodeKind
     | 'Checkbox'
     | 'Column'
     | 'Divider'
+    | 'Embed'
     | 'Fragment'
     | 'Grid'
     | 'Image'
@@ -307,6 +308,26 @@ export interface VideoProps extends AudioProps {
   objectFit?: ImageProps['objectFit']
   objectPosition?: string
 }
+
+/** Embedded surface node backed by an arbitrary on-screen DOM/Scene/GPU target or presenter. */
+export interface EmbedProps extends ContainerProps {
+  type?: string
+  src?: string
+  props?: Record<string, unknown>
+  onClick?: ActionBinding
+  disabled?: boolean
+  objectFit?: ImageProps['objectFit']
+  objectPosition?: string
+}
+
+export type EmbedComponentProps<P extends object = Record<string, unknown>>
+  = Omit<ContainerProps, keyof P> & {
+    src?: string
+    onClick?: ActionBinding
+    disabled?: boolean
+    objectFit?: ImageProps['objectFit']
+    objectPosition?: string
+  } & P
 
 // ─── JSX namespace ──────────────────────────────────────────────────────────
 // Consumed by TypeScript when jsxImportSource = "@quajs/quaui".
