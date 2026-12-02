@@ -9,7 +9,9 @@ export const en = {
   'ui.staticPreview': 'Button interaction requires JavaScript.',
   'ui.clickHint': 'Waiting for a click', 'ui.received': 'Received {action} × {count}',
   'ui.overview': 'Documentation', 'ui.layout': 'Layout and paint', 'ui.hosts': 'Host integration',
-  'nav.api': 'API'
+  'nav.api': 'API',
+  'search.hint.navigate': 'Navigate', 'search.hint.open': 'Open',
+  'search.hint.close': 'Close', 'search.count': '{count} matches'
 };
 
 export const zh = {
@@ -30,6 +32,8 @@ export const zh = {
   'search.placeholder': '搜索文档或 API…', 'search.results': '搜索结果', 'search.loading': '正在搜索…',
   'search.loadingIndex': '正在载入索引…', 'search.indexError': '索引加载失败，请重试。',
   'search.empty': '没有找到匹配的文档。', 'search.failed': '搜索失败，请重试。',
+  'search.hint.navigate': '上下切换', 'search.hint.open': '回车打开',
+  'search.hint.close': '关闭', 'search.count': '{count} 项结果',
   'toc.label': '本页目录', 'heading.anchor': '复制本节链接',
   'article.kind.doc': '开发文档', 'article.kind.page': '页面', 'article.breadcrumb': '当前位置',
   'article.updated': '更新于 {date}', 'article.edit': '编辑本页', 'article.previous': '上一页', 'article.next': '下一页',

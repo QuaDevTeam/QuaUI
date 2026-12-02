@@ -1,6 +1,6 @@
 # QuaUI documentation
 
-The Chinese and English site uses svedocs 0.4.2 and SvelteKit static output. Install the library and the independent docs workspace from the QuaUI checkout. Use Node.js 22.12+, pnpm 12.3.4 and a Rust toolchain with Cargo.
+The Chinese and English site uses svedocs 0.5.0 and SvelteKit static output. Install the library and the independent docs workspace from the QuaUI checkout. Use Node.js 22.12+, pnpm 12.3.4 and a Rust toolchain with Cargo.
 
 ```sh
 pnpm install --frozen-lockfile
