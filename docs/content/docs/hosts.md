@@ -11,7 +11,7 @@ QuaUI 提供三条宿主接入路径：浏览器 DOM（`@quajs/quaui/web`）、�
 
 ## 浏览器 DOM 后端
 
-`@quajs/quaui/web` 将 surface 协调到真实 DOM 节点中，并在重排兄弟节点时优先使用 `moveBefore`，从而保住输入框焦点、光标选区和内置滚动作态。
+`@quajs/quaui/web` 将 surface 协调到真实 DOM 节点中，并在重排兄弟节点时优先使用 `moveBefore`，从而保住输入框焦点、光标选区和内置滚动作态。对于 `<Embed>` 槽位，可传入静态 `embeds` 映射或动态 `resolveEmbed(embed, context)` 回调（按 `src -> id -> type` 顺序解析为 `HTMLElement`、`DomEmbedHandle` 或挂载函数），并在运行时通过 `dom.setEmbed(key, binding)` 与 `dom.clearEmbeds()` 在同一 `<Embed>` 节点上原地切换绑定内容而无需重建整棵 UI 树。
 
 ```ts
 import { createDomSurface } from "@quajs/quaui/web";
@@ -35,6 +35,8 @@ dom.update(surface.root);
 | `update(root)` | 按节点 `id` 协调整棵 surface 树，复用已有元素并更新样式、属性与媒体租约 |
 | `scrollToEdge(nodeId, edge)` | 将目标滚动容器滚至 `'start'` 或 `'end'` |
 | `refreshAssets()` | 重新解析当前挂载树引用的受包托管图片和媒体资源 |
+| `setEmbed(key, binding)` | 在指定 `<Embed>` 槽位原地切换或解绑 DOM 内容，无需重新编译 UI 树 |
+| `clearEmbeds()` | 清空当前运行期注册的所有 `<Embed>` 绑定 |
 | `dispose()` | 卸载 DOM 节点并释放持有的资源租约和观察器 |
 
 ## 场景图后端
@@ -48,13 +50,14 @@ renderSceneSurface(surface.root!, stageRoot, {
   nodes: host,
   resolveImage,
   presentMedia,
+  presentEmbed,
   stateFor,
   scrollOffset,
   onNode,
 });
 ```
 
-`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`。局部状态改变时，可配合 `paintSceneNode` 与 `sceneMediaBox` 完成单节点重绘而无需重建整棵场景图。
+`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`。`presentEmbed(embed, node, handle, provenance)` 可选回调将 `<Embed>` 槽位接入宿主渲染对象。局部状态改变时，可配合 `paintSceneNode` 与 `sceneMediaBox` 完成单节点重绘而无需重建整棵场景图。
 
 ## 原生 Rust 绘制协议
 
@@ -87,7 +90,9 @@ impl NativePaintHost for DrawList {
 }
 ```
 
-每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。
+每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。实际后端从 `entry.node` 读取绘制属性，用 `entry.offset.rect(entry.node.bounds)` 取得偏移边界（对于 `<Embed>` 槽位，使用 `entry.node.content_box()` 获取裁剪后的内容区矩形），应用 `entry.clips` 并传递 `entry.provenance` 查找资源。
+
+对 `<Embed>` 节点而言，原生宿主通过独立的槽位映射（如 `slot_id -> content_key`）关联外部纹理或离屏 `RenderTarget`，以独立于 `Image` 的合成管线绘制；同时依据当前节点解析后的 CSS（例如仅当存在 `filter`、`box-shadow`、`backdrop-filter` 或多绘制 `opacity < 1` 时）动态决定是否分配离屏纹理与启用后处理着色器。
 
 当界面包含高频滚动容器或只需要重绘视口附近区域时，使用 `PreparedSurface` 管理可见区域和持久化墨迹状态：
 

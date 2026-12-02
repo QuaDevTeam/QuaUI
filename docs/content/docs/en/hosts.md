@@ -11,7 +11,7 @@ QuaUI ships three integration paths: the browser DOM backend (`@quajs/quaui/web`
 
 ## Browser DOM backend
 
-`@quajs/quaui/web` reconciles a compiled surface into real DOM nodes. When sibling order changes, it prefers `moveBefore` so focused inputs, text selections, and native scroll state stay intact.
+`@quajs/quaui/web` reconciles a compiled surface into real DOM nodes. When sibling order changes, it prefers `moveBefore` so focused inputs, text selections, and native scroll state stay intact. For `<Embed>` slots, pass a static `embeds` map or `resolveEmbed(embed, context)` resolver (looked up by `src -> id -> type` and returning an `HTMLElement`, `DomEmbedHandle`, or mount callback), and call `dom.setEmbed(key, binding)` / `dom.clearEmbeds()` at runtime to swap bound content in place without rebuilding the UI tree.
 
 ```ts
 import { createDomSurface } from "@quajs/quaui/web";
@@ -35,6 +35,8 @@ Form controls map to native HTML elements styled with `appearance: none`. Checkb
 | `update(root)` | Diff and reconcile the mounted surface tree by node `id`, updating styles, props, and asset leases |
 | `scrollToEdge(nodeId, edge)` | Scroll a container node to `'start'` or `'end'` |
 | `refreshAssets()` | Re-resolve package-backed media URLs referenced by the current tree |
+| `setEmbed(key, binding)` | Bind, swap, or unbind DOM content on a `<Embed>` slot in place without recompiling the tree |
+| `clearEmbeds()` | Clear all runtime `<Embed>` bindings registered on this surface |
 | `dispose()` | Unmount DOM nodes and release asset leases and observers |
 
 ## Scene-graph backend
@@ -48,13 +50,14 @@ renderSceneSurface(surface.root!, stageRoot, {
   nodes: host,
   resolveImage,
   presentMedia,
+  presentEmbed,
   stateFor,
   scrollOffset,
   onNode,
 });
 ```
 
-`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`. For local state updates without walking the whole scene, use `paintSceneNode` and `sceneMediaBox` to update individual nodes.
+`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`, and accepts an optional `presentEmbed(embed, node, handle, provenance)` callback for `<Embed>` slots. For local state updates without walking the whole scene, use `paintSceneNode` and `sceneMediaBox` to update individual nodes.
 
 ## Native Rust paint protocol
 
@@ -87,7 +90,9 @@ impl NativePaintHost for DrawList {
 }
 ```
 
-Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree.
+Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree. A drawing backend reads paint properties from `entry.node`, computes offset bounds with `entry.offset.rect(entry.node.bounds)` (and content-box placement via `entry.node.content_box()` for `<Embed>` slots), applies ancestor `entry.clips`, and resolves resources with `entry.provenance`.
+
+Native hosts bind `<Embed>` slots via decoupled slot-to-content keys (`slot_id -> content_key` pointing to external GPU textures or managed render targets) using a composite pipeline separate from static `Image` decoding, and plan shader variants and offscreen post-processing dynamically from resolved CSS (skipping offscreen passes when `filter`, `box-shadow`, `backdrop-filter`, and multi-draw `opacity < 1` are absent).
 
 For interactive surfaces with scrolling containers or partial redraws, wrap the surface in `PreparedSurface` (using `PreparedSurface::new` or `PreparedSurface::with_ink`):
 

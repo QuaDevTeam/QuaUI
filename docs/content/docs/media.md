@@ -97,6 +97,30 @@ let root = col().id("media").children([
 - 场景图后端通过 `resolveImage` 与 `presentMedia` 将媒体绑定到宿主图形节点。
 - 原生 Rust 后端在绘制回调中直接读取 `entry.image`、`entry.node.audio`、`entry.node.video` 和 `entry.provenance`。
 
+## 嵌入任意上屏内容
+
+`Embed`（TSX `<Embed>` / `defineQuiEmbed`，Rust `embed().id("viewport").embed_src("render-target:main").size(320, 180)`）用于声明由宿主绑定的自定义上屏槽位。`type` 和 `src` 均为可选，因此同一 `<Embed>` 槽位可以在不重建界面树的情况下切换绑定不同的 DOM 元素、场景节点或原生 GPU 纹理：
+
+```tsx
+import { Embed, defineQuiEmbed } from '@quajs/quaui'
+
+const LiveViewport = defineQuiEmbed<{ preset?: string }>('custom/live-viewport')
+
+<Panel id="stage-hud">
+  <Embed
+    id="viewport"
+    src="render-target:main"
+    width={320}
+    height={180}
+    objectFit="contain"
+    style={{ borderRadius: 12, opacity: 0.95 }}
+  />
+  <LiveViewport id="secondary" preset="warm" width={240} height={135} />
+</Panel>
+```
+
+在原生端与场景图端，`<Embed>` 作为一等布局盒子参与 QSS 尺寸、定位、`border`、`border-radius`、子元素遮罩与兄弟堆叠（`z-index`）、`filter`、`box-shadow`、`opacity` 以及 `LayerShader` 合成；底层原生渲染器会为其分配独立于静态 `Image` 解码的合成管线，并在 CSS 未启用滤镜、阴影、渐变或多绘制透明度时跳过冗余的离屏后处理。
+
 ## WGSL 图层着色器
 
 当内置盒模型阴影、裁剪和渐变不够用时，可以给容器或图片节点附加一段 WGSL 片段着色器，在共享的 optional wgpu 管线上对离屏图层执行后处理：

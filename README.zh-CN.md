@@ -66,7 +66,7 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 | 场景图 | `@quajs/quaui/scene` | 将逻辑边界、图片和播放器映射到宿主场景节点。 |
 | 原生 | `quaui::renderer` | 实现 `NativePaintHost`，接入绘制、裁剪与命中测试。QuaEngine 的 wgpu 渲染器使用这条路径。 |
 
-两种语言都能描述文字、控件、图片、音视频和图层效果。宿主提供媒体解码，支持 wgpu 的宿主可对子树应用 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
+两种语言都能描述文字、控件、图片、音视频、`<Embed>` 自定义上屏槽位（TSX `Embed` / `defineQuiEmbed`，Rust `embed`，支持按插槽键在 DOM/场景图/wgpu 原生纹理间动态切换绑定）以及图层效果。宿主提供媒体解码，支持 wgpu 的宿主可按解析后的 CSS 动态规划渲染管线，并仅在需要时对子树应用后处理或 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
 
 QSS 实现了[有明确范围的 CSS 子集](https://ui.quaengine.com/docs/layout/)。[属性注册表](src/compiler/registry/qss.ts)与[验收用例](test/qss-acceptance.test.ts)记录了支持的语法。`@quajs/quaui/compiler` 还提供格式化、诊断和可选的构建期 Sass 支持。
 

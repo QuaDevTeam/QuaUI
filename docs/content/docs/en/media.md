@@ -97,6 +97,30 @@ Assign a stable `id` to video and audio nodes. Across surface updates, hosts key
 - The scene graph backend resolves textures and playback state through `resolveImage` and `presentMedia`.
 - Native Rust hosts inspect `entry.image`, `entry.node.audio`, `entry.node.video`, and `entry.provenance` directly during paint.
 
+## Embed on-screen content
+
+`Embed` (TSX `<Embed>` / `defineQuiEmbed`, Rust `embed().id("viewport").embed_src("render-target:main").size(320, 180)`) declares a host-bound slot for arbitrary on-screen content. Both `type` and `src` are optional, allowing callers to bind or swap different DOM elements, scene nodes, or native GPU textures onto the same `<Embed>` slot without rebuilding the UI tree:
+
+```tsx
+import { Embed, defineQuiEmbed } from '@quajs/quaui'
+
+const LiveViewport = defineQuiEmbed<{ preset?: string }>('custom/live-viewport')
+
+<Panel id="stage-hud">
+  <Embed
+    id="viewport"
+    src="render-target:main"
+    width={320}
+    height={180}
+    objectFit="contain"
+    style={{ borderRadius: 12, opacity: 0.95 }}
+  />
+  <LiveViewport id="secondary" preset="warm" width={240} height={135} />
+</Panel>
+```
+
+Across scene and native renderers, `<Embed>` participates as a first-class layout box for QSS sizing, positioning, `border`, `border-radius`, child/sibling stacking (`z-index`), `filter`, `box-shadow`, `opacity`, and `LayerShader` composition. Native GPU backends bind embeds through a dedicated pipeline separate from static `Image` decoding and bypass redundant offscreen post-processing whenever the resolved CSS omits filters, shadows, gradients, or multi-draw opacity.
+
 ## WGSL layer shaders
 
 When built-in borders, rounded clips, and gradients are not enough, attach custom WGSL fragment shaders to run post-processing on an offscreen layer through the shared optional wgpu pipeline:
