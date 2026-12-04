@@ -20,11 +20,10 @@ pub(super) fn probe(monitor: &MonitorHandle, result: &mut DisplayRefresh) {
     ) {
         result.range_millihertz = Some(range);
         result.variable_refresh_enabled = Some(range.0 < range.1);
-        // A variable CoreGraphics mode may report zero or a nominal fallback.
-        // Use the available ceiling when scheduling frames for that mode.
-        if range.0 < range.1 || result.nominal_millihertz.is_none() {
-            result.nominal_millihertz = Some(range.1);
-        }
+        // CoreGraphics can report a rounded mode such as 144 Hz for a fixed
+        // 143.963 Hz output, or zero for a variable mode. AppKit's shortest
+        // interval gives the cadence ceiling in either case.
+        result.nominal_millihertz = Some(range.1);
     }
 }
 
@@ -43,6 +42,10 @@ mod tests {
     #[test]
     fn appkit_fixed_variable_and_unavailable_intervals() {
         assert_eq!(refresh_range(1. / 144., 1. / 48.), Some((48_000, 144_000)));
+        assert_eq!(
+            refresh_range(1. / 143.963, 1. / 143.963),
+            Some((143_963, 143_963))
+        );
         assert_eq!(
             refresh_range(1. / 59.94, 1. / 59.94),
             Some((59_940, 59_940))
