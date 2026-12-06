@@ -40,6 +40,7 @@ pub mod paint;
 pub mod renderer;
 #[cfg(feature = "wgpu")]
 pub mod shader_pipeline;
+pub mod window;
 
 /// Single-input shader over an isolated, premultiplied RGBA subtree.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]

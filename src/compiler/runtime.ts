@@ -15,3 +15,5 @@ export type { NativeUiSurfaceIndicator } from './shared/indicator.js'
 /** Read layout, scroll metrics, hit tests and layout changes from a compiled surface. */
 export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from './shared/query.js'
 export type { NativeUiLayoutChange, NativeUiPaintSpan, NativeUiScrollAlign, NativeUiScrollMetrics } from './shared/query.js'
+export { floatingWindow, resolveWindowOptions, WindowRegistry } from './shared/windows.js'
+export type { WindowMessage, WindowOptions, WindowSize } from './shared/windows.js'

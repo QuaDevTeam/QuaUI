@@ -1,0 +1,33 @@
+{
+  "palette": {
+    "title": "Inspector",
+    "mode": "windowed",
+    "sizeBasis": "outer",
+    "size": { "width": 400.0, "height": 300.0 },
+    "minSize": { "width": 240.0, "height": 180.0 },
+    "maxSize": { "width": 800.0, "height": 600.0 },
+    "position": { "x": -200.0, "y": 40.0 },
+    "decorations": false,
+    "transparent": true,
+    "cornerRadius": 16.0,
+    "alwaysOnTop": true,
+    "resizable": true,
+    "maximizable": false,
+    "minimizable": false,
+    "closable": true
+  },
+  "fullscreen": { "mode": "fullscreen" },
+  "invalid": [
+    { "size": { "width": 0, "height": 200 } },
+    { "minSize": { "width": 900, "height": 480 } },
+    { "maxSize": { "width": 400, "height": 900 } },
+    { "cornerRadius": -1 },
+    { "decorations": true, "cornerRadius": 12 },
+    { "mode": "hidden" },
+    { "mode": "fullscreen", "decorations": true, "cornerRadius": 12 },
+    { "sizeBasis": "screen" },
+    { "minimizable": "false" },
+    { "size": { "width": 400 } },
+    { "resizeable": false }
+  ]
+}
