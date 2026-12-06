@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { checkLazyImages } from './chromium-lazy-images.mjs'
 import { checkComponentLifetime } from './chromium-lifecycle.mjs'
+import { checkViewportDensity } from './chromium-viewport.mjs'
 
 const fixture = new URL('./fixtures/', import.meta.url)
 const root = JSON.parse(await readFile(new URL('authoring.json', fixture), 'utf8')).root
@@ -250,7 +251,8 @@ try {
     restoredWidth: '40px', external: '', isolation: 'isolate', sameElement: true })
   await checkLazyImages(page)
   await checkComponentLifetime(page)
-  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
+  await checkViewportDensity(page.url())
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Resized paint and hit tests matched CSS at five display densities. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

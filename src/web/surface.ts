@@ -6,6 +6,7 @@ import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../comp
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
+export { observeDomViewport, type DomViewport } from './viewport.js'
 import { applyQuiStyle, createBoxPainter } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
 
