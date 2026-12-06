@@ -37,6 +37,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `bounds` | `bounds` | `{ x, y, width, height }` | Border box in stage logical pixels |
 | `zIndex` | `z_index` | `number` (`i32`) | Defaults to `0` |
 | `stackingContext` | `stacking_context` | `boolean` | Defaults to `false`; `true` for explicit `z-index: 0` or transforms |
+| `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | Optional intent bindings, omitted on older surfaces. |
 | `opacity` | `opacity` | `number` (`f32`) | Defaults to `1.0`; effective opacity is `node.opacity * style.opacity` |
 | `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number` (`f64`) | Defaults to `0.0` |
 | `text` | `text` | `string?` | Text payload; empty strings are omitted |

@@ -64,6 +64,7 @@ Numeric lengths in `style` use logical pixels. Each interaction state lists only
 | --- | --- | --- |
 | Browser | `@quajs/quaui/web` | Reconcile real DOM controls, dispatch intents and lease asset URLs. |
 | Scene graph | `@quajs/quaui/scene` | Map logical boxes, images and players onto host-owned scene nodes. |
+| Desktop or offscreen | `quaui-desktop` | Configure native windows, independent floating panels, window messages and optional wgpu presentation. |
 | Native | `quaui::renderer` | Implement `NativePaintHost` for drawing, clipping and input picking. QuaEngine uses this path with wgpu. |
 
 Both authors can describe text, controls, images, audio, video, `<Embed>` host-bound slots (TSX `Embed` / `defineQuiEmbed`, Rust `embed`, with live slot-to-content and GPU texture rebinding across DOM, scene, and wgpu hosts) and layer effects. Media decoding belongs to the host. A supporting wgpu host can dynamically plan rendering pipelines from resolved CSS and apply offscreen post-processing or WGSL shaders only when needed. See [media and effects](https://ui.quaengine.com/docs/en/media/) and [host integration](https://ui.quaengine.com/docs/en/hosts/).
@@ -79,6 +80,10 @@ pnpm --dir examples/todo/web install --frozen-lockfile && pnpm --dir examples/to
 cargo run --release --manifest-path examples/todo/native/Cargo.toml
 ```
 
+Add `-- --multi-window` to the Cargo command for a main window and a synchronized floating palette. Use `-- --floating` for the palette alone, or `-- --floating --headless palette.png` for an offscreen render. Use `mode: "fullscreen"` in a window configuration for borderless fullscreen and automatic VRR selection on supported outputs. Windows can use native decorations or authored chrome, per-pixel transparency, rounded corners, size bounds and system-button permissions. Rust and TSX views share mount, update and unmount intents. [Desktop hosts and lifecycle](docs/content/docs/en/hosts.md)
+
+Layout and hit testing use logical pixels. Each window paints text and geometry at its current display density after resizing. The Web host exposes `observeDomViewport` for responsive mounts. Add `-- --headless todo.png --scale 1.5` to render the 480 × 640 example at 720 × 960 physical pixels.
+
 ## Develop and verify
 
 ```sh
@@ -87,6 +92,9 @@ pnpm test
 pnpm exec playwright install chromium
 pnpm test:chromium
 cargo test --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path desktop/Cargo.toml --all-features
 ```
+
+On a desktop with a running window manager, set `QUAUI_TEST_DISPLAY=1` for the desktop tests to exercise native window creation, live updates and independent close.
 
 The [Rust fixture](native/examples/support/parity.rs) and [TSX fixture](test/fixtures/authoring.tsx) exercise identical geometry, stacking and media. The Chromium suite compares output against independently authored HTML and CSS. See the [docs workspace](docs/README.md) for site development and the [Apache 2.0 license](LICENSE) for licensing.

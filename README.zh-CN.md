@@ -64,6 +64,7 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 | --- | --- | --- |
 | 浏览器 | `@quajs/quaui/web` | 复用真实 DOM 控件，分发意图，管理资源 URL 租约。 |
 | 场景图 | `@quajs/quaui/scene` | 将逻辑边界、图片和播放器映射到宿主场景节点。 |
+| 桌面与离屏 | `quaui-desktop` | 配置原生窗口、独立浮窗、窗口通信与可选的 wgpu 呈现。 |
 | 原生 | `quaui::renderer` | 实现 `NativePaintHost`，接入绘制、裁剪与命中测试。QuaEngine 的 wgpu 渲染器使用这条路径。 |
 
 两种语言都能描述文字、控件、图片、音视频、`<Embed>` 自定义上屏槽位（TSX `Embed` / `defineQuiEmbed`，Rust `embed`，支持按插槽键在 DOM/场景图/wgpu 原生纹理间动态切换绑定）以及图层效果。宿主提供媒体解码，支持 wgpu 的宿主可按解析后的 CSS 动态规划渲染管线，并仅在需要时对子树应用后处理或 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
@@ -79,6 +80,10 @@ pnpm --dir examples/todo/web install --frozen-lockfile && pnpm --dir examples/to
 cargo run --release --manifest-path examples/todo/native/Cargo.toml
 ```
 
+在 Cargo 命令后追加 `-- --multi-window`，可同时打开主窗口和同步待办事项的浮窗。追加 `-- --floating` 可单独打开浮窗，`-- --floating --headless palette.png` 可离屏导出。窗口配置可用 `mode: "fullscreen"` 开启无边框全屏，并在支持的显示器上自动选择 VRR 呈现。每个窗口可配置系统标题栏、逐像素透明、圆角、尺寸范围及系统按钮权限。Rust 和 TSX 组件共用挂载、更新、卸载意图。[桌面宿主与生命周期指南](docs/content/docs/hosts.md)
+
+布局和命中测试使用逻辑像素。调整窗口后，各窗口按所在显示器的密度绘制文字与图形。Web 宿主可用 `observeDomViewport` 跟踪挂载容器。追加 `-- --headless todo.png --scale 1.5`，可将 480 × 640 的示例导出为 720 × 960 物理像素的图片。
+
 ## 开发与验证
 
 ```sh
@@ -87,6 +92,9 @@ pnpm test
 pnpm exec playwright install chromium
 pnpm test:chromium
 cargo test --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path desktop/Cargo.toml --all-features
 ```
+
+在有窗口管理器的桌面上，设置 `QUAUI_TEST_DISPLAY=1` 后运行桌面测试，即可验证原生窗口的创建、运行时更新和独立关闭。
 
 [Rust 样例](native/examples/support/parity.rs)与 [TSX 样例](test/fixtures/authoring.tsx)覆盖相同的几何、层叠和媒体请求。Chromium 测试使用独立的 HTML 与 CSS 作为绘制参照。文档站开发见 [docs/README.md](docs/README.md)，项目许可见 [Apache 2.0](LICENSE)。

@@ -39,6 +39,27 @@ dom.update(surface.root);
 | `clearEmbeds()` | 清空当前运行期注册的所有 `<Embed>` 绑定 |
 | `dispose()` | 卸载 DOM 节点并释放持有的资源租约和观察器 |
 
+### 容器尺寸与像素密度
+
+`observeDomViewport(container, callback)` 在首次测量、容器内容区尺寸变化或所在窗口的 DPR 变化后回调。用 `width` 和 `height` 两个 CSS 像素值编译布局，保留小数。DOM 文字和控件由浏览器按显示器密度绘制。拆分面板、iframe 和独立窗口都应观察各自的挂载容器。卸载时调用返回的清理函数。
+
+响应式布局可把测量值传入 `compileQuiTsxProjection(view, { viewport: { width, height } })`。Rust 使用 `view.compile_in(width, height)`。根节点的百分比以这组逻辑尺寸为基准。
+
+使用 Canvas 的宿主可以让 CSS 控制显示大小，按回调报告的整数物理尺寸设置画布。浏览器提供 `devicePixelContentBoxSize` 时使用它，其余情况按 CSS 尺寸乘以 DPR 取整。
+
+```ts
+import { observeDomViewport } from "@quajs/quaui/web";
+
+// canvas 的 CSS 宽高均为容器内容区的 100%。
+const stop = observeDomViewport(container, ({ width, height, physicalWidth, physicalHeight }) => {
+  if (!width || !height || !physicalWidth || !physicalHeight) return;
+  if (canvas.width !== physicalWidth) canvas.width = physicalWidth;
+  if (canvas.height !== physicalHeight) canvas.height = physicalHeight;
+  ctx.setTransform(physicalWidth / width, 0, 0, physicalHeight / height, 0, 0);
+  paint(ctx, width, height);
+});
+```
+
 ## 场景图后端
 
 Canvas、WebGL、Skia 或引擎内部节点树可以直接消费 `@quajs/quaui/scene`。`renderSceneSurface` 会在单次遍历中处理堆叠上下文、裁剪栈与祖先样式提升（neutral ancestor lifting），并把最终绘制指令交给 `SceneSurfaceHost`：
@@ -116,3 +137,83 @@ prepared.paint(&mut a11y_collector);
 - 输入事件补全与分发：宿主把底层键盘、指针和滚轮坐标写入基础意图对象，通过 `intent.with_key(...)`、`intent.with_pointer(...)` 或 `intent.with_scroll(...)` 补充完整元数据，再交给 `actions.dispatch(&intent)` 分发到具体屏幕逻辑。
 
 完整的 wgpu 原生接入实现可参考仓库中的 [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native)，或结合 [QuaEngine](https://quaengine.com) 查看跨屏幕整合方式。
+
+## 桌面窗口和离屏目标
+
+`desktop/` 中的 `quaui-desktop` crate 接入应用已有的 winit 0.30 事件循环，支持 macOS、Windows 和 Linux。启用可选的 `gpu` feature 可以使用 wgpu 30 交换链、整个客户区的圆角合成和离屏像素读回。核心 `native/` crate 可在无桌面依赖的环境中编译并绘制界面。
+
+```rust
+use quaui_desktop::{create_window, WindowOptions, WindowSize};
+
+let options = WindowOptions {
+    title: "检查器".into(),
+    transparent: true,
+    corner_radius: 18.0,
+    ..WindowOptions::floating(WindowSize::new(360.0, 240.0))
+};
+// 在 ApplicationHandler::resumed 或应用操作对应的事件里创建窗口。
+let window = create_window(Some(event_loop), &options)?.unwrap();
+let presenter = quaui_desktop::gpu::WindowSurface::new(event_loop, window, &options).await?;
+```
+
+在 `presenter.present(...)` 中绘制整个客户区。以 `target.clear` 清屏，绘制预乘 alpha 颜色。合成器在文字、媒体等所有内容画完后统一裁切圆角。界面保留半透明的像素可以透出桌面。
+
+收到 `Resized(size)` 时调用 `presenter.resize(size)`。收到 `ScaleFactorChanged` 时调用 `presenter.scale_factor_changed()`，待 winit 应用新的客户区大小后，在下一次输入或重绘时读取 `presenter.viewport()`。同一个快照提供物理尺寸、缩放率和逻辑尺寸。逻辑尺寸变化时重新布局，输入坐标按该窗口的缩放率换算。零尺寸时保留状态并暂停呈现。GPU 目标在下一帧按照实际物理尺寸配置。
+
+绘制文字、边框、裁切区域和圆角时应用一次 `target.scale`。以实际物理字号栅格化字形。例如同一个 1 逻辑像素边框在 2× 显示器上覆盖 2 个物理像素，分数倍率通过边缘覆盖率抗锯齿。离屏宿主使用 `WindowViewport::from_logical(size, scale)` 生成同样的快照。Todo 示例的 `--headless out.png --scale 1.5` 可以指定导出密度，默认为 2×。可用尺寸取决于 GPU 的纹理和读回缓冲区上限。
+
+TSX 应用可以向桌面宿主传递相同的 JSON，也可从 runtime 导入 `floatingWindow(size)` 和 `resolveWindowOptions(options)`。例如，将下面的文件作为 `--windows windows.json` 传给原生 Todo 示例即可打开两个窗口。
+
+```json
+[
+  {
+    "title": "编辑器",
+    "sizeBasis": "outer",
+    "size": { "width": 800, "height": 600 },
+    "minSize": { "width": 480, "height": 320 },
+    "maxSize": { "width": 1440, "height": 960 }
+  },
+  {
+    "title": "工具面板",
+    "size": { "width": 400, "height": 520 },
+    "decorations": false, "transparent": true, "cornerRadius": 18,
+    "alwaysOnTop": true, "resizable": false, "minimizable": false, "maximizable": false
+  }
+]
+```
+
+可以通过 `update_window(window, current, next)` 动态更改标题、尺寸上下限、位置、标题栏、置顶和按钮权限。返回 `Applied` 后保存新配置。切换到无窗口模式、离开无窗口模式或更改透明度、圆角半径会返回 `Recreate`，宿主可以先准备新目标，再释放旧目标。自绘标题栏通过 `window_command` 发起拖动、边缘缩放、最小化、最大化或关闭操作。系统发来的关闭请求也要遵守 `closable`。
+
+### 全屏与可变刷新率
+
+用 `mode: "fullscreen"` 在当前显示器打开无边框全屏窗口。Rust 对应 `WindowMode::Fullscreen`。运行时用 `update_window` 切换模式，可以保留同一个窗口及其输入状态。
+
+GPU 呈现器会为每个不透明游戏窗口自动选择模式。在 Windows DX12 上，当窗口处于无边框全屏、AMD 或 NVIDIA 驱动报告该输出已启用游戏 VRR、DXGI 允许 tearing 且交换链支持 Immediate 时，呈现器选择 Immediate。固定刷新率、状态未知和镜像输出使用 FIFO。跨屏或退出全屏会立即撤销旧选择。驱动查询在渲染线程之外执行。
+
+macOS 外接屏可在系统显示设置选择「可变」或「自适应」。Metal 保持显示同步，宿主可根据 `NSScreen` 提供的刷新率范围安排帧。Linux 使用同步呈现，刷新时机由桌面合成器决定。动画时钟与 FPS 上限由宿主管理。`presenter.presentation_timing()` 返回已采样的显示信息和实际配置的交换链模式。面板的实时扫描刷新率需要通过显示器或驱动指标验证。
+
+| 目标 | 窗口行为 |
+| --- | --- |
+| Windows | 透明客户区通过 DX12 DirectComposition 呈现。无边框窗口在该路径不可用时，可以通过 Win32 分层窗口呈现预乘透明像素。winit 设置原生系统按钮权限。 |
+| macOS | Metal 以预乘颜色向 Core Animation 呈现，宿主处理 wgpu 30 报告的 alpha 模式。[wgpu Metal 修正](https://github.com/gfx-rs/wgpu/pull/9922) |
+| Linux X11 | 向窗口管理器提交尺寸、置顶和 Motif 操作提示。逐像素透明需要 ARGB visual 和合成器。软件适配器通过 ARGB 图像传输呈现透明画面。 |
+| Linux Wayland | 合成器管理顶层窗口的位置、堆叠和系统按钮。应用可以约束自绘标题栏和关闭操作。标准 xdg-toplevel 不支持全局坐标和强制置顶。 |
+| 无窗口 | 在创建事件循环前选择 `mode: "headless"`。`create_window(None, &options)` 返回 `None`。可直接交给 `NativePaintHost`，或在无显示器的 GPU 实例上使用 `gpu::OffscreenTarget`。 |
+
+自定义客户区圆角需要关闭系统装饰。GPU 蒙版决定可见像素，原生输入区域由桌面合成器管理。尺寸和位置按逻辑像素填写，初始尺寸必须落在配置的上下限内。`sizeBasis: "client"` 指定内容尺寸。使用 `"outer"` 可让初始、最小和最大尺寸包含系统边框与标题栏。DPI 或系统装饰变化后，宿主调用 `refresh_frame_limits` 更新限制。部分合成器只报告客户区几何，系统也可能强制执行自身的最小尺寸。
+
+## 多窗口通信与组件生命周期
+
+在 `WindowRegistry` 中为每个目标保存独立的界面树、资源和临时输入状态。单独运行一个浮窗只需创建一个条目。Rust 和 TypeScript 的 `post(from, to, payload)` 都会向存活的目标窗口投递消息，接收端通过 `take_messages` 或 `takeMessages` 按顺序取出。投递后由宿主唤醒事件循环或请求重绘。应用需要广播时，用 Rust 的 `iter()` 或 TypeScript 的 `entries()` 枚举接收窗口。关闭接收端会释放它的待收消息，重新打开会分配新地址。跨进程或跨 JS 运行时通信时，宿主可以将自己的持久窗口 ID 映射到这些进程内端点。
+
+`onMount`、`onUpdate`、`onUnmount` 接受动作名或带参数的意图。Rust 对应 `.on_mount`、`.on_update`、`.on_unmount`。根界面和子组件遵循同一套规则。窗口内使用稳定的 ID。相同 ID 和组件、控件类型的节点会在其已解析子树变化后收到更新。同级重排保留身份，隐藏但仍留在树中的节点继续挂载。替换类型时先卸载旧组件，再挂载新组件。卸载按子到父顺序，挂载和更新按父到子顺序。回调意图带有 `metadata.nodeId` 和 `metadata.phase`。
+
+DOM 宿主在树更新完成后派发钩子，销毁时通知卸载。场景图宿主为每个目标创建一个来自 `@quajs/quaui/runtime` 的 `new SurfaceLifecycle(dispatch)`，传给 `renderSceneSurface` 的 `lifecycle`。清空时调用 `commit(undefined)`，关闭时调用 `dispose()`。会话为带钩子的已提交树保留快照，也支持宿主原地修改界面树。Rust 宿主先计算 `next.lifecycle_intents(&previous)`，安装新树后再派发意图。首次挂载和最终卸载分别使用空的前一棵树和后一棵树。重复绘制同一棵树只执行绘制。
+
+### QuaEngine 接入
+
+QuaEngine 的 Web 舞台可以监听所属窗口的分辨率媒体查询，在 DPR 单独变化时刷新舞台。原生帧由物理尺寸除以 DPR 得到逻辑尺寸，交换链使用同一组物理尺寸，字形则使用包含游戏舞台缩放的 `physical_scale` 栅格化。固定设计分辨率的游戏可以在切换显示器时保留自己的镜头和安全区策略。
+
+QuaEngine 通过 Git 子模块 `packages/quaui` 消费这些接口。升级时将子模块指针与相应适配器一起交付。Web 适配器已通过引擎 pipeline 派发 QuaUI 意图。共用 pipeline 时，为每个 `createQuiWebOverlayHost` 或 `createQuiWebSurface` 指定宿主分配的 `windowId`，滚动请求按此 ID 和 `elementId` 寻址。各窗口独立持有 DOM 挂载点和资源租约。
+
+场景图适配器按窗口和覆盖层 `elementId` 保留生命周期实例，跨多次重建复用。原生应用按 winit `WindowId` 路由呈现目标，使用该窗口的舞台和焦点做命中测试，每次覆盖层变化只提交一次。QuaEngine 原生 renderer 使用 wgpu 29，可以只引入 `quaui-desktop` 的窗口层，在自己的 GPU 呈现链路落实最终 alpha 合成和圆角裁切后再开放这些模式。Unity、Godot 和 Cocos 嵌入视图可继续使用宿主传入的绘制目标。跨窗口剧情动作和 QPK 来源信息继续由引擎 pipeline 管理。

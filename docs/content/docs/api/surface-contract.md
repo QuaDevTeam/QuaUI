@@ -37,6 +37,7 @@ order: 4
 | `bounds` | `bounds` | `{ x, y, width, height }` | 舞台逻辑像素坐标中的边框盒 |
 | `zIndex` | `z_index` | `number`（`i32`） | 默认 `0` |
 | `stackingContext` | `stacking_context` | `boolean` | 默认 `false`；显式 `z-index: 0` 或任意变换设为 `true` |
+| `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | 可选，每项为独立的意图，旧界面默认无绑定。 |
 | `opacity` | `opacity` | `number`（`f32`） | 默认 `1.0`；有效不透明度为 `node.opacity * style.opacity` |
 | `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number`（`f64`） | 默认 `0.0` |
 | `text` | `text` | `string?` | 文本内容，空字符串省略 |

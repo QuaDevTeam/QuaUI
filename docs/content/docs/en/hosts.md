@@ -39,6 +39,27 @@ Form controls map to native HTML elements styled with `appearance: none`. Checkb
 | `clearEmbeds()` | Clear all runtime `<Embed>` bindings registered on this surface |
 | `dispose()` | Unmount DOM nodes and release asset leases and observers |
 
+### Container size and pixel density
+
+`observeDomViewport(container, callback)` reports the initial content box, changes to its size, and changes to its window's DPR. Compile layout with the fractional CSS pixel values in `width` and `height`. The browser rasterizes DOM text and controls at display density. Observe each split pane, iframe or window's own mount and call the returned disposer when unmounting.
+
+For a responsive authoring tree, pass the measurement to `compileQuiTsxProjection(view, { viewport: { width, height } })`. The Rust equivalent is `view.compile_in(width, height)`. Percentages on the root resolve against those logical dimensions.
+
+Canvas hosts can size their canvas in CSS and allocate its backing store using the integral physical dimensions. The observer reads `devicePixelContentBoxSize` when available and otherwise rounds CSS size times DPR.
+
+```ts
+import { observeDomViewport } from "@quajs/quaui/web";
+
+// CSS sets the canvas to 100% of the container's content width and height.
+const stop = observeDomViewport(container, ({ width, height, physicalWidth, physicalHeight }) => {
+  if (!width || !height || !physicalWidth || !physicalHeight) return;
+  if (canvas.width !== physicalWidth) canvas.width = physicalWidth;
+  if (canvas.height !== physicalHeight) canvas.height = physicalHeight;
+  ctx.setTransform(physicalWidth / width, 0, 0, physicalHeight / height, 0, 0);
+  paint(ctx, width, height);
+});
+```
+
 ## Scene-graph backend
 
 Canvas, WebGL, Skia, or custom engine node graphs can consume `@quajs/quaui/scene`. `renderSceneSurface` walks the tree once, resolving stacking contexts, clip stacks, and neutral ancestor lifting before delegating primitives to `SceneSurfaceHost`:
@@ -116,3 +137,83 @@ Self-painted hosts (both scene-graph and native Rust) follow a single contract f
 - Event enrichment and dispatch: attach keyboard, pointer, and scroll payloads to intents with `intent.with_key`, `intent.with_pointer`, and `intent.with_scroll`, then route through `actions.dispatch(&intent)`.
 
 For a complete wgpu host example, see [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native) or explore runtime integration in [QuaEngine](https://quaengine.com).
+
+## Desktop and headless targets
+
+The `desktop/` crate (`quaui-desktop`) attaches to the application's winit 0.30 event loop on macOS, Windows and Linux. Enable its optional `gpu` feature for a wgpu 30 swapchain, rounded-client compositor and offscreen readback. The core `native/` crate can compile and paint a surface with no desktop dependencies.
+
+```rust
+use quaui_desktop::{create_window, WindowOptions, WindowSize};
+
+let options = WindowOptions {
+    title: "Inspector".into(),
+    transparent: true,
+    corner_radius: 18.0,
+    ..WindowOptions::floating(WindowSize::new(360.0, 240.0))
+};
+// Inside ApplicationHandler::resumed, or in response to an application action.
+let window = create_window(Some(event_loop), &options)?.unwrap();
+let presenter = quaui_desktop::gpu::WindowSurface::new(event_loop, window, &options).await?;
+```
+
+Pass the complete client to `presenter.present(...)`. Paint premultiplied color into the supplied view and clear with `target.clear`. The compositor applies the radius after all drawing, including text and media. A transparent window shows the desktop through pixels the authored surface leaves translucent.
+
+Call `presenter.resize(size)` on `Resized(size)` and `presenter.scale_factor_changed()` on `ScaleFactorChanged`. Winit can apply the new client size after the scale event returns. Read `presenter.viewport()` on the next input or redraw to get the backing size, scale and logical size from one snapshot. Relayout on logical size changes and convert input using that window's scale. A zero-sized drawable retains state and pauses presentation. The next drawable frame configures the GPU target at its actual physical dimensions.
+
+Apply `target.scale` once to glyphs, borders, clips and corner radii. Rasterize glyphs at their physical font size. A one-logical-pixel border covers two physical pixels at 2× and uses antialiased edge coverage at fractional densities. An offscreen host can construct the same snapshot with `WindowViewport::from_logical(size, scale)`. The Todo example accepts `--headless out.png --scale 1.5` and defaults to 2×. The GPU's texture and readback buffer limits determine the maximum output size.
+
+TSX applications can pass the same JSON to a desktop host. The runtime also exposes `floatingWindow(size)` and `resolveWindowOptions(options)`. For example, this entire file can be passed to the native Todo app with `--windows windows.json`:
+
+```json
+[
+  {
+    "title": "Editor",
+    "sizeBasis": "outer",
+    "size": { "width": 800, "height": 600 },
+    "minSize": { "width": 480, "height": 320 },
+    "maxSize": { "width": 1440, "height": 960 }
+  },
+  {
+    "title": "Palette",
+    "size": { "width": 400, "height": 520 },
+    "decorations": false, "transparent": true, "cornerRadius": 18,
+    "alwaysOnTop": true, "resizable": false, "minimizable": false, "maximizable": false
+  }
+]
+```
+
+Use `update_window(window, current, next)` to apply changed title, bounds, position, decorations, stacking level and controls. Keep the new options after `Applied`. Switching to or from headless mode, changing transparency or changing the corner radius returns `Recreate` so the host can prepare a replacement before releasing the old target. Use `window_command` for authored drag/resize regions and minimize, maximize or close buttons. Honor `closable` for an OS close request as well.
+
+### Fullscreen and variable refresh
+
+Set `mode: "fullscreen"` to open a borderless window on the current monitor. Rust uses `WindowMode::Fullscreen`. Apply a changed mode with `update_window` to keep the same window and input state.
+
+The GPU presenter chooses the mode automatically for each opaque game window. On Windows DX12 it uses Immediate when the current monitor is in borderless fullscreen, the installed AMD or NVIDIA driver reports gaming VRR enabled for that output, DXGI allows tearing, and the swapchain supports Immediate. Fixed, unknown and cloned outputs use FIFO. Moving the window or leaving fullscreen invalidates the previous choice. Windows driver queries run off the rendering thread.
+
+On macOS, enable Variable or Adaptive for the external display in System Settings. Metal keeps display synchronization and the host can pace frames using the `NSScreen` refresh range. Linux uses synchronized presentation and the compositor's refresh policy. The host owns animation timing and any FPS limit. `presenter.presentation_timing()` reports the sampled display information and selected swapchain mode. Measuring panel scanout requires display or driver telemetry.
+
+| Target | Presentation behavior |
+| --- | --- |
+| Windows | Transparent clients use a DX12 DirectComposition visual. If the visual is unavailable, borderless clients can present premultiplied pixels through a Win32 layered window. winit applies native system-button flags. |
+| macOS | Metal presents premultiplied client pixels to Core Animation. QuaUI accounts for the alpha mode advertised by wgpu 30. [wgpu Metal correction](https://github.com/gfx-rs/wgpu/pull/9922) |
+| Linux X11 | The window manager receives size, level and Motif function hints. Per-pixel transparency requires an ARGB visual and a compositor. Software adapters present transparent frames through an ARGB image transfer. |
+| Linux Wayland | The compositor places top-level windows and controls stacking and system buttons. The app can enforce its own title-bar actions and close policy. Global coordinates and the always-on-top hint have no effect on a standard xdg-toplevel. |
+| Headless | Select `mode: "headless"` before constructing an event loop. `create_window(None, &options)` returns `None`. Paint with a `NativePaintHost` or use `gpu::OffscreenTarget` with a display-free GPU instance. |
+
+An explicit client radius requires an undecorated desktop window. The GPU mask controls visible pixels. The desktop compositor controls the native input region. Sizes and positions use logical pixels. The initial size must lie within the configured bounds. `sizeBasis: "client"` sizes the content. Use `"outer"` to include native decorations in the initial, minimum and maximum sizes. Call `refresh_frame_limits` after DPI or decoration changes. A compositor can report only the client rectangle or enforce its own minimum.
+
+## Multiple windows and component lifetime
+
+Give each target a `WindowRegistry` entry holding its surface, resources and transient input state. A standalone floating panel needs just one entry. Rust `post(from, to, payload)` and TypeScript `post(from, to, payload)` enqueue messages for a live recipient. Drain its FIFO with `take_messages` / `takeMessages` and wake its event loop or request a redraw after posting. Rust `iter()` and TypeScript `entries()` enumerate recipients when the application needs to broadcast. Closing a recipient discards its pending messages. Reopening allocates a fresh address. A host bridging processes or separate JS runtimes maps its own persistent window IDs to these process-local endpoints.
+
+`onMount`, `onUpdate` and `onUnmount` take action names or parameterized intents. Rust uses `.on_mount`, `.on_update` and `.on_unmount`. The surface root uses the same hooks as any child. Keep IDs stable within a window. A retained ID and component/control kind updates when its resolved subtree changes. Reordering preserves identity. Hiding a retained node keeps it mounted. Replacing its kind unmounts the old component before mounting the new one. Removals run child first and commits run parent first. Each intent includes `metadata.nodeId` and `metadata.phase`.
+
+The DOM host delivers hooks after reconciliation and on disposal. For a scene target, pass one persistent `new SurfaceLifecycle(dispatch)` from `@quajs/quaui/runtime` as the `lifecycle` option of `renderSceneSurface`. Call `commit(undefined)` when clearing that target or `dispose()` when closing it. The session snapshots observed trees, including hosts that edit a projection in place. A Rust host computes `next.lifecycle_intents(&previous)`, installs `next`, then delivers the returned intents through its application actions. Compare with an empty surface on initial mount and final teardown. Animation frames that reuse a committed tree only paint.
+
+### QuaEngine integration
+
+QuaEngine's Web stage can refresh its existing logical layout on the owning window's resolution media query. Native frames derive their logical extent from the drawable divided by DPR. Use that same drawable for the swapchain, and the stage's `physical_scale` (including the game's layout scale) for font rasterization. A fixed-resolution game stage can retain its camera and safe-area policy across a display change.
+
+QuaEngine consumes `packages/quaui` as a Git submodule. Update that pin together with the consuming adapters. The Web adapter already forwards QuaUI intents through the engine pipeline. Give each `createQuiWebOverlayHost` or `createQuiWebSurface` a host-owned `windowId` when sharing a pipeline, and address scroll requests by that ID and `elementId`. Each window owns its DOM mount and asset leases.
+
+For the scene adapter, retain a lifecycle instance per window and overlay `elementId` across rebuilds. For the native app, route winit `WindowId` to the corresponding presentation target, use the window's stage and focus for hit testing, and commit each changed overlay once. QuaEngine's native renderer uses wgpu 29. It can use `quaui-desktop` without the `gpu` feature for window creation and continue presenting its own GPU frames. Use the same final alpha and corner treatment in that renderer before enabling these modes. Embedded Unity, Godot and Cocos views can continue painting into host-supplied targets. The engine pipeline owns cross-window game actions and QPK provenance.

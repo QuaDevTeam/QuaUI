@@ -108,9 +108,24 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Feature | Rust | TSX / TypeScript |
 | --- | --- | --- |
 | Click action | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
+| Component mount, update, unmount | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | Edit and submit | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
 | Identity and scroll | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
 | Post-compile queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
 
 Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` alongside their Rust twins under `native/tests/`.
+
+## Desktop window configuration
+
+| Capability | Rust `WindowOptions` | TypeScript `WindowOptions` |
+| --- | --- | --- |
+| Window or offscreen target | `mode`, `title` | `mode`, `title` |
+| Borderless fullscreen with automatic presentation | `mode: WindowMode::Fullscreen` | `mode: "fullscreen"` |
+| Size, client or outer bounds, position | `size`, `size_basis`, `min_size`, `max_size`, `position` | `size`, `sizeBasis`, `minSize`, `maxSize`, `position` |
+| System chrome, alpha and corners | `decorations`, `transparent`, `corner_radius` | `decorations`, `transparent`, `cornerRadius` |
+| Floating and window controls | `always_on_top`, `resizable`, `minimizable`, `maximizable`, `closable` | `alwaysOnTop`, `resizable`, `minimizable`, `maximizable`, `closable` |
+
+| Host measurement | Rust desktop | TypeScript Web |
+| --- | --- | --- |
+| Logical extent, backing pixels and display scale | `WindowSurface::viewport()`, `WindowViewport::from_window(window)`, `WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` reports `width`, `height`, `physicalWidth`, `physicalHeight` and `devicePixelRatio` |

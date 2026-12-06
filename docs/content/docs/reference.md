@@ -108,9 +108,24 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 能力 | Rust | TSX / TypeScript |
 | --- | --- | --- |
 | 点击动作 | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
+| 组件挂载、更新、卸载 | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | 输入变更与提交 | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
 | 标识与初始滚动 | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
 | 编译后几何查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
 
 每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` 与对应 `native/tests/` 测试套件。
+
+## 桌面窗口配置
+
+| 能力 | Rust `WindowOptions` | TypeScript `WindowOptions` |
+| --- | --- | --- |
+| 有窗口或离屏目标 | `mode`、`title` | `mode`、`title` |
+| 无边框全屏与自动刷新率适配 | `mode: WindowMode::Fullscreen` | `mode: "fullscreen"` |
+| 尺寸、整窗或客户区范围、位置 | `size`、`size_basis`、`min_size`、`max_size`、`position` | `size`、`sizeBasis`、`minSize`、`maxSize`、`position` |
+| 系统装饰、透明和圆角 | `decorations`、`transparent`、`corner_radius` | `decorations`、`transparent`、`cornerRadius` |
+| 置顶及窗口操作 | `always_on_top`、`resizable`、`minimizable`、`maximizable`、`closable` | `alwaysOnTop`、`resizable`、`minimizable`、`maximizable`、`closable` |
+
+| 宿主测量 | Rust 桌面 | TypeScript Web |
+| --- | --- | --- |
+| 逻辑尺寸、物理像素与显示倍率 | `WindowSurface::viewport()`、`WindowViewport::from_window(window)`、`WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` 提供 `width`、`height`、`physicalWidth`、`physicalHeight` 和 `devicePixelRatio` |
