@@ -2,7 +2,7 @@
 // otherwise checks them. With QUAUI_BENCH=1 it also times TSX compilation of
 // the full-size scenes for comparison with the Rust `layout only` numbers.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
+import { analyzeQssSource, compileQuiTsxProjection, type CompileQuiTsxProjectionOptions } from '@quajs/quaui/runtime'
 import { expect, it } from 'vitest'
 import { probes } from './probes.js'
 import { dashboard, list } from './scenes.js'
@@ -47,22 +47,30 @@ it('records the layout probes', () => {
 })
 
 it.runIf(process.env.QUAUI_BENCH)('times TSX compilation of the full scenes', () => {
-  const time = (scene: () => unknown) => {
-    for (let i = 0; i < 3; i++) compileQuiTsxProjection(scene())
+  const time = (scene: () => ReturnType<typeof list>, options?: CompileQuiTsxProjectionOptions) => {
+    for (let i = 0; i < 3; i++) compileQuiTsxProjection(scene(), options)
     const samples: number[] = []
     const start = performance.now()
     while (samples.length < 5 || (performance.now() - start < 3000 && samples.length < 200)) {
       const t = performance.now()
-      compileQuiTsxProjection(scene())
+      compileQuiTsxProjection(scene(), options)
       samples.push((performance.now() - t) * 1000)
     }
     samples.sort((a, b) => a - b)
     return { medianUs: samples[samples.length >> 1], p95Us: samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))], frames: samples.length }
   }
+  const qss = analyzeQssSource(`
+    #list Row > Text { letter-spacing: 0.2px; }
+    Row > Button, #refresh { border: 1px solid #aaa; }
+    Button:hover, Button:focus-visible { color: #123456; }
+    @media (min-width: 40rem) { #toolbar Button:active { opacity: 0.8; } }
+  `)
+  expect(qss.diagnostics).toEqual([])
   const results = [
     { case: 'list 1000 rows: author + layout', framework: 'QuaUI TSX', ...time(() => list(1000)) },
     { case: 'list 10000 rows: author + layout', framework: 'QuaUI TSX', ...time(() => list(10000)) },
     { case: 'dashboard 1000 cards: author + layout', framework: 'QuaUI TSX', ...time(() => dashboard(200)) },
+    { case: 'list 1000 rows with QSS: author + layout', framework: 'QuaUI TSX', ...time(() => list(1000), { qss, viewport: { width: 960, height: 640 } }) },
   ]
   console.table(results)
   const out = new URL('../results/', import.meta.url)

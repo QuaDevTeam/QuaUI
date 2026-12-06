@@ -20,9 +20,15 @@ cargo test --release --manifest-path bench/Cargo.toml                         # 
 pnpm run build && pnpm exec vitest run --config bench/vitest.config.ts        # TSX fixtures
 UPDATE_BENCH_FIXTURES=1 pnpm exec vitest run --config bench/vitest.config.ts  # after changing a scene or the TSX compiler
 QUAUI_BENCH=1 pnpm exec vitest run --config bench/vitest.config.ts            # TSX compile timings
+QUAUI_DOM_BENCH=1 pnpm exec vitest run --config bench/vitest.config.ts bench/web/dom.test.ts --disableConsoleIntercept
+QUAUI_SCENE_BENCH=1 pnpm exec vitest run --config bench/vitest.config.ts bench/web/scene.test.ts --disableConsoleIntercept
 ```
 
-`compare --json <file>` and `QUAUI_BENCH=1` write machine-specific results to `bench/results/`, which is not tracked.
+`compare --json <file>` writes to the specified path. `QUAUI_BENCH=1` writes TSX results to `bench/results/web.json`, including the list with stylesheet selectors and interaction states. On macOS, Cargo accepts `--features gpui/runtime_shaders` for the headless comparison when the offline Metal shader compiler is unavailable.
+
+The Chromium benchmark mounts a 200-row list (1,006 nodes), changes one title's text and color, then changes the text color of every node. It repeats the sequence with a distinct background color on every node. Timing includes DOM reconciliation and synchronous layout. Snapshot creation, GPU presentation and teardown are outside the interval. Run `pnpm run build` and `pnpm exec playwright install chromium` first.
+
+The Scene benchmark renders a compiled 1,000-row list to a JavaScript host that counts drawing operations. It also times the paint-order calculation separately.
 
 ## What is measured
 
@@ -34,7 +40,7 @@ Both frameworks run one thread on the CPU. Timing stops before GPU submission. G
 
 ## Results
 
-Apple M5 Max, release build, median of each case in µs:
+The original comparison at `3c220e6` used an Apple M5 Max and a release build. Values are medians in µs.
 
 | Case | QuaUI | GPUI div | GPUI uniform_list |
 | --- | ---: | ---: | ---: |
@@ -58,7 +64,7 @@ TSX compilation of the same scenes in Node takes 39 ms for the 1k list, 403 ms f
 
 - Scrolling and hovering are where retained surfaces pay off. `PreparedSurface` resolves paint order once and skips subtrees outside the viewport. A scroll frame then costs about as much as what is on screen. It is 6× to 34× faster than GPUI's virtualized list and three to four orders of magnitude faster than a plain GPUI scroll div. Without preparation, the same scroll frames took 696 µs and 11.4 ms for 1k and 10k rows.
 - After a state change, a surface that authors every row lays out every node, as GPUI does with a plain div. QuaUI is 1.2× to 1.6× faster there. GPUI's `uniform_list` builds only visible rows. QuaUI does not ship a list component; it provides layout queries (`scroll_metrics`, `client_rect`, `node_at`, `scroll_into_view`, `layout_changes`) and scroll intents, from which an application writes its own. The virtual list here does that, and it beats `uniform_list` at any length, a million rows included.
-- Building the Rust element tree takes 20–35 ms of the 10k-row rebuild. An `Element` is 3.5 KB and moves through every chained modifier; GPUI's `Div` is 792 bytes.
+- In the original comparison, building the Rust element tree took 20–35 ms of the 10k-row rebuild. Each chained modifier took an `Element` by value. At that revision, `Element` occupied 3.5 KB and GPUI's `Div` occupied 792 bytes.
 - TSX compilation is 5–6× slower than Rust's compile. Profiles show subtree copies in `withBounds`, repeated validation of identical inline declarations, and garbage collection.
 
 ## Parity
