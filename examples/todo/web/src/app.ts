@@ -1,5 +1,5 @@
 import type { NativeUiSurfaceIntentProjection as Intent } from '@quajs/quaui/runtime'
-import { createDomSurface } from '@quajs/quaui/web'
+import { createDomSurface, observeDomViewport } from '@quajs/quaui/web'
 import { initialTodos, update, type Todos } from './model.js'
 import { HEIGHT, todoSurface, WIDTH } from './view.js'
 
@@ -28,10 +28,10 @@ function restore(storage: MountOptions['storage']): Todos {
  */
 export function mountTodo(container: HTMLElement, options: MountOptions = {}) {
   const storage = options.storage === undefined ? globalThis.localStorage : options.storage
-  const stage = options.stage ?? (() => ({ width: container.clientWidth || WIDTH, height: container.clientHeight || HEIGHT }))
+  let size = { width: container.clientWidth || WIDTH, height: container.clientHeight || HEIGHT }
   let todos = restore(storage)
   const render = () => {
-    const { width, height } = stage()
+    const { width, height } = options.stage?.() ?? size
     dom.update(todoSurface(todos, width, height).root)
   }
   const dom = createDomSurface({
@@ -44,5 +44,10 @@ export function mountTodo(container: HTMLElement, options: MountOptions = {}) {
     },
   })
   render()
-  return { render, dispose: dom.dispose, state: () => todos }
+  const stop = options.stage ? undefined : observeDomViewport(container, ({ width, height }) => {
+    if (!width || !height || (width === size.width && height === size.height)) return
+    size = { width, height }
+    render()
+  })
+  return { render, dispose() { stop?.(); dom.dispose() }, state: () => todos }
 }

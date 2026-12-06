@@ -15,8 +15,7 @@ use wgpu::util::DeviceExt;
 use super::scene::{Item, Quad, Rect, Rgba, Scene};
 use super::text;
 
-/// The page behind the root box, in case the surface leaves gaps.
-const CLEAR: wgpu::Color = wgpu::Color::WHITE;
+use quaui_desktop::gpu::FrameTarget;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -157,17 +156,20 @@ impl Renderer {
 
     /// Paint one frame into `target`, `size` physical pixels at `scale`
     /// physical pixels per logical pixel.
-    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         fonts: &mut FontSystem,
         scene: &Scene,
-        target: &wgpu::TextureView,
-        size: (u32, u32),
-        scale: f32,
+        target: FrameTarget<'_>,
     ) -> Result<(), PrepareError> {
+        let FrameTarget {
+            view,
+            size,
+            scale,
+            clear,
+        } = target;
         let (instances, batches) = batch(scene, scale);
 
         queue.write_buffer(
@@ -233,11 +235,11 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("quaui frame"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(CLEAR),
+                        load: wgpu::LoadOp::Clear(clear),
                         store: wgpu::StoreOp::Store,
                     },
                 })],

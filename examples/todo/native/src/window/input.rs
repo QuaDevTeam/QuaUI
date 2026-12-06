@@ -125,6 +125,8 @@ pub enum Cursor {
 
 pub struct Host {
     app: Todos,
+    transparent: bool,
+    pub model_changed: bool,
     text: Text,
     size: (f32, f32),
     surface: Surface,
@@ -134,10 +136,17 @@ pub struct Host {
 }
 
 impl Host {
-    pub fn new(app: Todos, width: f32, height: f32) -> Self {
+    pub fn new(
+        app: Todos,
+        width: f32,
+        height: f32,
+        transparent: bool,
+    ) -> Result<Self, &'static str> {
         let mut host = Self {
             app,
-            text: Text::new(),
+            transparent,
+            model_changed: false,
+            text: Text::new()?,
             size: (width, height),
             surface: Surface::default(),
             scene: Scene::default(),
@@ -145,7 +154,7 @@ impl Host {
             pointer: None,
         };
         host.recompile();
-        host
+        Ok(host)
     }
 
     /// What the renderer needs: the fonts to rasterize with and the display list.
@@ -163,13 +172,42 @@ impl Host {
 
     /// Report an intent to the application and show the frame it describes next.
     pub fn dispatch(&mut self, intent: &Intent) {
-        self.app.update(intent);
+        if self.app.update(intent) {
+            self.model_changed = true;
+            self.recompile();
+        }
+    }
+
+    pub fn model(&self) -> &Todos {
+        &self.app
+    }
+
+    pub fn adopt(&mut self, model: Todos) {
+        self.app = model;
         self.recompile();
     }
 
     fn recompile(&mut self) {
         let (width, height) = self.size;
-        self.surface = self.app.surface(width, height);
+        loop {
+            let mut next = self.app.surface(width, height);
+            if self.transparent {
+                if let Some(root) = &mut next.root {
+                    root.style.background_color =
+                        Some(quaui::prelude::rgb(quaui_todo::PAPER).alpha(0.88).into());
+                }
+            }
+            let intents = next.lifecycle_intents(&self.surface);
+            self.surface = next;
+            let mut changed = false;
+            for intent in intents {
+                changed |= self.app.update(&intent);
+            }
+            if !changed {
+                break;
+            }
+            self.model_changed = true;
+        }
         // Focus and the edit buffer follow node ids across frames.
         if let Some(focus) = self.state.focus.clone() {
             match self
@@ -657,6 +695,14 @@ fn field_value(node: &Node) -> Option<String> {
     }
 }
 
+impl Drop for Host {
+    fn drop(&mut self) {
+        for intent in Surface::default().lifecycle_intents(&self.surface) {
+            self.app.update(&intent);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -673,7 +719,7 @@ mod tests {
     }
 
     fn host() -> Host {
-        Host::new(Todos::new(), quaui_todo::WIDTH, quaui_todo::HEIGHT)
+        Host::new(Todos::new(), quaui_todo::WIDTH, quaui_todo::HEIGHT, false).unwrap()
     }
 
     fn click(host: &mut Host, id: &str) {
@@ -840,6 +886,36 @@ mod tests {
         let target = host.scene.target("remove-12").expect("painted");
         let list = host.scene.scroller("list").expect("list scrolls").viewport;
         assert!(target.rect.bottom() <= list.bottom());
+    }
+
+    #[test]
+    fn resizing_reflows_hit_targets_and_preserves_editing_and_scroll() {
+        let mut host = host();
+        for i in 0..14 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {i}")));
+        }
+        host.keyboard_focus("draft");
+        host.insert("abc");
+        host.key(Key::Left);
+        let list = host.scene.scroller("list").unwrap().viewport;
+        host.pointer_moved(list.x + 20., list.y + 20.);
+        assert!(host.wheel(-90.));
+        for (width, height) in [(320.5, 568.25), (640., 288.), (480., 640.)] {
+            host.resize(width, height);
+            assert_eq!(host.state.focus.as_deref(), Some("draft"));
+            let edit = host.state.edit.as_ref().unwrap();
+            assert_eq!((edit.text.as_str(), edit.caret), ("abc", 2));
+            assert_eq!(host.state.scroll.get("list"), Some(&90.));
+            let add = host.scene.target("add").unwrap().rect;
+            assert_eq!(
+                host.scene
+                    .target_at(add.x + add.w / 2., add.y + add.h / 2.)
+                    .unwrap()
+                    .id,
+                "add"
+            );
+            assert!(add.x + add.w <= width);
+        }
     }
 
     #[test]

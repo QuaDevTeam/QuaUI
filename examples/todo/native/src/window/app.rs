@@ -1,27 +1,28 @@
-//! The winit event loop: owns the window and GPU surface, translates input
-//! into host calls and repaints when the frame changes.
+//! Host-owned winit event loop. Route each OS event to exactly one surface.
+use quaui_desktop::gpu::WindowSurface;
+use quaui_desktop::winit::{
+    application::ApplicationHandler,
+    dpi::{LogicalPosition, LogicalSize},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
+    event_loop::{ActiveEventLoop, EventLoop},
+    keyboard::{Key as Logical, ModifiersState, NamedKey},
+    window::{CursorIcon, ResizeDirection, WindowId},
+};
+use quaui_desktop::{
+    create_window, refresh_frame_limits, window_command, CommandResult, WindowCommand, WindowKey,
+    WindowOptions, WindowRegistry,
+};
+use quaui_todo::Todos;
 use std::error::Error;
-use std::sync::Arc;
-
-use quaui_todo::{Todos, HEIGHT, MIN_HEIGHT, MIN_WIDTH, WIDTH};
-use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
-use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
-use winit::window::{CursorIcon, Window, WindowId};
 
 use super::input::{Cursor, Host, Key, LINE_HEIGHT};
 use super::render::Renderer;
 
-pub fn run() -> Result<(), Box<dyn Error>> {
+pub fn run(windows: Vec<WindowOptions>) -> Result<(), Box<dyn Error>> {
     let event_loop = EventLoop::new()?;
     let mut app = App {
-        host: Host::new(Todos::new(), WIDTH, HEIGHT),
-        view: None,
-        modifiers: ModifiersState::empty(),
-        cursor: Cursor::Default,
-        ime: false,
+        windows: WindowRegistry::default(),
+        initial: windows,
         error: None,
     };
     event_loop.run_app(&mut app)?;
@@ -29,73 +30,205 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 }
 
 struct App {
+    windows: WindowRegistry<Pane, Todos>,
+    initial: Vec<WindowOptions>,
+    error: Option<Box<dyn Error>>,
+}
+
+struct Pane {
     host: Host,
-    view: Option<View>,
+    renderer: Renderer,
+    view: WindowSurface,
+    options: WindowOptions,
     modifiers: ModifiersState,
     cursor: Cursor,
-    /// Whether the window currently accepts IME composition.
+    pointer: Option<(f32, f32)>,
     ime: bool,
-    error: Option<Box<dyn Error>>,
+    pending_dpi_change: bool,
+}
+
+enum PaneAction {
+    None,
+    Close,
+    Open,
+}
+
+impl App {
+    fn open(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        options: WindowOptions,
+        model: Todos,
+    ) -> Result<(), Box<dyn Error>> {
+        let window =
+            create_window(Some(event_loop), &options)?.ok_or("expected a desktop target")?;
+        let view = pollster::block_on(WindowSurface::new(event_loop, window, &options))?;
+        let (width, height) = view.logical_size();
+        let host = Host::new(model, width, height, options.transparent)?;
+        let renderer = Renderer::new(&view.device, &view.queue, view.format);
+        view.window.request_redraw();
+        self.windows.open(Pane {
+            host,
+            renderer,
+            view,
+            options,
+            cursor: Cursor::Default,
+            modifiers: ModifiersState::empty(),
+            pointer: None,
+            ime: false,
+            pending_dpi_change: false,
+        });
+        Ok(())
+    }
+
+    fn route(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        key: WindowKey,
+        event: WindowEvent,
+    ) -> Result<(), Box<dyn Error>> {
+        let messages = self.windows.take_messages(key).unwrap();
+        let pane = self.windows.get_mut(key).unwrap();
+        // A message carries a full model snapshot. A newer one supersedes earlier snapshots.
+        if let Some(last) = messages.into_iter().last() {
+            pane.host.adopt(last.payload);
+            pane.sync();
+        }
+        let action = pane.event(event)?;
+        if pane.host.model_changed {
+            pane.host.model_changed = false;
+            let model = pane.host.model().clone();
+            let peers: Vec<_> = self
+                .windows
+                .iter()
+                .filter_map(|(peer, _)| (peer != key).then_some(peer))
+                .collect();
+            for peer in peers {
+                self.windows
+                    .post(key, peer, model.clone())
+                    .expect("both panes are open");
+                self.windows.get(peer).unwrap().view.window.request_redraw();
+            }
+        }
+        match action {
+            PaneAction::Close => {
+                self.windows.close(key);
+                if self.windows.is_empty() {
+                    event_loop.exit();
+                }
+            }
+            PaneAction::Open => {
+                let pane = self.windows.get(key).unwrap();
+                self.open(event_loop, pane.options.clone(), pane.host.model().clone())?;
+            }
+            PaneAction::None => {}
+        }
+        Ok(())
+    }
 }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.view.is_some() {
-            return;
-        }
-        let attributes = Window::default_attributes()
-            .with_title("QuaUI Todo")
-            .with_inner_size(LogicalSize::new(WIDTH, HEIGHT))
-            .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
-            .with_resizable(true);
-        match View::new(event_loop, attributes) {
-            Ok(view) => {
-                let (width, height) = view.logical_size();
-                self.host.resize(width, height);
-                view.window.request_redraw();
-                self.view = Some(view);
+        for options in std::mem::take(&mut self.initial) {
+            if let Err(error) = self.open(event_loop, options, Todos::new()) {
+                self.error = Some(error);
+                event_loop.exit();
+                break;
             }
-            Err(error) => {
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let key = self
+            .windows
+            .iter()
+            .find_map(|(key, pane)| (pane.view.window.id() == id).then_some(key));
+        if let Some(key) = key {
+            if let Err(error) = self.route(event_loop, key, event) {
                 self.error = Some(error);
                 event_loop.exit();
             }
         }
     }
+}
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(view) = self.view.as_mut() else {
-            return;
-        };
-        let scale = view.window.scale_factor() as f32;
+impl Pane {
+    fn event(&mut self, event: WindowEvent) -> Result<PaneAction, Box<dyn Error>> {
+        match &event {
+            WindowEvent::Destroyed => return Ok(PaneAction::Close),
+            WindowEvent::Resized(size) => self.view.resize(*size),
+            WindowEvent::ScaleFactorChanged { .. } => {
+                self.pending_dpi_change = true;
+                self.view.scale_factor_changed();
+                return Ok(PaneAction::None);
+            }
+            _ => {}
+        }
+        let viewport = self.view.viewport();
+        let dpi_changed = viewport.drawable() && std::mem::take(&mut self.pending_dpi_change);
+        if dpi_changed {
+            refresh_frame_limits(&self.view.window, &self.options);
+        }
+        if viewport.drawable() {
+            let (width, height) = viewport.logical_size();
+            self.host.resize(width, height);
+        }
+        let scale = viewport.scale_factor();
         let repaint = match event {
             WindowEvent::CloseRequested => {
-                event_loop.exit();
-                false
+                return Ok(if self.options.closable {
+                    PaneAction::Close
+                } else {
+                    PaneAction::None
+                })
             }
-            WindowEvent::Resized(size) => {
-                view.resize(size);
-                let (width, height) = view.logical_size();
-                self.host.resize(width, height);
-                true
-            }
+            WindowEvent::Resized(_) => true,
             WindowEvent::Occluded(occluded) => !occluded,
             WindowEvent::RedrawRequested => {
-                if let Err(error) = view.draw(&mut self.host) {
-                    self.error = Some(error);
-                    event_loop.exit();
-                }
+                let (fonts, scene) = self.host.frame();
+                self.view.present(|device, queue, target| {
+                    Ok(self.renderer.render(device, queue, fonts, scene, target)?)
+                })?;
                 false
             }
-            WindowEvent::CursorMoved { position, .. } => self
-                .host
-                .pointer_moved(position.x as f32 / scale, position.y as f32 / scale),
-            WindowEvent::CursorLeft { .. } => self.host.pointer_left(),
+            WindowEvent::Focused(false) => {
+                self.modifiers = ModifiersState::empty();
+                false
+            }
+            WindowEvent::KeyboardInput { ref event, .. }
+                if event.state.is_pressed()
+                    && !event.repeat
+                    && (self.modifiers.control_key() || self.modifiers.super_key()) =>
+            {
+                match event.logical_key.as_ref() {
+                    Logical::Character("n") => return Ok(PaneAction::Open),
+                    Logical::Character("w") if self.options.closable => {
+                        return Ok(PaneAction::Close)
+                    }
+                    Logical::Character("m") => {
+                        window_command(&self.view.window, &self.options, WindowCommand::Minimize)?;
+                        false
+                    }
+                    _ => self.key(event),
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let logical = position.to_logical::<f32>(scale);
+                let p = (logical.x, logical.y);
+                self.pointer = Some(p);
+                self.host.pointer_moved(p.0, p.1)
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.pointer = None;
+                self.host.pointer_left()
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
             } => {
                 match state {
+                    ElementState::Pressed if self.drag_chrome()? => return Ok(PaneAction::None),
                     ElementState::Pressed => self.host.pointer_down(),
                     ElementState::Released => self.host.pointer_up(),
                 }
@@ -103,7 +236,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::MouseWheel { delta, .. } => self.host.wheel(match delta {
                 MouseScrollDelta::LineDelta(_, lines) => lines * LINE_HEIGHT,
-                MouseScrollDelta::PixelDelta(pixels) => pixels.y as f32 / scale,
+                MouseScrollDelta::PixelDelta(pixels) => pixels.to_logical::<f32>(scale).y,
             }),
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers.state();
@@ -119,13 +252,40 @@ impl ApplicationHandler for App {
             WindowEvent::Ime(Ime::Disabled) => self.host.preedit(String::new(), None),
             _ => false,
         };
-        if repaint {
+        if repaint || dpi_changed {
             self.sync();
         }
+        Ok(PaneAction::None)
     }
-}
 
-impl App {
+    // A thin resize border and a draggable top margin for undecorated windows.
+    fn drag_chrome(&self) -> Result<bool, Box<dyn Error>> {
+        if self.options.decorations {
+            return Ok(false);
+        }
+        let Some((x, y)) = self.pointer else {
+            return Ok(false);
+        };
+        let (w, h) = self.view.logical_size();
+        let edge = match (x < 6.0, x >= w - 6.0, y < 6.0, y >= h - 6.0) {
+            (true, _, true, _) => Some(ResizeDirection::NorthWest),
+            (_, true, true, _) => Some(ResizeDirection::NorthEast),
+            (true, _, _, true) => Some(ResizeDirection::SouthWest),
+            (_, true, _, true) => Some(ResizeDirection::SouthEast),
+            (true, _, _, _) => Some(ResizeDirection::West),
+            (_, true, _, _) => Some(ResizeDirection::East),
+            (_, _, true, _) => Some(ResizeDirection::North),
+            (_, _, _, true) => Some(ResizeDirection::South),
+            _ => None,
+        };
+        let command = match edge {
+            Some(edge) if self.options.resizable => WindowCommand::Resize(edge),
+            _ if y < 24.0 => WindowCommand::Drag,
+            _ => return Ok(false),
+        };
+        Ok(window_command(&self.view.window, &self.options, command)? == CommandResult::Applied)
+    }
+
     fn key(&mut self, event: &KeyEvent) -> bool {
         let shortcut = self.modifiers.super_key() || self.modifiers.control_key();
         let editing = self.host.editing();
@@ -161,10 +321,7 @@ impl App {
 
     /// Repaint and bring the cursor icon and IME state in line with the host.
     fn sync(&mut self) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        let window = &view.window;
+        let window = &self.view.window;
         window.request_redraw();
         let cursor = self.host.cursor();
         if cursor != self.cursor {
@@ -186,146 +343,5 @@ impl App {
                 LogicalSize::new(caret.w.max(1.0), caret.h),
             );
         }
-    }
-}
-
-/// The window and its GPU surface. Fields drop in order, so the surface goes
-/// before the window it presents to.
-struct View {
-    renderer: Renderer,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    /// A non-sRGB view of the swapchain, so blending matches browsers.
-    format: wgpu::TextureFormat,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    instance: wgpu::Instance,
-    window: Arc<Window>,
-}
-
-impl View {
-    fn new(
-        event_loop: &ActiveEventLoop,
-        attributes: winit::window::WindowAttributes,
-    ) -> Result<Self, Box<dyn Error>> {
-        let window = Arc::new(event_loop.create_window(attributes)?);
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(
-            Box::new(event_loop.owned_display_handle()),
-        ));
-        let surface = instance.create_surface(window.clone())?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
-        let caps = surface.get_capabilities(&adapter);
-        let swapchain = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|format| !format.is_srgb())
-            .or_else(|| caps.formats.first().copied())
-            .ok_or("the window surface supports no formats")?;
-        let format = swapchain.remove_srgb_suffix();
-        let size = window.inner_size();
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: swapchain,
-            color_space: wgpu::SurfaceColorSpace::Auto,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
-            desired_maximum_frame_latency: 2,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
-            view_formats: if format == swapchain {
-                Vec::new()
-            } else {
-                vec![format]
-            },
-        };
-        surface.configure(&device, &config);
-        let renderer = Renderer::new(&device, &queue, format);
-        Ok(Self {
-            renderer,
-            surface,
-            config,
-            format,
-            device,
-            queue,
-            instance,
-            window,
-        })
-    }
-
-    fn logical_size(&self) -> (f32, f32) {
-        let scale = self.window.scale_factor() as f32;
-        (
-            self.config.width as f32 / scale,
-            self.config.height as f32 / scale,
-        )
-    }
-
-    fn resize(&mut self, size: PhysicalSize<u32>) {
-        if size.width == 0 || size.height == 0 {
-            return;
-        }
-        self.config.width = size.width;
-        self.config.height = size.height;
-        self.surface.configure(&self.device, &self.config);
-    }
-
-    fn draw(&mut self, host: &mut Host) -> Result<(), Box<dyn Error>> {
-        let (frame, suboptimal) = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame) => (frame, false),
-            // Present this frame, then reconfigure for the next one.
-            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => (frame, true),
-            // `WindowEvent::Occluded(false)` asks again once the window shows.
-            wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Timeout => {
-                self.window.request_redraw();
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Outdated => {
-                self.surface.configure(&self.device, &self.config);
-                self.window.request_redraw();
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface = self.instance.create_surface(self.window.clone())?;
-                self.surface.configure(&self.device, &self.config);
-                self.window.request_redraw();
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err("the window surface failed validation".into());
-            }
-        };
-        let target = frame.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(self.format),
-            ..Default::default()
-        });
-        let (fonts, scene) = host.frame();
-        self.renderer.render(
-            &self.device,
-            &self.queue,
-            fonts,
-            scene,
-            &target,
-            (self.config.width, self.config.height),
-            self.window.scale_factor() as f32,
-        )?;
-        self.window.pre_present_notify();
-        self.queue.present(frame);
-        if suboptimal {
-            self.surface.configure(&self.device, &self.config);
-        }
-        Ok(())
     }
 }

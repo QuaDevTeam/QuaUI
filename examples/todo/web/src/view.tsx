@@ -5,10 +5,10 @@ import { admits, allDone, filters, MAX_TITLE, remaining, type Todo, type Todos }
 /** The stage shared with the Rust version and the parity fixture, in logical pixels. */
 export const WIDTH = 480
 export const HEIGHT = 640
-export const MIN_WIDTH = 360
-export const MIN_HEIGHT = 480
+export const MIN_WIDTH = 240
+export const MIN_HEIGHT = 256
 
-const PAD = 24, GAP = 16, HEADER = 40, ENTRY = 44, FILTERS = 36, FOOTER = 36, PROGRESS = 6
+const HEADER = 40, ENTRY = 44, FILTERS = 36, FOOTER = 36, PROGRESS = 6
 const ROW = 52, ROW_GAP = 6, ITEM_INSET = 8
 
 const PAPER = '#f6f1ec', CARD = '#ffffff', ROW_BG = '#faf6f8', INK = '#3b2a33', MUTED = '#8a7480'
@@ -33,15 +33,21 @@ const dimmed = (disabled: boolean) => disabled ? { opacity: 0.45 } : {}
 export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT) {
   const width = Math.max(stageWidth, MIN_WIDTH)
   const height = Math.max(stageHeight, MIN_HEIGHT)
-  const content = width - 2 * PAD
-  const list = height - 2 * PAD - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5 * GAP
+  const padding = width < 360 || height < 480 ? 12 : 24
+  const gap = height < 480 ? 8 : 16
+  const content = width - 2 * padding
+  const filterWidth = Math.min(84, Math.floor((content - 16) / 3))
+  const addWidth = width < 360 ? 64 : 96
+  const fieldWidth = content - addWidth - 8
+  const clearWidth = width < 360 ? 128 : 150
+  const list = height - 2 * padding - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5 * gap
   const emptyDraft = !todos.draft.trim()
   const left = remaining(todos)
   const done = todos.items.length - left
   const visible = todos.items.filter(todo => admits(todos.filter, todo))
   const inner = content - 2
 
-  return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding: PAD, gap: GAP, backgroundColor: PAPER }}>
+  return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding, gap, backgroundColor: PAPER }}>
     <Row id="header" style={{ width: content, height: HEADER, justifyContent: 'space-between', alignItems: 'center' }}>
       <Text id="title" style={{ ...typeFace, width: content - 128, height: HEADER, fontSize: 28, fontWeight: 700, lineHeight: HEADER, color: INK }}>Todos</Text>
       <Button id="toggle-all" onClick="toggle-all" disabled={!todos.items.length}
@@ -51,15 +57,15 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
     </Row>
 
     <Row id="entry" style={{ width: content, height: ENTRY, gap: 8 }}>
-      <TextField id="draft" value={todos.draft} placeholder="What needs to be done?" maxLength={MAX_TITLE}
+      <TextField id="draft" value={todos.draft} placeholder={fieldWidth < 214 ? 'New task' : 'What needs to be done?'} maxLength={MAX_TITLE}
         onChange="draft" onSubmit="add" style={{
-          ...typeFace, width: content - 104, height: ENTRY, boxSizing: 'border-box', padding: '0 14px',
+          ...typeFace, width: fieldWidth, height: ENTRY, boxSizing: 'border-box', padding: '0 14px',
           borderWidth: 1, borderStyle: 'solid', borderColor: LINE, borderRadius: 10,
           backgroundColor: CARD, fontSize: 16, color: INK,
           ':focus': { borderColor: ACCENT },
         }} />
       <Button id="add" onClick="add" disabled={emptyDraft} style={{
-        ...typeFace, width: 96, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
+        ...typeFace, width: addWidth, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
         fontSize: 16, fontWeight: 600, textAlign: 'center',
         ':hover': { backgroundColor: ACCENT_HOVER },
         ':active': { backgroundColor: ACCENT_ACTIVE },
@@ -72,7 +78,7 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
       {filters.map(([key, label]) => {
         const selected = key === todos.filter
         return <Button id={`filter-${key}`} onClick={action('filter', { filter: key })} ariaPressed={selected} style={{
-          ...chip, width: 84,
+          ...chip, width: filterWidth,
           ...(selected
             ? { backgroundColor: INK, color: '#ffffff', ':hover': { backgroundColor: INK }, ':focus-visible': { backgroundColor: ACCENT_FOCUS } }
             : { color: MUTED }),
@@ -90,15 +96,15 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
             width: inner - 2 * ITEM_INSET, height: visible.length * ROW + (visible.length - 1) * ROW_GAP + ITEM_INSET,
           }}>{visible.map(todo => item(todo, inner - 2 * ITEM_INSET))}</Column>
         : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
-            {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : 'Nothing to do yet. Add a task above.'}
+            {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : content < 264 ? 'Nothing to do yet.' : 'Nothing to do yet. Add a task above.'}
           </Text>}
     </Scroll>
 
     <Row id="footer" style={{ width: content, height: FOOTER, justifyContent: 'space-between', alignItems: 'center' }}>
-      <Text id="remaining" style={{ ...typeFace, width: content - 150, height: FOOTER, fontSize: 14, lineHeight: FOOTER, color: MUTED }}>
+      <Text id="remaining" style={{ ...typeFace, width: content - clearWidth, height: FOOTER, fontSize: 14, lineHeight: FOOTER, color: MUTED }}>
         {`${left} ${left === 1 ? 'item' : 'items'} left`}
       </Text>
-      <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: 150, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
+      <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
     </Row>
   </Column>
 }

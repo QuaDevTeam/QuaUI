@@ -11,8 +11,8 @@ use serde_json::Value;
 pub const WIDTH: f32 = 480.0;
 pub const HEIGHT: f32 = 640.0;
 /// The window never lays out narrower or shorter than this.
-pub const MIN_WIDTH: f32 = 360.0;
-pub const MIN_HEIGHT: f32 = 480.0;
+pub const MIN_WIDTH: f32 = 240.0;
+pub const MIN_HEIGHT: f32 = 256.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
@@ -149,8 +149,19 @@ impl Todos {
     /// the TSX compiler resolve identical geometry.
     pub fn view(&self, width: f32, height: f32) -> Element {
         let (width, height) = (width.max(MIN_WIDTH), height.max(MIN_HEIGHT));
-        let content = width - 2.0 * PAD;
-        let list = height - 2.0 * PAD - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5.0 * GAP;
+        let padding = if width < 360.0 || height < 480.0 {
+            12.0
+        } else {
+            24.0
+        };
+        let gap = if height < 480.0 { 8.0 } else { 16.0 };
+        let content = width - 2.0 * padding;
+        let filter_width = ((content - 16.0) / 3.0).floor().min(84.0);
+        let add_width = if width < 360.0 { 64.0 } else { 96.0 };
+        let field_width = content - add_width - 8.0;
+        let clear_width = if width < 360.0 { 128.0 } else { 150.0 };
+        let list =
+            height - 2.0 * padding - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5.0 * gap;
         let empty_draft = self.draft.trim().is_empty();
         let done = self.items.len() - self.remaining();
         let toggle_all = if self.all_done() {
@@ -192,7 +203,7 @@ impl Todos {
             .child(
                 text_field(self.draft.as_str())
                     .id("draft")
-                    .size(content - 104.0, ENTRY)
+                    .size(field_width, ENTRY)
                     .border_box()
                     .px(14)
                     .border(1)
@@ -203,7 +214,11 @@ impl Todos {
                     .text_base()
                     .text_color(rgb(INK))
                     .focus(|s| s.border_color(rgb(ACCENT)))
-                    .placeholder("What needs to be done?")
+                    .placeholder(if field_width < 214.0 {
+                        "New task"
+                    } else {
+                        "What needs to be done?"
+                    })
                     .max_length(MAX_TITLE)
                     .on_change("draft")
                     .on_submit("add"),
@@ -211,7 +226,7 @@ impl Todos {
             .child(
                 button("Add")
                     .id("add")
-                    .size(96, ENTRY)
+                    .size(add_width, ENTRY)
                     .rounded(10)
                     .bg(rgb(ACCENT))
                     .text_color(white())
@@ -235,7 +250,7 @@ impl Todos {
                 let selected = filter == self.filter;
                 button(label)
                     .id(format!("filter-{}", filter.key()))
-                    .w(84)
+                    .w(filter_width)
                     .class(chip)
                     .when(selected, |e| {
                         e.bg(rgb(INK))
@@ -258,6 +273,7 @@ impl Todos {
             let message = match (self.filter, self.items.is_empty()) {
                 (Filter::Done, _) => "No completed tasks yet.",
                 (Filter::Active, false) => "All caught up.",
+                _ if content < 264.0 => "Nothing to do yet.",
                 _ => "Nothing to do yet. Add a task above.",
             };
             text(message)
@@ -320,7 +336,7 @@ impl Todos {
                     if remaining == 1 { "item" } else { "items" }
                 ))
                 .id("remaining")
-                .size(content - 150.0, FOOTER)
+                .size(content - clear_width, FOOTER)
                 .class(type_face)
                 .text_sm()
                 .line_height(FOOTER)
@@ -329,7 +345,7 @@ impl Todos {
             .child(
                 button("Clear completed")
                     .id("clear-done")
-                    .w(150)
+                    .w(clear_width)
                     .class(chip)
                     .text_color(rgb(ACCENT))
                     .disabled(done == 0)
@@ -341,8 +357,8 @@ impl Todos {
             .id("todo-app")
             .size(width, height)
             .border_box()
-            .p(PAD)
-            .gap(GAP)
+            .p(padding)
+            .gap(gap)
             .bg(rgb(PAPER))
             .children([header, entry, filters, completion, items, footer])
     }
@@ -421,8 +437,6 @@ fn chip(e: Element) -> Element {
         .focus_visible(|s| s.bg(rgb(CHIP_HOVER)))
 }
 
-const PAD: f32 = 24.0;
-const GAP: f32 = 16.0;
 const HEADER: f32 = 40.0;
 const ENTRY: f32 = 44.0;
 const FILTERS: f32 = 36.0;
@@ -432,7 +446,7 @@ const ROW: f32 = 52.0;
 const ROW_GAP: f32 = 6.0;
 const ITEM_INSET: f32 = 8.0;
 
-const PAPER: u32 = 0xf6f1ec;
+pub const PAPER: u32 = 0xf6f1ec;
 const CARD: u32 = 0xffffff;
 const ROW_BG: u32 = 0xfaf6f8;
 const INK: u32 = 0x3b2a33;

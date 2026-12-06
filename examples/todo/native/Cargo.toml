@@ -9,12 +9,12 @@ publish = false
 [features]
 default = ["window"]
 # The desktop host. `cargo test --no-default-features` checks the app without GPU crates.
-window = ["dep:winit", "dep:wgpu", "dep:glyphon", "dep:pollster", "dep:bytemuck", "dep:png"]
+window = ["dep:quaui-desktop", "dep:wgpu", "dep:glyphon", "dep:pollster", "dep:bytemuck", "dep:png"]
 
 [dependencies]
 quaui = { path = "../../../native" }
 serde_json = "1"
-winit = { version = "0.30", optional = true }
+quaui-desktop = { path = "../../../desktop", features = ["gpu"], optional = true }
 wgpu = { version = "30", optional = true }
 glyphon = { version = "0.12", optional = true }
 pollster = { version = "0.4", optional = true }

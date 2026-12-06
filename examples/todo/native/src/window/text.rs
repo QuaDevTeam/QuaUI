@@ -32,11 +32,15 @@ pub struct Text {
 }
 
 impl Text {
-    pub fn new() -> Self {
-        Self {
-            fonts: FontSystem::new(),
-            families: HashMap::new(),
+    pub fn new() -> Result<Self, &'static str> {
+        let fonts = FontSystem::new();
+        if fonts.db().is_empty() {
+            return Err("the Todo host needs an installed font, for example DejaVu Sans");
         }
+        Ok(Self {
+            fonts,
+            families: HashMap::new(),
+        })
     }
 
     /// The font a node paints with. `line_height` overrides the style's when a

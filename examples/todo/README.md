@@ -27,7 +27,25 @@ cargo run --release --manifest-path examples/todo/native/Cargo.toml
 
 The Rust app compiles a new `Surface` after each intent and the window host paints it with wgpu and glyphon. As the DOM does for the TSX version, the host owns focus, hover and pressed states, text editing with IME, the caret and scroll positions. It paints checkbox, radio and progress marks from `quaui::paint::indicator`, forwards label clicks, moves radio groups with arrow keys and cycles focus with Tab.
 
-`QUAUI_TODO_SCREENSHOT=out.png` renders a demo frame at 2x without opening a window; add `QUAUI_TODO_SCREENSHOT_FOCUS=<node id>` to show keyboard focus.
+Pass these options after Cargo's `--` separator.
+
+| Option | Result |
+| --- | --- |
+| `--multi-window` | Open the main window and a transparent, rounded palette. Adding, toggling and filtering tasks in either window updates its peers. |
+| `--floating` | Open the palette on its own. Drag the top margin to move it. |
+| `--windows windows.json` | Open an array of window configurations. Set `mode: "fullscreen"` on a game window for borderless fullscreen. Each entry has its own presentation and input state. See the [configuration example](../../docs/content/docs/en/hosts.md). |
+| `--floating --headless palette.png` | Render the demo at 2× including alpha and rounded corners. This works without a display server. |
+| `--headless todo.png --scale 1.25` | Render a 480 × 640 logical stage to a 600 × 800 PNG. A window uses the density of its current display. |
+
+Use Ctrl+N or Cmd+N to open another window, Ctrl+W or Cmd+W to close the active window, and Ctrl+M or Cmd+M to minimize when enabled. Closing the final window ends the app. Frameless resizable windows can be resized from the outer six logical pixels. A Wayland compositor chooses window placement and stacking.
+
+`QUAUI_TODO_SCREENSHOT=out.png` also selects offscreen output. Set `QUAUI_TODO_SCREENSHOT_FOCUS=<node id>` to show keyboard focus. The native example shapes text using installed fonts.
+
+The layout fits a 240 × 256 logical stage and uses tighter spacing on short or narrow windows. The browser observes the mounted card, so resizing just its container updates the view. On a machine with a GPU adapter and fonts, the following regression checks border coverage, glyph sharpness, fractional scaling and a resize round trip using GPU pixels.
+
+```sh
+cargo test --locked --manifest-path examples/todo/native/Cargo.toml --bin quaui-todo redraw_at_display_density_after_resize -- --ignored
+```
 
 The host is an example, not a general renderer. It has no clipboard, selection, undo, shadows, gradients, images, multi-line text editing or horizontal scrolling.
 
