@@ -1,0 +1,35 @@
+[package]
+name = "quaui-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Desktop windows and optional wgpu presentation for QuaUI hosts"
+
+[features]
+gpu = ["dep:wgpu", "dep:bytemuck", "dep:windows-sys", "dep:quaui-display"]
+
+[dependencies]
+quaui = { path = "../native" }
+quaui-display = { path = "../display", optional = true }
+winit = "0.30"
+wgpu = { version = "30", optional = true }
+bytemuck = { version = "1", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+# Winit creates the macOS event loop on the main thread.
+[[test]]
+name = "native_windows"
+harness = false
+
+[dev-dependencies]
+pollster = "0.4"
+
+[[test]]
+name = "fullscreen"
+required-features = ["gpu"]
+harness = false
