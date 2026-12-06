@@ -99,6 +99,8 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
   /** Mount or update an embedded presenter or external visual target inside `<Embed />`. */
   presentEmbed?: (embed: NonNullable<Node['embed']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
+  /** Persistent per target. Commit an empty tree on removal, dispose on host teardown. */
+  lifecycle?: import('../compiler/shared/lifecycle.js').SurfaceLifecycle
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
   onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style, placement: { z: number, lifted: boolean, logicalOrigin: Point }) => void
@@ -153,6 +155,7 @@ export function sceneMediaBox(node: Node, resource: ImageSize, background = fals
 export async function renderSceneSurface<Handle, Image extends ImageSize>(
   root: Node, parent: Handle, options: SceneSurfaceOptions<Handle, Image>, origin: Point = { x: 0, y: 0 },
 ): Promise<void> {
+  const commit = options.lifecycle?.begin()
   const { nodes } = options
   const ranks = nativeUiPaintOrder(root)
   type Level = { handle: Handle, screen: Point, rank: number, imageArea?: ImageArea }
@@ -252,4 +255,5 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
   const imageArea = options.viewport && clipImageArea(options.viewport, origin.x, origin.y, LAZY_IMAGE_MARGIN)
   const stage = { handle: parent, screen: origin, rank: 0, imageArea }
   await visit(root, stage, stage, { x: 0, y: 0 }, [])
+  commit?.(root)
 }

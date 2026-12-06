@@ -116,6 +116,10 @@ export interface QuiBaseProps {
   scrollY?: number
   /** A key pressed while this node or a descendant has focus; metadata has `key`, `code` and modifiers. */
   onKeyDown?: ActionBinding
+  /** Logical component lifecycle, delivered by the host after a surface commit. */
+  onMount?: ActionBinding
+  onUpdate?: ActionBinding
+  onUnmount?: ActionBinding
   /** Pointer input over this node; metadata has `x`, `y` (relative to the node) and `button`. */
   onPointerDown?: ActionBinding
   onPointerUp?: ActionBinding

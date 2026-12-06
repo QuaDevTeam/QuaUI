@@ -27,6 +27,9 @@ fn editor() -> Element {
             button("Locked")
                 .id("locked")
                 .disabled(true)
+                .on_mount("setup")
+                .on_update("changed")
+                .on_unmount("cleanup")
                 .on_pointer_down("ignored"),
         )
 }
@@ -84,4 +87,63 @@ fn bind_callbacks_and_read_event_data() {
     drop(actions);
     assert_eq!(keys, [("s".to_string(), true)]);
     assert_eq!(points, [(12.5, 4.0)]);
+}
+
+#[test]
+fn lifecycle_follows_committed_trees_and_tears_down_children_first() {
+    fn view(child: Element) -> Surface {
+        column()
+            .id("root")
+            .on_mount("root")
+            .on_update("root")
+            .on_unmount("root")
+            .child(child)
+            .compile()
+            .unwrap()
+    }
+    fn hooks(node: Element) -> Element {
+        node.id("item")
+            .on_mount("item")
+            .on_update("item")
+            .on_unmount(action("item").param("old", true))
+    }
+    fn phases(next: &Surface, old: &Surface) -> Vec<(String, String)> {
+        next.lifecycle_intents(old)
+            .into_iter()
+            .map(|intent| {
+                (
+                    intent.metadata["nodeId"].as_str().unwrap().to_owned(),
+                    intent.metadata["phase"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+    let empty = Surface::default();
+    let first = view(hooks(text("One")));
+    let edited = view(hooks(text("Two")));
+    let replaced = view(hooks(button("Two")));
+    let expected = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        phases(&first, &empty),
+        expected(&[("root", "mount"), ("item", "mount")])
+    );
+    assert!(phases(&first.clone(), &first).is_empty());
+    assert_eq!(
+        phases(&edited, &first),
+        expected(&[("root", "update"), ("item", "update")])
+    );
+    assert_eq!(
+        phases(&replaced, &edited),
+        expected(&[("item", "unmount"), ("root", "update"), ("item", "mount")])
+    );
+    assert_eq!(
+        phases(&empty, &replaced),
+        expected(&[("item", "unmount"), ("root", "unmount")])
+    );
+    assert_eq!(empty.lifecycle_intents(&replaced)[0].metadata["old"], true);
 }

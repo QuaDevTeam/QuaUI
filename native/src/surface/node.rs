@@ -255,6 +255,8 @@ pub struct UiSurfaceNodeProjection {
     pub video: Option<UiSurfaceMedia>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<UiIntentProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Box<crate::lifecycle::LifecycleBindings>>,
     /// Keyboard, pointer and scroll intents beyond activation.
     #[serde(
         default,
@@ -319,6 +321,7 @@ impl UiSurfaceNodeProjection {
             video: None,
             audio: None,
             intent: None,
+            lifecycle: None,
             events: Default::default(),
             label_for: None,
             control: None,

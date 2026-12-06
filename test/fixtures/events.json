@@ -96,7 +96,21 @@
           "height": 28.796875
         },
         "visible": true,
-        "text": "Locked"
+        "text": "Locked",
+        "lifecycle": {
+          "mount": {
+            "event": "ui/intent",
+            "action": "setup"
+          },
+          "update": {
+            "event": "ui/intent",
+            "action": "changed"
+          },
+          "unmount": {
+            "event": "ui/intent",
+            "action": "cleanup"
+          }
+        }
       }
     ]
   }

@@ -222,6 +222,7 @@ export interface NativeUiSurfaceNodeProjection {
   /** Loading policy for the foreground image. Omission means eager. */
   imageLoading?: ImageLoading
   intent?: NativeUiSurfaceIntentProjection
+  lifecycle?: import('../shared/lifecycle.js').LifecycleBindings
   /** Keyboard, pointer and scroll intents beyond activation. */
   events?: NativeUiSurfaceEventsProjection
   kind: NativeUiSurfaceNodeKind

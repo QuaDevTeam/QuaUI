@@ -5,7 +5,8 @@ import type {
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
-import { applyQuiStyle } from './style.js'
+import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
+import { applyQuiStyle, createBoxPainter } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
 
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
@@ -24,6 +25,17 @@ function indicatorImage(mark: NativeUiSurfaceIndicator, origin: { x: number, y: 
 function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
   if (!element || element.style[`border${side}Style`] === 'none') return 0
   return Number.parseFloat(element.style[`border${side}Width`]) || 0
+}
+
+function placeElement(parent: HTMLElement, child: HTMLElement, before: Element | null) {
+  if (child.parentNode && child.isConnected === parent.isConnected && typeof parent.moveBefore === 'function') {
+    parent.moveBefore(child, before)
+    return
+  }
+  const focused = parent.ownerDocument.activeElement as HTMLElement | null
+  parent.insertBefore(child, before)
+  if (focused && child.contains(focused) && focused !== parent.ownerDocument.activeElement)
+    focused.focus({ preventScroll: true })
 }
 
 export type DomEmbedTarget = HTMLElement | SVGElement
@@ -73,6 +85,7 @@ export interface DomSurfaceOptions {
 export function createDomSurface(options: DomSurfaceOptions) {
   type Entry = ReturnType<typeof createEntry>
   const entries = new Map<string, Entry>()
+  const boxes = createBoxPainter(options.container.ownerDocument)
   let imageObserver: IntersectionObserver | undefined
   const embedBindings = new Map<string, DomEmbedBinding>(Object.entries(options.embeds ?? {}))
   let disposed = false
@@ -80,8 +93,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   let lastRoot: Node | undefined
   // Radio names are scoped to this surface so separate mounts never share a group.
   const radioScope = `qui-${Math.random().toString(36).slice(2)}`
-  const dispatch = (intent: Intent | undefined) => {
-    if (!intent || disposed) return
+  const deliver = (intent: Intent) => {
     const { actions } = options
     if (intent.event === 'ui/intent' && intent.action && actions && Object.hasOwn(actions, intent.action)) {
       const handler = actions[intent.action]
@@ -92,6 +104,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     options.onIntent?.(intent)
   }
+  const lifecycle = new SurfaceLifecycle(deliver)
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
      node.control?.kind === 'select' ? 'select' : node.control?.kind === 'textField' && node.control.multiline ? 'textarea'
        : ['range', 'textField', 'checkbox', 'radio'].includes(node.control?.kind ?? '') ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
@@ -110,11 +123,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
     element.dataset.quiId = node.id
     element.dataset.quaInputIgnore = ''
     const entry = {
+      id: node.id, kind: node.kind, controlKind: node.control?.kind, tag,
       element,
       node,
       paintBounds: node.bounds,
       parentX: 0,
       parentY: 0,
+      isRoot: false,
       hover: false,
       pressed: false,
       focused: false,
@@ -126,6 +141,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       requestedScrollY: undefined as number | undefined,
       provenance: undefined as Node['provenance'],
       embedMount: undefined as { binding: DomEmbedBinding, key: string, host: HTMLElement, element?: DomEmbedTarget, handle?: DomEmbedHandle } | undefined,
+    }
+    const dispatch = (intent: Intent | undefined) => {
+      if (intent && !disposed && entries.get(entry.id) === entry) deliver(intent)
     }
     const paint = () => paintEntry(entry)
     bindSurfaceEvents(element, entry, dispatch)
@@ -227,30 +245,29 @@ export function createDomSurface(options: DomSurfaceOptions) {
     // An interaction state may show its own background asset.
     bindAsset(entry, 'background', variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
     const style = { ...node.style, ...variant?.style }
-    element.style.cssText = 'all:initial;box-sizing:border-box;position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0 solid transparent;outline:none;font-family:"Noto Sans";font-size:24px;color:#fff;pointer-events:none;'
-    Object.assign(element.style, {
-      left: `${bounds.x - entry.parentX - borderInset(element.parentElement, 'Left')}px`,
-      top: `${bounds.y - entry.parentY - borderInset(element.parentElement, 'Top')}px`,
-      width: `${bounds.width}px`,
-      height: `${bounds.height}px`,
+    const opacity = (node.opacity ?? 1) * (style.opacity ?? 1)
+    const properties: Partial<CSSStyleDeclaration> = {
       display: entry.effectiveVisible ? 'block' : 'none',
       zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
-      isolation: node.stackingContext || node.kind === 'Layer' || node === lastRoot ? 'isolate' : 'auto',
+      isolation: node.stackingContext || node.kind === 'Layer' || entry.isRoot ? 'isolate' : 'auto',
       overflow: node.kind === 'Scroll' ? 'auto' : node.clipChildren ? 'hidden' : 'visible',
-      opacity: String((node.opacity ?? 1) * (style.opacity ?? 1)),
-    })
-    applyQuiStyle(element.style, { ...style, opacity: (node.opacity ?? 1) * (style.opacity ?? 1) })
-    if (element.tagName === 'BUTTON') {
-      Object.assign(element.style, { cursor: node.intent ? 'pointer' : 'default', pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
-      ;
-      (element as HTMLButtonElement).disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
-      ;
-      (element as HTMLButtonElement).type = 'button'
     }
+    applyQuiStyle(properties, { ...style, opacity })
+    const button = element.tagName === 'BUTTON' ? element as HTMLButtonElement : undefined
+    if (button)
+      Object.assign(properties, { cursor: node.intent ? 'pointer' : 'default', pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
     if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel')
-      element.style.pointerEvents = 'auto'
+      properties.pointerEvents = 'auto'
     if (node.intent || node.control)
-      element.style.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
+      properties.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
+    properties.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale', 'rotate'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
+    const left = bounds.x - entry.parentX - borderInset(element.parentElement, 'Left')
+    const top = bounds.y - entry.parentY - borderInset(element.parentElement, 'Top')
+    boxes.paint(element, properties, left, top, bounds.width, bounds.height)
+    if (button) {
+      button.disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
+      button.type = 'button'
+    }
     if (node.kind === 'Scroll')
       element.tabIndex = 0
     exposeSurfaceEvents(element, node)
@@ -392,7 +409,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
         entry.playing = play
       }
     }
-    element.style.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale', 'rotate'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
     if (entry.embedMount) {
@@ -400,12 +416,17 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (entry.embedMount.element)
         applyEmbedElementFit(entry.embedMount.element, style)
     }
-    for (const childElement of element.children) {
-      const child = entries.get((childElement as HTMLElement).dataset.quiId || '')
+    if (!element.firstElementChild) return
+    const insetLeft = borderInset(element, 'Left')
+    const insetTop = borderInset(element, 'Top')
+    for (let childElement: Element | null = element.firstElementChild; childElement; childElement = childElement.nextElementSibling) {
+      const child = entries.get(childElement.getAttribute('data-qui-id') || '')
       if (!child)
         continue
-      child.element.style.left = `${child.paintBounds.x - child.parentX - borderInset(element, 'Left')}px`
-      child.element.style.top = `${child.paintBounds.y - child.parentY - borderInset(element, 'Top')}px`
+      const left = `${child.paintBounds.x - child.parentX - insetLeft}px`
+      const top = `${child.paintBounds.y - child.parentY - insetTop}px`
+      if (child.element.style.left !== left) child.element.style.left = left
+      if (child.element.style.top !== top) child.element.style.top = top
     }
   }
   interface AssetSlot { key: string, url?: string, lease?: { dispose: () => void }, resume?: () => void }
@@ -481,8 +502,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function syncEmbed(entry: Entry, provenance: Node['provenance']) {
     const { element, node } = entry
     if (node.kind !== 'Embed') {
-      delete element.dataset.quiEmbedType
-      delete element.dataset.quiEmbedSrc
+      element.removeAttribute('data-qui-embed-type')
+      element.removeAttribute('data-qui-embed-src')
       disposeEmbedMount(entry)
       return
     }
@@ -575,7 +596,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
 
   function bindAsset(entry: Entry, name: 'source' | 'background', asset: Node['image'], provenance: Node['provenance'], lazy = false) {
-    const key = JSON.stringify([asset, provenance, revision])
+    const key = asset ? JSON.stringify([asset, provenance, revision]) : ''
     const previous = entry[name]
     if (key === previous.key) {
       if (!lazy) previous.resume?.()
@@ -591,7 +612,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       slot.url = asset.assetName
       return
     }
-    const isCurrent = () => !disposed && entry[name] === slot && entries.get(entry.node.id) === entry
+    const isCurrent = () => !disposed && entry[name] === slot && entries.get(entry.id) === entry
     const start = () => {
       const lease = acquire(asset, provenance, revision, (url, error) => {
         if (!isCurrent()) return
@@ -613,24 +634,36 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     else start()
   }
-  function removeEntry(entry: Entry) {
-    entries.delete(entry.node.id)
+  function release(run: () => void, errors: unknown[]) {
+    try { run() }
+    catch (error) { errors.push(error) }
+  }
+  function reportCleanup(errors: unknown[]) {
+    if (options.onError) errors.forEach(error => options.onError!(error))
+    else if (errors.length === 1) throw errors[0]
+    else if (errors.length) throw new AggregateError(errors, 'surface cleanup failed')
+  }
+  function removeEntry(entry: Entry, sharedErrors?: unknown[]) {
+    const errors = sharedErrors ?? []
+    entries.delete(entry.id)
     if (entry.source.resume) imageObserver?.unobserve(entry.element)
-    disposeEmbedMount(entry)
+    if (entry.embedMount) release(() => disposeEmbedMount(entry), errors)
     if (entry.element.tagName === 'AUDIO' || entry.element.tagName === 'VIDEO') {
       const media = entry.element as HTMLMediaElement
-      media.pause()
-      media.removeAttribute('src')
-      media.load()
+      release(() => {
+        media.pause()
+        media.removeAttribute('src')
+        media.load()
+      }, errors)
     }
-    entry.source.lease?.dispose()
-    entry.background.lease?.dispose()
+    if (entry.source.lease) release(() => entry.source.lease!.dispose(), errors)
+    if (entry.background.lease) release(() => entry.background.lease!.dispose(), errors)
     entry.element.remove()
+    if (!sharedErrors) reportCleanup(errors)
   }
   function update(root: Node | undefined) {
     if (disposed)
       return
-    lastRoot = root
     const seen = new Set<string>()
     const order = new Map<HTMLElement, HTMLElement[]>()
     const visit = (node: Node, parent: HTMLElement, parentX: number, parentY: number, inheritedProvenance?: Node['provenance'], parentVisible = true) => {
@@ -638,28 +671,33 @@ export function createDomSurface(options: DomSurfaceOptions) {
         throw new Error(`Duplicate QUI node id: ${node.id}`)
       seen.add(node.id)
       let entry = entries.get(node.id)
-      if (entry && (entry.node.kind !== node.kind || tagFor(entry.node) !== tagFor(node) || entry.node.control?.kind !== node.control?.kind)) {
+      if (entry && (entry.kind !== node.kind || entry.tag !== tagFor(node) || entry.controlKind !== node.control?.kind)) {
         removeEntry(entry)
         entry = undefined
       }
+      const reused = !!entry
       if (!entry) {
         entry = createEntry(node)
         entries.set(node.id, entry)
       }
       entry.effectiveVisible = parentVisible && node.visible
       entry.node = node
+      entry.isRoot = node === root
       entry.parentX = parentX
       entry.parentY = parentY
       const element = entry.element
-      element.removeAttribute('role')
-      element.removeAttribute('aria-level')
-      element.removeAttribute('aria-disabled')
-      element.removeAttribute('aria-label')
-      element.removeAttribute('tabindex')
+      if (reused) {
+        element.removeAttribute('role')
+        element.removeAttribute('aria-level')
+        element.removeAttribute('aria-disabled')
+        element.removeAttribute('aria-label')
+        element.removeAttribute('tabindex')
+      }
       if (element.parentElement !== parent)
-        parent.append(element)
+        placeElement(parent, element, null)
       // Preserve DOM identities and focus across projection updates.
-      element.dataset.quiKind = node.kind
+      if (element.getAttribute('data-qui-kind') !== node.kind)
+        element.dataset.quiKind = node.kind
       if (node.role === 'heading') {
         element.setAttribute('role', 'heading')
         element.setAttribute('aria-level', '2')
@@ -733,24 +771,23 @@ export function createDomSurface(options: DomSurfaceOptions) {
       for (let index = 0; index < children.length; index++) {
         const child = children[index]!
         const before = parent.children[index] || null
-        if (before !== child) {
-          // moveBefore preserves active focus/selection in current browsers.
-          if (typeof parent.moveBefore === 'function') {
-            parent.moveBefore(child, before)
-          }
-          else {
-            const focused = document.activeElement as HTMLElement | null
-            parent.insertBefore(child, before)
-            if (focused && child.contains(focused))
-              focused.focus({ preventScroll: true })
-          }
-        }
+        if (before !== child)
+          placeElement(parent, child, before)
       }
     }
+    const errors: unknown[] = []
     for (const [id, entry] of entries) {
       if (!seen.has(id)) {
-        removeEntry(entry)
+        removeEntry(entry, errors)
       }
+    }
+    lastRoot = root
+    if (errors.length) {
+      release(() => lifecycle.commit(root), errors)
+      reportCleanup(errors)
+    }
+    else {
+      lifecycle.commit(root)
     }
   }
   return {
@@ -765,6 +802,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       update(lastRoot)
     },
     setEmbed(key: string, binding: DomEmbedBinding | undefined) {
+      if (disposed) return
       if (binding === undefined)
         embedBindings.delete(key)
       else
@@ -778,13 +816,17 @@ export function createDomSurface(options: DomSurfaceOptions) {
         update(lastRoot)
     },
     dispose() {
+      if (disposed) return
       disposed = true
+      embedBindings.clear()
       lastRoot = undefined
       imageObserver?.disconnect()
-      for (const entry of entries.values()) {
-        removeEntry(entry)
-      }
+      boxes.dispose()
+      const errors: unknown[] = []
+      for (const entry of entries.values()) removeEntry(entry, errors)
       entries.clear()
+      release(() => lifecycle.dispose(), errors)
+      reportCleanup(errors)
     },
   }
 }

@@ -140,6 +140,12 @@ function collectNativeUiSurfaceNodeRequirements(
     if (node.intent.choiceId !== undefined)
       requirements.projectionFields.add('choiceId')
   }
+  if (node.lifecycle) {
+    requirements.projectionFields.add('lifecycle')
+    for (const intent of Object.values(node.lifecycle)) {
+      if (intent) requirements.intentEvents.add(intent.event)
+    }
+  }
   if (node.children?.length)
     requirements.projectionFields.add('children')
   if (node.stateStyles && Object.keys(node.stateStyles).length > 0) {

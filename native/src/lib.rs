@@ -36,6 +36,7 @@ pub mod prelude {
 }
 mod common;
 mod intent;
+pub mod lifecycle;
 pub mod paint;
 pub mod renderer;
 #[cfg(feature = "wgpu")]

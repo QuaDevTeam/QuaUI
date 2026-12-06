@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { checkLazyImages } from './chromium-lazy-images.mjs'
+import { checkComponentLifetime } from './chromium-lifecycle.mjs'
 
 const fixture = new URL('./fixtures/', import.meta.url)
 const root = JSON.parse(await readFile(new URL('authoring.json', fixture), 'utf8')).root
@@ -213,7 +214,42 @@ try {
     window.surface.dispose()
     return retained && video.paused && audio.paused && !video.hasAttribute('src') && !audio.hasAttribute('src')
   }, root), true)
+  const retained = await page.evaluate(async () => {
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const container = document.body.appendChild(document.createElement('section'))
+    const surface = createDomSurface({ container })
+    const child = { id: 'item', kind: 'Box', visible: true, bounds: { x: 24, y: 28, width: 40, height: 16 }, style: { color: 'red' } }
+    const root = { id: 'outer', kind: 'Panel', visible: true, bounds: { x: 10, y: 10, width: 120, height: 60 },
+      style: { borderStyle: 'solid', borderWidth: 2 }, children: [child] }
+    surface.update(root)
+    const outer = container.firstElementChild, item = outer.firstElementChild
+    const changes = new MutationObserver(() => {})
+    changes.observe(outer, { subtree: true, attributes: true, attributeFilter: ['style'] })
+    surface.update(structuredClone(root))
+    const unchangedWrites = changes.takeRecords().length
+    changes.disconnect()
+    surface.update(root)
+    child.bounds.x = 39
+    root.style.borderWidth = 5
+    delete child.style.color
+    surface.update(root)
+    const moved = [item.style.left, item.style.top, getComputedStyle(item).color]
+    item.style.width = '2px'
+    surface.update(root)
+    const restoredWidth = item.style.width
+    item.style.setProperty('--external', '1')
+    await Promise.resolve()
+    surface.update(root)
+    const result = { unchangedWrites, moved, restoredWidth, external: item.style.getPropertyValue('--external'),
+      isolation: outer.style.isolation, sameElement: item === outer.firstElementChild }
+    surface.dispose()
+    container.remove()
+    return result
+  })
+  assert.deepEqual(retained, { unchangedWrites: 0, moved: ['24px', '13px', 'rgb(255, 255, 255)'],
+    restoredWidth: '40px', external: '', isolation: 'isolate', sameElement: true })
   await checkLazyImages(page)
+  await checkComponentLifetime(page)
   console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()

@@ -18,7 +18,7 @@ export const tree = (
     <Scroll id="log" style={{ height: 60 }} onScroll="log-scrolled">
       <Text>Saved</Text>
     </Scroll>
-    <Button id="locked" disabled onPointerDown="ignored">Locked</Button>
+    <Button id="locked" disabled onMount="setup" onUpdate="changed" onUnmount="cleanup" onPointerDown="ignored">Locked</Button>
   </Column>
 )
 

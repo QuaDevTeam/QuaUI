@@ -257,6 +257,7 @@ function bindingNames<K extends string>(names: readonly K[]) {
 }
 
 const eventProps = bindingNames(nativeUiSurfaceEvents)
+const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
 
 function bindingsFromProps<K extends string>(props: Readonly<Record<string, unknown>>, names: readonly (readonly [K, string])[]) {
   let events: Partial<Record<K, NativeUiSurfaceIntentProjection>> | undefined
@@ -551,6 +552,7 @@ function surfaceNodeFromQuiNode(
     ? undefined
     : intentFromAction(props.onClick ?? props.onDismiss)
   const events = props.disabled === true || resolvedStyle.interactive === false ? undefined : bindingsFromProps(props, eventProps)
+  const lifecycle = bindingsFromProps(props, lifecycleProps)
   // Explicit id wins, then the JSX key, then a per-compile counter — two
   // idless same-kind siblings must never share a fallback id, because the
   // Rust facade rejects duplicate ids within a frame.
@@ -602,6 +604,7 @@ function surfaceNodeFromQuiNode(
     ...(audio ? { audio } : {}),
     ...(intent ? { intent } : {}),
     ...(events ? { events } : {}),
+    ...(lifecycle ? { lifecycle } : {}),
     ...(control ? { control } : {}),
     ...(embed ? { embed } : {}),
     ...(Object.keys(style).length ? { style } : {}),
