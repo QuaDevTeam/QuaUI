@@ -35,24 +35,27 @@ pub(crate) struct Preorder<'a> {
     pub nodes: Vec<&'a Node>,
     /// The number of entries in each node's subtree, including itself.
     pub size: Vec<u32>,
+    has_nonzero_z: bool,
 }
 
 impl<'a> Preorder<'a> {
     pub fn new(root: &'a Node) -> Self {
-        fn walk<'a>(node: &'a Node, nodes: &mut Vec<&'a Node>, size: &mut Vec<u32>) {
-            let index = nodes.len();
-            nodes.push(node);
-            size.push(0);
+        fn walk<'a>(node: &'a Node, tree: &mut Preorder<'a>) {
+            let index = tree.nodes.len();
+            tree.nodes.push(node);
+            tree.size.push(0);
+            tree.has_nonzero_z |= node.z_index != 0;
             for child in &node.children {
-                walk(child, nodes, size);
+                walk(child, tree);
             }
-            size[index] = (nodes.len() - index) as u32;
+            tree.size[index] = (tree.nodes.len() - index) as u32;
         }
         let mut tree = Self {
             nodes: Vec::new(),
             size: Vec::new(),
+            has_nonzero_z: false,
         };
-        walk(root, &mut tree.nodes, &mut tree.size);
+        walk(root, &mut tree);
         tree
     }
 
@@ -66,12 +69,33 @@ impl<'a> Preorder<'a> {
 
     /// Paint spans by preorder index. Hidden subtrees keep the default span.
     pub fn spans(&self) -> Vec<PaintSpan> {
+        // At stack level zero every context and neutral ancestor keeps its
+        // subtree in document order, including contexts created by opacity.
+        if !self.has_nonzero_z {
+            let mut spans = vec![PaintSpan::default(); self.nodes.len()];
+            self.document_spans(0, &mut spans, &mut 0);
+            return spans;
+        }
         let mut spans = vec![None; self.nodes.len()];
         let mut next = 0;
         self.context(0, &mut spans, &mut next);
         let mut spans: Vec<PaintSpan> = spans.into_iter().map(Option::unwrap_or_default).collect();
         self.finish(0, &mut spans);
         spans
+    }
+
+    fn document_spans(&self, index: usize, spans: &mut [PaintSpan], next: &mut usize) {
+        let start = *next;
+        *next += 1;
+        for child in self.children(index) {
+            if self.nodes[child].visible {
+                self.document_spans(child, spans, next);
+            }
+        }
+        spans[index] = PaintSpan {
+            start,
+            last: *next - 1,
+        };
     }
 
     fn record(&self, index: usize, spans: &mut [Option<PaintSpan>], next: &mut usize) {

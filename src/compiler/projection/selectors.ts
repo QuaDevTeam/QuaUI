@@ -66,6 +66,27 @@ interface MatchedRule {
   specificity: number
 }
 
+export interface ProjectionStylesheet {
+  tokens: ReadonlyMap<string, string>
+  selectors: (MatchedRule & { chain: SelectorChain })[]
+}
+
+/** Parse and order the selectors once per projection. Media queries still
+ * resolve against the current root's font size and viewport. */
+export function prepareStylesheet(documents: readonly NativeQssDocument[]): ProjectionStylesheet {
+  const selectors: ProjectionStylesheet['selectors'] = []
+  for (const [order, rule] of documents.flatMap(doc => doc.rules).entries()) {
+    if (rule.supports !== undefined && !matchesSupportsPrelude(rule.supports))
+      continue
+    for (const { text } of splitTopLevel(rule.selector, ',')) {
+      const chain = parseSelectorChain(text.trim())
+      if (chain)
+        selectors.push({ rule, chain, order, specificity: chain.specificity })
+    }
+  }
+  return { tokens: extractDocumentTokens(documents), selectors: selectors.sort(compareMatchedRules) }
+}
+
 const STATIC_PSEUDOS = new Set<StaticPseudoClass>([
   'checked', 'disabled', 'enabled', 'indeterminate', 'open', 'root', 'selected',
 ])
@@ -76,19 +97,26 @@ const INTERACTIVE_PSEUDOS = new Set<NativeQssInteractivePseudoState>([
 
 export function resolveStyleForNodeWithCascade(
   context: NativeQuiProjectionStyleContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   style?: unknown,
 ): { resolved: NativeQssResolvedNodeStyle, variables: Map<string, string>, effectiveFontSize: number } {
-  const docTokens = extractDocumentTokens(qssDocuments)
+  const docTokens = sheet.tokens
   const inheritedVars = context.variables
     ? (docTokens.size > 0 ? new Map([...docTokens, ...context.variables]) : context.variables)
     : docTokens
 
-  const activeRules = qssDocuments
-    .flatMap(document => document.rules)
-    .filter(rule => matchesAtRuleConditions(rule, context))
-
-  const baseMatched = matchingRules(context, activeRules)
+  const matches: Partial<Record<NativeQssInteractivePseudoState | 'base', MatchedRule[]>> = {}
+  for (const selector of sheet.selectors) {
+    const state = selector.chain.interactivePseudo
+    if ((state && context.disabled) || !matchesSelectorChain(context, selector.chain))
+      continue
+    const { media } = selector.rule
+    if (media !== undefined && !matchesMediaPrelude(media, context.viewport, context.rootFontSize))
+      continue
+    const group = matches[state ?? 'base'] ??= []
+    group.push(selector)
+  }
+  const baseMatched = matches.base ?? []
   const inline = style === undefined ? undefined : readInlineStyle(style)
   const baseDecls = baseMatched
     .flatMap(item => item.rule.declarations)
@@ -112,13 +140,13 @@ export function resolveStyleForNodeWithCascade(
     ?? DEFAULT_QSS_ROOT_FONT_SIZE
 
   for (const state of context.disabled ? [] : interactiveStates) {
-    const stateMatched = matchingRules(context, activeRules, state)
+    const stateMatched = matches[state]
     const overrides = inline?.states[state]
-    if (stateMatched.length === 0 && !overrides?.length)
+    if (!stateMatched && !overrides?.length)
       continue
     const inlineBase = inline ? inline.base.concat(context.checked ? inline.states.checked ?? [] : []) : []
-    const rawStateDecls = [...baseMatched, ...stateMatched]
-      .sort(compareMatchedRules)
+    const stateRules = stateMatched ? [...baseMatched, ...stateMatched].sort(compareMatchedRules) : baseMatched
+    const rawStateDecls = stateRules
       .flatMap(item => item.rule.declarations)
       .concat(inlineBase, overrides ?? [])
     const { declarations: subStateDecls } = resolveCustomProperties(rawStateDecls, inheritedVars)
@@ -137,18 +165,10 @@ export function resolveStyleForNodeWithCascade(
 
 export function resolveStyleForNode(
   context: NativeQuiProjectionStyleContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   style?: unknown,
 ): NativeQssResolvedNodeStyle {
-  return resolveStyleForNodeWithCascade(context, qssDocuments, style).resolved
-}
-
-function matchesAtRuleConditions(rule: NativeQssRule, context: NativeQuiProjectionStyleContext): boolean {
-  if (rule.supports !== undefined && !matchesSupportsPrelude(rule.supports))
-    return false
-  if (rule.media !== undefined && !matchesMediaPrelude(rule.media, context.viewport, context.rootFontSize))
-    return false
-  return true
+  return resolveStyleForNodeWithCascade(context, sheet, style).resolved
 }
 
 function unwrapBalancedParens(raw: string): string {
@@ -251,32 +271,8 @@ function matchesMediaClause(
   }
 }
 
-function matchingRules(
-  context: NativeQuiProjectionStyleContext,
-  rules: readonly NativeQssRule[],
-  interactivePseudo?: NativeQssInteractivePseudoState,
-): MatchedRule[] {
-  return rules
-    .flatMap((rule, order): MatchedRule[] => matchingSpecificities(context, rule, interactivePseudo)
-      .map(specificity => ({ rule, order, specificity })))
-    .sort(compareMatchedRules)
-}
-
 function compareMatchedRules(left: MatchedRule, right: MatchedRule): number {
   return left.specificity - right.specificity || left.order - right.order
-}
-
-function matchingSpecificities(
-  context: NativeQuiProjectionStyleContext,
-  rule: NativeQssRule,
-  interactivePseudo?: NativeQssInteractivePseudoState,
-): number[] {
-  return splitTopLevel(rule.selector, ',')
-    .map(item => parseSelectorChain(item.text.trim()))
-    .filter((chain): chain is SelectorChain => Boolean(chain))
-    .filter(chain => chain.interactivePseudo === interactivePseudo)
-    .filter(chain => matchesSelectorChain(context, chain))
-    .map(chain => chain.specificity)
 }
 
 function parseSelectorChain(selector: string): SelectorChain | undefined {

@@ -1,7 +1,7 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/types.js'
 
 /** Only resolved paint is translated here. Layout was already resolved in logical units. */
-export function applyQuiStyle(css: CSSStyleDeclaration, style: Style) {
+export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
   for (const key of ['backgroundColor', 'color', 'borderColor', 'borderStyle', 'fontStyle', 'textAlign', 'textDecoration', 'textOverflow', 'textTransform', 'whiteSpace'] as const) {
     if (style[key] !== undefined)
       css[key] = style[key]!
@@ -53,4 +53,50 @@ export function applyQuiStyle(css: CSSStyleDeclaration, style: Style) {
   css.objectFit = style.objectFit || 'fill'
   if (style.objectPosition)
     css.objectPosition = `${style.objectPosition.x * 100}% ${style.objectPosition.y * 100}%`
+}
+
+/** Preserve authored paint between updates and reset a changed box through the CSSOM. */
+export function createBoxPainter(document: Document) {
+  const reset = 'all:initial;box-sizing:border-box;position:absolute;display:block;margin:0;padding:0;min-width:0;min-height:0;border:0 solid transparent;outline:none;font-family:"Noto Sans";font-size:24px;color:#fff;pointer-events:none;'
+  const painted = new WeakMap<HTMLElement, { key?: string, left: number, top: number, width: number, height: number }>()
+  // Control paint, a parent border change, or a host can edit inline styles
+  // between updates. Track those edits without serializing the live CSSOM.
+  const invalidate = (records: MutationRecord[]) => {
+    for (const record of records) {
+      const box = painted.get(record.target as HTMLElement)
+      if (box) box.key = undefined
+    }
+  }
+  const Observer = document.defaultView?.MutationObserver
+  const observer = Observer && new Observer(invalidate)
+  return {
+    paint(element: HTMLElement, properties: Partial<CSSStyleDeclaration>, left: number, top: number, width: number, height: number) {
+      const key = JSON.stringify(properties)
+      const previous = painted.get(element)
+      if (previous && observer) invalidate(observer.takeRecords())
+      if (previous?.key === key && previous.left === left && previous.top === top
+        && previous.width === width && previous.height === height)
+        return
+      // left/top come from arithmetic. Only interpolate numeric extents;
+      // untyped surface inputs still go through individual CSSOM setters.
+      const positioned = `${reset}left:${left}px;top:${top}px;`
+      if (typeof width === 'number' && typeof height === 'number') {
+        element.style.cssText = `${positioned}width:${width}px;height:${height}px;`
+      }
+      else {
+        element.style.cssText = positioned
+        element.style.width = `${width}px`
+        element.style.height = `${height}px`
+      }
+      Object.assign(element.style, properties)
+      if (observer) {
+        if (previous) invalidate(observer.takeRecords())
+        else observer.observe(element, { attributes: true, attributeFilter: ['style'] })
+        painted.set(element, { key, left, top, width, height })
+      }
+    },
+    dispose() {
+      observer?.disconnect()
+    },
+  }
 }

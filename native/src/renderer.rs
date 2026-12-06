@@ -74,7 +74,7 @@ pub trait NativePaintHost {
 /// This resolves paint order on every call. A host that repaints the same
 /// surface, for example while scrolling or hovering, keeps a [`PreparedSurface`].
 pub fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H) {
-    PaintPlan::new(root, |_| Ink::EMPTY).walk(root, offset, None, host);
+    PaintPlan::new(root, None::<fn(&Node) -> Ink>).walk(root, offset, None, host);
 }
 
 /// The area a node or subtree may paint, in surface coordinates before any
@@ -287,6 +287,16 @@ struct PaintPlan {
     skip: Vec<bool>,
     /// Each subtree's ink, used to skip subtrees outside the visible area.
     ink: Vec<Ink>,
+    /// Bounds of consecutive siblings in wide containers. A visible paint can
+    /// skip a whole group without reading the individual surface nodes.
+    child_groups: HashMap<usize, Vec<ChildGroup>>,
+}
+
+const GROUP_SIZE: usize = 32;
+
+struct ChildGroup {
+    first: usize,
+    ink: Ink,
 }
 
 fn clips_children(node: &Node) -> bool {
@@ -294,12 +304,16 @@ fn clips_children(node: &Node) -> bool {
 }
 
 impl PaintPlan {
-    fn new(root: &Node, mut ink_of: impl FnMut(&Node) -> Ink) -> Self {
+    fn new(root: &Node, mut ink_of: Option<impl FnMut(&Node) -> Ink>) -> Self {
         let tree = Preorder::new(root);
         let spans = tree.spans();
         let count = tree.nodes.len();
         let mut skip = vec![true; count];
-        let mut ink = vec![Ink::EMPTY; count];
+        let mut ink = if ink_of.is_some() {
+            vec![Ink::EMPTY; count]
+        } else {
+            Vec::new()
+        };
         // The first visible node with an id paints; later copies are dropped.
         fn mark<'a>(
             tree: &Preorder<'a>,
@@ -307,23 +321,26 @@ impl PaintPlan {
             seen: &mut HashSet<&'a str>,
             skip: &mut [bool],
             ink: &mut [Ink],
-            ink_of: &mut impl FnMut(&Node) -> Ink,
+            ink_of: &mut Option<impl FnMut(&Node) -> Ink>,
         ) {
             let node = tree.nodes[index];
             if !node.visible || !seen.insert(&node.id) {
                 return;
             }
             skip[index] = false;
-            let mut subtree = ink_of(node);
+            let mut subtree = ink_of.as_mut().map(|own| own(node));
             if node.kind != Kind::Spacer {
                 for child in tree.children(index) {
                     mark(tree, child, seen, skip, ink, ink_of);
                     // Clipped descendants stay inside this box's own ink.
-                    if !skip[child] && !clips_children(node) {
-                        subtree = subtree.union(ink[child]);
+                    if let Some(bounds) = &mut subtree {
+                        if !skip[child] && !clips_children(node) {
+                            *bounds = bounds.union(ink[child]);
+                        }
                     }
                 }
             }
+            let Some(subtree) = subtree else { return };
             let (moved, subtree) = transformed(node, subtree);
             ink[index] = subtree;
             if moved {
@@ -341,11 +358,47 @@ impl PaintPlan {
             &mut ink,
             &mut ink_of,
         );
+        let mut child_groups = HashMap::new();
+        if ink_of.is_some() {
+            // Build from final ink: a rotated or blurred ancestor may have
+            // invalidated the layout-space bounds of every descendant.
+            for (index, node) in tree.nodes.iter().enumerate() {
+                if node.children.len() < 2 * GROUP_SIZE || skip[index] {
+                    continue;
+                }
+                let mut child = index + 1;
+                let groups = node
+                    .children
+                    .chunks(GROUP_SIZE)
+                    .map(|chunk| {
+                        let first = child;
+                        let mut bounds = Ink::EMPTY;
+                        for _ in chunk {
+                            let part = ink[child];
+                            // A host-supplied NaN edge cannot narrow a group.
+                            bounds = if part.left.is_nan()
+                                || part.top.is_nan()
+                                || part.right.is_nan()
+                                || part.bottom.is_nan()
+                            {
+                                Ink::UNBOUNDED
+                            } else {
+                                bounds.union(part)
+                            };
+                            child += tree.size[child] as usize;
+                        }
+                        ChildGroup { first, ink: bounds }
+                    })
+                    .collect();
+                child_groups.insert(index, groups);
+            }
+        }
         PaintPlan {
             spans,
             size: tree.size,
             skip,
             ink,
+            child_groups,
         }
     }
 
@@ -431,10 +484,25 @@ impl PaintPlan {
                     offset
                 };
                 if node.kind != Kind::Spacer {
-                    let mut child = index + 1;
-                    for child_node in &node.children {
-                        self.visit(child_node, child, child_offset, provenance, areas, host);
-                        child += plan.size[child] as usize;
+                    let groups = if self.cull && node.children.len() >= 2 * GROUP_SIZE {
+                        plan.child_groups.get(&index)
+                    } else {
+                        None
+                    };
+                    let mut visit_children = |nodes: &[Node], mut child: usize| {
+                        for child_node in nodes {
+                            self.visit(child_node, child, child_offset, provenance, areas, host);
+                            child += plan.size[child] as usize;
+                        }
+                    };
+                    if let Some(groups) = groups {
+                        for (chunk, group) in node.children.chunks(GROUP_SIZE).zip(groups) {
+                            if group.ink.translate(child_offset).overlaps(areas.paint) {
+                                visit_children(chunk, group.first);
+                            }
+                        }
+                    } else {
+                        visit_children(&node.children, index + 1);
                     }
                 }
                 if clipped {
@@ -494,7 +562,10 @@ impl PreparedSurface {
     /// Use the host's own bound on what each node paints by itself, such as
     /// one that measures text. Return [`Ink::UNBOUNDED`] when it is unknown.
     pub fn with_ink(surface: Surface, ink: impl FnMut(&Node) -> Ink) -> Self {
-        let plan = surface.root.as_ref().map(|root| PaintPlan::new(root, ink));
+        let plan = surface
+            .root
+            .as_ref()
+            .map(|root| PaintPlan::new(root, Some(ink)));
         let mut scrollers = HashMap::new();
         fn find(node: &Node, path: &mut Vec<u32>, out: &mut HashMap<String, Vec<u32>>) {
             if node.kind == Kind::Scroll {
@@ -667,6 +738,46 @@ mod tests {
         let mut direct = Ids::default();
         surface.paint(&mut direct);
         assert_eq!(painted(&PreparedSurface::new(surface), None), direct.0);
+    }
+
+    #[test]
+    fn sibling_groups_preserve_individual_culling_with_overflow_and_transforms() {
+        let viewport = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 100.0,
+        };
+        for rotation in [None, Some(30.0)] {
+            let mut surface = list(101, 0.0);
+            let rows = &mut surface.root.as_mut().unwrap().children[0].children[0];
+            rows.style.rotate_deg = rotation;
+            rows.children[35].visible = false;
+            // Row 70's host-painted decoration sticks out into the first row.
+            let ink = |node: &Node| {
+                let own = default_ink(node);
+                match node.id.as_str() {
+                    "Box:70" => own.union(Ink::rect(viewport)),
+                    "Box:98" => Ink {
+                        top: f64::NAN,
+                        ..own
+                    },
+                    _ => own,
+                }
+            };
+            let mut reference = PreparedSurface::with_ink(surface.clone(), ink);
+            reference.plan.as_mut().unwrap().child_groups.clear();
+            let mut prepared = PreparedSurface::with_ink(surface, ink);
+            assert!(!prepared.plan.as_ref().unwrap().child_groups.is_empty());
+            for y in [0.0, 637.5, 1_280.0, 1_945.0] {
+                prepared.set_scroll_offset("list", 0.0, y);
+                reference.set_scroll_offset("list", 0.0, y);
+                assert_eq!(
+                    painted(&prepared, Some(viewport)),
+                    painted(&reference, Some(viewport))
+                );
+            }
+        }
     }
 
     #[test]

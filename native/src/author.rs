@@ -46,7 +46,7 @@ pub struct Element {
     pub children: Vec<Element>,
     /// Paint from [`checked`](Element::checked), applied when compiled if the
     /// checkbox or radio is checked, as CSS `:checked`.
-    checked_paint: Option<crate::UiSurfaceResolvedStyle>,
+    checked_paint: Option<Box<crate::UiSurfaceResolvedStyle>>,
     /// Stage position, transforms and the authored kind name; boxed because
     /// most elements set none of them.
     placement: Option<Box<Placement>>,
@@ -228,7 +228,7 @@ impl Element {
             let node = index.and_then(|index| nodes[*index].as_ref());
             measure_leaf(text, known, space, node)
         })?;
-        Ok(resolve(&tree, &mut nodes, &mut placements, &root, 0.0, 0.0)?.into())
+        Ok(resolve(&tree, &mut nodes, &placements, &root, 0.0, 0.0)?.into())
     }
 
     fn count(&self) -> usize {
@@ -280,7 +280,9 @@ impl Element {
                 let br = paint.border_right_width.unwrap_or(base) as f32;
                 lp_px(self.layout.border.left, f64::from(bl)) + lp_px(self.layout.border.right, f64::from(br))
             };
-            lp_px(self.layout.padding.left, p.left) + lp_px(self.layout.padding.right, p.right) + bdr
+            lp_px(self.layout.padding.left, p.left)
+                + lp_px(self.layout.padding.right, p.right)
+                + bdr
         };
 
         let own_content_width = if self.layout.size.width != Dimension::auto() {
@@ -404,7 +406,7 @@ impl Element {
         if let Some(mut checked) = self.checked_paint.take() {
             if self.node.control.as_ref().is_some_and(|c| c.is_checked()) {
                 checked.inherit_missing(&self.node.style);
-                self.node.style = checked;
+                self.node.style = *checked;
             }
         }
         // TSX omits empty text, such as an icon button with no label.
@@ -543,7 +545,7 @@ pub(crate) fn measure_text(
 fn resolve(
     tree: &TaffyTree<usize>,
     nodes: &mut [Option<Node>],
-    placements: &mut [Option<Box<Placement>>],
+    placements: &[Option<Box<Placement>>],
     inserted: &InsertedNode,
     x: f64,
     y: f64,
@@ -552,9 +554,9 @@ fn resolve(
     let mut node = nodes[inserted.index]
         .take()
         .expect("each authored node is resolved once");
-    let placement = placements[inserted.index].take().unwrap_or_default();
+    let placement = placements[inserted.index].as_deref();
     // The layout box; a stage position replaces where the parent put it.
-    let (x, y) = placement.at.unwrap_or((
+    let (x, y) = placement.and_then(|p| p.at).unwrap_or((
         x + f64::from(layout.location.x),
         y + f64::from(layout.location.y),
     ));
@@ -564,7 +566,7 @@ fn resolve(
         width: layout.size.width.into(),
         height: layout.size.height.into(),
     };
-    let base = placement.transform;
+    let base = placement.map(|p| p.transform).unwrap_or_default();
     let bounds = base.apply(layout_box);
     let p = layout.padding;
     if p.left != 0.0 || p.right != 0.0 || p.top != 0.0 || p.bottom != 0.0 {
@@ -591,8 +593,7 @@ fn resolve(
         state.style.inherit_missing(&node.style);
         // A state keeps the transform parts it does not set itself.
         let transform = placement
-            .states
-            .get(name)
+            .and_then(|p| p.states.get(name))
             .copied()
             .unwrap_or_default()
             .over(base);

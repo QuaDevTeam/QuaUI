@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Box, Column, Scroll, Text } from '../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../src/compiler/runtime.js'
 import type { NativeUiSurfaceIntentProjection as Intent } from '../src/compiler/model/surface.js'
@@ -39,7 +39,13 @@ describe('keyboard, pointer and scroll intents', () => {
 
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }))
     element('editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
+    const outerRect = vi.spyOn(element('editor'), 'getBoundingClientRect')
+    const innerRect = vi.spyOn(canvas, 'getBoundingClientRect')
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+    expect(innerRect).not.toHaveBeenCalled()
     canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0, button: 0, bubbles: true }))
+    expect(innerRect).toHaveBeenCalledTimes(1)
+    expect(outerRect).not.toHaveBeenCalled()
     const log = element('log')
     log.scrollTop = 30
     log.dispatchEvent(new Event('scroll'))

@@ -36,6 +36,22 @@ function scene(version: 1 | 2) {
   </Column>
 }
 
+it('keeps document-order spans across zero-level contexts and hidden subtrees', () => {
+  const root = compileQuiTsxProjection(<Box id="root">
+    <Box id="context" style={{ zIndex: 0 }}>
+      <Box id="hidden" show={false}><Box id="invisible" /></Box>
+      <Box id="faded" style={{ opacity: 0.5 }}><Box id="leaf" /></Box>
+    </Box>
+    <Box id="sibling" />
+  </Box>).root!
+  const spans = () => [...nativeUiPaintOrder(root)].map(([node, span]) => [node.id, span.start, span.last])
+  const expected = [['root', 0, 4], ['context', 1, 3], ['faded', 2, 3], ['leaf', 3, 3], ['sibling', 4, 4]]
+  expect(spans()).toEqual(expected)
+  // The root's own stack level does not affect ordering within it.
+  root.zIndex = 3
+  expect(spans()).toEqual(expected)
+})
+
 it('answers layout queries the same way as the Rust surface API', () => {
   const surface = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(1))))
   const next = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(2))))

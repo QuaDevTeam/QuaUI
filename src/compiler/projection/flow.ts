@@ -138,7 +138,7 @@ export function placeNode(node: Node, rect: Rect): Node {
     ...node,
     bounds,
     intrinsic: flow ? { ...flow, box } : node.intrinsic,
-    children: node.children?.map(child => shift(child, dx, dy)),
+    children: dx === 0 && dy === 0 ? node.children : node.children?.map(child => shift(child, dx, dy)),
     stateStyles: node.stateStyles && Object.fromEntries(Object.entries(node.stateStyles).map(([state, variant]) => [
       state,
       variant && {

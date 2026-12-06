@@ -46,7 +46,7 @@ import {
   packageProvenanceFromOptions,
   textFromNode,
 } from './node-values.js'
-import { resolveStyleForNode } from './selectors.js'
+import { prepareStylesheet, resolveStyleForNode, type ProjectionStylesheet } from './selectors.js'
 import { templateBooleanProp, templateStringProp } from './template.js'
 
 export interface CompileNativeUiSurfaceProjectionOptions {
@@ -77,6 +77,7 @@ export function compileNativeUiSurfaceProjection(
   const qssDocuments = Array.isArray(options.qss)
     ? options.qss
     : options.qss ? [options.qss] : []
+  const sheet = prepareStylesheet(qssDocuments)
   const provenance = packageProvenanceFromOptions(options)
   const rootChildren = surfaceNodesFromQuiChildren(qui.source, qui.tree, {
     ancestors: [],
@@ -87,7 +88,7 @@ export function compileNativeUiSurfaceProjection(
       context: options.context,
       hasContext: options.context !== undefined,
     },
-  }, qssDocuments, provenance)
+  }, sheet, provenance)
 
   if (rootChildren.length === 0)
     return {}
@@ -111,7 +112,7 @@ function surfaceNodeFromQuiNode(
   source: string,
   node: NativeQuiAstNode,
   context: QuiProjectionContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
 ): NativeUiCompilerSurfaceNodeProjection[] {
   const iterations = context.suppressLoop ? undefined : loopIterationsForNode(node, context.scope)
@@ -121,26 +122,26 @@ function surfaceNodeFromQuiNode(
         ...context,
         scope: iteration.scope,
         suppressLoop: true,
-      }, qssDocuments, provenance))
+      }, sheet, provenance))
   }
 
   if (node.kind === 'slot')
-    return surfaceNodesFromQuiSlot(source, node, context, qssDocuments, provenance)
+    return surfaceNodesFromQuiSlot(source, node, context, sheet, provenance)
 
   if (node.kind !== 'component')
-    return surfaceNodesFromQuiChildren(source, node.children, context, qssDocuments, provenance)
+    return surfaceNodesFromQuiChildren(source, node.children, context, sheet, provenance)
 
   if (!isSupportedSurfaceKind(node.name)) {
     return surfaceNodesFromCompositeNode(
       source,
       node,
       context,
-      qssDocuments,
+      sheet,
       provenance,
     )
   }
 
-  const resolvedStyle = resolveStyleForNode({ node, ancestors: context.ancestors }, qssDocuments)
+  const resolvedStyle = resolveStyleForNode({ node, ancestors: context.ancestors }, sheet)
   const resolveNumberProp = scopedNumberPropResolver(context.scope)
   const untransformedRect = rectFromProps(
     node.props,
@@ -165,7 +166,7 @@ function surfaceNodeFromQuiNode(
   const children = applyNativeQssStructuralLayout(
     node.name as NativeUiSurfaceNodeKind,
     rect,
-    surfaceNodesFromQuiChildren(source, node.children, childContext, qssDocuments, provenance),
+    surfaceNodesFromQuiChildren(source, node.children, childContext, sheet, provenance),
     resolvedStyle.layout,
     resolvedStyle.style,
   )
@@ -273,7 +274,7 @@ function surfaceNodesFromQuiSlot(
   source: string,
   node: NativeQuiAstNode,
   context: QuiProjectionContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
 ): NativeUiCompilerSurfaceNodeProjection[] {
   const content = context.slots?.[node.name]
@@ -283,24 +284,24 @@ function surfaceNodesFromQuiSlot(
       content.source,
       content.nodes,
       context,
-      qssDocuments,
+      sheet,
       provenance,
     )
   }
 
-  return surfaceNodesFromQuiChildren(source, node.children, context, qssDocuments, provenance)
+  return surfaceNodesFromQuiChildren(source, node.children, context, sheet, provenance)
 }
 
 function surfaceNodesFromCompositeNode(
   source: string,
   node: NativeQuiAstNode,
   context: QuiProjectionContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
 ): NativeUiCompilerSurfaceNodeProjection[] {
   const component = context.components[node.name]
   if (!component || context.componentStack.includes(node.name))
-    return surfaceNodesFromQuiChildren(source, node.children, context, qssDocuments, provenance)
+    return surfaceNodesFromQuiChildren(source, node.children, context, sheet, provenance)
 
   const expansion = compositeExpansionForNode(
     source,
@@ -315,14 +316,14 @@ function surfaceNodesFromCompositeNode(
     componentStack: expansion.componentStack,
     scope: expansion.scope,
     slots: expansion.slots,
-  }, qssDocuments, provenance)
+  }, sheet, provenance)
 }
 
 function surfaceNodesFromQuiChildren(
   source: string,
   nodes: readonly NativeQuiAstNode[],
   context: QuiProjectionContext,
-  qssDocuments: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
 ): NativeUiCompilerSurfaceNodeProjection[] {
   const projected: NativeUiCompilerSurfaceNodeProjection[] = []
@@ -362,7 +363,7 @@ function surfaceNodesFromQuiChildren(
     }
 
     if (include)
-      projected.push(...surfaceNodeFromQuiNode(source, node, context, qssDocuments, provenance))
+      projected.push(...surfaceNodeFromQuiNode(source, node, context, sheet, provenance))
   }
 
   return projected

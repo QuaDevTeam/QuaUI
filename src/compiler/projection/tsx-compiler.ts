@@ -10,7 +10,6 @@ import type {
   NativeUiRange,
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
-  NativeUiSurfaceEventsProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceProjection,
@@ -26,7 +25,7 @@ import {
 } from './layout.js'
 import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
 import { isSafeEmbedSrc, isSafeEmbedType, sanitizeEmbedProps } from './node-values.js'
-import { resolveStyleForNodeWithCascade, type NativeQuiPartOwner } from './selectors.js'
+import { prepareStylesheet, resolveStyleForNodeWithCascade, type NativeQuiPartOwner, type ProjectionStylesheet } from './selectors.js'
 import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
 import { placeNode, transformRect } from './flow.js'
 import { DEFAULT_FONT_SIZE, estimateTextSize, type NativeUiTextMeasure } from './text-measure.js'
@@ -253,14 +252,22 @@ function baseControlFromQuiProps(kind: string, props: Readonly<Record<string, un
 }
 
 /** `onKeyDown`, `onPointerDown`, … become the node's keyboard, pointer and scroll intents. */
-function eventsFromProps(props: Readonly<Record<string, unknown>>): NativeUiSurfaceEventsProjection | undefined {
-  const events: NativeUiSurfaceEventsProjection = {}
-  for (const name of nativeUiSurfaceEvents) {
-    const intent = intentFromAction(props[`on${name[0].toUpperCase()}${name.slice(1)}`])
-    if (intent)
+function bindingNames<K extends string>(names: readonly K[]) {
+  return names.map(name => [name, `on${name[0].toUpperCase()}${name.slice(1)}`] as const)
+}
+
+const eventProps = bindingNames(nativeUiSurfaceEvents)
+
+function bindingsFromProps<K extends string>(props: Readonly<Record<string, unknown>>, names: readonly (readonly [K, string])[]) {
+  let events: Partial<Record<K, NativeUiSurfaceIntentProjection>> | undefined
+  for (const [name, prop] of names) {
+    const intent = intentFromAction(props[prop])
+    if (intent) {
+      events ??= {}
       events[name] = intent
+    }
   }
-  return Object.keys(events).length ? events : undefined
+  return events
 }
 
 function controlFromQuiProps(
@@ -378,7 +385,7 @@ export function compileQuiTsxProjection(
   if (!root)
     return {}
 
-  const qssDocs = normaliseQssDocs(options.qss)
+  const sheet = prepareStylesheet(normaliseQssDocs(options.qss))
   const provenance = provenanceFromOptions(options)
   const state: TsxTraversalState = { fallbackCounter: 0, measureText: options.measureText ?? estimateTextSize }
   const viewport = options.viewport
@@ -388,7 +395,7 @@ export function compileQuiTsxProjection(
   const stage = viewport && { x: 0, y: 0, width: viewport.width, height: viewport.height }
   const initialCascade: TsxCascadeContext = { partOwners: [], viewport }
   // Roots have no parent to place them, so apply their offsets and transforms here.
-  const nodes = surfaceNodesFromQuiChildren([root], [], qssDocs, provenance, state, stage, rootConstraint, initialCascade)
+  const nodes = surfaceNodesFromQuiChildren([root], [], sheet, provenance, state, stage, rootConstraint, initialCascade)
     .map(node => node.intrinsic ? placeNode(node, node.intrinsic.box) : node)
 
   if (nodes.length === 0)
@@ -419,7 +426,7 @@ interface TsxTraversalState {
 function surfaceNodesFromQuiChildren(
   children: readonly QuiNode[],
   ancestors: readonly NativeQuiAstNode[],
-  qssDocs: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
   state: TsxTraversalState,
   parentBounds: NativeUiSurfaceRect | undefined,
@@ -427,13 +434,13 @@ function surfaceNodesFromQuiChildren(
   cascade: TsxCascadeContext = { partOwners: [] },
 ): NativeUiCompilerSurfaceNodeProjection[] {
   return children.flatMap(child =>
-    surfaceNodeFromQuiNode(child, ancestors, qssDocs, provenance, state, parentBounds, constraint, cascade))
+    surfaceNodeFromQuiNode(child, ancestors, sheet, provenance, state, parentBounds, constraint, cascade))
 }
 
 function surfaceNodeFromQuiNode(
   node: QuiNode,
   ancestors: readonly NativeQuiAstNode[],
-  qssDocs: readonly NativeQssDocument[],
+  sheet: ProjectionStylesheet,
   provenance: NativePackageProvenance | undefined,
   state: TsxTraversalState,
   parentBounds: NativeUiSurfaceRect | undefined,
@@ -441,7 +448,7 @@ function surfaceNodeFromQuiNode(
   cascade: TsxCascadeContext = { partOwners: [] },
 ): NativeUiCompilerSurfaceNodeProjection[] {
   if (node.kind === 'Fragment')
-    return surfaceNodesFromQuiChildren(node.children, ancestors, qssDocs, provenance, state, parentBounds, constraint, cascade)
+    return surfaceNodesFromQuiChildren(node.children, ancestors, sheet, provenance, state, parentBounds, constraint, cascade)
   // Fallback ids of this subtree start here; a relayout replays them.
   const counterStart = state.fallbackCounter
 
@@ -462,7 +469,7 @@ function surfaceNodeFromQuiNode(
     parentFontSize: cascade.parentFontSize,
     rootFontSize: cascade.rootFontSize,
     variables: cascade.variables,
-  }, qssDocs, node.props.style)
+  }, sheet, node.props.style)
   const rootFontSize = ancestors.length === 0
     ? (resolvedStyle.style?.fontSize ?? DEFAULT_FONT_SIZE)
     : (cascade.rootFontSize ?? DEFAULT_FONT_SIZE)
@@ -493,7 +500,7 @@ function surfaceNodeFromQuiNode(
     stateTransforms: resolvedStyle.stateStyles
       && Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([name, ss]) => [name, ss?.layout?.transform])),
     children: (paddingBox, childConstraint) =>
-      surfaceNodesFromQuiChildren(node.children, childAncestors, qssDocs, provenance, state, paddingBox, childConstraint, childCascade),
+      surfaceNodesFromQuiChildren(node.children, childAncestors, sheet, provenance, state, paddingBox, childConstraint, childCascade),
   })
   const untransformedBounds = laid.bounds
   const bounds = untransformedBounds
@@ -543,7 +550,7 @@ function surfaceNodeFromQuiNode(
   const intent = props.disabled === true || resolvedStyle.interactive === false
     ? undefined
     : intentFromAction(props.onClick ?? props.onDismiss)
-  const events = props.disabled === true || resolvedStyle.interactive === false ? undefined : eventsFromProps(props)
+  const events = props.disabled === true || resolvedStyle.interactive === false ? undefined : bindingsFromProps(props, eventProps)
   // Explicit id wins, then the JSX key, then a per-compile counter — two
   // idless same-kind siblings must never share a fallback id, because the
   // Rust facade rejects duplicate ids within a frame.
@@ -553,6 +560,19 @@ function surfaceNodeFromQuiNode(
       ? `${node.kind}:${String(node.key)}`
       : `${node.kind}:${++state.fallbackCounter}`
 
+  const style = resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds)
+  const stateStyles = resolvedStyle.stateStyles && Object.fromEntries(
+    Object.entries(resolvedStyle.stateStyles).map(([stateName, ss]) => {
+      const stateBounds = applyResolvedTransform(untransformedBounds, ss?.layout?.transform)
+      const mergedStateStyle = laid.style?.padding && !ss?.style?.padding
+        ? { ...ss?.style, padding: laid.style.padding }
+        : (ss?.style ?? {})
+      return [stateName, {
+        bounds: stateBounds,
+        style: resolveGradientGeometry(mergedStateStyle, stateBounds),
+      }]
+    }),
+  )
   const surfaceNode: NativeUiCompilerSurfaceNodeProjection = {
     id,
     kind: projectedSurfaceKind(node.kind),
@@ -569,13 +589,13 @@ function surfaceNodeFromQuiNode(
       : {}),
     bounds,
     visible: show ?? resolvedStyle.visible ?? true,
-    clipChildren: resolvedStyle.clipChildren,
-    zIndex: resolvedStyle.zIndex,
+    ...(resolvedStyle.clipChildren !== undefined ? { clipChildren: resolvedStyle.clipChildren } : {}),
+    ...(resolvedStyle.zIndex !== undefined ? { zIndex: resolvedStyle.zIndex } : {}),
     ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform || resolvedStyle.style?.rotateDeg !== undefined ? { stackingContext: true } : {}),
     ...(opacity !== undefined ? { opacity } : {}),
     ...(scrollOffsetX !== undefined ? { scrollOffsetX } : {}),
     ...(scrollOffsetY !== undefined ? { scrollOffsetY } : {}),
-    ...(text !== undefined ? { text } : {}),
+    ...(text ? { text } : {}),
     ...(image ? { image } : {}),
     ...(imageLoading ? { imageLoading } : {}),
     ...(video ? { video } : {}),
@@ -584,25 +604,12 @@ function surfaceNodeFromQuiNode(
     ...(events ? { events } : {}),
     ...(control ? { control } : {}),
     ...(embed ? { embed } : {}),
-    style: resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds),
-    stateStyles: resolvedStyle.stateStyles
-      ? Object.fromEntries(
-          Object.entries(resolvedStyle.stateStyles).map(([stateName, ss]) => {
-            const stateBounds = applyResolvedTransform(untransformedBounds, ss?.layout?.transform)
-            const mergedStateStyle = laid.style?.padding && !ss?.style?.padding
-              ? { ...ss?.style, padding: laid.style.padding }
-              : (ss?.style ?? {})
-            return [stateName, {
-              bounds: stateBounds,
-              style: resolveGradientGeometry(mergedStateStyle, stateBounds),
-            }]
-          }),
-        )
-      : undefined,
-    transitions: resolvedStyle.transitions,
+    ...(Object.keys(style).length ? { style } : {}),
+    ...(stateStyles ? { stateStyles } : {}),
+    ...(resolvedStyle.transitions?.length ? { transitions: resolvedStyle.transitions } : {}),
     compilerLayout: laid.layout ?? resolvedStyle.layout,
     ...(provenance ? { provenance } : {}),
-    children,
+    ...(children.length ? { children } : {}),
   }
 
   surfaceNode.intrinsic = {
@@ -610,11 +617,11 @@ function surfaceNodeFromQuiNode(
     relayout: memoizeRelayout(({ width, height, parentBounds: box }) => {
       const resume = state.fallbackCounter
       state.fallbackCounter = counterStart
-      const [again] = surfaceNodeFromQuiNode(node, ancestors, qssDocs, provenance, state, box ?? parentBounds,
+      const [again] = surfaceNodeFromQuiNode(node, ancestors, sheet, provenance, state, box ?? parentBounds,
         { ...constraint, fillWidth: undefined, width, height }, cascade)
       state.fallbackCounter = resume
       return again
     }),
   }
-  return [pruneSurfaceNode(surfaceNode) as NativeUiCompilerSurfaceNodeProjection]
+  return [surfaceNode]
 }

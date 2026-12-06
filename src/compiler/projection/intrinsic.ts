@@ -387,12 +387,13 @@ function gridLayout(input: TsxNodeLayoutInput): NativeQssResolvedLayout | undefi
 
 /** Re-run a node's layout at imposed sizes, at most once per distinct constraint. */
 export function memoizeRelayout(run: (constraint: NativeUiLayoutConstraint) => Node): (constraint: NativeUiLayoutConstraint) => Node {
-  const cache = new Map<string, Node>()
+  let cache: Map<string, Node> | undefined
   return (constraint) => {
     const key = JSON.stringify([constraint.width, constraint.height, constraint.parentBounds])
-    let node = cache.get(key)
+    let node = cache?.get(key)
     if (!node) {
       node = run(constraint)
+      cache ??= new Map()
       cache.set(key, node)
     }
     return node

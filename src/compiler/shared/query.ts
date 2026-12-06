@@ -167,9 +167,29 @@ export function nativeUiPaintOrder(root: Node): Map<Node, NativeUiPaintSpan> {
   const spans = new Map<Node, NativeUiPaintSpan>()
   let next = 0
   const record = (node: Node) => {
-    if (!spans.has(node))
-      spans.set(node, { start: next, last: next })
+    let span = spans.get(node)
+    if (!span) {
+      span = { start: next, last: next }
+      spans.set(node, span)
+    }
     next++
+    return span
+  }
+  // With no nonzero stack levels, even an isolated context stays in
+  // document order. Compute both ends of each visible span in one walk.
+  const hasStackLevel = (node: Node): boolean => !!node.zIndex || !!node.children?.some(child => visible(child) && hasStackLevel(child))
+  if (!hasStackLevel(root)) {
+    const visit = (node: Node): number => {
+      const span = record(node)
+      let last = span.start
+      for (const child of node.children ?? []) {
+        if (visible(child)) last = Math.max(last, visit(child))
+      }
+      span.last = last
+      return last
+    }
+    visit(root)
+    return spans
   }
   const collect = (node: Node, participants: Node[]) => {
     for (const child of node.children ?? []) {

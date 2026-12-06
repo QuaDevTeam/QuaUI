@@ -107,7 +107,8 @@ impl Element {
     /// owns the state, so this applies when compiled and interaction states
     /// still override it. Elements that are not checked ignore it.
     pub fn checked(mut self, apply: impl FnOnce(Paint) -> Paint) -> Self {
-        self.checked_paint = Some(apply(self.checked_paint.take().unwrap_or_default()));
+        let paint = self.checked_paint.get_or_insert_with(Default::default);
+        **paint = apply(std::mem::take(paint));
         self
     }
 
