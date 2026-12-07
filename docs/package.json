@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "examples": "pnpm --dir .. run build && node scripts/prepare-example.mjs",
+    "examples": "pnpm --dir .. run build && svelte-kit sync && node scripts/prepare-example.mjs",
     "dev": "pnpm examples && svedocs dev",
-    "check": "pnpm examples && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && svedocs check --translations --strict",
+    "check": "pnpm examples && svelte-check --tsconfig ./tsconfig.json && svedocs check --translations --strict",
     "build": "pnpm examples && svedocs build --mode static && node scripts/finalize-build.mjs",
     "preview": "svedocs preview",
     "deploy": "pnpm check && pnpm build && wrangler deploy --no-autoconfig",
