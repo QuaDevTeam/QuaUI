@@ -18,6 +18,7 @@ pub enum UiSurfaceNodeKind {
     Video,
     Backdrop,
     Button,
+    Canvas,
     Column,
     Divider,
     Embed,
@@ -50,6 +51,7 @@ impl UiSurfaceNodeKind {
             Self::Video => "Video",
             Self::Backdrop => "Backdrop",
             Self::Button => "Button",
+            Self::Canvas => "Canvas",
             Self::Column => "Column",
             Self::Divider => "Divider",
             Self::Fragment => "Fragment",
@@ -270,6 +272,8 @@ pub struct UiSurfaceNodeProjection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control: Option<UiSurfaceControlProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<super::UiSurfaceCanvasProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<UiSurfaceEmbedProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -325,6 +329,7 @@ impl UiSurfaceNodeProjection {
             events: Default::default(),
             label_for: None,
             control: None,
+            canvas: None,
             embed: None,
             role: None,
             style: UiSurfaceResolvedStyle::default(),
@@ -405,6 +410,11 @@ impl UiSurfaceNodeProjection {
 
     pub fn with_image(mut self, image: UiSurfaceImageProjection) -> Self {
         self.image = Some(image);
+        self
+    }
+
+    pub fn with_canvas(mut self, canvas: super::UiSurfaceCanvasProjection) -> Self {
+        self.canvas = Some(canvas);
         self
     }
 

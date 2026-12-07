@@ -1,8 +1,14 @@
+mod canvas;
 mod control;
 mod events;
 mod node;
 mod style;
 
+pub use canvas::{
+    UiSurfaceCanvasPaint, UiSurfaceCanvasProjection, UiSurfaceCanvasStroke,
+    UiSurfaceCanvasTextAlign, UiSurfaceCanvasTextBaseline, UiSurfaceDrawCommand, UiSurfaceFillRule,
+    UiSurfaceLineCap, UiSurfaceLineJoin, UiSurfacePathCommand,
+};
 pub use control::{
     UiSurfaceControlOptionProjection, UiSurfaceControlProjection,
     UiSurfaceRangeControlPartsProjection, UiSurfaceSelectControlPartsProjection,

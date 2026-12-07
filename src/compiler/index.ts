@@ -42,3 +42,15 @@ export {
   isSafePackageAssetName,
   literalStringValue,
 } from './shared/assets.js'
+export {
+  CANVAS_IDENTITY,
+  nativeUiCanvasBounds,
+  nativeUiCanvasFlattenPath,
+  nativeUiCanvasHitTest,
+  nativeUiCanvasHitTestLocal,
+  nativeUiCanvasViewBoxTransform,
+  nativeUiSurfaceCanvasHitTest,
+  sanitizeCanvasProjection,
+} from './shared/canvas.js'
+export type { CanvasMatrix, FlattenedSubpath } from './shared/canvas.js'
+export { PreparedSurface } from './shared/prepared.js'

@@ -1,4 +1,5 @@
 import type { LayerShader, QuiNode as JsxNode } from '../../jsx/types.js'
+import { CanvasBuilder, MAX_LAYER_SHADER_DATA_LEN } from '../../jsx/canvas.js'
 import { isQuiIntent } from '../../jsx/intents.js'
 import type {
   NativePackageProvenance,
@@ -19,6 +20,7 @@ import type {
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
 import { parseNativeQssBackgroundPosition, parseNativeQssObjectFit } from '../qss/style/values.js'
 import { imageLoadingFromProp, isSafeNativeAssetType, isSafePackageAssetName } from '../shared/assets.js'
+import { sanitizeCanvasProjection } from '../shared/canvas.js'
 import { nativeUiSurfaceEvents } from '../shared/surface-events.js'
 import {
   stripNativeQssCompilerLayout,
@@ -51,13 +53,44 @@ function layerShaders(value: unknown): LayerShader[] | undefined {
   return value.map((shader) => {
     if (!shader || typeof shader.wgsl !== 'string' || !shader.wgsl.trim() || shader.wgsl.length > 65536
       || (shader.progress !== undefined && !Number.isFinite(shader.progress))
-      || (shader.params !== undefined && (!Array.isArray(shader.params) || shader.params.length !== 4 || !shader.params.every(Number.isFinite))))
-      throw new TypeError('Invalid layer shader source, progress or params')
+      || (shader.params !== undefined && (!Array.isArray(shader.params) || shader.params.length !== 4 || !shader.params.every(Number.isFinite)))
+      || (shader.data !== undefined && (!Array.isArray(shader.data) || shader.data.length > MAX_LAYER_SHADER_DATA_LEN || !shader.data.every(Number.isFinite))))
+      throw new TypeError('Invalid layer shader source, progress, params or data')
     return {
       wgsl: shader.wgsl,
       ...(shader.progress !== undefined ? { progress: shader.progress } : {}),
       ...(shader.params ? { params: [...shader.params] as [number, number, number, number] } : {}),
+      ...(shader.data?.length ? { data: [...shader.data] } : {}),
     }
+  })
+}
+
+function canvasFromProps(props: Readonly<Record<string, unknown>>) {
+  const base = props.canvas !== undefined ? sanitizeCanvasProjection(props.canvas) : undefined
+  const rawViewBox = props.viewBox ?? base?.viewBox
+  const rawRevision = props.revision ?? base?.revision
+  const baseCommands = props.commands !== undefined ? props.commands : base?.commands
+
+  if (typeof props.draw === 'function') {
+    const builder = new CanvasBuilder()
+    if (rawViewBox && typeof rawViewBox === 'object') {
+      const vb = rawViewBox as NativeUiSurfaceRect
+      builder.viewBox(vb.x, vb.y, vb.width, vb.height)
+    }
+    if (typeof rawRevision === 'number')
+      builder.revision(rawRevision)
+    if (Array.isArray(baseCommands)) {
+      for (const cmd of baseCommands)
+        builder.command(cmd)
+    }
+    ;(props.draw as (canvas: CanvasBuilder) => void)(builder)
+    return sanitizeCanvasProjection(builder.build())
+  }
+
+  return sanitizeCanvasProjection({
+    ...(rawViewBox !== undefined ? { viewBox: rawViewBox } : {}),
+    ...(rawRevision !== undefined ? { revision: rawRevision } : {}),
+    commands: baseCommands ?? [],
   })
 }
 
@@ -518,6 +551,7 @@ function surfaceNodeFromQuiNode(
   const imageLoading = image && imageLoadingFromProp(props.loading)
   const video = node.kind === 'Video' ? mediaFromProps(props, 'video') : undefined
   const audio = node.kind === 'Audio' ? mediaFromProps(props, 'audio') : undefined
+  const canvas = node.kind === 'Canvas' ? canvasFromProps(props) : undefined
   let embed: NativeUiCompilerSurfaceNodeProjection['embed']
   if (node.kind === 'Embed') {
     const nodeLabel = typeof node.id === 'string' && node.id ? node.id : 'Embed'
@@ -606,6 +640,7 @@ function surfaceNodeFromQuiNode(
     ...(events ? { events } : {}),
     ...(lifecycle ? { lifecycle } : {}),
     ...(control ? { control } : {}),
+    ...(canvas ? { canvas } : {}),
     ...(embed ? { embed } : {}),
     ...(Object.keys(style).length ? { style } : {}),
     ...(stateStyles ? { stateStyles } : {}),

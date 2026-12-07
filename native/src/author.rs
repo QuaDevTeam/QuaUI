@@ -11,6 +11,7 @@ use taffy::MaybeResolve;
 pub use taffy::TaffyError as LayoutError;
 
 mod builders;
+mod canvas;
 mod events;
 mod kinds;
 mod misc;
@@ -22,6 +23,7 @@ pub use builders::{
     audio, button, checkbox, column, div, embed, grid, image, label, panel, progress, radio, row,
     scroll, text, text_area, text_field, video, MediaSource,
 };
+pub use canvas::{canvas, CanvasBuilder, CanvasText, PathBuilder};
 pub use kinds::{
     backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
 };

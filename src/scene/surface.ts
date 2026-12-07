@@ -21,6 +21,8 @@ export interface ScenePaintHost<Handle> {
    * node's local coordinates and `color`. Called with no mark to clear it.
    */
   setNodeIndicator?: (handle: Handle, mark: NativeUiSurfaceIndicator | undefined, color: string) => void
+  /** Paint a `Canvas` node's vector draw list inside its content box (local coordinates). */
+  setNodeCanvas?: (handle: Handle, canvas: Node['canvas'], contentBounds: Rect) => void
   setNodeText: (handle: Handle, text: string, style: {
     fontSize: number
     fontFamily: string
@@ -84,6 +86,10 @@ export function paintSceneNode<Handle>(
     nodes.setNodeIndicator(handle, mark && (mark.kind === 'check'
       ? { ...mark, points: mark.points.map(([x, y]) => [x - bounds.x, y - bounds.y] as [number, number]) }
       : { ...mark, rect: local(mark.rect) }), style.color ?? '#ffffff')
+  }
+  if (nodes.setNodeCanvas && node.kind === 'Canvas') {
+    const content = nativeQssContentBounds(bounds, style)
+    nodes.setNodeCanvas(handle, node.canvas, { ...content, x: content.x - bounds.x, y: content.y - bounds.y })
   }
   return style
 }

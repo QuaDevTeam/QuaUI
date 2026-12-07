@@ -2,15 +2,21 @@ import type {
   NativeUiSurfaceIntentProjection as Intent,
   NativeUiSurfaceNodeProjection as Node,
 } from '../compiler/model/surface.js'
+import type { NativeUiSurfaceCanvasProjection } from '../compiler/model/canvas.js'
+import type { LayerShader } from '../jsx/types.js'
+import { CanvasBuilder } from '../jsx/canvas.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
+import { nativeUiSurfaceCanvasHitTest, sanitizeCanvasProjection } from '../compiler/shared/canvas.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
 export { observeDomViewport, type DomViewport } from './viewport.js'
 import { applyQuiStyle, createBoxPainter } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
+import { paintDomCanvas } from './canvas.js'
 
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
+export { paintDomCanvas } from './canvas.js'
 
 /** An SVG of a base control's mark in its border-box coordinates, used as a background. */
 function indicatorImage(mark: NativeUiSurfaceIndicator, origin: { x: number, y: number }, width: number, height: number, color: string) {
@@ -71,6 +77,8 @@ export interface DomSurfaceOptions {
   resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
   /** Receives unbound actions and custom events. */
   onIntent?: (intent: Intent) => void
+  /** Optional observer notified when `setShaders` or `updateShader` mutates a node's layer shaders in place. */
+  onShadersChange?: (nodeId: string, shaders: readonly LayerShader[]) => void
   onError?: (error: unknown) => void
   /** Host-managed URL leases for package assets. Standalone surfaces resolve relative URLs directly. */
   acquireImage?: DomSurfaceOptions['acquireAsset']
@@ -141,6 +149,16 @@ export function createDomSurface(options: DomSurfaceOptions) {
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
       provenance: undefined as Node['provenance'],
+      canvasMount: undefined as {
+        element: HTMLCanvasElement
+        canvas?: NativeUiSurfaceCanvasProjection
+        revision?: number
+        left: number
+        top: number
+        width: number
+        height: number
+        dpr: number
+      } | undefined,
       embedMount: undefined as { binding: DomEmbedBinding, key: string, host: HTMLElement, element?: DomEmbedTarget, handle?: DomEmbedHandle } | undefined,
     }
     const dispatch = (intent: Intent | undefined) => {
@@ -250,7 +268,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const properties: Partial<CSSStyleDeclaration> = {
       display: entry.effectiveVisible ? 'block' : 'none',
       zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
-      isolation: node.stackingContext || node.kind === 'Layer' || entry.isRoot ? 'isolate' : 'auto',
+      isolation: node.stackingContext || !!node.shaders?.length || node.kind === 'Layer' || entry.isRoot ? 'isolate' : 'auto',
       overflow: node.kind === 'Scroll' ? 'auto' : node.clipChildren ? 'hidden' : 'visible',
     }
     applyQuiStyle(properties, { ...style, opacity })
@@ -412,6 +430,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
+    if (entry.canvasMount)
+      syncCanvas(entry, false, bounds, style)
     if (entry.embedMount) {
       layoutEmbedHost(entry.embedMount.host, bounds, style)
       if (entry.embedMount.element)
@@ -479,6 +499,58 @@ export function createDomSurface(options: DomSurfaceOptions) {
       pointerEvents: 'none',
       borderRadius: hasPadding ? '0' : 'inherit',
     })
+  }
+  function disposeCanvasMount(entry: Entry) {
+    if (!entry.canvasMount)
+      return
+    entry.canvasMount.element.remove()
+    entry.canvasMount = undefined
+  }
+  function syncCanvas(entry: Entry, force = false, bounds = entry.paintBounds, style = entry.node.style) {
+    const { element, node } = entry
+    if (node.kind !== 'Canvas') {
+      disposeCanvasMount(entry)
+      return
+    }
+    const paddingBox = nativeQssPaddingBounds(bounds, style)
+    const contentBounds = nativeQssContentBounds(bounds, style)
+    const left = contentBounds.x - paddingBox.x
+    const top = contentBounds.y - paddingBox.y
+    const dpr = options.container.ownerDocument.defaultView?.devicePixelRatio || 1
+    const drawing = node.canvas ?? { commands: [] }
+    const rev = drawing.revision ?? 0
+    if (!entry.canvasMount) {
+      const canvasEl = options.container.ownerDocument.createElement('canvas')
+      canvasEl.className = 'qui-canvas-surface'
+      canvasEl.dataset.quiCanvasFor = node.id
+      layoutEmbedHost(canvasEl, bounds, style)
+      element.prepend(canvasEl)
+      entry.canvasMount = {
+        element: canvasEl,
+        canvas: undefined,
+        revision: undefined,
+        left,
+        top,
+        width: -1,
+        height: -1,
+        dpr: -1,
+      }
+    }
+    const mount = entry.canvasMount
+    const boxChanged = mount.left !== left || mount.top !== top
+      || mount.width !== contentBounds.width || mount.height !== contentBounds.height
+    if (boxChanged)
+      layoutEmbedHost(mount.element, bounds, style)
+    if (!force && mount.canvas === drawing && mount.revision === rev && !boxChanged && mount.dpr === dpr)
+      return
+    paintDomCanvas(mount.element, drawing, contentBounds, dpr)
+    mount.canvas = drawing
+    mount.revision = rev
+    mount.left = left
+    mount.top = top
+    mount.width = contentBounds.width
+    mount.height = contentBounds.height
+    mount.dpr = dpr
   }
   function resolveEmbedBinding(embed: NonNullable<Node['embed']>, node: Node, context: DomEmbedMountContext): DomEmbedBinding | undefined {
     return (embed.src ? embedBindings.get(embed.src) : undefined)
@@ -648,6 +720,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const errors = sharedErrors ?? []
     entries.delete(entry.id)
     if (entry.source.resume) imageObserver?.unobserve(entry.element)
+    if (entry.canvasMount) release(() => disposeCanvasMount(entry), errors)
     if (entry.embedMount) release(() => disposeEmbedMount(entry), errors)
     if (entry.element.tagName === 'AUDIO' || entry.element.tagName === 'VIDEO') {
       const media = entry.element as HTMLMediaElement
@@ -714,7 +787,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (node.accessibility?.pressed !== undefined)
         element.setAttribute('aria-pressed', String(node.accessibility.pressed))
       else element.removeAttribute('aria-pressed')
-      if (!node.control && node.kind !== 'Embed' && node.text !== undefined && element.textContent !== node.text)
+      if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas' && node.text !== undefined && element.textContent !== node.text)
         element.textContent = node.text
       // Only a new surface sets the field's text, so repaints keep in-progress edits.
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
@@ -728,10 +801,16 @@ export function createDomSurface(options: DomSurfaceOptions) {
       bindAsset(entry, 'source', node.audio || node.video || node.image, provenance, element.tagName === 'IMG' && node.imageLoading === 'lazy')
       bindAsset(entry, 'background', node.style?.backgroundImage, provenance)
       paintEntry(entry)
+      syncCanvas(entry)
       syncEmbed(entry, provenance)
       const siblings = order.get(parent) || []
       siblings.push(element)
       order.set(parent, siblings)
+      if (entry.canvasMount) {
+        const owned = order.get(element) || []
+        owned.push(entry.canvasMount.element)
+        order.set(element, owned)
+      }
       if (entry.embedMount) {
         const owned = order.get(element) || []
         owned.push(entry.embedMount.host)
@@ -801,6 +880,64 @@ export function createDomSurface(options: DomSurfaceOptions) {
     refreshAssets() {
       revision++
       update(lastRoot)
+    },
+    setCanvas(nodeId: string, canvasOrDraw: NativeUiSurfaceCanvasProjection | ((canvas: CanvasBuilder) => void)): boolean {
+      if (disposed) return false
+      const entry = entries.get(nodeId)
+      if (!entry || entry.node.kind !== 'Canvas') return false
+      const prevRevision = entry.node.canvas?.revision ?? 0
+      let next: NativeUiSurfaceCanvasProjection
+      if (typeof canvasOrDraw === 'function') {
+        const builder = new CanvasBuilder()
+        if (entry.node.canvas?.viewBox) {
+          const vb = entry.node.canvas.viewBox
+          builder.viewBox(vb.x, vb.y, vb.width, vb.height)
+        }
+        canvasOrDraw(builder)
+        next = sanitizeCanvasProjection(builder.build())
+      }
+      else {
+        next = sanitizeCanvasProjection(canvasOrDraw)
+      }
+      const nextRevision = next.revision && next.revision > prevRevision ? next.revision : prevRevision + 1
+      entry.node.canvas = {
+        ...(next.viewBox ? { viewBox: next.viewBox } : {}),
+        revision: nextRevision,
+        commands: next.commands,
+      }
+      syncCanvas(entry, true)
+      return true
+    },
+    canvasHitTest(nodeId: string, stageX: number, stageY: number): string | undefined {
+      return nativeUiSurfaceCanvasHitTest(lastRoot, nodeId, stageX, stageY)
+    },
+    setShaders(nodeId: string, shaders: readonly LayerShader[]): boolean {
+      if (disposed) return false
+      const entry = entries.get(nodeId)
+      if (!entry) return false
+      entry.node.shaders = shaders.length ? [...shaders] : undefined
+      const isolates = entry.node.stackingContext || !!entry.node.shaders?.length || entry.node.kind === 'Layer' || entry.isRoot
+      entry.element.style.isolation = isolates ? 'isolate' : 'auto'
+      options.onShadersChange?.(nodeId, entry.node.shaders ?? [])
+      return true
+    },
+    updateShader(nodeId: string, index: number, mutate: (shader: LayerShader) => void): boolean {
+      if (disposed) return false
+      const entry = entries.get(nodeId)
+      if (!entry?.node.shaders || index < 0 || index >= entry.node.shaders.length) return false
+      const next = [...entry.node.shaders]
+      const current = next[index]!
+      const draft: LayerShader = {
+        wgsl: current.wgsl,
+        ...(current.progress !== undefined ? { progress: current.progress } : {}),
+        ...(current.params ? { params: [...current.params] as [number, number, number, number] } : {}),
+        ...(current.data ? { data: [...current.data] } : {}),
+      }
+      mutate(draft)
+      next[index] = draft
+      entry.node.shaders = next
+      options.onShadersChange?.(nodeId, next)
+      return true
     },
     setEmbed(key: string, binding: DomEmbedBinding | undefined) {
       if (disposed) return

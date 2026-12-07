@@ -27,6 +27,7 @@ export const nativeUiComponents: readonly NativeUiComponentDefinition[] = [
   component('Audio', 'base', 'Audio playback leaf.', [], ['media'], 'none'),
   component('Video', 'base', 'Video playback leaf.', [], ['media'], 'none'),
   component('Image', 'base', 'Image leaf projection backed by package assets.', [], ['media'], 'none'),
+  component('Canvas', 'base', '2D vector drawing surface backed by serializable draw commands and optional overlaid children.', ['default'], ['surface']),
   component('Embed', 'base', 'Embedded surface container backed by an arbitrary on-screen target or presenter.', ['default'], ['surface']),
   component('Slider', 'composite', 'Stepped range composite control.', ['default'], ['progress', 'thumb', 'thumbHalo', 'value']),
   component('Switch', 'composite', 'Two-state toggle switch composite control.', ['default'], ['track', 'thumb', 'value']),

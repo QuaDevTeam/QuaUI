@@ -1,3 +1,4 @@
+import type { NativeUiSurfaceCanvasProjection } from './canvas.js'
 import type {
   NativeQssBackgroundImageValue,
   NativeQssInteractivePseudoState,
@@ -23,6 +24,7 @@ export type NativeUiSurfaceNodeKind
     | 'Backdrop'
     | 'Box'
     | 'Button'
+    | 'Canvas'
     | 'Checkbox'
     | 'Column'
     | 'Divider'
@@ -216,6 +218,7 @@ export interface NativeUiSurfaceNodeProjection {
   children?: NativeUiSurfaceNodeProjection[]
   clipChildren?: boolean
   control?: NativeUiSurfaceControlProjection
+  canvas?: NativeUiSurfaceCanvasProjection
   embed?: NativeUiSurfaceEmbedProjection
   id: string
   image?: NativeQssBackgroundImageValue

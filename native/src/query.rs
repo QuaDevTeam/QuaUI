@@ -269,6 +269,26 @@ impl Surface {
         best.map(|(_, node)| node)
     }
 
+    /// Hit-test a stage point against a `Canvas` node's vector commands that
+    /// carry a `hit_id`, accounting for enclosing scroll offsets and the node's
+    /// content box.
+    pub fn canvas_hit_test(&self, id: &str, stage_x: f64, stage_y: f64) -> Option<&str> {
+        let mut ancestors = Vec::new();
+        let node = find(self.root.as_ref()?, id, &mut ancestors)?;
+        if node.kind != Kind::Canvas {
+            return None;
+        }
+        let canvas = node.canvas.as_ref()?;
+        let (dx, dy) = ancestors
+            .iter()
+            .filter(|a| a.kind == Kind::Scroll)
+            .fold((0.0, 0.0), |(x, y), a| {
+                (x + a.scroll_offset_x, y + a.scroll_offset_y)
+            });
+        let content = shifted(node.content_box(), dx, dy);
+        crate::canvas::hit_test(canvas, content, stage_x, stage_y)
+    }
+
     /// What moved, resized, appeared or disappeared since `previous`, by id,
     /// in layout coordinates. Changes follow this surface's document order,
     /// then removals in the previous surface's order. Call it after each

@@ -7,6 +7,10 @@ import {
   action,
   Backdrop,
   Box,
+  Canvas,
+  canvasConicGradient,
+  canvasLinearGradient,
+  canvasRadialGradient,
   Divider,
   Image,
   Layer,
@@ -180,6 +184,55 @@ export const trees = {
       selectedIndex={0}
       options={[{ label: 'Only', intent: 'only' }]}
       style={{ ...size, ':hover': { backgroundColor: '#eeeeee' } }}
+    />
+  ),
+
+  // Canvas & LayerShader data
+  canvasChart: (
+    <Canvas
+      id="chart"
+      viewBox={{ x: 0, y: 0, width: 100, height: 50 }}
+      revision={2}
+      style={{ width: 200, height: 100, padding: 4 }}
+      draw={(c) => {
+        c.rect(4, 10, 20, 30, {
+          radius: 3,
+          fill: canvasLinearGradient(4, 10, 4, 40, [{ color: '#38bdf8', position: 0 }, { color: '#0284c7', position: 1 }]),
+          stroke: { paint: '#0f172a', width: 1.5, join: 'round' },
+        }).hit('bar-0')
+        c.circle(40, 20, 6, {
+          fill: canvasRadialGradient(40, 20, 1, 40, 20, 6, [{ color: '#ffffff', position: 0 }, { color: '#f43f5e', position: 1 }]),
+        }).hit('dot-0')
+        c.ellipse(55, 20, 8, 4, { rotationDeg: 15, stroke: { paint: '#10b981', width: 1 } })
+        c.line(0, 45, 100, 45, { paint: '#94a3b8', width: 1, dash: [4, 2], dashOffset: 1, cap: 'round' })
+        c.polyline([[10, 35], [30, 18], [60, 25]], { paint: '#f59e0b', width: 2, cap: 'round', join: 'round' }).hit('trend')
+        c.polygon([[65, 40], [75, 15], [85, 40]], { fill: '#a855f7' })
+        c.arc(82, 22, 12, -90, 90, {
+          innerRadius: 5,
+          fill: canvasConicGradient(82, 22, -90, [{ color: '#22c55e', position: 0 }, { color: '#16a34a', position: 1 }]),
+        }).hit('slice-a')
+        c.save()
+        c.opacity(0.75)
+        c.translate(2, 1)
+        c.clipRect(0, 0, 96, 48, 2)
+        c.path((p) => {
+          p.moveTo(5, 40).quadTo(20, 5, 35, 35).cubicTo(45, 45, 55, 10, 70, 20).arc(70, 20, 4, 0, 180).close()
+        }, { fill: '#0ea5e9', fillRule: 'evenodd' }).hit('area')
+        c.text(50, 48, 'Q1', { color: '#e2e8f0', fontSize: 10, fontFamily: ['Inter', 'sans-serif'], fontWeight: 600, align: 'center', baseline: 'bottom' })
+        c.restore()
+      }}
+    />
+  ),
+  shaderData: (
+    <Box
+      id="scope"
+      style={size}
+      shaders={[{
+        wgsl: 'fn effect(uv: vec2<f32>) -> vec4<f32> { let v = sampleData(uv.x); return vec4(v, v, v, 1.0); }',
+        progress: 0.25,
+        params: [1, 2, 3, 4],
+        data: [0.25, 0.5, 0.75, 1.0],
+      }]}
     />
   ),
 }

@@ -1,9 +1,9 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
 use crate::stacking::{PaintSpan, Preorder};
 use crate::{
-    ImageLoading, PackageProvenance, Surface, UiSurfaceImageProjection, UiSurfaceNodeKind as Kind,
-    UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style,
-    UiSurfaceWhiteSpaceProjection,
+    ImageLoading, LayerShader, PackageProvenance, Surface, UiSurfaceCanvasProjection,
+    UiSurfaceImageProjection, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
+    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style, UiSurfaceWhiteSpaceProjection,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -545,13 +545,18 @@ impl PaintPlan {
 }
 
 /// A surface with its paint order resolved once, for hosts that repaint it
-/// many times. Scroll offsets, which the host owns, change without
-/// re-resolving anything; to change anything else, prepare a new surface.
+/// many times. Scroll offsets, `Canvas` draw lists, and `LayerShader` inputs
+/// update in place without re-running layout or rebuilding the paint plan; to
+/// change geometry or tree structure, prepare a new surface.
 pub struct PreparedSurface {
     surface: Surface,
     plan: Option<PaintPlan>,
     /// The child index path to each scroll node by id.
     scrollers: HashMap<String, Vec<u32>>,
+    /// The child index path to each canvas node by id.
+    canvases: HashMap<String, Vec<u32>>,
+    /// The child index path to nodes carrying layer shaders by id.
+    shader_nodes: HashMap<String, Vec<u32>>,
 }
 
 impl PreparedSurface {
@@ -567,23 +572,51 @@ impl PreparedSurface {
             .as_ref()
             .map(|root| PaintPlan::new(root, Some(ink)));
         let mut scrollers = HashMap::new();
-        fn find(node: &Node, path: &mut Vec<u32>, out: &mut HashMap<String, Vec<u32>>) {
+        let mut canvases = HashMap::new();
+        let mut shader_nodes = HashMap::new();
+        fn find(
+            node: &Node,
+            path: &mut Vec<u32>,
+            scrollers: &mut HashMap<String, Vec<u32>>,
+            canvases: &mut HashMap<String, Vec<u32>>,
+            shader_nodes: &mut HashMap<String, Vec<u32>>,
+        ) {
             if node.kind == Kind::Scroll {
-                out.entry(node.id.clone()).or_insert_with(|| path.clone());
+                scrollers
+                    .entry(node.id.clone())
+                    .or_insert_with(|| path.clone());
+            }
+            if node.kind == Kind::Canvas {
+                canvases
+                    .entry(node.id.clone())
+                    .or_insert_with(|| path.clone());
+            }
+            if !node.shaders.is_empty() {
+                shader_nodes
+                    .entry(node.id.clone())
+                    .or_insert_with(|| path.clone());
             }
             for (i, child) in node.children.iter().enumerate() {
                 path.push(i as u32);
-                find(child, path, out);
+                find(child, path, scrollers, canvases, shader_nodes);
                 path.pop();
             }
         }
         if let Some(root) = &surface.root {
-            find(root, &mut Vec::new(), &mut scrollers);
+            find(
+                root,
+                &mut Vec::new(),
+                &mut scrollers,
+                &mut canvases,
+                &mut shader_nodes,
+            );
         }
         Self {
             surface,
             plan,
             scrollers,
+            canvases,
+            shader_nodes,
         }
     }
 
@@ -595,22 +628,46 @@ impl PreparedSurface {
         self.surface
     }
 
-    fn scroller_mut(&mut self, id: &str) -> Option<&mut Node> {
-        let path = self.scrollers.get(id)?;
-        let mut node = self.surface.root.as_mut()?;
+    fn node_at_path<'a>(root: &'a Node, path: &[u32]) -> &'a Node {
+        let mut node = root;
+        for &i in path {
+            node = &node.children[i as usize];
+        }
+        node
+    }
+
+    fn node_at_path_mut<'a>(root: &'a mut Node, path: &[u32]) -> &'a mut Node {
+        let mut node = root;
         for &i in path {
             node = &mut node.children[i as usize];
         }
-        Some(node)
+        node
+    }
+
+    fn find_path_by_id(node: &Node, id: &str, path: &mut Vec<u32>) -> bool {
+        if node.id == id {
+            return true;
+        }
+        for (i, child) in node.children.iter().enumerate() {
+            path.push(i as u32);
+            if Self::find_path_by_id(child, id, path) {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+
+    fn scroller_mut(&mut self, id: &str) -> Option<&mut Node> {
+        let path = self.scrollers.get(id)?;
+        let root = self.surface.root.as_mut()?;
+        Some(Self::node_at_path_mut(root, path))
     }
 
     /// The `(x, y)` offset of the scroll node with this id.
     pub fn scroll_offset(&self, id: &str) -> Option<(f64, f64)> {
         let path = self.scrollers.get(id)?;
-        let mut node = self.surface.root.as_ref()?;
-        for &i in path {
-            node = &node.children[i as usize];
-        }
+        let node = Self::node_at_path(self.surface.root.as_ref()?, path);
         Some((node.scroll_offset_x, node.scroll_offset_y))
     }
 
@@ -622,6 +679,136 @@ impl PreparedSurface {
                 node.scroll_offset_y = y;
             })
             .is_some()
+    }
+
+    /// Read a retained `Canvas` node's vector drawing by id.
+    pub fn canvas(&self, id: &str) -> Option<&UiSurfaceCanvasProjection> {
+        let path = self.canvases.get(id)?;
+        let node = Self::node_at_path(self.surface.root.as_ref()?, path);
+        node.canvas.as_ref()
+    }
+
+    /// The cache revision token of a retained `Canvas` node.
+    pub fn canvas_revision(&self, id: &str) -> Option<u64> {
+        self.canvas(id).map(|canvas| canvas.revision)
+    }
+
+    /// Replace a `Canvas` node's vector drawing in place without re-running
+    /// layout or rebuilding the paint plan. If `canvas.revision` is not strictly
+    /// greater than the previous revision, it is incremented automatically so
+    /// hosts caching GPU buffers or textures can detect the change.
+    pub fn set_canvas(&mut self, id: &str, mut canvas: UiSurfaceCanvasProjection) -> bool {
+        let Some(path) = self.canvases.get(id) else {
+            return false;
+        };
+        let Some(root) = self.surface.root.as_mut() else {
+            return false;
+        };
+        let node = Self::node_at_path_mut(root, path);
+        let prev_revision = node.canvas.as_ref().map_or(0, |c| c.revision);
+        if canvas.revision == 0 || canvas.revision <= prev_revision {
+            canvas.revision = prev_revision.saturating_add(1);
+        }
+        node.canvas = Some(canvas);
+        true
+    }
+
+    /// Rebuild a `Canvas` node's commands in place using a [`CanvasBuilder`],
+    /// preserving the existing `view_box` unless the closure overrides it, and
+    /// bumping `revision`. Returns `false` for an unknown or non-canvas id.
+    pub fn update_canvas(
+        &mut self,
+        id: &str,
+        draw: impl FnOnce(&mut crate::author::CanvasBuilder),
+    ) -> bool {
+        let Some(path) = self.canvases.get(id) else {
+            return false;
+        };
+        let Some(root) = self.surface.root.as_mut() else {
+            return false;
+        };
+        let node = Self::node_at_path_mut(root, path);
+        let (prev_view_box, prev_revision) = node
+            .canvas
+            .as_ref()
+            .map_or((None, 0), |c| (c.view_box, c.revision));
+        let mut builder = crate::author::CanvasBuilder::new();
+        if let Some(vb) = prev_view_box {
+            builder.view_box(vb.x, vb.y, vb.width, vb.height);
+        }
+        draw(&mut builder);
+        let mut next = builder.build();
+        if next.revision == 0 || next.revision <= prev_revision {
+            next.revision = prev_revision.saturating_add(1);
+        }
+        node.canvas = Some(next);
+        true
+    }
+
+    /// Hit-test a stage point against a retained `Canvas` node's vector
+    /// commands, honoring current scroll offsets.
+    pub fn canvas_hit_test(&self, id: &str, stage_x: f64, stage_y: f64) -> Option<&str> {
+        self.surface.canvas_hit_test(id, stage_x, stage_y)
+    }
+
+    /// Read a node's attached layer shaders by id.
+    pub fn shaders(&self, id: &str) -> Option<&[LayerShader]> {
+        let root = self.surface.root.as_ref()?;
+        if let Some(path) = self.shader_nodes.get(id) {
+            return Some(&Self::node_at_path(root, path).shaders);
+        }
+        self.surface.node(id).map(|node| node.shaders.as_slice())
+    }
+
+    /// Replace a node's `LayerShader` list in place without re-running layout.
+    /// Keeps the existing paint plan untouched whenever stacking-context
+    /// participation does not change (the normal hot path for updating shader
+    /// parameters or data buffers).
+    pub fn set_shaders(&mut self, id: &str, shaders: Vec<LayerShader>) -> bool {
+        let Some(root) = self.surface.root.as_mut() else {
+            return false;
+        };
+        if !self.shader_nodes.contains_key(id) {
+            let mut path = Vec::new();
+            if !Self::find_path_by_id(root, id, &mut path) {
+                return false;
+            }
+            self.shader_nodes.insert(id.to_string(), path);
+        }
+        let path = &self.shader_nodes[id];
+        let node = Self::node_at_path_mut(root, path);
+        let had_context = crate::stacking::establishes_context(node);
+        node.shaders = shaders;
+        let has_context = crate::stacking::establishes_context(node);
+        if had_context != has_context {
+            if let Some(plan) = self.plan.as_mut() {
+                plan.spans = Preorder::new(root).spans();
+            }
+        }
+        true
+    }
+
+    /// Mutate one existing `LayerShader` (for example `progress`, `params`, or
+    /// `data`) in place with zero layout or paint-plan cost. Returns `false` if
+    /// the node or shader index does not exist.
+    pub fn update_shader(
+        &mut self,
+        id: &str,
+        index: usize,
+        update: impl FnOnce(&mut LayerShader),
+    ) -> bool {
+        let Some(path) = self.shader_nodes.get(id) else {
+            return false;
+        };
+        let Some(root) = self.surface.root.as_mut() else {
+            return false;
+        };
+        let node = Self::node_at_path_mut(root, path);
+        let Some(shader) = node.shaders.get_mut(index) else {
+            return false;
+        };
+        update(shader);
+        true
     }
 
     /// Paint every node, as [`Surface::paint`] does.

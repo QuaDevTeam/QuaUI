@@ -17,23 +17,30 @@ pub mod author;
 /// ```
 pub mod prelude {
     pub use crate::author::{
-        audio, auto, black, button, checkbox, class, column, div, embed, fr, grid, image, label,
-        max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
-        scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
-        GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+        audio, auto, black, button, canvas, checkbox, class, column, div, embed, fr, grid, image,
+        label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
+        row, scroll, text, text_area, text_field, transparent, video, white, CanvasBuilder,
+        CanvasText, Class, Color, Element, GridTrack, IntoElement, LayoutError, PathBuilder,
+        StateStyle, Styled, Transformable,
     };
     pub use crate::author::{
         backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
     };
     pub use crate::text::{EstimatedText, TextMeasure, TextSize};
     pub use crate::{
-        action, Actions, ImageLoading, KeyModifiers, Surface, UiIntentProjection as Intent,
-        UiSurfaceBackgroundRepeatProjection as BackgroundRepeat, UiSurfaceEvent as Event,
-        UiSurfaceObjectFitProjection as ObjectFit, UiSurfaceResolvedStyle as Paint,
+        action, Actions, ImageLoading, KeyModifiers, LayerShader, Surface,
+        UiIntentProjection as Intent, UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+        UiSurfaceCanvasPaint as CanvasPaint, UiSurfaceCanvasProjection as CanvasDrawing,
+        UiSurfaceCanvasStroke as CanvasStroke, UiSurfaceCanvasTextAlign as CanvasTextAlign,
+        UiSurfaceCanvasTextBaseline as CanvasTextBaseline, UiSurfaceDrawCommand as DrawCommand,
+        UiSurfaceEvent as Event, UiSurfaceFillRule as FillRule, UiSurfaceLineCap as LineCap,
+        UiSurfaceLineJoin as LineJoin, UiSurfaceObjectFitProjection as ObjectFit,
+        UiSurfacePathCommand as PathCommand, UiSurfaceResolvedStyle as Paint,
         UiSurfaceTransitionEasingProjection as Easing,
         UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };
 }
+pub mod canvas;
 mod common;
 mod intent;
 pub mod lifecycle;
@@ -43,6 +50,9 @@ pub mod renderer;
 pub mod shader_pipeline;
 pub mod window;
 
+/// Maximum number of float elements carried in [`LayerShader::data`].
+pub const MAX_LAYER_SHADER_DATA_LEN: usize = 65_536;
+
 /// Single-input shader over an isolated, premultiplied RGBA subtree.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayerShader {
@@ -51,6 +61,36 @@ pub struct LayerShader {
     pub progress: f32,
     #[serde(default)]
     pub params: [f32; 4],
+    /// Optional read-only float buffer bound to WGSL `quaData` (`dataLen()`,
+    /// `readData(i)`, `sampleData(t)`). Empty when unused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<f32>,
+}
+
+impl LayerShader {
+    pub fn new(wgsl: impl Into<String>) -> Self {
+        Self {
+            wgsl: wgsl.into(),
+            progress: 0.0,
+            params: [0.0; 4],
+            data: Vec::new(),
+        }
+    }
+
+    pub fn with_progress(mut self, progress: f32) -> Self {
+        self.progress = progress;
+        self
+    }
+
+    pub fn with_params(mut self, params: [f32; 4]) -> Self {
+        self.params = params;
+        self
+    }
+
+    pub fn with_data(mut self, data: impl Into<Vec<f32>>) -> Self {
+        self.data = data.into();
+        self
+    }
 }
 pub mod query;
 pub mod stacking;

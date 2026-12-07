@@ -35,6 +35,7 @@ pub fn surface() -> Surface {
             wgsl: "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }".into(),
             progress: 0.5,
             params: [1.0, 0.0, 0.0, 0.0],
+            data: Vec::new(),
         })
         .child(swatch("nested", 99, 0.0, 0.0, "#dd8800"));
 

@@ -132,6 +132,8 @@ function collectNativeUiSurfaceNodeRequirements(
   }
   if (node.text !== undefined)
     requirements.projectionFields.add('text')
+  if (node.canvas)
+    requirements.projectionFields.add('canvas')
   if (node.embed)
     requirements.projectionFields.add('embed')
   if (node.intent?.event) {

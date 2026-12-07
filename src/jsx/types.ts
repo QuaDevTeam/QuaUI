@@ -7,6 +7,7 @@ export type QuiNodeKind
     | 'Backdrop'
     | 'Box'
     | 'Button'
+    | 'Canvas'
     | 'Checkbox'
     | 'Column'
     | 'Divider'
@@ -92,6 +93,8 @@ export interface LayerShader {
   wgsl: string
   progress?: number
   params?: readonly [number, number, number, number]
+  /** Optional read-only float buffer exposed to WGSL as `quaData` (`dataLen()`, `readData(i)`, `sampleData(t)`). */
+  data?: readonly number[]
 }
 
 export interface QuiBaseProps {
@@ -322,6 +325,22 @@ export interface EmbedProps extends ContainerProps {
   disabled?: boolean
   objectFit?: ImageProps['objectFit']
   objectPosition?: string
+}
+
+/** 2D vector canvas surface backed by serializable draw commands and optional overlaid children. */
+export interface CanvasProps extends ContainerProps {
+  /** Imperative builder callback executed during projection compilation. */
+  draw?: (canvas: import('./canvas.js').CanvasBuilder) => void
+  /** Pre-built canvas projection payload (merged with `viewBox` / `revision` if specified). */
+  canvas?: import('../compiler/model/canvas.js').NativeUiSurfaceCanvasProjection
+  /** Direct list of draw commands (alternative to `draw` or `canvas`). */
+  commands?: readonly import('../compiler/model/canvas.js').NativeUiSurfaceDrawCommand[]
+  /** Coordinate space mapped onto the node's content box. */
+  viewBox?: import('../compiler/model/surface.js').NativeUiSurfaceRect
+  /** Cache token for host GPU/texture reuse. */
+  revision?: number
+  onClick?: ActionBinding
+  disabled?: boolean
 }
 
 export type EmbedComponentProps<P extends object = Record<string, unknown>>

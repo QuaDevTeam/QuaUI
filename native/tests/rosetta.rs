@@ -3,9 +3,10 @@
 //! mapping table. Every case has a fixed size, so layout is not involved.
 use quaui::prelude::*;
 use quaui::{
-    UiSurfaceBorderImageProjection as BorderImage, UiSurfaceEdgeInsetsProjection as Insets,
-    UiSurfaceGradientKindProjection as GradientKind, UiSurfaceGradientProjection as Gradient,
-    UiSurfaceGradientStopProjection as Stop, UiSurfaceImageProjection as ImageAsset,
+    FontWeightProjection as FontWeight, UiSurfaceBorderImageProjection as BorderImage,
+    UiSurfaceEdgeInsetsProjection as Insets, UiSurfaceGradientKindProjection as GradientKind,
+    UiSurfaceGradientProjection as Gradient, UiSurfaceGradientStopProjection as Stop,
+    UiSurfaceImageProjection as ImageAsset,
 };
 use std::collections::BTreeMap;
 
@@ -281,6 +282,135 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .id("locked")
                 .disabled(true)
                 .hover(|s| s.bg("#eeeeee")),
+        ),
+        // Canvas & LayerShader data
+        (
+            "canvasChart",
+            canvas()
+                .id("chart")
+                .size(200, 100)
+                .p(4)
+                .view_box(0.0, 0.0, 100.0, 50.0)
+                .canvas_revision(2)
+                .draw(|c| {
+                    c.rect(
+                        4.0,
+                        10.0,
+                        20.0,
+                        30.0,
+                        3.0,
+                        Some(CanvasPaint::linear_gradient(
+                            4.0,
+                            10.0,
+                            4.0,
+                            40.0,
+                            vec![stop("#38bdf8", 0.0), stop("#0284c7", 1.0)],
+                        )),
+                        Some(CanvasStroke::new("#0f172a", 1.5).join(LineJoin::Round)),
+                    )
+                    .hit("bar-0")
+                    .circle(
+                        40.0,
+                        20.0,
+                        6.0,
+                        Some(CanvasPaint::radial_gradient(
+                            40.0,
+                            20.0,
+                            1.0,
+                            40.0,
+                            20.0,
+                            6.0,
+                            vec![stop("#ffffff", 0.0), stop("#f43f5e", 1.0)],
+                        )),
+                        None,
+                    )
+                    .hit("dot-0")
+                    .ellipse(
+                        55.0,
+                        20.0,
+                        8.0,
+                        4.0,
+                        15.0,
+                        None,
+                        Some(CanvasStroke::new("#10b981", 1.0)),
+                    )
+                    .line(
+                        0.0,
+                        45.0,
+                        100.0,
+                        45.0,
+                        CanvasStroke::new("#94a3b8", 1.0)
+                            .dash([4.0, 2.0])
+                            .dash_offset(1.0)
+                            .cap(LineCap::Round),
+                    )
+                    .polyline(
+                        vec![[10.0, 35.0], [30.0, 18.0], [60.0, 25.0]],
+                        CanvasStroke::new("#f59e0b", 2.0)
+                            .cap(LineCap::Round)
+                            .join(LineJoin::Round),
+                    )
+                    .hit("trend")
+                    .polygon(
+                        vec![[65.0, 40.0], [75.0, 15.0], [85.0, 40.0]],
+                        Some("#a855f7".into()),
+                        None,
+                    )
+                    .arc(
+                        82.0,
+                        22.0,
+                        12.0,
+                        5.0,
+                        -90.0,
+                        90.0,
+                        false,
+                        Some(CanvasPaint::conic_gradient(
+                            82.0,
+                            22.0,
+                            -90.0,
+                            vec![stop("#22c55e", 0.0), stop("#16a34a", 1.0)],
+                        )),
+                        None,
+                    )
+                    .hit("slice-a")
+                    .save()
+                    .opacity(0.75)
+                    .translate(2.0, 1.0)
+                    .clip_rounded_rect(0.0, 0.0, 96.0, 48.0, 2.0)
+                    .path_with_rule(
+                        |p| {
+                            p.move_to(5.0, 40.0)
+                                .quad_to(20.0, 5.0, 35.0, 35.0)
+                                .cubic_to(45.0, 45.0, 55.0, 10.0, 70.0, 20.0)
+                                .arc(70.0, 20.0, 4.0, 0.0, 180.0, false)
+                                .close();
+                        },
+                        Some("#0ea5e9".into()),
+                        None,
+                        FillRule::EvenOdd,
+                    )
+                    .hit("area")
+                    .text(
+                        50.0,
+                        48.0,
+                        "Q1",
+                        CanvasText::new("#e2e8f0", 10.0)
+                            .family(["Inter", "sans-serif"])
+                            .weight(FontWeight::number(600))
+                            .align(CanvasTextAlign::Center)
+                            .baseline(CanvasTextBaseline::Bottom),
+                    )
+                    .restore();
+                }),
+        ),
+        (
+            "shaderData",
+            boxed().id("scope").shader(
+                LayerShader::new("fn effect(uv: vec2<f32>) -> vec4<f32> { let v = sampleData(uv.x); return vec4(v, v, v, 1.0); }")
+                    .with_progress(0.25)
+                    .with_params([1.0, 2.0, 3.0, 4.0])
+                    .with_data(vec![0.25, 0.5, 0.75, 1.0]),
+            ),
         ),
     ]
 }

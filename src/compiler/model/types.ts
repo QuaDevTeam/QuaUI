@@ -202,6 +202,19 @@ export type {
 } from './qss.js'
 
 export type {
+  NativeUiSurfaceCanvasPaint,
+  NativeUiSurfaceCanvasProjection,
+  NativeUiSurfaceCanvasStroke,
+  NativeUiSurfaceCanvasTextAlign,
+  NativeUiSurfaceCanvasTextBaseline,
+  NativeUiSurfaceDrawCommand,
+  NativeUiSurfaceFillRule,
+  NativeUiSurfaceLineCap,
+  NativeUiSurfaceLineJoin,
+  NativeUiSurfacePathCommand,
+} from './canvas.js'
+
+export type {
   ImageLoading,
   NativePackageProvenance,
   NativeUiSurfaceCheckboxControlProjection,

@@ -19,3 +19,16 @@ export { nativeUiLifecycleIntents, SurfaceLifecycle } from './shared/lifecycle.j
 export type { LifecycleBindings, LifecyclePhase } from './shared/lifecycle.js'
 export { floatingWindow, resolveWindowOptions, WindowRegistry } from './shared/windows.js'
 export type { WindowMessage, WindowOptions, WindowSize } from './shared/windows.js'
+/** 2D vector Canvas geometry, bounds, hit testing and retained PreparedSurface updates. */
+export {
+  CANVAS_IDENTITY,
+  nativeUiCanvasBounds,
+  nativeUiCanvasFlattenPath,
+  nativeUiCanvasHitTest,
+  nativeUiCanvasHitTestLocal,
+  nativeUiCanvasViewBoxTransform,
+  nativeUiSurfaceCanvasHitTest,
+  sanitizeCanvasProjection,
+} from './shared/canvas.js'
+export type { CanvasMatrix, FlattenedSubpath } from './shared/canvas.js'
+export { PreparedSurface } from './shared/prepared.js'

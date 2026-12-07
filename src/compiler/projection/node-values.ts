@@ -35,6 +35,7 @@ export const BASE_NODE_KINDS = new Set<NativeUiSurfaceNodeKind>([
   'Backdrop',
   'Box',
   'Button',
+  'Canvas',
   'Column',
   'Divider',
   'Embed',

@@ -1544,5 +1544,325 @@
         }
       }
     }
+  },
+  "canvasChart": {
+    "root": {
+      "id": "chart",
+      "kind": "Canvas",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 208,
+        "height": 108
+      },
+      "visible": true,
+      "canvas": {
+        "viewBox": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 50
+        },
+        "revision": 2,
+        "commands": [
+          {
+            "kind": "rect",
+            "x": 4,
+            "y": 10,
+            "width": 20,
+            "height": 30,
+            "radius": 3,
+            "fill": {
+              "kind": "linearGradient",
+              "x0": 4,
+              "y0": 10,
+              "x1": 4,
+              "y1": 40,
+              "stops": [
+                {
+                  "color": "#38bdf8",
+                  "position": 0
+                },
+                {
+                  "color": "#0284c7",
+                  "position": 1
+                }
+              ]
+            },
+            "stroke": {
+              "paint": {
+                "kind": "solid",
+                "color": "#0f172a"
+              },
+              "width": 1.5,
+              "join": "round"
+            },
+            "hitId": "bar-0"
+          },
+          {
+            "kind": "circle",
+            "cx": 40,
+            "cy": 20,
+            "radius": 6,
+            "fill": {
+              "kind": "radialGradient",
+              "x0": 40,
+              "y0": 20,
+              "r0": 1,
+              "x1": 40,
+              "y1": 20,
+              "r1": 6,
+              "stops": [
+                {
+                  "color": "#ffffff",
+                  "position": 0
+                },
+                {
+                  "color": "#f43f5e",
+                  "position": 1
+                }
+              ]
+            },
+            "hitId": "dot-0"
+          },
+          {
+            "kind": "ellipse",
+            "cx": 55,
+            "cy": 20,
+            "rx": 8,
+            "ry": 4,
+            "rotationDeg": 15,
+            "stroke": {
+              "paint": {
+                "kind": "solid",
+                "color": "#10b981"
+              },
+              "width": 1
+            }
+          },
+          {
+            "kind": "line",
+            "x1": 0,
+            "y1": 45,
+            "x2": 100,
+            "y2": 45,
+            "stroke": {
+              "paint": {
+                "kind": "solid",
+                "color": "#94a3b8"
+              },
+              "width": 1,
+              "cap": "round",
+              "dash": [
+                4,
+                2
+              ],
+              "dashOffset": 1
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              [
+                10,
+                35
+              ],
+              [
+                30,
+                18
+              ],
+              [
+                60,
+                25
+              ]
+            ],
+            "stroke": {
+              "paint": {
+                "kind": "solid",
+                "color": "#f59e0b"
+              },
+              "width": 2,
+              "cap": "round",
+              "join": "round"
+            },
+            "hitId": "trend"
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              [
+                65,
+                40
+              ],
+              [
+                75,
+                15
+              ],
+              [
+                85,
+                40
+              ]
+            ],
+            "closed": true,
+            "fill": {
+              "kind": "solid",
+              "color": "#a855f7"
+            }
+          },
+          {
+            "kind": "arc",
+            "cx": 82,
+            "cy": 22,
+            "radius": 12,
+            "innerRadius": 5,
+            "startAngleDeg": -90,
+            "endAngleDeg": 90,
+            "fill": {
+              "kind": "conicGradient",
+              "x": 82,
+              "y": 22,
+              "startAngleDeg": -90,
+              "stops": [
+                {
+                  "color": "#22c55e",
+                  "position": 0
+                },
+                {
+                  "color": "#16a34a",
+                  "position": 1
+                }
+              ]
+            },
+            "hitId": "slice-a"
+          },
+          {
+            "kind": "save"
+          },
+          {
+            "kind": "opacity",
+            "value": 0.75
+          },
+          {
+            "kind": "transform",
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              2,
+              1
+            ]
+          },
+          {
+            "kind": "clipRect",
+            "x": 0,
+            "y": 0,
+            "width": 96,
+            "height": 48,
+            "radius": 2
+          },
+          {
+            "kind": "path",
+            "commands": [
+              {
+                "op": "moveTo",
+                "x": 5,
+                "y": 40
+              },
+              {
+                "op": "quadTo",
+                "cx": 20,
+                "cy": 5,
+                "x": 35,
+                "y": 35
+              },
+              {
+                "op": "cubicTo",
+                "c1x": 45,
+                "c1y": 45,
+                "c2x": 55,
+                "c2y": 10,
+                "x": 70,
+                "y": 20
+              },
+              {
+                "op": "arc",
+                "cx": 70,
+                "cy": 20,
+                "radius": 4,
+                "startAngleDeg": 0,
+                "endAngleDeg": 180
+              },
+              {
+                "op": "close"
+              }
+            ],
+            "fill": {
+              "kind": "solid",
+              "color": "#0ea5e9"
+            },
+            "fillRule": "evenodd",
+            "hitId": "area"
+          },
+          {
+            "kind": "text",
+            "x": 50,
+            "y": 48,
+            "text": "Q1",
+            "color": "#e2e8f0",
+            "fontSize": 10,
+            "fontFamily": [
+              "Inter",
+              "sans-serif"
+            ],
+            "fontWeight": 600,
+            "align": "center",
+            "baseline": "bottom"
+          },
+          {
+            "kind": "restore"
+          }
+        ]
+      },
+      "style": {
+        "padding": {
+          "top": 4,
+          "right": 4,
+          "bottom": 4,
+          "left": 4
+        }
+      }
+    }
+  },
+  "shaderData": {
+    "root": {
+      "id": "scope",
+      "kind": "Box",
+      "shaders": [
+        {
+          "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { let v = sampleData(uv.x); return vec4(v, v, v, 1.0); }",
+          "progress": 0.25,
+          "params": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "data": [
+            0.25,
+            0.5,
+            0.75,
+            1
+          ]
+        }
+      ],
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
   }
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
+import { checkCanvasRendering } from './chromium/canvas.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
 import { checkViewportDensity } from './chromium/viewport.mjs'
@@ -249,6 +250,7 @@ try {
   })
   assert.deepEqual(retained, { unchangedWrites: 0, moved: ['24px', '13px', 'rgb(255, 255, 255)'],
     restoredWidth: '40px', external: '', isolation: 'isolate', sameElement: true })
+  await checkCanvasRendering(page)
   await checkLazyImages(page)
   await checkComponentLifetime(page)
   await checkViewportDensity(page.url())

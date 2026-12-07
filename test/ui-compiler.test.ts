@@ -14,6 +14,7 @@ const EXPECTED_NATIVE_WGPU_QUI_COMPONENTS = [
   'Backdrop',
   'Box',
   'Button',
+  'Canvas',
   'Checkbox',
   'Column',
   'Divider',

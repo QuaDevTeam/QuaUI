@@ -3,6 +3,7 @@ import type {
   BackdropProps,
   BoxProps,
   ButtonProps,
+  CanvasProps,
   CheckboxProps,
   ColumnProps,
   DividerProps,
@@ -148,6 +149,10 @@ const EMBED_CONTAINER_PROP_KEYS = new Set([
 
 export function Embed({ class: c, id, children, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }: EmbedProps): QuiNode {
   return createNode('Embed', { class: c, id, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }, children)
+}
+
+export function Canvas({ class: c, id, children, show, opacity, scrollX, scrollY, draw, canvas, commands, viewBox, revision, ...rest }: CanvasProps): QuiNode {
+  return createNode('Canvas', { class: c, id, show, opacity, scrollX, scrollY, draw, canvas, commands, viewBox, revision, ...rest }, children)
 }
 
 /** Bind a typed TSX wrapper around `<Embed type={type} />`, forwarding container/style/intent/src props cleanly. */

@@ -7,6 +7,7 @@ export {
   Backdrop,
   Box,
   Button,
+  Canvas,
   Checkbox,
   Column,
   defineQuiEmbed,
@@ -34,6 +35,26 @@ export {
   Video,
 } from './components.js'
 
+export {
+  CanvasBuilder,
+  canvasConicGradient,
+  canvasLinearGradient,
+  canvasPaint,
+  canvasRadialGradient,
+  canvasSolid,
+  canvasStroke,
+  createCanvas,
+  createPath,
+  MAX_LAYER_SHADER_DATA_LEN,
+  PathBuilder,
+} from './canvas.js'
+export type {
+  CanvasArcOptions,
+  CanvasPaintInput,
+  CanvasStrokeInput,
+  CanvasTextOptions,
+} from './canvas.js'
+
 export { action, isQuiIntent, makeIntent, ui } from './intents.js'
 export type { ImageLoading } from '../compiler/model/surface.js'
 
@@ -47,6 +68,7 @@ export type {
   BackdropProps,
   BoxProps,
   ButtonProps,
+  CanvasProps,
   CheckboxProps,
   ColumnProps,
   ContainerProps,
