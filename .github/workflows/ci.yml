@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ts:
+    name: TypeScript & Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.0.7
+      - uses: actions/setup-node@v6.4.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build and run Vitest
+        run: pnpm test
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run Chromium parity suite
+        run: pnpm test:chromium
+      - name: Verify todo web example
+        run: |
+          pnpm --dir examples/todo/web install --frozen-lockfile
+          pnpm --dir examples/todo/web test
+          pnpm --dir examples/todo/web build
+      - name: Validate npm package tarball
+        run: |
+          package="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          tarball="$(pnpm pack --json --pack-destination "$RUNNER_TEMP" | jq -er .filename)"
+          npm pack "$tarball" --dry-run --json | jq -er --arg id "$package@$version" 'if .[0].id == $id then .[0].id else error("Unexpected tarball identity") end'
+
+  rust:
+    name: Rust crates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            native -> target
+            vector -> target
+            desktop -> target
+            display -> target
+            examples/todo/native -> target
+            bench -> target
+      - name: Test quaui (native)
+        run: |
+          cargo test --locked --manifest-path native/Cargo.toml
+          cargo test --locked --manifest-path native/Cargo.toml --features wgpu
+      - name: Test quaui-vector
+        run: cargo test --locked --manifest-path vector/Cargo.toml
+      - name: Test quaui-display
+        run: cargo test --locked --manifest-path display/Cargo.toml
+      - name: Test quaui-desktop
+        run: cargo test --locked --manifest-path desktop/Cargo.toml --all-features
+      - name: Test todo native example
+        run: cargo test --locked --manifest-path examples/todo/native/Cargo.toml
+      - name: Test bench parity
+        run: cargo test --locked --manifest-path bench/Cargo.toml --no-default-features
+
+  docs:
+    name: Docs site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+      - uses: pnpm/action-setup@v6.0.7
+      - uses: actions/setup-node@v6.4.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - name: Install root and docs dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir docs install --frozen-lockfile
+      - name: Check and build docs
+        run: |
+          pnpm --dir docs check
+          pnpm --dir docs build
