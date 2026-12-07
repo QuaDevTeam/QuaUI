@@ -38,6 +38,8 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Image | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | Video | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
 | Audio | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
+| 2D vector canvas | `canvas().draw(\|c\| ...)` / `.view_box(...)` | `<Canvas draw={c => ...} viewBox={...} />` |
+| Embed slot | `embed().embed_type(...).embed_src(...)` | `<Embed type="..." src="..." />` |
 
 Form controls render unstyled by default (like CSS `appearance: none`). Application state owns values, while hosts draw indicator geometry from the shared contract described in [Host integration](/docs/en/hosts).
 
@@ -98,7 +100,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Typography | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | Opacity and shadow | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
 | Transform | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
-| WGSL layer shaders | `.shader(LayerShader)` | `shaders={[...]}` |
+| WGSL layer shaders | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | State styles | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
 | Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `className` and QSS selectors |
 | Media fit and lazy load | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
@@ -112,7 +114,8 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Edit and submit | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
 | Identity and scroll | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
-| Post-compile queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
+| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| Retained local updates | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface` (`@quajs/quaui/runtime`) and DOM `setCanvas` / `setShaders` / `updateShader` |
 
 Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` alongside their Rust twins under `native/tests/`.
 

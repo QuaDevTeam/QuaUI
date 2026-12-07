@@ -31,7 +31,7 @@ order: 4
 | JSON / TS 字段 | Rust 字段 | 类型 | 默认值与省略规则 |
 | --- | --- | --- | --- |
 | `id` | `id` | `string` | 必填，同一棵树内唯一 |
-| `kind` | `kind` | `UiSurfaceNodeKind` | 默认 `"Box"`；可选 25 种原生节点类型（`Slider` / `Switch` / `Select` 投影为 `"Box"`） |
+| `kind` | `kind` | `UiSurfaceNodeKind` | 默认 `"Box"`；可选 27 种原生节点类型（`Slider` / `Switch` / `Select` 投影为 `"Box"`） |
 | `visible` | `visible` | `boolean` | 默认 `true` |
 | `clipChildren` | `clip_children` | `boolean` | 默认 `false`；`Scroll` 与 `SafeArea` 总是裁剪后代 |
 | `bounds` | `bounds` | `{ x, y, width, height }` | 舞台逻辑像素坐标中的边框盒 |
@@ -49,6 +49,8 @@ order: 4
 | `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针与滚动意图槽位 |
 | `labelFor` | `label_for` | `string?` | `Label` 关联的目标节点 ID |
 | `control` | `control` | `UiSurfaceControlProjection?` | 表单与复合控件描述符 |
+| `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | `Canvas` 节点的 2D 矢量绘制指令、`viewBox` 与缓存版本号 `revision` |
+| `embed` | `embed` | `UiSurfaceEmbedProjection?` | `Embed` 节点的外部目标与属性载荷 |
 | `role` | `role` | `string?` | 语义角色元数据 |
 | `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | 无障碍属性 |
 | `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
@@ -136,18 +138,19 @@ order: 4
 
 ```json
 {
-  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }",
+  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return vec4(sampleData(uv.x)); }",
   "progress": 0.5,
-  "params": [1.0, 0.0, 0.0, 0.0]
+  "params": [1.0, 0.0, 0.0, 0.0],
+  "data": [0.2, 0.5, 0.9]
 }
 ```
 
-`quaui::shader_pipeline::compile` 生成的管线使用如下绑定与混合模式：
+`data` 为可选浮点数组（最多 `65536` 项有限 `f32`，为空时在 JSON 中省略）。`quaui::shader_pipeline::compile` 生成的管线使用如下绑定与混合模式：
 
 | 绑定槽位 | 类型与用途 |
 | --- | --- |
 | `@group(0) @binding(0)` | `toTexture: texture_2d<f32>`，离屏预乘 Alpha 输入图层 |
-| `@group(0) @binding(1)` | `uniforms: TransitionUniforms`：`timing: vec4<f32>`（`timing.x` 注入为钳制后的 `progress`）、`params: vec4<f32>`、`viewport: vec4<f32>`（物理像素 `[x, y, width, height]`） |
-| `clips` 扩展字段 | 仅 `ShaderKind::LayerWithRoundedClips(N)` 追加 `clips: array<vec4<f32>, 2 * N>`：偶数项为物理裁剪框 `[x, y, w, h]`，奇数项为四角圆角 `[TL, TR, BR, BL]` |
-| `@group(0) @binding(2)` | 仅 `ShaderKind::Transition` 绑定 `fromTexture: texture_2d<f32>`（转场离场纹理） |
-| 输出混合状态 | `Layer` 与 `LayerWithRoundedClips` 使用 `PREMULTIPLIED_ALPHA_BLENDING`；`Transition` 直接覆盖写入目标 |
+| `@group(0) @binding(1)` | `uniforms: TransitionUniforms`：`timing: vec4<f32>`（`timing.x` 注入为钳制后的 `progress`，`timing.y` 在 `LayerWithData*` 模式下表示逻辑数据长度）、`params: vec4<f32>`、`viewport: vec4<f32>`（物理像素 `[x, y, width, height]`） |
+| `clips` 扩展字段 | 仅 `ShaderKind::LayerWithRoundedClips(N)` 与 `LayerWithDataAndRoundedClips(N)` 追加 `clips: array<vec4<f32>, 2 * N>`：偶数项为物理裁剪框 `[x, y, w, h]`，奇数项为四角圆角 `[TL, TR, BR, BL]` |
+| `@group(0) @binding(2)` | `LayerWithData*` 绑定 `var<storage, read> quaData: array<f32>`（提供 `dataLen()` / `readData(i)` / `sampleData(t)`，通过 `pack_data_buffer_bytes` 打包）；`Transition` 绑定 `fromTexture: texture_2d<f32>` |
+| 输出混合状态 | `Layer*` 系列使用 `PREMULTIPLIED_ALPHA_BLENDING`；`Transition` 直接覆盖写入目标 |

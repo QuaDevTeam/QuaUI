@@ -31,7 +31,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | JSON / TS field | Rust field | Type | Defaults & omission rules |
 | --- | --- | --- | --- |
 | `id` | `id` | `string` | Required; unique within the surface |
-| `kind` | `kind` | `UiSurfaceNodeKind` | Defaults to `"Box"`; 25 native kinds (`Slider`, `Switch`, `Select` project to `"Box"`) |
+| `kind` | `kind` | `UiSurfaceNodeKind` | Defaults to `"Box"`; 27 native kinds (`Slider`, `Switch`, `Select` project to `"Box"`) |
 | `visible` | `visible` | `boolean` | Defaults to `true` |
 | `clipChildren` | `clip_children` | `boolean` | Defaults to `false`; `Scroll` and `SafeArea` always clip |
 | `bounds` | `bounds` | `{ x, y, width, height }` | Border box in stage logical pixels |
@@ -49,6 +49,8 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, and scroll intent slots |
 | `labelFor` | `label_for` | `string?` | Target node ID for `<Label for>` |
 | `control` | `control` | `UiSurfaceControlProjection?` | Form or composite control descriptor |
+| `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | 2D vector draw list, `viewBox`, and cache `revision` for `Canvas` nodes |
+| `embed` | `embed` | `UiSurfaceEmbedProjection?` | External target and props payload for `Embed` nodes |
 | `role` | `role` | `string?` | Semantic role metadata |
 | `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | Accessibility properties |
 | `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
@@ -136,18 +138,19 @@ Valid package IDs (`is_safe_native_package_id`) contain only ASCII alphanumerics
 
 ```json
 {
-  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return sampleLayer(uv); }",
+  "wgsl": "fn effect(uv: vec2<f32>) -> vec4<f32> { return vec4(sampleData(uv.x)); }",
   "progress": 0.5,
-  "params": [1.0, 0.0, 0.0, 0.0]
+  "params": [1.0, 0.0, 0.0, 0.0],
+  "data": [0.2, 0.5, 0.9]
 }
 ```
 
-Pipelines compiled by `quaui::shader_pipeline::compile` use the following bindings and blend state:
+`data` is an optional float array (up to `65536` finite `f32` values, omitted when empty). Pipelines compiled by `quaui::shader_pipeline::compile` use the following bindings and blend state:
 
 | Binding / field | Layout & behavior |
 | --- | --- |
 | `@group(0) @binding(0)` | `toTexture: texture_2d<f32>`, isolated premultiplied RGBA input layer |
-| `@group(0) @binding(1)` | `uniforms: TransitionUniforms` with `timing: vec4<f32>` (`timing.x` exposed as clamped `progress`), `params: vec4<f32>`, and `viewport: vec4<f32>` (physical `[x, y, width, height]`) |
-| `clips` extension | Added only for `ShaderKind::LayerWithRoundedClips(N)`: `clips: array<vec4<f32>, 2 * N>` (even = physical bounds `[x, y, w, h]`; odd = corner radii `[TL, TR, BR, BL]`) |
-| `@group(0) @binding(2)` | Added only for `ShaderKind::Transition`: `fromTexture: texture_2d<f32>` (outgoing layer texture) |
-| Blend state | `Layer` and `LayerWithRoundedClips` use `PREMULTIPLIED_ALPHA_BLENDING`; `Transition` writes directly without blending |
+| `@group(0) @binding(1)` | `uniforms: TransitionUniforms` with `timing: vec4<f32>` (`timing.x` = clamped `progress`, `timing.y` = logical data length for `LayerWithData*`), `params: vec4<f32>`, and `viewport: vec4<f32>` (physical `[x, y, width, height]`) |
+| `clips` extension | Added for `ShaderKind::LayerWithRoundedClips(N)` and `LayerWithDataAndRoundedClips(N)`: `clips: array<vec4<f32>, 2 * N>` (even = physical bounds `[x, y, w, h]`; odd = corner radii `[TL, TR, BR, BL]`) |
+| `@group(0) @binding(2)` | `LayerWithData*` binds `var<storage, read> quaData: array<f32>` (exposing `dataLen()`, `readData(i)`, `sampleData(t)`, packed with `pack_data_buffer_bytes`); `Transition` binds `fromTexture: texture_2d<f32>` |
+| Blend state | All `Layer*` variants use `PREMULTIPLIED_ALPHA_BLENDING`; `Transition` writes directly without blending |

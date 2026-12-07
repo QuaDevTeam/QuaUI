@@ -320,7 +320,7 @@ pub trait NativePaintHost {
 | `Offset` | `struct Offset { pub x: f64, pub y: f64 }` | 提供 `rect(self, rect) -> UiSurfaceNodeRect` 偏移辅助 |
 | `PaintNode<'a, C>` | `node`、`image`、`offset`、`span: PaintSpan`、`clips: &'a [C]`、`provenance` | 传给 `NativePaintHost::paint` / `finish`；提供 `paints_box(&self) -> bool` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | 带起始偏移遍历整棵树（每次调用重新计算层叠顺序） |
-| `PreparedSurface` | `new`、`with_ink`、`surface`、`into_surface`、`scroll_offset`、`set_scroll_offset`、`paint`、`paint_visible` | 预处理层叠序号与子树边界 `Ink`，供视口裁剪与高频重绘复用 |
+| `PreparedSurface` | `new`、`with_ink`、`surface`、`into_surface`、`scroll_offset`、`set_scroll_offset`、`canvas`、`canvas_revision`、`set_canvas`、`update_canvas`、`canvas_hit_test`、`shaders`、`set_shaders`、`update_shader`、`paint`、`paint_visible` | 预处理层叠序号与子树边界 `Ink`，支持滚动、画布与着色器免重排原地更新 |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`、常量 `EMPTY` / `UNBOUNDED` / `INK_MARGIN = 4.0` | 方法：`rect`、`union`、`intersect`、`overlaps`、`outset` |
 
 ### `quaui::paint`、`quaui::stacking` 与 `quaui::shader_pipeline`
@@ -336,6 +336,8 @@ pub enum Indicator {
 pub enum ShaderKind {
     Layer,
     LayerWithRoundedClips(u32),
+    LayerWithData,
+    LayerWithDataAndRoundedClips(u32),
     Transition,
 }
 ```
@@ -343,7 +345,11 @@ pub enum ShaderKind {
 | 模块 | 公开符号 | 说明 |
 | --- | --- | --- |
 | `quaui::paint` | `indicator(node, bounds, style) -> Option<Indicator>` | 计算复选框、单选框与进度条标记在舞台坐标下的几何 |
+| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | 按 CSS `object-fit`/`object-position` 与背景规则计算位图及 SVG 的裁剪与绘制区域（与 TS `sceneMediaBox` 对等） |
 | `quaui::paint` | `CHECK_MARK_POINTS`、`MARK_STROKE`、`MAX_NATIVE_UI_STYLE_LOGICAL_VALUE` | 标记比例常量与安全逻辑值上限（`1_000_000.0`） |
 | `quaui::paint` | `is_safe_native_ui_style_logical_value`、`resolve_image_filter`、`resolve_border_radius`、`resolve_corner_radii`、`resolve_rotate_deg`、`resolve_border_width`、`resolve_font_size`、`resolve_letter_spacing`、`resolve_line_height`、`resolve_positive_number` | 过滤非有限或越界值的样式数值解析器 |
+| `quaui`（根模块） | `is_svg_asset_name(asset_name)`、`UiSurfaceImageProjection::is_svg(&self)` | 识别 `.svg` / `.svgz` 矢量图片引用（忽略 `?query`/`#fragment`） |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`、`PaintOrder::new(root)`、`span(&self, id)` | 全树 CSS 层叠排序与子树区间 |
-| `quaui::shader_pipeline` | `compile(device, layout, format, sample_count, kind, source)`、`LayerShader`（位于根模块） | 需启用 `wgpu` feature；编译离屏图层或转场 WGSL 管线 |
+| `quaui::canvas` | `CanvasTransform`、`flatten_path`、`canvas_bounds`、`hit_test`、`hit_test_local`、`normalized_arc_sweep_deg` | 纯数学 2D 矢量几何、曲线细分、包围盒与命中测试（零图形库依赖） |
+| `quaui::shader_pipeline` | `compile`、`build_wgsl_source`、`bind_group_layout_entries`、`create_bind_group_layout`、`pack_data_buffer_bytes`、`LayerShader`（位于根模块） | 需启用 `wgpu` feature（对齐 `wgpu 30`）；编译离屏图层（含可选 `quaData` 存储缓冲）或转场 WGSL 管线 |
+| `quaui_vector`（`vector/` 可选 crate） | `VectorRenderer`、`ParsedSvg`、`SvgRenderRequest`、`VectorCacheConfig`、`VectorFrameStats`、`is_svg_asset`、`append_canvas_to_scene` | 基于 `wgpu 30` + `vello 0.12` / `vello_svg 0.12` 的 GPU SVG 与 `Canvas` 统一矢量渲染及 L1/L2/L3 分级缓存 |

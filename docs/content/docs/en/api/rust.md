@@ -320,7 +320,7 @@ pub trait NativePaintHost {
 | `Offset` | `struct Offset { pub x: f64, pub y: f64 }` | Provides `rect(self, rect) -> UiSurfaceNodeRect` |
 | `PaintNode<'a, C>` | `node`, `image`, `offset`, `span: PaintSpan`, `clips: &'a [C]`, `provenance` | Passed to `paint` / `finish`; provides `paints_box(&self) -> bool` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | Traverses the tree from `offset`, resolving paint order per call |
-| `PreparedSurface` | `new`, `with_ink`, `surface`, `into_surface`, `scroll_offset`, `set_scroll_offset`, `paint`, `paint_visible` | Precomputes paint ranks and subtree `Ink` bounds for repeated frames and culling |
+| `PreparedSurface` | `new`, `with_ink`, `surface`, `into_surface`, `scroll_offset`, `set_scroll_offset`, `canvas`, `canvas_revision`, `set_canvas`, `update_canvas`, `canvas_hit_test`, `shaders`, `set_shaders`, `update_shader`, `paint`, `paint_visible` | Precomputes paint ranks and subtree `Ink` bounds with in-place scroll, canvas, and shader updates |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`, `EMPTY`, `UNBOUNDED`, `INK_MARGIN = 4.0` | Helpers: `rect`, `union`, `intersect`, `overlaps`, `outset` |
 
 ### `quaui::paint`, `quaui::stacking`, and `quaui::shader_pipeline`
@@ -336,6 +336,8 @@ pub enum Indicator {
 pub enum ShaderKind {
     Layer,
     LayerWithRoundedClips(u32),
+    LayerWithData,
+    LayerWithDataAndRoundedClips(u32),
     Transition,
 }
 ```
@@ -343,7 +345,11 @@ pub enum ShaderKind {
 | Module | Public symbols | Notes |
 | --- | --- | --- |
 | `quaui::paint` | `indicator(node, bounds, style) -> Option<Indicator>` | Computes stage-coordinate geometry for checkbox, radio, and progress marks |
+| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | Computes CSS `object-fit`/`object-position` and background placement for raster and SVG images (mirrors TS `sceneMediaBox`) |
 | `quaui::paint` | `CHECK_MARK_POINTS`, `MARK_STROKE`, `MAX_NATIVE_UI_STYLE_LOGICAL_VALUE` | Mark proportions and safe logical-value upper bound (`1_000_000.0`) |
 | `quaui::paint` | `is_safe_native_ui_style_logical_value`, `resolve_image_filter`, `resolve_border_radius`, `resolve_corner_radii`, `resolve_rotate_deg`, `resolve_border_width`, `resolve_font_size`, `resolve_letter_spacing`, `resolve_line_height`, `resolve_positive_number` | Safe style value resolvers that filter non-finite or out-of-range inputs |
+| `quaui` (crate root) | `is_svg_asset_name(asset_name)`, `UiSurfaceImageProjection::is_svg(&self)` | Detects `.svg` / `.svgz` vector image references (ignoring `?query`/`#fragment`) |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`, `PaintOrder::new(root)`, `span(&self, id)` | CSS paint ranks and subtree spans |
-| `quaui::shader_pipeline` | `compile(device, layout, format, sample_count, kind, source)`, `LayerShader` (at crate root) | Requires the `wgpu` feature; compiles isolated layer or transition WGSL pipelines |
+| `quaui::canvas` | `CanvasTransform`, `flatten_path`, `canvas_bounds`, `hit_test`, `hit_test_local`, `normalized_arc_sweep_deg` | Pure-math 2D vector geometry, curve flattening, bounds, and hit testing (zero graphics deps) |
+| `quaui::shader_pipeline` | `compile`, `build_wgsl_source`, `bind_group_layout_entries`, `create_bind_group_layout`, `pack_data_buffer_bytes`, `LayerShader` (at crate root) | Requires the `wgpu` feature (`wgpu 30`); compiles isolated layer (with optional `quaData` storage buffer) or transition WGSL pipelines |
+| `quaui_vector` (optional `vector/` crate) | `VectorRenderer`, `ParsedSvg`, `SvgRenderRequest`, `VectorCacheConfig`, `VectorFrameStats`, `is_svg_asset`, `append_canvas_to_scene` | GPU SVG and `Canvas` rendering on `wgpu 30` + `vello 0.12` / `vello_svg 0.12` with L1/L2/L3 caching |

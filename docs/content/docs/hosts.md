@@ -35,6 +35,9 @@ dom.update(surface.root);
 | `update(root)` | 按节点 `id` 协调整棵 surface 树，复用已有元素并更新样式、属性与媒体租约 |
 | `scrollToEdge(nodeId, edge)` | 将目标滚动容器滚至 `'start'` 或 `'end'` |
 | `refreshAssets()` | 重新解析当前挂载树引用的受包托管图片和媒体资源 |
+| `setCanvas(nodeId, canvas \| draw)` | 在 `Canvas` 节点上原地重绘 2D 矢量指令并递增 `revision`，免去整树 DOM 协调与样式写入 |
+| `canvasHitTest(nodeId, x, y)` | 按舞台坐标对指定 `Canvas` 节点执行矢量图元命中测试，返回最顶层 `hitId` |
+| `setShaders(nodeId, shaders)` / `updateShader(nodeId, index, fn)` | 原地更新节点着色器列表或参数/数据缓冲，并触发可选 `onShadersChange` 回调 |
 | `setEmbed(key, binding)` | 在指定 `<Embed>` 槽位原地切换或解绑 DOM 内容，无需重新编译 UI 树 |
 | `clearEmbeds()` | 清空当前运行期注册的所有 `<Embed>` 绑定 |
 | `dispose()` | 卸载 DOM 节点并释放持有的资源租约和观察器 |
@@ -78,7 +81,7 @@ renderSceneSurface(surface.root!, stageRoot, {
 });
 ```
 
-`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`。`presentEmbed(embed, node, handle, provenance)` 可选回调将 `<Embed>` 槽位接入宿主渲染对象。局部状态改变时，可配合 `paintSceneNode` 与 `sceneMediaBox` 完成单节点重绘而无需重建整棵场景图。
+`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`，并支持可选的 `setNodeCanvas(handle, canvas, contentBounds)`（绘制 `Canvas` 矢量指令）与 `presentEmbed(embed, node, handle, provenance)` 回调。局部状态改变时，可配合 `paintSceneNode`、`sceneMediaBox` 与 `@quajs/quaui/runtime` 的 `PreparedSurface` 完成单节点原地更新而无需重建整棵场景图。
 
 ## 原生 Rust 绘制协议
 
@@ -115,11 +118,18 @@ impl NativePaintHost for DrawList {
 
 对 `<Embed>` 节点而言，原生宿主通过独立的槽位映射（如 `slot_id -> content_key`）关联外部纹理或离屏 `RenderTarget`，以独立于 `Image` 的合成管线绘制；同时依据当前节点解析后的 CSS（例如仅当存在 `filter`、`box-shadow`、`backdrop-filter` 或多绘制 `opacity < 1` 时）动态决定是否分配离屏纹理与启用后处理着色器。
 
-当界面包含高频滚动容器或只需要重绘视口附近区域时，使用 `PreparedSurface` 管理可见区域和持久化墨迹状态：
+当界面包含高频滚动容器、实时刷新的 `Canvas` 图表或动态更新的 `LayerShader` 数据缓冲时，使用 `PreparedSurface` 在不重新布局或重建 `PaintPlan` 的前提下执行原地更新与可见区域裁剪：
 
 ```rust
-let mut prepared = PreparedSurface::new(&surface);
+let mut prepared = PreparedSurface::new(surface);
 prepared.set_scroll_offset("list", 0.0, state.scroll_y);
+prepared.update_canvas("chart", |c| {
+    c.polyline(state.points.clone(), CanvasStroke::new("#38bdf8", 2.0));
+});
+prepared.update_shader("scope", 0, |s| {
+    s.progress = state.phase;
+    s.data = state.samples.clone();
+});
 
 // 只遍历视口与溢出裁切附近条目（用于 GPU 合批）
 prepared.paint_visible(viewport, &mut gpu_host);

@@ -68,6 +68,8 @@ export interface QuiBaseProps {
 | `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | Image leaf; `objectFit` accepts `contain` / `cover` / `fill` / `none` / `scale-down` |
 | `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | Audio player node |
 | `Video` / `<video>` | Same as `Audio` + `objectFit`, `objectPosition` | Video player node |
+| `Canvas` | `draw?: (c: CanvasBuilder) => void`, `canvas?`, `commands?`, `viewBox?`, `revision?`, `onClick?`, `disabled?`, `children?` | 2D vector drawing surface with overlaid children and per-shape `hitId` |
+| `Embed` | `type?`, `src?`, `props?`, `objectFit?`, `objectPosition?`, `onClick?`, `disabled?`, `children?` | Host-bound external on-screen slot |
 | `Fragment` | Flattens children with no wrapper node | Also available as `<>…</>` |
 
 ### Intent helpers and core types
@@ -79,6 +81,7 @@ export type LayerShader = {
   wgsl: string
   progress?: number
   params?: readonly [number, number, number, number]
+  data?: readonly number[]
 }
 ```
 

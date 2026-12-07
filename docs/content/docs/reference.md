@@ -38,6 +38,8 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 图片 | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | 视频 | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
 | 音频 | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
+| 2D 矢量画布 | `canvas().draw(\|c\| ...)` / `.view_box(...)` | `<Canvas draw={c => ...} viewBox={...} />` |
+| 嵌入槽位 | `embed().embed_type(...).embed_src(...)` | `<Embed type="..." src="..." />` |
 
 表单控件默认采用无外观模式，不依赖宿主的原生控件皮肤；应用负责托管值，宿主从共享几何函数绘制指示器标记，详细交互契约见 [宿主接入](/docs/hosts)。
 
@@ -98,7 +100,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 字体与排版 | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | 透明度与阴影 | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
 | 几何变换 | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
-| WGSL 图层着色器 | `.shader(LayerShader)` | `shaders={[...]}` |
+| WGSL 图层着色器 | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | 交互伪态 | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
 | 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `className` 与 QSS 类选择器 |
 | 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
@@ -112,7 +114,8 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 输入变更与提交 | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
 | 标识与初始滚动 | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
-| 编译后几何查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiLayoutChanges` |
+| 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| 保留表面原地更新 | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface`（`@quajs/quaui/runtime`）与 DOM `setCanvas` / `setShaders` / `updateShader` |
 
 每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` 与对应 `native/tests/` 测试套件。
 

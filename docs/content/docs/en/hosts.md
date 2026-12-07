@@ -35,6 +35,9 @@ Form controls map to native HTML elements styled with `appearance: none`. Checkb
 | `update(root)` | Diff and reconcile the mounted surface tree by node `id`, updating styles, props, and asset leases |
 | `scrollToEdge(nodeId, edge)` | Scroll a container node to `'start'` or `'end'` |
 | `refreshAssets()` | Re-resolve package-backed media URLs referenced by the current tree |
+| `setCanvas(nodeId, canvas \| draw)` | Repaint a `Canvas` node's 2D vector commands in place and bump `revision` with zero DOM reconciliation or style writes |
+| `canvasHitTest(nodeId, x, y)` | Hit-test a stage point against a `Canvas` node's shapes and return the topmost matching `hitId` |
+| `setShaders(nodeId, shaders)` / `updateShader(nodeId, index, fn)` | Mutate a node's shader list, params, or float `data` in place and notify the optional `onShadersChange` callback |
 | `setEmbed(key, binding)` | Bind, swap, or unbind DOM content on a `<Embed>` slot in place without recompiling the tree |
 | `clearEmbeds()` | Clear all runtime `<Embed>` bindings registered on this surface |
 | `dispose()` | Unmount DOM nodes and release asset leases and observers |
@@ -78,7 +81,7 @@ renderSceneSurface(surface.root!, stageRoot, {
 });
 ```
 
-`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`, and accepts an optional `presentEmbed(embed, node, handle, provenance)` callback for `<Embed>` slots. For local state updates without walking the whole scene, use `paintSceneNode` and `sceneMediaBox` to update individual nodes.
+`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`, plus optional `setNodeCanvas(handle, canvas, contentBounds)` for `Canvas` vector draw lists and `presentEmbed(embed, node, handle, provenance)` for `<Embed>` slots. For local updates without walking the whole scene, pair `paintSceneNode` and `sceneMediaBox` with `PreparedSurface` from `@quajs/quaui/runtime`.
 
 ## Native Rust paint protocol
 
@@ -115,11 +118,18 @@ Each draw call receives `entry.span.start` and `entry.span.last`, giving the fla
 
 Native hosts bind `<Embed>` slots via decoupled slot-to-content keys (`slot_id -> content_key` pointing to external GPU textures or managed render targets) using a composite pipeline separate from static `Image` decoding, and plan shader variants and offscreen post-processing dynamically from resolved CSS (skipping offscreen passes when `filter`, `box-shadow`, `backdrop-filter`, and multi-draw `opacity < 1` are absent).
 
-For interactive surfaces with scrolling containers or partial redraws, wrap the surface in `PreparedSurface` (using `PreparedSurface::new` or `PreparedSurface::with_ink`):
+For interactive surfaces with scrolling containers, live `Canvas` charts, or streaming `LayerShader` data buffers, wrap the surface in `PreparedSurface` (`PreparedSurface::new` or `PreparedSurface::with_ink`) to update in place without re-running layout or rebuilding the paint plan:
 
 ```rust
-let mut prepared = PreparedSurface::new(&surface);
+let mut prepared = PreparedSurface::new(surface);
 prepared.set_scroll_offset("list", 0.0, state.scroll_y);
+prepared.update_canvas("chart", |c| {
+    c.polyline(state.points.clone(), CanvasStroke::new("#38bdf8", 2.0));
+});
+prepared.update_shader("scope", 0, |s| {
+    s.progress = state.phase;
+    s.data = state.samples.clone();
+});
 
 // Visit only entries near the viewport and overflow clip regions for GPU rendering
 prepared.paint_visible(viewport, &mut gpu_host);

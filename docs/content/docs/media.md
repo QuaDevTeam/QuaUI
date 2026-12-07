@@ -61,6 +61,25 @@ let root = col().id("media").children([
 ]);
 ```
 
+## SVG 矢量图片
+
+SVG 直接通过现有的 `Image`（以及 `background-image: asset("...")`）引用 `.svg` / `.svgz` 资源，不额外引入单独组件，自动沿用 `objectFit`、`objectPosition`、`loading="lazy"`、`alt` 与包来源校验：
+
+```tsx
+<Image src="icons/badge.svg" width={80} height={40} objectFit="contain" alt="Vector badge" />
+```
+
+```rust
+let icon = image("icons/badge.svg")
+    .size(80, 40)
+    .object_fit(ObjectFit::Contain)
+    .label("Vector badge");
+```
+
+- **DOM 后端**：由浏览器原生矢量引擎直接通过 `<img>` 或 CSS `background-image` 渲染，HiDPI 下无损锐利。
+- **场景图后端**：通过 `isSvgAssetReference(asset.assetName)` 识别 SVG 资产并按 `sceneMediaBox` 对齐布局。
+- **原生 Rust (`wgpu 30`)**：使用 `entry.image.is_svg()`（或 `quaui_vector::is_svg_asset` 内容嗅探）识别 SVG，并交给可选 crate `vector/`（`quaui-vector`，基于 `wgpu 30` 与 `vello 0.12` / `vello_svg 0.12`）执行 GPU 实时矢量渲染；同一 `VectorRenderer` 同时提供 L1 预编码解析缓存、受显存预算约束的 L2 静态纹理缓存（输出与解码位图一致的直通 alpha `Rgba8Unorm` 纹理）、L3 批量直出以及 `Canvas` 矢量画布渲染，并暴露 `VectorFrameStats` 便于观测与按需优化。
+
 ## 延后加载画廊图片
 
 大图库列表可以把屏幕外的缩略图标记为 `loading="lazy"`（Rust 为 `.loading(ImageLoading::Lazy)`），避免在初次编译或首帧渲染时解码暂时看不到的图片；默认值为 `eager`：
@@ -96,6 +115,49 @@ let root = col().id("media").children([
 - DOM 后端通过 `acquireAsset` 解析受包托管的媒体，由框架管理 DOM 租约。
 - 场景图后端通过 `resolveImage` 与 `presentMedia` 将媒体绑定到宿主图形节点。
 - 原生 Rust 后端在绘制回调中直接读取 `entry.image`、`entry.node.audio`、`entry.node.video` 和 `entry.provenance`。
+
+## 2D 矢量画布（`Canvas`）
+
+对于柱状图、折线图、饼图/环形图、雷达图、K 线或自定义数据可视化，可以使用一等 `Canvas` 节点声明可序列化的 2D 矢量绘制指令（`UiSurfaceDrawCommand`），支持圆角矩形、圆、椭圆、虚线线段、折线/多边形、扇形/环弧、二次/三次贝塞尔路径、矢量文本、线性/径向/锥形渐变、状态栈变换（`save`/`restore`/`transform`/`opacity`）与裁剪（`clipRect`/`clipPath`），并可为任意图元附带 `hitId` 进行跨端一致的命中测试。
+
+```tsx
+import { Canvas, Text, canvasLinearGradient } from '@quajs/quaui'
+
+<Canvas
+  id="revenue"
+  width={320}
+  height={160}
+  viewBox={{ x: 0, y: 0, width: 160, height: 80 }}
+  draw={(c) => {
+    c.fillRect(10, 20, 24, 50, canvasLinearGradient(10, 20, 10, 70, [
+      { color: '#38bdf8', position: 0 },
+      { color: '#0284c7', position: 1 },
+    ])).hit('jan')
+    c.polyline([[22, 42], [72, 24], [122, 36]], { paint: '#f59e0b', width: 2, cap: 'round', join: 'round' })
+    c.arc(130, 34, 18, -90, 90, { innerRadius: 8, fill: '#22c55e' }).hit('share')
+  }}
+>
+  <Text id="tip" x={12} y={6} width={96} height={18}>Q1 Revenue</Text>
+</Canvas>
+```
+
+Rust 端使用 `canvas().draw(|c| ...)` 与 `CanvasBuilder` 产出完全一致的绘制列表：
+
+```rust
+let chart = canvas()
+    .id("revenue")
+    .size(320, 160)
+    .view_box(0.0, 0.0, 160.0, 80.0)
+    .draw(|c| {
+        c.fill_rect(10.0, 20.0, 24.0, 50.0, "#38bdf8").hit("jan");
+        c.polyline(
+            vec![[22.0, 42.0], [72.0, 24.0], [122.0, 36.0]],
+            CanvasStroke::new("#f59e0b", 2.0).cap(LineCap::Round).join(LineJoin::Round),
+        );
+    });
+```
+
+矢量指令绘制并裁剪在 `content_box()` 内；子节点（如悬浮 Tooltip、标题标签）按普通 QuaUI 节点叠加在画布上方。DOM 后端自动挂载按 DPR 缩放的 HTML `<canvas>`，场景图后端通过 `setNodeCanvas` 转发，原生 Rust 宿主在 `NativePaintHost::paint` 中读取 `entry.node.canvas`（含缓存版本号 `revision`），并可用 `quaui::canvas::{hit_test, canvas_bounds, flatten_path}` 复用纯数学几何与命中计算。
 
 ## 嵌入任意上屏内容
 
@@ -139,43 +201,47 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 | `sampleLayer(uv)` | 从前置图层纹理采样预乘 RGBA 颜色 |
 | `progress` | `f32`，由作者传入的动画或混合进度，管线自动钳位至 `0.0..=1.0` |
 | `params` | `vec4<f32>`，四个自定义浮点参数 |
+| `data` / `quaData` | 可选只读浮点数组（上限 `65536` 个 `f32`），在 `ShaderKind::LayerWithData*` 中绑定至 `@group(0) @binding(2)`，并提供 `dataLen()`、`readData(i)` 与线性插值 `sampleData(t)` |
 | 输出与上限 | 返回预乘 alpha RGBA `vec4<f32>`；单段 `wgsl` 源码上限 `65536` 字节 |
 
-着色器在 TSX 中通过 `shaders` 属性附加，在 Rust 中通过 `.shader(LayerShader { ... })` 链式添加：
+着色器在 TSX 中通过 `shaders` 属性附加，在 Rust 中通过 `.shader(LayerShader::new(...))` 链式添加：
 
 ```tsx
 <Panel
   id="foil-card"
-  shaders={[{ wgsl, progress: 0.75, params: [1.0, 0.0, 0.0, 0.0] }]}
+  shaders={[{ wgsl, progress: 0.75, params: [1.0, 0.0, 0.0, 0.0], data: [0.2, 0.6, 0.9] }]}
 />
 ```
 
 ```rust
 let card = panel()
     .id("foil-card")
-    .shader(LayerShader {
-        wgsl: wgsl.into(),
-        progress: 0.75,
-        params: [1.0, 0.0, 0.0, 0.0],
-    });
+    .shader(
+        LayerShader::new(wgsl)
+            .with_progress(0.75)
+            .with_params([1.0, 0.0, 0.0, 0.0])
+            .with_data(vec![0.2, 0.6, 0.9]),
+    );
 ```
 
 附带 `shaders` 的节点会自动建立独立的堆叠上下文（stacking context），保证隔离采集与兄弟遮挡顺序一致；多段着色器按声明顺序串联执行。DOM 与场景图后端默认忽略 `shaders` 数组。
 
-原生 wgpu 宿主通过 `quaui::shader_pipeline::compile` 编译着色器模块：
+原生 wgpu 宿主通过 `quaui::shader_pipeline::compile`、`create_bind_group_layout` 与 `pack_data_buffer_bytes` 编译并绑定着色器模块：
 
 ```rust
+let layout = quaui::shader_pipeline::create_bind_group_layout(&device, ShaderKind::LayerWithData);
 let compiled = quaui::shader_pipeline::compile(
     &device,
-    &bind_group_layout,
+    &layout,
     surface_format,
     sample_count,
-    ShaderKind::Layer,
+    ShaderKind::LayerWithData,
     &shader.wgsl,
 )
 .await?;
+let data_bytes = quaui::shader_pipeline::pack_data_buffer_bytes(&shader.data)?;
 ```
 
-`ShaderKind` 区分三种变体：`Layer`（单层标准效果）、`LayerWithRoundedClips(count)`（带圆角裁剪盒栈的离屏图层）和 `Transition`（页面切换过渡，入口签名为 `fn transition(uv: vec2<f32>) -> vec4<f32>`，提供 `sampleFrom`、`sampleTo` 以及 `@binding(2)` 绑定）。
+`ShaderKind` 区分五种变体：`Layer`（单层标准效果）、`LayerWithRoundedClips(count)`（带圆角裁剪盒栈的离屏图层）、`LayerWithData`（附加只读浮点存储缓冲 `@binding(2)`）、`LayerWithDataAndRoundedClips(count)`（同时支持数据缓冲与圆角裁剪）以及 `Transition`（页面切换过渡，入口签名为 `fn transition(uv: vec2<f32>) -> vec4<f32>`，提供 `sampleFrom`、`sampleTo` 以及 `@binding(2)` 绑定）。
 
 关于字体渲染管线与过渡着色器的完整契约定义，参阅 [表面契约参考](/docs/api/surface-contract) 与 [Rust API 参考](/docs/api/rust)。

@@ -61,6 +61,25 @@ let root = col().id("media").children([
 ]);
 ```
 
+## SVG vector images
+
+SVG assets reuse the existing `Image` component (and CSS `background-image: asset("...")`) by referencing `.svg` or `.svgz` files—no redundant component is required, and `objectFit`, `objectPosition`, `loading="lazy"`, `alt`, and package provenance all apply unchanged:
+
+```tsx
+<Image src="icons/badge.svg" width={80} height={40} objectFit="contain" alt="Vector badge" />
+```
+
+```rust
+let icon = image("icons/badge.svg")
+    .size(80, 40)
+    .object_fit(ObjectFit::Contain)
+    .label("Vector badge");
+```
+
+- **DOM backend**: renders natively through `<img>` or CSS `background-image` at display density.
+- **Scene graph backend**: detect SVG assets via `isSvgAssetReference(asset.assetName)` and fit them with `sceneMediaBox`.
+- **Native Rust (`wgpu 30`)**: detect SVG references with `entry.image.is_svg()` (or content sniffing via `quaui_vector::is_svg_asset`) and delegate to the optional `vector/` (`quaui-vector`) crate built on `wgpu 30` and `vello 0.12` / `vello_svg 0.12`. `VectorRenderer` combines an L1 pre-encoded scene cache, a byte-budgeted L2 static GPU texture cache (straight-alpha `Rgba8Unorm`, matching decoded raster images), L3 live batched rendering, unified `Canvas` vector rendering, and per-frame `VectorFrameStats` telemetry.
+
 ## Lazy gallery images
 
 Long image galleries can mark off-screen thumbnails with `loading="lazy"` (`.loading(ImageLoading::Lazy)` in Rust) so hosts skip decoding until a frame approaches the viewport. The default is `eager`:
@@ -96,6 +115,49 @@ Assign a stable `id` to video and audio nodes. Across surface updates, hosts key
 - The DOM backend calls `acquireAsset` for package-owned media and retains leases across renders.
 - The scene graph backend resolves textures and playback state through `resolveImage` and `presentMedia`.
 - Native Rust hosts inspect `entry.image`, `entry.node.audio`, `entry.node.video`, and `entry.provenance` directly during paint.
+
+## 2D vector canvas (`Canvas`)
+
+For bar charts, line/area plots, pie/donut slices, radar charts, candlesticks, or custom visualizations, use the first-class `Canvas` node to emit a serializable 2D vector draw list (`UiSurfaceDrawCommand`). It supports rounded rects, circles, ellipses, dashed lines, polylines/polygons, pie wedges and donut arcs, quadratic/cubic Bezier paths, vector text, linear/radial/conic gradients, state-stack transforms (`save`/`restore`/`transform`/`opacity`), clips (`clipRect`/`clipPath`), and optional per-shape `hitId` tags for cross-backend hit testing.
+
+```tsx
+import { Canvas, Text, canvasLinearGradient } from '@quajs/quaui'
+
+<Canvas
+  id="revenue"
+  width={320}
+  height={160}
+  viewBox={{ x: 0, y: 0, width: 160, height: 80 }}
+  draw={(c) => {
+    c.fillRect(10, 20, 24, 50, canvasLinearGradient(10, 20, 10, 70, [
+      { color: '#38bdf8', position: 0 },
+      { color: '#0284c7', position: 1 },
+    ])).hit('jan')
+    c.polyline([[22, 42], [72, 24], [122, 36]], { paint: '#f59e0b', width: 2, cap: 'round', join: 'round' })
+    c.arc(130, 34, 18, -90, 90, { innerRadius: 8, fill: '#22c55e' }).hit('share')
+  }}
+>
+  <Text id="tip" x={12} y={6} width={96} height={18}>Q1 Revenue</Text>
+</Canvas>
+```
+
+Rust builds the identical draw list with `canvas().draw(|c| ...)` and `CanvasBuilder`:
+
+```rust
+let chart = canvas()
+    .id("revenue")
+    .size(320, 160)
+    .view_box(0.0, 0.0, 160.0, 80.0)
+    .draw(|c| {
+        c.fill_rect(10.0, 20.0, 24.0, 50.0, "#38bdf8").hit("jan");
+        c.polyline(
+            vec![[22.0, 42.0], [72.0, 24.0], [122.0, 36.0]],
+            CanvasStroke::new("#f59e0b", 2.0).cap(LineCap::Round).join(LineJoin::Round),
+        );
+    });
+```
+
+Vector commands draw and clip inside `content_box()`, while overlaid children (such as tooltips or axis badges) render above the canvas using normal QuaUI layout and CSS `overflow`. The DOM backend mounts a DPR-scaled HTML `<canvas>`, scene hosts receive draw lists through `setNodeCanvas`, and native Rust hosts read `entry.node.canvas` (including cache token `revision`) in `NativePaintHost::paint` with shared pure-math helpers in `quaui::canvas::{hit_test, canvas_bounds, flatten_path}`.
 
 ## Embed on-screen content
 
@@ -139,43 +201,47 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 | `sampleLayer(uv)` | Samples premultiplied RGBA from the rendered layer texture |
 | `progress` | `f32`, clamped automatically to `0.0..=1.0` |
 | `params` | `vec4<f32>`, four arbitrary author floats |
+| `data` / `quaData` | Optional read-only float array (up to `65536` `f32` values) bound at `@group(0) @binding(2)` for `ShaderKind::LayerWithData*`, with WGSL helpers `dataLen()`, `readData(i)`, and linearly interpolated `sampleData(t)` |
 | Output and limit | Returns premultiplied RGBA `vec4<f32>`; source limited to `65536` bytes |
 
-Attach shaders in TSX via the `shaders` prop or in Rust via `.shader(LayerShader { ... })`:
+Attach shaders in TSX via the `shaders` prop or in Rust via `.shader(LayerShader::new(...))`:
 
 ```tsx
 <Panel
   id="foil-card"
-  shaders={[{ wgsl, progress: 0.75, params: [1.0, 0.0, 0.0, 0.0] }]}
+  shaders={[{ wgsl, progress: 0.75, params: [1.0, 0.0, 0.0, 0.0], data: [0.2, 0.6, 0.9] }]}
 />
 ```
 
 ```rust
 let card = panel()
     .id("foil-card")
-    .shader(LayerShader {
-        wgsl: wgsl.into(),
-        progress: 0.75,
-        params: [1.0, 0.0, 0.0, 0.0],
-    });
+    .shader(
+        LayerShader::new(wgsl)
+            .with_progress(0.75)
+            .with_params([1.0, 0.0, 0.0, 0.0])
+            .with_data(vec![0.2, 0.6, 0.9]),
+    );
 ```
 
 Any node with `shaders` automatically forms its own stacking context so offscreen capture respects sibling occlusion and alpha compositing. Multiple shaders run sequentially in array order. DOM and scene backends ignore the `shaders` field.
 
-Native wgpu hosts compile shaders with `quaui::shader_pipeline::compile`:
+Native wgpu hosts compile and bind shaders with `quaui::shader_pipeline::compile`, `create_bind_group_layout`, and `pack_data_buffer_bytes`:
 
 ```rust
+let layout = quaui::shader_pipeline::create_bind_group_layout(&device, ShaderKind::LayerWithData);
 let compiled = quaui::shader_pipeline::compile(
     &device,
-    &bind_group_layout,
+    &layout,
     surface_format,
     sample_count,
-    ShaderKind::Layer,
+    ShaderKind::LayerWithData,
     &shader.wgsl,
 )
 .await?;
+let data_bytes = quaui::shader_pipeline::pack_data_buffer_bytes(&shader.data)?;
 ```
 
-`ShaderKind` supports `Layer`, `LayerWithRoundedClips(count)` (rounded clip stacks on offscreen layers), and `Transition` (`fn transition(uv: vec2<f32>) -> vec4<f32>`, providing `sampleFrom`, `sampleTo`, and `@binding(2)`).
+`ShaderKind` supports `Layer`, `LayerWithRoundedClips(count)`, `LayerWithData` (read-only float storage buffer at `@binding(2)`), `LayerWithDataAndRoundedClips(count)`, and `Transition` (`fn transition(uv: vec2<f32>) -> vec4<f32>`, providing `sampleFrom`, `sampleTo`, and `@binding(2)`).
 
 See [Surface contract reference](/docs/en/api/surface-contract) and [Rust API reference](/docs/en/api/rust) for full field definitions.

@@ -62,12 +62,13 @@ Numeric lengths in `style` use logical pixels. Each interaction state lists only
 
 | Host | Entry | Integration |
 | --- | --- | --- |
-| Browser | `@quajs/quaui/web` | Reconcile real DOM controls, dispatch intents and lease asset URLs. |
-| Scene graph | `@quajs/quaui/scene` | Map logical boxes, images and players onto host-owned scene nodes. |
-| Desktop or offscreen | `quaui-desktop` | Configure native windows, independent floating panels, window messages and optional wgpu presentation. |
+| Browser | `@quajs/quaui/web` | Reconcile real DOM controls, SVG/raster images, 2D vector `Canvas`, intents and asset URL leases. |
+| Scene graph | `@quajs/quaui/scene` | Map logical boxes, images, `Canvas` drawings and players onto host-owned scene nodes. |
+| Desktop or offscreen | `quaui-desktop` | Configure native windows, independent floating panels, window messages and optional `wgpu 30` presentation. |
+| GPU vector (`SVG` & `Canvas`) | `quaui-vector` | Render `.svg`/`.svgz` `Image` assets and `Canvas` draw lists on `wgpu 30` (`vello`) with bounded L1/L2/L3 caches. |
 | Native | `quaui::renderer` | Implement `NativePaintHost` for drawing, clipping and input picking. QuaEngine uses this path with wgpu. |
 
-Both authors can describe text, controls, images, audio, video, `<Embed>` host-bound slots (TSX `Embed` / `defineQuiEmbed`, Rust `embed`, with live slot-to-content and GPU texture rebinding across DOM, scene, and wgpu hosts) and layer effects. Media decoding belongs to the host. A supporting wgpu host can dynamically plan rendering pipelines from resolved CSS and apply offscreen post-processing or WGSL shaders only when needed. See [media and effects](https://ui.quaengine.com/docs/en/media/) and [host integration](https://ui.quaengine.com/docs/en/hosts/).
+Both authors can describe text, controls, raster and SVG images (`Image` auto-detects `.svg`/`.svgz`), audio, video, 2D vector `Canvas` surfaces, `<Embed>` host-bound slots (TSX `Embed` / `defineQuiEmbed`, Rust `embed`, with live slot-to-content and GPU texture rebinding across DOM, scene, and wgpu hosts) and WGSL layer effects (including read-only float storage buffers via `LayerShader::data`). Media decoding belongs to the host. A supporting wgpu host can dynamically plan rendering pipelines from resolved CSS and apply offscreen post-processing or WGSL shaders only when needed. See [media and effects](https://ui.quaengine.com/docs/en/media/) and [host integration](https://ui.quaengine.com/docs/en/hosts/).
 
 QSS follows a [documented CSS subset](https://ui.quaengine.com/docs/en/layout/). The [property registry](src/compiler/registry/qss.ts) and [acceptance cases](test/qss-acceptance.test.ts) list supported syntax. `@quajs/quaui/compiler` also offers formatting, diagnostics and optional build-time Sass.
 
@@ -84,6 +85,20 @@ Add `-- --multi-window` to the Cargo command for a main window and a synchronize
 
 Layout and hit testing use logical pixels. Each window paints text and geometry at its current display density after resizing. The Web host exposes `observeDomViewport` for responsive mounts. Add `-- --headless todo.png --scale 1.5` to render the 480 × 640 example at 720 × 960 physical pixels.
 
+## Repository layout
+
+| Path | Role |
+| --- | --- |
+| `src/` | TypeScript JSX runtime, QSS/Sass compiler, logical layout, DOM (`web/`) and scene (`scene/`) backends (`@quajs/quaui`). |
+| `test/` | Vitest parity/unit tests, cross-language fixtures (`test/fixtures/`), and Playwright Chromium suites (`test/chromium/`). |
+| `native/` | Core pure-Rust crate `quaui` (authoring builders, Taffy layout, surface contract, `NativePaintHost`, optional `wgpu 30` shader pipeline). |
+| `vector/` | Optional `quaui-vector` crate (`wgpu 30` + `vello` GPU renderer for `.svg`/`.svgz` `Image` assets and `Canvas` nodes). |
+| `desktop/` | Optional `quaui-desktop` crate (`winit 0.30` windows, transparent rounded frames, optional `wgpu 30` presentation). |
+| `display/` | Optional `quaui-display` crate (OS display refresh rate and fullscreen VRR capability detection). |
+| `examples/todo/` | Complete Todo app written in both TSX (`web/`) and Rust (`native/`). |
+| `docs/` | Bilingual svedocs documentation site (`ui.quaengine.com`). |
+| `bench/` | Native and web layout/paint benchmark suites. |
+
 ## Develop and verify
 
 ```sh
@@ -92,6 +107,8 @@ pnpm test
 pnpm exec playwright install chromium
 pnpm test:chromium
 cargo test --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path native/Cargo.toml --features wgpu
+cargo test --locked --manifest-path vector/Cargo.toml
 cargo test --locked --manifest-path desktop/Cargo.toml --all-features
 ```
 

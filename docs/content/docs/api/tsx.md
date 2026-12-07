@@ -68,6 +68,8 @@ export interface QuiBaseProps {
 | `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | 图片节点；`objectFit` 支持 `contain` / `cover` / `fill` / `none` / `scale-down` |
 | `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | 音频播放器节点 |
 | `Video` / `<video>` | 同 `Audio` + `objectFit`, `objectPosition` | 视频播放器节点 |
+| `Canvas` | `draw?: (c: CanvasBuilder) => void`, `canvas?`, `commands?`, `viewBox?`, `revision?`, `onClick?`, `disabled?`, `children?` | 2D 矢量画布节点，支持叠加子节点与图元 `hitId` |
+| `Embed` | `type?`, `src?`, `props?`, `objectFit?`, `objectPosition?`, `onClick?`, `disabled?`, `children?` | 宿主绑定的外部上屏槽位 |
 | `Fragment` | 展开子元素，不产出节点 | 也可使用 `<>…</>` |
 
 ### 动作函数与核心类型
@@ -79,6 +81,7 @@ export type LayerShader = {
   wgsl: string
   progress?: number
   params?: readonly [number, number, number, number]
+  data?: readonly number[]
 }
 ```
 

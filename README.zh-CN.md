@@ -62,12 +62,13 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 
 | 宿主 | 入口 | 接入方式 |
 | --- | --- | --- |
-| 浏览器 | `@quajs/quaui/web` | 复用真实 DOM 控件，分发意图，管理资源 URL 租约。 |
-| 场景图 | `@quajs/quaui/scene` | 将逻辑边界、图片和播放器映射到宿主场景节点。 |
-| 桌面与离屏 | `quaui-desktop` | 配置原生窗口、独立浮窗、窗口通信与可选的 wgpu 呈现。 |
+| 浏览器 | `@quajs/quaui/web` | 复用真实 DOM 控件、SVG/位图图片与 2D 矢量 `Canvas`，分发意图，管理资源 URL 租约。 |
+| 场景图 | `@quajs/quaui/scene` | 将逻辑边界、图片、`Canvas` 绘制与播放器映射到宿主场景节点。 |
+| 桌面与离屏 | `quaui-desktop` | 配置原生窗口、独立浮窗、窗口通信与可选的 `wgpu 30` 呈现。 |
+| GPU 矢量（SVG 与 `Canvas`） | `quaui-vector` | 基于 `wgpu 30`（`vello`）渲染 `.svg`/`.svgz` 图片与 `Canvas` 矢量画布，内置 L1/L2/L3 缓存。 |
 | 原生 | `quaui::renderer` | 实现 `NativePaintHost`，接入绘制、裁剪与命中测试。QuaEngine 的 wgpu 渲染器使用这条路径。 |
 
-两种语言都能描述文字、控件、图片、音视频、`<Embed>` 自定义上屏槽位（TSX `Embed` / `defineQuiEmbed`，Rust `embed`，支持按插槽键在 DOM/场景图/wgpu 原生纹理间动态切换绑定）以及图层效果。宿主提供媒体解码，支持 wgpu 的宿主可按解析后的 CSS 动态规划渲染管线，并仅在需要时对子树应用后处理或 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
+两种语言都能描述文字、控件、位图与 SVG 矢量图片（`Image` 自动识别 `.svg`/`.svgz`）、音视频、2D 矢量 `Canvas` 画布、`<Embed>` 自定义上屏槽位（TSX `Embed` / `defineQuiEmbed`，Rust `embed`，支持按插槽键在 DOM/场景图/wgpu 原生纹理间动态切换绑定）以及 WGSL 图层效果（支持 `LayerShader::data` 只读浮点存储缓冲）。宿主提供媒体解码，支持 wgpu 的宿主可按解析后的 CSS 动态规划渲染管线，并仅在需要时对子树应用后处理或 WGSL 着色器。详见[媒体与图层效果](https://ui.quaengine.com/docs/media/)和[宿主接入](https://ui.quaengine.com/docs/hosts/)。
 
 QSS 实现了[有明确范围的 CSS 子集](https://ui.quaengine.com/docs/layout/)。[属性注册表](src/compiler/registry/qss.ts)与[验收用例](test/qss-acceptance.test.ts)记录了支持的语法。`@quajs/quaui/compiler` 还提供格式化、诊断和可选的构建期 Sass 支持。
 
@@ -84,6 +85,20 @@ cargo run --release --manifest-path examples/todo/native/Cargo.toml
 
 布局和命中测试使用逻辑像素。调整窗口后，各窗口按所在显示器的密度绘制文字与图形。Web 宿主可用 `observeDomViewport` 跟踪挂载容器。追加 `-- --headless todo.png --scale 1.5`，可将 480 × 640 的示例导出为 720 × 960 物理像素的图片。
 
+## 工程目录结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/` | TypeScript JSX 运行时、QSS/Sass 编译器、逻辑布局，以及浏览器 DOM（`web/`）与场景图（`scene/`）后端（`@quajs/quaui`）。 |
+| `test/` | Vitest 对等/单元测试、跨语言样例（`test/fixtures/`）及 Playwright Chromium 测试集（`test/chromium/`）。 |
+| `native/` | 纯 Rust 核心 crate `quaui`（Rust 构建器、Taffy 布局、表面契约、`NativePaintHost` 与可选 `wgpu 30` 着色器管线）。 |
+| `vector/` | 可选 `quaui-vector` crate（基于 `wgpu 30` + `vello` 的 GPU SVG 图片与 `Canvas` 矢量渲染及缓存）。 |
+| `desktop/` | 可选 `quaui-desktop` crate（`winit 0.30` 窗口管理、透明圆角客户区与可选 `wgpu 30` 呈现）。 |
+| `display/` | 可选 `quaui-display` crate（系统显示器刷新率与全屏 VRR 能力检测）。 |
+| `examples/todo/` | 使用 TSX（`web/`）与 Rust（`native/`）双端实现的完整待办清单示例。 |
+| `docs/` | 中英双语 svedocs 文档站（`ui.quaengine.com`）。 |
+| `bench/` | 原生与 Web 端布局及绘制性能基准测试。 |
+
 ## 开发与验证
 
 ```sh
@@ -92,6 +107,8 @@ pnpm test
 pnpm exec playwright install chromium
 pnpm test:chromium
 cargo test --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path native/Cargo.toml --features wgpu
+cargo test --locked --manifest-path vector/Cargo.toml
 cargo test --locked --manifest-path desktop/Cargo.toml --all-features
 ```
 
