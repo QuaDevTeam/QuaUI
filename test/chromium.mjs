@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
-import { checkLazyImages } from './chromium-lazy-images.mjs'
-import { checkComponentLifetime } from './chromium-lifecycle.mjs'
-import { checkViewportDensity } from './chromium-viewport.mjs'
+import { checkLazyImages } from './chromium/lazy-images.mjs'
+import { checkComponentLifetime } from './chromium/lifecycle.mjs'
+import { checkViewportDensity } from './chromium/viewport.mjs'
 
 const fixture = new URL('./fixtures/', import.meta.url)
 const root = JSON.parse(await readFile(new URL('authoring.json', fixture), 'utf8')).root
