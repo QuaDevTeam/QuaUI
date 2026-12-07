@@ -160,12 +160,30 @@ pub struct UiSurfaceNodeStateProjection {
     pub style: UiSurfaceResolvedStyle,
 }
 
+/// Return whether an asset reference path points to an SVG or compressed SVGZ file,
+/// ignoring any trailing `?query` or `#fragment` suffix.
+pub fn is_svg_asset_name(asset_name: &str) -> bool {
+    let bytes = asset_name
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(asset_name)
+        .trim()
+        .as_bytes();
+    (bytes.len() >= 4 && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".svg"))
+        || (bytes.len() >= 5 && bytes[bytes.len() - 5..].eq_ignore_ascii_case(b".svgz"))
+}
+
 impl UiSurfaceImageProjection {
     pub fn new(asset_name: impl Into<String>) -> Self {
         Self {
             asset_type: "images".to_string(),
             asset_name: asset_name.into(),
         }
+    }
+
+    /// Whether this image reference targets an `.svg` or `.svgz` vector asset.
+    pub fn is_svg(&self) -> bool {
+        is_svg_asset_name(&self.asset_name)
     }
 }
 

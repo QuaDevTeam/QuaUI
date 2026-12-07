@@ -1,6 +1,8 @@
 use crate::{
-    UiSurfaceBorderStyleProjection, UiSurfaceControlProjection as Control, UiSurfaceNodeProjection,
-    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle,
+    UiSurfaceBackgroundPositionProjection, UiSurfaceBackgroundRepeatProjection,
+    UiSurfaceBorderStyleProjection, UiSurfaceControlProjection as Control,
+    UiSurfaceNodeProjection, UiSurfaceNodeRect as Rect, UiSurfaceObjectFitProjection,
+    UiSurfaceResolvedStyle,
 };
 
 /// The mark a base control paints over its box, in stage coordinates. Every
@@ -91,6 +93,96 @@ pub fn indicator(
         }),
         _ => None,
     }
+}
+
+/// Resolved placement for a foreground or background image inside a node's
+/// local coordinates (`0, 0` at the node's border-box top-left). Mirrors
+/// `sceneMediaBox` in TypeScript so raster and SVG hosts agree on `object-fit`
+/// and `object-position`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MediaBox {
+    /// Clip rectangle in node-local logical pixels (`padding_box` for
+    /// backgrounds, `content_box` for foreground media).
+    pub clip: Rect,
+    /// Destination rectangle in node-local logical pixels.
+    pub rect: Rect,
+    /// Whether a background image should tile across `clip`.
+    pub tiled: bool,
+}
+
+/// Compute the clip and destination rectangles for an image or SVG rendered
+/// inside `node`, matching CSS `object-fit` / `background-size` and
+/// `object-position` / `background-position`.
+pub fn media_box(
+    node: &UiSurfaceNodeProjection,
+    intrinsic_width: f64,
+    intrinsic_height: f64,
+    background: bool,
+) -> MediaBox {
+    let style = &node.style;
+    let bounds = if background {
+        node.padding_box()
+    } else {
+        node.content_box()
+    };
+    let clip = Rect {
+        x: bounds.x - node.bounds.x,
+        y: bounds.y - node.bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    };
+    let fit = if background {
+        style
+            .background_size
+            .unwrap_or(UiSurfaceObjectFitProjection::Fill)
+    } else {
+        style
+            .object_fit
+            .or_else(|| node.video.as_ref().and_then(|video| video.object_fit))
+            .unwrap_or(UiSurfaceObjectFitProjection::Fill)
+    };
+    let position = if background {
+        style.background_position
+    } else {
+        style.object_position
+    }
+    .unwrap_or(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 });
+    let tiled = background
+        && match style.background_repeat {
+            Some(repeat) => repeat != UiSurfaceBackgroundRepeatProjection::NoRepeat,
+            None => fit == UiSurfaceObjectFitProjection::None,
+        };
+    if fit == UiSurfaceObjectFitProjection::Fill
+        || tiled
+        || !intrinsic_width.is_finite()
+        || !intrinsic_height.is_finite()
+        || intrinsic_width <= 0.0
+        || intrinsic_height <= 0.0
+    {
+        return MediaBox {
+            clip,
+            rect: clip,
+            tiled,
+        };
+    }
+    let contain = (clip.width / intrinsic_width).min(clip.height / intrinsic_height);
+    let scale = match fit {
+        UiSurfaceObjectFitProjection::Cover => {
+            (clip.width / intrinsic_width).max(clip.height / intrinsic_height)
+        }
+        UiSurfaceObjectFitProjection::None => 1.0,
+        UiSurfaceObjectFitProjection::ScaleDown => contain.min(1.0),
+        UiSurfaceObjectFitProjection::Contain | UiSurfaceObjectFitProjection::Fill => contain,
+    };
+    let drawn_w = intrinsic_width * scale;
+    let drawn_h = intrinsic_height * scale;
+    let rect = Rect {
+        x: clip.x + (clip.width - drawn_w) * position.x,
+        y: clip.y + (clip.height - drawn_h) * position.y,
+        width: drawn_w,
+        height: drawn_h,
+    };
+    MediaBox { clip, rect, tiled }
 }
 
 pub const MAX_NATIVE_UI_STYLE_LOGICAL_VALUE: f64 = 1_000_000.0;
@@ -258,5 +350,92 @@ mod corner_and_rotation_tests {
             style.rotate_deg = Some(unsafe_value);
             assert_eq!(resolve_rotate_deg(&style), 0.0);
         }
+    }
+
+    #[test]
+    fn svg_asset_detection_handles_case_suffixes_and_unicode() {
+        use crate::{is_svg_asset_name, UiSurfaceImageProjection};
+
+        assert!(is_svg_asset_name("icons/play.svg"));
+        assert!(is_svg_asset_name("icons/PLAY.SVG?v=2#icon"));
+        assert!(is_svg_asset_name("icons/图标.svgz"));
+        assert!(!is_svg_asset_name("icons/图标"));
+        assert!(!is_svg_asset_name("icons/photo.png"));
+        assert!(!is_svg_asset_name("icons/svg.webp"));
+        assert!(UiSurfaceImageProjection::new("ui/logo.svg").is_svg());
+        assert!(!UiSurfaceImageProjection::new("ui/logo.png").is_svg());
+    }
+
+    #[test]
+    fn media_box_matches_object_fit_and_position() {
+        use crate::{
+            UiSurfaceBackgroundPositionProjection, UiSurfaceEdgeInsetsProjection,
+            UiSurfaceNodeKind, UiSurfaceObjectFitProjection,
+        };
+
+        let mut node = UiSurfaceNodeProjection::new(
+            "img",
+            UiSurfaceNodeKind::Image,
+            Rect {
+                x: 10.0,
+                y: 20.0,
+                width: 200.0,
+                height: 100.0,
+            },
+        );
+        node.style.padding = Some(UiSurfaceEdgeInsetsProjection {
+            top: 10.0,
+            right: 10.0,
+            bottom: 10.0,
+            left: 10.0,
+        });
+        node.style.object_fit = Some(UiSurfaceObjectFitProjection::Contain);
+        node.style.object_position = Some(UiSurfaceBackgroundPositionProjection { x: 0.0, y: 0.5 });
+
+        let box_contain = media_box(&node, 50.0, 50.0, false);
+        assert_eq!(
+            box_contain.clip,
+            Rect {
+                x: 10.0,
+                y: 10.0,
+                width: 180.0,
+                height: 80.0
+            }
+        );
+        assert_eq!(
+            box_contain.rect,
+            Rect {
+                x: 10.0,
+                y: 10.0,
+                width: 80.0,
+                height: 80.0
+            }
+        );
+        assert!(!box_contain.tiled);
+
+        node.style.object_fit = Some(UiSurfaceObjectFitProjection::Cover);
+        node.style.object_position = Some(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 });
+        let box_cover = media_box(&node, 50.0, 50.0, false);
+        assert_eq!(
+            box_cover.rect,
+            Rect {
+                x: 10.0,
+                y: -40.0,
+                width: 180.0,
+                height: 180.0
+            }
+        );
+
+        node.style.object_fit = Some(UiSurfaceObjectFitProjection::ScaleDown);
+        let box_scale_down = media_box(&node, 32.0, 32.0, false);
+        assert_eq!(
+            box_scale_down.rect,
+            Rect {
+                x: 10.0 + (180.0 - 32.0) / 2.0,
+                y: 10.0 + (80.0 - 32.0) / 2.0,
+                width: 32.0,
+                height: 32.0
+            }
+        );
     }
 }

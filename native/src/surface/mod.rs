@@ -16,7 +16,7 @@ pub use control::{
 };
 pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
 pub use node::{
-    ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceEmbedProjection,
+    is_svg_asset_name, ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceEmbedProjection,
     UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind, UiSurfaceNodeProjection,
     UiSurfaceNodeRect, UiSurfaceNodeStateProjection, UiSurfacePseudoStateProjection,
 };

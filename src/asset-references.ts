@@ -45,6 +45,11 @@ export function isUnsafePackageAssetReference(assetName: string): boolean {
     || normalized.split('/').some(segment => segment.length === 0 || segment === '.' || segment === '..')
 }
 
+export function isSvgAssetReference(assetName: string): boolean {
+  const withoutSuffix = stripAssetReferenceSuffix(assetName).trim().toLowerCase()
+  return withoutSuffix.endsWith('.svg') || withoutSuffix.endsWith('.svgz')
+}
+
 function stripAssetReferenceSuffix(assetName: string): string {
   const suffixIndex = assetName.search(/[?#]/)
   return suffixIndex >= 0 ? assetName.slice(0, suffixIndex) : assetName

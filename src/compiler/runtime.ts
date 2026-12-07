@@ -8,7 +8,7 @@ export type { NativeUiTextMeasure, NativeUiTextSize } from './projection/text-me
 export { analyzeQssSource, formatQssSource, getQssCompletions, getQssHover } from './qss/index.js'
 export { resolveNativeQssDeclarations } from './qss/style/resolve.js'
 /** Platform-neutral UI projection. No Sass, host bridge or target bootstrap imports. */
-export { isSafeNativeAssetType, isSafePackageAssetName, literalStringValue } from './shared/assets.js'
+export { isSafeNativeAssetType, isSafePackageAssetName, isSvgAssetReference, literalStringValue } from './shared/assets.js'
 /** The check, dash, dot or fill a base control paints in its `color`. */
 export { CHECK_MARK_POINTS, MARK_STROKE, nativeUiSurfaceIndicator } from './shared/indicator.js'
 export type { NativeUiSurfaceIndicator } from './shared/indicator.js'

@@ -40,6 +40,7 @@ export * from './registry/index.js'
 export {
   isSafeNativeAssetType,
   isSafePackageAssetName,
+  isSvgAssetReference,
   literalStringValue,
 } from './shared/assets.js'
 export {

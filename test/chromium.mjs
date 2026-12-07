@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import { checkCanvasRendering } from './chromium/canvas.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
+import { checkSvgImages } from './chromium/svg.mjs'
 import { checkViewportDensity } from './chromium/viewport.mjs'
 
 const fixture = new URL('./fixtures/', import.meta.url)
@@ -31,8 +32,8 @@ const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname
     if (path === '/') { res.setHeader('Content-Type', 'text/html'); res.end(reference); return }
     const base = path.startsWith('/dist/') ? new URL('../', import.meta.url) : fixture
-    if (!/^\/(dist\/[\w/-]+\.js|media\/[\w-]+\.(wav|mp4|png))$/.test(path)) { res.writeHead(404).end(); return }
-    const types = { js: 'text/javascript', mp4: 'video/mp4', png: 'image/png', wav: 'audio/wav' }
+    if (!/^\/(dist\/[\w/-]+\.js|media\/[\w-]+\.(wav|mp4|png|svg))$/.test(path)) { res.writeHead(404).end(); return }
+    const types = { js: 'text/javascript', mp4: 'video/mp4', png: 'image/png', svg: 'image/svg+xml', wav: 'audio/wav' }
     res.setHeader('Content-Type', types[path.split('.').pop()])
     res.end(await readFile(new URL(path.slice(1), base)))
   } catch { res.writeHead(404).end() }
@@ -251,6 +252,7 @@ try {
   assert.deepEqual(retained, { unchangedWrites: 0, moved: ['24px', '13px', 'rgb(255, 255, 255)'],
     restoredWidth: '40px', external: '', isolation: 'isolate', sameElement: true })
   await checkCanvasRendering(page)
+  await checkSvgImages(page)
   await checkLazyImages(page)
   await checkComponentLifetime(page)
   await checkViewportDensity(page.url())

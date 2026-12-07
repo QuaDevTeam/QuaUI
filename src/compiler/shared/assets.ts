@@ -1,4 +1,6 @@
-import { isForbiddenCodeAsset, isUnsafePackageAssetReference } from '../../asset-references.js'
+import { isForbiddenCodeAsset, isSvgAssetReference, isUnsafePackageAssetReference } from '../../asset-references.js'
+
+export { isSvgAssetReference }
 
 export function isSafeNativeAssetType(value: string): boolean {
   return /^[a-z][a-z0-9-]*$/i.test(value)
