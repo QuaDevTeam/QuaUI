@@ -46,8 +46,21 @@ export interface QuiIntent {
   readonly metadata?: Readonly<Record<string, boolean | null | number | string>>
 }
 
-/** A named ui/intent action or an explicit event descriptor. */
-export type ActionBinding = string | QuiIntent
+/** Payload delivered to logic-layer TSX action callbacks lowered via createQuiActions(). */
+export interface QuiActionPayload {
+  readonly event?: string
+  readonly action?: string
+  readonly nodeId?: string
+  readonly surfaceKey?: string
+  readonly choiceId?: string
+  readonly metadata?: Readonly<Record<string, boolean | null | number | string>>
+}
+
+/** Logic-layer callback lowered into a pure JSON ui/intent action during TSX compilation. */
+export type QuiActionCallback = (payload: QuiActionPayload) => void | Promise<void>
+
+/** A named ui/intent action, explicit event descriptor, or logic-layer callback. */
+export type ActionBinding = string | QuiIntent | QuiActionCallback
 
 /** Typed inline QSS. Paint overrides use the familiar CSS pseudo-class names. */
 type CamelCase<Key extends string> = Key extends `${infer Head}-${infer Tail}`

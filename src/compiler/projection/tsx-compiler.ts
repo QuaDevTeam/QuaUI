@@ -1,6 +1,7 @@
-import type { LayerShader, QuiNode as JsxNode } from '../../jsx/types.js'
+import type { LayerShader, QuiActionCallback, QuiNode as JsxNode } from '../../jsx/types.js'
 import { CanvasBuilder, MAX_LAYER_SHADER_DATA_LEN } from '../../jsx/canvas.js'
 import { isQuiIntent } from '../../jsx/intents.js'
+import type { QuiActionsBinder } from '../shared/actions.js'
 import type {
   NativePackageProvenance,
   NativeQssDocument,
@@ -138,25 +139,64 @@ function makeAstAdapter(node: QuiNode): NativeQuiAstNode {
   }
 }
 
-function partOwnerForNode(_node: QuiNode, control: NativeUiSurfaceControlProjection | undefined): NativeQuiPartOwner | undefined {
-  if (!control)
+function isResolvableAction(action: unknown): boolean {
+  return (typeof action === 'string' && action.length > 0)
+    || isQuiIntent(action)
+    || typeof action === 'function'
+}
+
+function hasValidControlOptions(raw: unknown): boolean {
+  if (!Array.isArray(raw) || raw.length === 0)
+    return false
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null)
+      return false
+    const { label, intent } = item as QuiRawControlOption
+    if (typeof label !== 'string' || !isResolvableAction(intent))
+      return false
+  }
+  return true
+}
+
+function partOwnerForControlProps(
+  kind: string,
+  props: Readonly<Record<string, unknown>>,
+): NativeQuiPartOwner | undefined {
+  if (kind !== 'Slider' && kind !== 'Switch' && kind !== 'Select')
     return undefined
-  if (control.kind === 'range') {
+  if (typeof props.selectedIndex !== 'number' || !hasValidControlOptions(props.options))
+    return undefined
+  const parts = (typeof props.parts === 'object' && props.parts !== null)
+    ? props.parts as Record<string, string>
+    : {}
+  if (kind === 'Slider') {
     return {
       component: 'Slider',
       parts: {
-        progress: control.parts.progress,
-        thumb: control.parts.thumb,
-        ...(control.parts.thumbHalo ? { thumbHalo: control.parts.thumbHalo } : {}),
-        value: control.parts.value,
+        progress: parts.progress ?? 'slider-progress',
+        thumb: parts.thumb ?? 'slider-thumb',
+        ...(parts.thumbHalo ? { thumbHalo: parts.thumbHalo } : {}),
+        value: parts.value ?? 'slider-value',
       },
     }
   }
-  if (control.kind === 'switch')
-    return { component: 'Switch', parts: { ...control.parts } }
-  if (control.kind === 'select')
-    return { component: 'Select', parts: { ...control.parts } }
-  return undefined
+  if (kind === 'Switch') {
+    return {
+      component: 'Switch',
+      parts: {
+        track: parts.track ?? 'switch-track',
+        thumb: parts.thumb ?? 'switch-thumb',
+        value: parts.value ?? 'switch-value',
+      },
+    }
+  }
+  return {
+    component: 'Select',
+    parts: {
+      value: parts.value ?? 'select-value',
+      chevron: parts.chevron ?? 'select-chevron',
+    },
+  }
 }
 
 function normaliseQssDocs(qss: CompileQuiTsxProjectionOptions['qss']): readonly NativeQssDocument[] {
@@ -192,7 +232,20 @@ function projectedSurfaceKind(kind: string): NativeUiSurfaceNodeKind {
   return kind as NativeUiSurfaceNodeKind
 }
 
-function intentFromAction(action: unknown): NativeUiSurfaceIntentProjection | undefined {
+function intentFromAction(
+  action: unknown,
+  nodeId: string,
+  slot: string,
+  actions?: QuiActionsBinder,
+): NativeUiSurfaceIntentProjection | undefined {
+  if (typeof action === 'function') {
+    if (!actions) {
+      throw new TypeError(
+        `Action callback on node "${nodeId}" (${slot}) requires compileQuiTsxProjection({ actions }) from createQuiActions()`,
+      )
+    }
+    return actions.bind(nodeId, slot, action as QuiActionCallback)
+  }
   if (typeof action === 'string' && action.length > 0)
     return { event: 'ui/intent', action }
   if (!isQuiIntent(action))
@@ -233,17 +286,20 @@ interface QuiRawControlOption { label: string, intent: unknown }
 
 function controlOptionsFromProps(
   raw: unknown,
+  nodeId: string,
+  actions?: QuiActionsBinder,
 ): NativeUiSurfaceControlOptionProjection[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0)
     return undefined
   const result: NativeUiSurfaceControlOptionProjection[] = []
-  for (const item of raw) {
+  for (let index = 0; index < raw.length; index++) {
+    const item = raw[index]
     if (typeof item !== 'object' || item === null)
       return undefined
     const { label, intent } = item as QuiRawControlOption
     if (typeof label !== 'string')
       return undefined
-    const resolved = intentFromAction(intent)
+    const resolved = intentFromAction(intent, nodeId, `option_${index}`, actions)
     if (!resolved)
       return undefined
     result.push({ label, intent: resolved })
@@ -251,10 +307,15 @@ function controlOptionsFromProps(
   return result
 }
 
-function textFieldFromQuiProps(props: Readonly<Record<string, unknown>>, multiline: boolean): NativeUiSurfaceControlProjection {
+function textFieldFromQuiProps(
+  props: Readonly<Record<string, unknown>>,
+  multiline: boolean,
+  nodeId: string,
+  actions?: QuiActionsBinder,
+): NativeUiSurfaceControlProjection {
   const { placeholder, maxLength } = props
-  const change = intentFromAction(props.onChange)
-  const submit = multiline ? undefined : intentFromAction(props.onSubmit)
+  const change = intentFromAction(props.onChange, nodeId, 'change', actions)
+  const submit = multiline ? undefined : intentFromAction(props.onSubmit, nodeId, 'submit', actions)
   return {
     kind: 'textField',
     value: typeof props.value === 'string' ? props.value : '',
@@ -267,8 +328,13 @@ function textFieldFromQuiProps(props: Readonly<Record<string, unknown>>, multili
 }
 
 /** Base form tags carry their state in a control, like the matching HTML input. */
-function baseControlFromQuiProps(kind: string, props: Readonly<Record<string, unknown>>): NativeUiSurfaceControlProjection | undefined {
-  const change = intentFromAction(props.onChange)
+function baseControlFromQuiProps(
+  kind: string,
+  props: Readonly<Record<string, unknown>>,
+  nodeId: string,
+  actions?: QuiActionsBinder,
+): NativeUiSurfaceControlProjection | undefined {
+  const change = intentFromAction(props.onChange, nodeId, 'change', actions)
   const checked = props.checked === true
   if (kind === 'Checkbox')
     return { kind: 'checkbox', checked, ...(props.indeterminate === true ? { indeterminate: true as const } : {}), ...(change ? { change } : {}) }
@@ -292,10 +358,16 @@ function bindingNames<K extends string>(names: readonly K[]) {
 const eventProps = bindingNames(nativeUiSurfaceEvents)
 const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
 
-function bindingsFromProps<K extends string>(props: Readonly<Record<string, unknown>>, names: readonly (readonly [K, string])[]) {
+function bindingsFromProps<K extends string>(
+  props: Readonly<Record<string, unknown>>,
+  names: readonly (readonly [K, string])[],
+  nodeId: string,
+  slotPrefix: string,
+  actions?: QuiActionsBinder,
+) {
   let events: Partial<Record<K, NativeUiSurfaceIntentProjection>> | undefined
   for (const [name, prop] of names) {
-    const intent = intentFromAction(props[prop])
+    const intent = intentFromAction(props[prop], nodeId, `${slotPrefix}_${name}`, actions)
     if (intent) {
       events ??= {}
       events[name] = intent
@@ -307,15 +379,17 @@ function bindingsFromProps<K extends string>(props: Readonly<Record<string, unkn
 function controlFromQuiProps(
   kind: string,
   props: Readonly<Record<string, unknown>>,
+  nodeId: string,
+  actions?: QuiActionsBinder,
 ): NativeUiSurfaceControlProjection | undefined {
   if (kind === 'TextField' || kind === 'TextArea')
-    return textFieldFromQuiProps(props, kind === 'TextArea')
+    return textFieldFromQuiProps(props, kind === 'TextArea', nodeId, actions)
   if (kind === 'Checkbox' || kind === 'Radio' || kind === 'Progress')
-    return baseControlFromQuiProps(kind, props)
+    return baseControlFromQuiProps(kind, props, nodeId, actions)
   const selectedIndex = typeof props.selectedIndex === 'number' ? props.selectedIndex : undefined
   if (selectedIndex === undefined)
     return undefined
-  const options = controlOptionsFromProps(props.options)
+  const options = controlOptionsFromProps(props.options, nodeId, actions)
   if (!options || options.length === 0)
     return undefined
   const parts = (typeof props.parts === 'object' && props.parts !== null)
@@ -397,6 +471,11 @@ export interface CompileQuiTsxProjectionOptions {
    * the root takes its own size or shrinks to fit, like Rust `compile`.
    */
   viewport?: { width: number, height: number }
+  /**
+   * Logic-layer action callback binder created via `createQuiActions()`.
+   * Required when any TSX prop supplies a function callback as an `ActionBinding`.
+   */
+  actions?: QuiActionsBinder
 }
 
 /**
@@ -421,7 +500,11 @@ export function compileQuiTsxProjection(
 
   const sheet = prepareStylesheet(normaliseQssDocs(options.qss))
   const provenance = provenanceFromOptions(options)
-  const state: TsxTraversalState = { fallbackCounter: 0, measureText: options.measureText ?? estimateTextSize }
+  const state: TsxTraversalState = {
+    fallbackCounter: 0,
+    measureText: options.measureText ?? estimateTextSize,
+    actions: options.actions,
+  }
   const viewport = options.viewport
   const rootConstraint: TsxLayoutConstraint = viewport
     ? { availableWidth: viewport.width, percentBase: viewport, fillWidth: viewport.width }
@@ -455,6 +538,7 @@ interface TsxTraversalState {
   /** Per-compile counter for idless nodes, so fallback ids stay unique. */
   fallbackCounter: number
   measureText: NativeUiTextMeasure
+  actions?: QuiActionsBinder
 }
 
 function surfaceNodesFromQuiChildren(
@@ -487,7 +571,6 @@ function surfaceNodeFromQuiNode(
   const counterStart = state.fallbackCounter
 
   const astAdapter = makeAstAdapter(node)
-  const control = controlFromQuiProps(node.kind, node.props)
   const indeterminate = (node.kind === 'Checkbox' && node.props.indeterminate === true)
     || (node.kind === 'Progress' && node.props.value === undefined)
   const { resolved: resolvedStyle, variables: nodeVariables, effectiveFontSize } = resolveStyleForNodeWithCascade({
@@ -507,7 +590,7 @@ function surfaceNodeFromQuiNode(
   const rootFontSize = ancestors.length === 0
     ? (resolvedStyle.style?.fontSize ?? DEFAULT_FONT_SIZE)
     : (cascade.rootFontSize ?? DEFAULT_FONT_SIZE)
-  const owner = partOwnerForNode(node, control)
+  const owner = partOwnerForControlProps(node.kind, node.props)
   const childCascade: TsxCascadeContext = {
     partOwners: owner ? [...cascade.partOwners, owner] : cascade.partOwners,
     viewport: cascade.viewport,
@@ -580,13 +663,6 @@ function surfaceNodeFromQuiNode(
     if (fit) resolvedStyle.style.objectFit = fit
     if (position) resolvedStyle.style.objectPosition = position
   }
-  // Button uses onClick, Backdrop uses onDismiss; accept either
-  // Any kind may take an activation intent, as in the Rust builder.
-  const intent = props.disabled === true || resolvedStyle.interactive === false
-    ? undefined
-    : intentFromAction(props.onClick ?? props.onDismiss)
-  const events = props.disabled === true || resolvedStyle.interactive === false ? undefined : bindingsFromProps(props, eventProps)
-  const lifecycle = bindingsFromProps(props, lifecycleProps)
   // Explicit id wins, then the JSX key, then a per-compile counter — two
   // idless same-kind siblings must never share a fallback id, because the
   // Rust facade rejects duplicate ids within a frame.
@@ -595,6 +671,18 @@ function surfaceNodeFromQuiNode(
     : node.key !== null && node.key !== undefined
       ? `${node.kind}:${String(node.key)}`
       : `${node.kind}:${++state.fallbackCounter}`
+  // Button uses onClick, Backdrop uses onDismiss; accept either
+  // Any kind may take an activation intent, as in the Rust builder.
+  const activationAction = props.onClick ?? props.onDismiss
+  const activationSlot = props.onClick !== undefined ? 'click' : 'dismiss'
+  const intent = props.disabled === true || resolvedStyle.interactive === false
+    ? undefined
+    : intentFromAction(activationAction, id, activationSlot, state.actions)
+  const events = props.disabled === true || resolvedStyle.interactive === false
+    ? undefined
+    : bindingsFromProps(props, eventProps, id, 'event', state.actions)
+  const lifecycle = bindingsFromProps(props, lifecycleProps, id, 'lifecycle', state.actions)
+  const control = controlFromQuiProps(node.kind, node.props, id, state.actions)
 
   const style = resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds)
   const stateStyles = resolvedStyle.stateStyles && Object.fromEntries(

@@ -38,6 +38,13 @@ export {
 export * from './registry/index.js'
 
 export {
+  createQuiActions,
+} from './shared/actions.js'
+export type {
+  CreateQuiActionsOptions,
+  QuiActionsBinder,
+} from './shared/actions.js'
+export {
   isSafeNativeAssetType,
   isSafePackageAssetName,
   isSvgAssetReference,

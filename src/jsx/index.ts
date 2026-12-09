@@ -82,6 +82,8 @@ export type {
   PanelProps,
   ProgressProps,
   LayerShader,
+  QuiActionCallback,
+  QuiActionPayload,
   QuiBaseProps,
   QuiChildren,
   QuiControlOption,
