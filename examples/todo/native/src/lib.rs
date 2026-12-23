@@ -237,6 +237,7 @@ impl Todos {
                     .hover(|s| s.bg(rgb(ACCENT_HOVER)))
                     .active(|s| s.bg(rgb(ACCENT_ACTIVE)))
                     .focus_visible(|s| s.bg(rgb(ACCENT_FOCUS)))
+                    .class(eased)
                     .disabled(empty_draft)
                     .when(empty_draft, |e| e.opacity(0.45))
                     .on_click("add"),
@@ -380,6 +381,7 @@ fn item(todo: &Todo, width: f32) -> Element {
         .checked(|s| s.bg(rgb(ACCENT)).border_color(rgb(ACCENT)))
         .hover(|s| s.border_color(rgb(ACCENT)))
         .focus_visible(|s| s.border_color(rgb(ACCENT_FOCUS)))
+        .class(eased)
         .on_change(action("toggle").param("id", todo.id));
 
     // Clicking the title toggles the task, and names the checkbox for assistive technology.
@@ -404,6 +406,7 @@ fn item(todo: &Todo, width: f32) -> Element {
         .text_color(rgb(FAINT))
         .hover(|s| s.bg(rgb(DANGER)).text_color(rgb(ACCENT)))
         .focus_visible(|s| s.bg(rgb(DANGER)).text_color(rgb(ACCENT)))
+        .class(eased)
         .label(format!("Delete {}", todo.title))
         .on_click(action("remove").param("id", todo.id));
 
@@ -435,6 +438,13 @@ fn chip(e: Element) -> Element {
         .text_center()
         .hover(|s| s.bg(rgb(CHIP_HOVER)))
         .focus_visible(|s| s.bg(rgb(CHIP_HOVER)))
+        .class(eased)
+}
+
+/// Fade between interaction states and between checked and unchecked.
+fn eased(e: Element) -> Element {
+    e.transition(TransitionProperty::BackgroundColor, 120, Easing::EaseOut)
+        .transition(TransitionProperty::BorderColor, 120, Easing::EaseOut)
 }
 
 const HEADER: f32 = 40.0;

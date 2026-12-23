@@ -19,9 +19,12 @@ const ACCENT_ACTIVE = '#69223a', ACCENT_FOCUS = '#573361'
 /** Surface paint is not inherited, so every text element names the font stack. */
 const typeFace = { fontFamily: '"Avenir Next", "Segoe UI", "Helvetica Neue", Arial' } satisfies UiStyle
 
+/** Fade between interaction states and between checked and unchecked. */
+const eased = { transition: 'background-color 120ms ease-out, border-color 120ms ease-out' } satisfies UiStyle
+
 /** A pill-shaped secondary button. */
 const chip = {
-  ...typeFace, height: 36, borderRadius: 18, backgroundColor: CHIP,
+  ...typeFace, ...eased, height: 36, borderRadius: 18, backgroundColor: CHIP,
   fontSize: 14, fontWeight: 600, textAlign: 'center',
   ':hover': { backgroundColor: CHIP_HOVER },
   ':focus-visible': { backgroundColor: CHIP_HOVER },
@@ -65,7 +68,7 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
           ':focus': { borderColor: ACCENT },
         }} />
       <Button id="add" onClick="add" disabled={emptyDraft} style={{
-        ...typeFace, width: addWidth, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
+        ...typeFace, ...eased, width: addWidth, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
         fontSize: 16, fontWeight: 600, textAlign: 'center',
         ':hover': { backgroundColor: ACCENT_HOVER },
         ':active': { backgroundColor: ACCENT_ACTIVE },
@@ -113,7 +116,7 @@ function item(todo: Todo, width: number) {
   return <Row key={todo.id} style={{ width, height: ROW, boxSizing: 'border-box', padding: '0 12px', gap: 12, alignItems: 'center', borderRadius: 10, backgroundColor: ROW_BG }}>
     {/* A round checkbox: the padding sizes the check, painted in `color`. */}
     <Checkbox id={`toggle-${todo.id}`} checked={todo.done} onChange={action('toggle', { id: todo.id })} style={{
-      width: 28, height: 28, boxSizing: 'border-box', padding: 6, borderWidth: 2, borderStyle: 'solid',
+      ...eased, width: 28, height: 28, boxSizing: 'border-box', padding: 6, borderWidth: 2, borderStyle: 'solid',
       borderColor: CHECK, borderRadius: 14, backgroundColor: CARD, color: '#ffffff',
       ':checked': { backgroundColor: ACCENT, borderColor: ACCENT },
       ':hover': { borderColor: ACCENT },
@@ -126,7 +129,7 @@ function item(todo: Todo, width: number) {
       ...(todo.done ? { textDecoration: 'line-through' } : {}),
     }}>{todo.title}</Label>
     <Button id={`remove-${todo.id}`} onClick={action('remove', { id: todo.id })} ariaLabel={`Delete ${todo.title}`} style={{
-      ...typeFace, width: 28, height: 28, borderRadius: 8, fontSize: 14, textAlign: 'center', color: FAINT,
+      ...typeFace, ...eased, width: 28, height: 28, borderRadius: 8, fontSize: 14, textAlign: 'center', color: FAINT,
       ':hover': { backgroundColor: DANGER, color: ACCENT },
       ':focus-visible': { backgroundColor: DANGER, color: ACCENT },
     }}>✕</Button>

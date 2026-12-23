@@ -210,7 +210,7 @@ impl Renderer {
                         buffer: &run.buffer,
                         left: run.x * scale,
                         top: run.y * scale,
-                        scale,
+                        scale: scale * run.scale,
                         bounds: physical_bounds(run.clip, scale),
                         default_color: glyph_color(run.color),
                         custom_glyphs: &[],

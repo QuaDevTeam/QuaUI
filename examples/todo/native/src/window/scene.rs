@@ -2,14 +2,15 @@
 //! traversal. The same pass records the pointer targets, so painting and hit
 //! testing agree on geometry, clips and stacking order.
 use glyphon::Buffer;
+use quaui::motion::{interaction_state, Frame, Interaction as Pointing};
 use quaui::paint::{indicator, resolve_border_radius, resolve_border_width, Indicator};
-use quaui::renderer::{NativePaintHost, PaintNode};
+use quaui::renderer::{NativePaintHost, PaintNode, PaintedBox};
 use quaui::{
     Surface, UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceControlProjection as Control,
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect,
-    UiSurfaceNodeStateProjection as Variant, UiSurfacePseudoStateProjection as Pseudo,
-    UiSurfaceResolvedStyle as Style, UiSurfaceTextDecorationProjection as Decoration,
-    UiSurfaceTextOverflowProjection as Overflow, UiSurfaceWhiteSpaceProjection as WhiteSpace,
+    UiSurfaceResolvedStyle as Style, UiSurfaceScaleProjection as Scale,
+    UiSurfaceTextDecorationProjection as Decoration, UiSurfaceTextOverflowProjection as Overflow,
+    UiSurfaceWhiteSpaceProjection as WhiteSpace,
 };
 
 use super::input::Interaction;
@@ -142,6 +143,8 @@ pub struct TextRun {
     pub buffer: Buffer,
     pub x: f32,
     pub y: f32,
+    /// How much enclosing scales magnify the glyphs.
+    pub scale: f32,
     pub color: Rgba,
     pub clip: Rect,
 }
@@ -178,6 +181,8 @@ pub struct Scroller {
     pub rank: usize,
     /// The largest offset that still shows content at the bottom edge.
     pub max: f32,
+    /// Stage pixels the content moves for each unit of offset.
+    pub scale: f32,
 }
 
 /// Where the focused text field's characters landed, for caret placement.
@@ -203,6 +208,9 @@ impl Scene {
     /// Build the frame for the current interaction state. A focused text field
     /// may update its horizontal scroll so the caret stays visible.
     pub fn build(surface: &Surface, state: &mut Interaction, text: &mut Text, stage: Rect) -> Self {
+        let mut motion = std::mem::take(&mut state.motion);
+        motion.update(surface, state.now, |node| pointing(state, node));
+        state.motion = motion;
         let mut builder = Builder {
             state,
             text,
@@ -266,17 +274,28 @@ impl NativePaintHost for Builder<'_> {
         bounds.into()
     }
 
+    fn painted_box(&self, node: &Node) -> PaintedBox {
+        self.state.motion.frame(node, self.state.now).painted_box()
+    }
+
     fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
         let node = entry.node;
-        let variant = self.variant(node);
-        let (bounds, style) = variant.map_or((node.bounds, &node.style), |v| (v.bounds, &v.style));
-        let rect = Rect::from(entry.offset.rect(bounds));
+        let Frame {
+            style: authored,
+            opacity,
+            ..
+        } = self.state.motion.frame(node, self.state.now);
+        let magnification = entry.magnification();
+        let style = authored.magnified(magnification);
+        let style = style.as_ref();
+        let bounds = entry.bounds();
+        let rect = Rect::from(bounds);
         let clip = entry
             .clips
             .iter()
             .fold(self.stage, |clip, outer| clip.intersect(*outer));
         let parent = self.opacity.last().copied().unwrap_or(1.0);
-        let opacity = parent * node.opacity * style.opacity.unwrap_or(1.0);
+        let opacity = parent * opacity;
         self.opacity.push(opacity);
         let rank = entry.span.start;
 
@@ -284,9 +303,10 @@ impl NativePaintHost for Builder<'_> {
             if entry.paints_box() {
                 self.paint_box(rank, rect, style, opacity, clip);
             }
-            self.paint_mark(rank, node, entry.offset.rect(bounds), style, opacity, clip);
-            self.paint_text(rank, node, rect, style, opacity, clip);
-            if self.focus_ring(node, variant.is_some()) {
+            self.paint_mark(rank, node, bounds, style, opacity, clip);
+            let zoom = Zoom::new(rect, magnification);
+            self.paint_text(rank, node, zoom, &authored, opacity, clip);
+            if self.focus_ring(node) {
                 let color = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
                 let radius = resolve_border_radius(style, 0.0) as f32;
                 self.items.push((
@@ -326,10 +346,11 @@ impl NativePaintHost for Builder<'_> {
         if node.kind == Kind::Scroll {
             self.scene.scrollers.push(Scroller {
                 id: node.id.clone(),
-                viewport: Rect::from(entry.offset.rect(node.padding_box())),
+                viewport: Rect::from(entry.content_offset().rect(node.padding_box())),
                 clip,
                 rank,
                 max: scroll_extent(node),
+                scale: magnification.y as f32,
             });
             self.scrollers.push(node.id.clone());
         }
@@ -344,24 +365,11 @@ impl NativePaintHost for Builder<'_> {
 }
 
 impl Builder<'_> {
-    /// The pseudo-state variant to paint, in the DOM backend's precedence.
-    fn variant<'n>(&self, node: &'n Node) -> Option<&'n Variant> {
-        let is = |id: &Option<String>| id.as_deref() == Some(node.id.as_str());
-        let get = |state: Pseudo, on: bool| on.then(|| node.state_styles.get(&state)).flatten();
-        let enabled = !disabled(node);
-        let hovered = enabled && is(&self.state.hover);
-        let pressed = hovered && is(&self.state.pressed);
-        let focused = is(&self.state.focus);
-        get(Pseudo::Active, pressed)
-            .or_else(|| get(Pseudo::FocusVisible, focused && self.state.focus_visible))
-            .or_else(|| get(Pseudo::Focus, focused))
-            .or_else(|| get(Pseudo::Hover, hovered))
-    }
-
-    /// Keyboard focus on a node without a focus style gets a default outline,
+    /// Keyboard focus on a node without a state style gets a default outline,
     /// as a browser would draw.
-    fn focus_ring(&self, node: &Node, styled: bool) -> bool {
-        self.state.focus_visible && self.state.focus.as_deref() == Some(node.id.as_str()) && !styled
+    fn focus_ring(&self, node: &Node) -> bool {
+        let on = pointing(self.state, node);
+        on.focus_visible && interaction_state(node, on).is_none()
     }
 
     /// A checkbox's check or dash, a radio's dot or a progress fill, with the
@@ -434,7 +442,7 @@ impl Builder<'_> {
         &mut self,
         rank: usize,
         node: &Node,
-        rect: Rect,
+        zoom: Zoom,
         style: &Style,
         opacity: f32,
         clip: Rect,
@@ -462,7 +470,8 @@ impl Builder<'_> {
         };
         let field = is_field(node);
         let control = field || node.kind == Kind::Button;
-        let (padding, content) = boxes(rect, style);
+        // Lines break in the unscaled box, so a scaled node keeps its layout.
+        let (padding, content) = boxes(zoom.unscaled, style);
         let mut font = self.text.font(style);
         let nowrap = control || style.white_space == Some(WhiteSpace::Nowrap);
         if control {
@@ -513,13 +522,13 @@ impl Builder<'_> {
                     .char_indices()
                     .map(|(index, _)| index)
                     .chain([edit.text.len()])
-                    .map(|index| x + text::caret_x(&buffer, index))
+                    .map(|index| zoom.x(x + text::caret_x(&buffer, index)))
                     .collect()
             };
             self.scene.field = Some(Field {
                 id: node.id.clone(),
                 stops,
-                caret: bar,
+                caret: zoom.rect(bar),
             });
         }
 
@@ -530,9 +539,9 @@ impl Builder<'_> {
         let ink = with_alpha(ink, opacity);
         // Controls clip their label like `overflow: hidden`; inputs clip to the content box.
         let text_clip = if field {
-            clip.intersect(content)
+            clip.intersect(zoom.rect(content))
         } else if control || style.text_overflow.is_some() || node.clip_children {
-            clip.intersect(padding)
+            clip.intersect(zoom.rect(padding))
         } else {
             clip
         };
@@ -572,13 +581,14 @@ impl Builder<'_> {
             rank,
             Item::Text(TextRun {
                 buffer,
-                x,
-                y: content.y,
+                x: zoom.x(x),
+                y: zoom.rect(content).y,
+                scale: zoom.y,
                 color: ink,
                 clip: text_clip,
             }),
         ));
-        for decoration in decorations {
+        for decoration in decorations.into_iter().map(|line| zoom.rect(line)) {
             self.items
                 .push((rank, Item::Quad(Quad::solid(decoration, ink, text_clip))));
         }
@@ -587,9 +597,59 @@ impl Builder<'_> {
             solid = with_alpha(solid, opacity);
             self.items.push((
                 rank,
-                Item::Quad(Quad::solid(caret, solid, clip.intersect(padding))),
+                Item::Quad(Quad::solid(
+                    zoom.rect(caret),
+                    solid,
+                    clip.intersect(zoom.rect(padding)),
+                )),
             ));
         }
+    }
+}
+
+/// Magnifies text laid out in an unscaled box from that box's corner. Glyphs
+/// take the vertical scale, because the text renderer cannot stretch them.
+#[derive(Clone, Copy)]
+struct Zoom {
+    unscaled: Rect,
+    x: f32,
+    y: f32,
+}
+
+impl Zoom {
+    fn new(rect: Rect, by: Scale) -> Self {
+        let (x, y) = (by.x as f32, by.y as f32);
+        Zoom {
+            unscaled: Rect::new(rect.x, rect.y, rect.w / x, rect.h / y),
+            x,
+            y,
+        }
+    }
+
+    fn x(self, x: f32) -> f32 {
+        self.unscaled.x + (x - self.unscaled.x) * self.x
+    }
+
+    fn rect(self, rect: Rect) -> Rect {
+        Rect::new(
+            self.x(rect.x),
+            self.unscaled.y + (rect.y - self.unscaled.y) * self.y,
+            rect.w * self.x,
+            rect.h * self.y,
+        )
+    }
+}
+
+/// What the pointer and keyboard are doing to a node.
+fn pointing(state: &Interaction, node: &Node) -> Pointing {
+    let is = |id: &Option<String>| id.as_deref() == Some(node.id.as_str());
+    let hovered = !disabled(node) && is(&state.hover);
+    let focused = is(&state.focus);
+    Pointing {
+        hovered,
+        pressed: hovered && is(&state.pressed),
+        focused,
+        focus_visible: focused && state.focus_visible,
     }
 }
 
@@ -649,28 +709,9 @@ fn with_alpha(mut color: Rgba, opacity: f32) -> Rgba {
     color
 }
 
-/// Parse `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. Anything else is absent.
+/// A resolved surface color. Anything unknown is absent.
 pub fn color(css: Option<&str>) -> Option<Rgba> {
-    let hex = css?.trim().strip_prefix('#')?;
-    if !hex.is_ascii() {
-        return None;
-    }
-    let digit = |index: usize, width: usize| {
-        let value = u8::from_str_radix(&hex[index * width..(index + 1) * width], 16).ok()?;
-        Some(f32::from(if width == 1 { value * 17 } else { value }) / 255.0)
-    };
-    let (width, count) = match hex.len() {
-        3 => (1, 3),
-        4 => (1, 4),
-        6 => (2, 3),
-        8 => (2, 4),
-        _ => return None,
-    };
-    let mut rgba = [1.0; 4];
-    for (index, channel) in rgba.iter_mut().enumerate().take(count) {
-        *channel = digit(index, width)?;
-    }
-    Some(rgba)
+    quaui::paint::parse_color(css?).map(|rgba| rgba.map(|channel| channel as f32))
 }
 
 #[cfg(test)]
@@ -678,11 +719,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_hex_colors() {
+    fn parses_every_resolved_color_form() {
         assert_eq!(color(Some("#fff")), Some([1.0; 4]));
         assert_eq!(color(Some("#ff000080")).map(|c| c[3]), Some(128.0 / 255.0));
         assert_eq!(color(Some("#a34161")).map(|c| c[0]), Some(163.0 / 255.0));
-        assert_eq!(color(Some("red")), None);
+        assert_eq!(color(Some("red")), Some([1.0, 0.0, 0.0, 1.0]));
+        assert_eq!(
+            color(Some("rgba(255, 0, 0, 0.5)")),
+            Some([1.0, 0.0, 0.0, 0.5])
+        );
+        assert_eq!(color(Some("currentColor")), None);
         assert_eq!(color(Some("#12345")), None);
         assert_eq!(color(None), None);
     }

@@ -14,6 +14,7 @@ use quaui_desktop::{
 };
 use quaui_todo::Todos;
 use std::error::Error;
+use std::time::Instant;
 
 use super::input::{Cursor, Host, Key, LINE_HEIGHT};
 use super::render::Renderer;
@@ -45,6 +46,8 @@ struct Pane {
     pointer: Option<(f32, f32)>,
     ime: bool,
     pending_dpi_change: bool,
+    /// The zero of the host clock.
+    opened: Instant,
 }
 
 enum PaneAction {
@@ -77,6 +80,7 @@ impl App {
             pointer: None,
             ime: false,
             pending_dpi_change: false,
+            opened: Instant::now(),
         });
         Ok(())
     }
@@ -154,6 +158,8 @@ impl ApplicationHandler for App {
 
 impl Pane {
     fn event(&mut self, event: WindowEvent) -> Result<PaneAction, Box<dyn Error>> {
+        self.host
+            .set_time(self.opened.elapsed().as_secs_f64() * 1000.0);
         match &event {
             WindowEvent::Destroyed => return Ok(PaneAction::Close),
             WindowEvent::Resized(size) => self.view.resize(*size),
@@ -185,10 +191,14 @@ impl Pane {
             WindowEvent::Resized(_) => true,
             WindowEvent::Occluded(occluded) => !occluded,
             WindowEvent::RedrawRequested => {
+                self.host.animate();
                 let (fonts, scene) = self.host.frame();
                 self.view.present(|device, queue, target| {
                     Ok(self.renderer.render(device, queue, fonts, scene, target)?)
                 })?;
+                if self.host.animating() {
+                    self.view.window.request_redraw();
+                }
                 false
             }
             WindowEvent::Focused(false) => {

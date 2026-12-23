@@ -5,10 +5,11 @@
 //! ends at a finished `Scene`. Neither side shapes glyphs: GPUI's test
 //! platform uses a no-op text system and this host records text runs unshaped.
 use quaui::paint::{resolve_border_radius, resolve_border_width};
-use quaui::renderer::{NativePaintHost, PaintNode, PreparedSurface};
+use quaui::renderer::{NativePaintHost, PaintNode, PaintedBox, PreparedSurface};
 use quaui::{
     Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect,
-    UiSurfacePseudoStateProjection as Pseudo, UiSurfaceResolvedStyle as Style,
+    UiSurfaceNodeStateProjection as Variant, UiSurfacePseudoStateProjection as Pseudo,
+    UiSurfaceResolvedStyle as Style,
 };
 
 pub type Rgba = [f32; 4];
@@ -168,15 +169,20 @@ impl<'a> NativePaintHost for Builder<'a, '_> {
         bounds.into()
     }
 
+    fn painted_box(&self, node: &Node) -> PaintedBox {
+        self.hovered(node).map_or_else(
+            || PaintedBox::of(node),
+            |v| PaintedBox::new(v.bounds, &v.style),
+        )
+    }
+
     fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
         // SAFETY of lifetimes: `Surface::paint` borrows the surface for 'a.
         let node: &'a Node = unsafe { &*(entry.node as *const Node) };
-        let hovered = self.hover == Some(node.id.as_str());
-        let variant = hovered
-            .then(|| node.state_styles.get(&Pseudo::Hover))
-            .flatten();
-        let (bounds, style) = variant.map_or((node.bounds, &node.style), |v| (v.bounds, &v.style));
-        let rect = Rect::from(entry.offset.rect(bounds));
+        let style = self.hovered(node).map_or(&node.style, |v| &v.style);
+        let style = style.magnified(entry.magnification());
+        let style = style.as_ref();
+        let rect = Rect::from(entry.bounds());
         let clip = entry.clips.iter().fold(self.stage, |c, o| c.intersect(*o));
         let parent = self.opacity.last().copied().unwrap_or(1.0);
         let opacity = parent * node.opacity * style.opacity.unwrap_or(1.0);
@@ -213,7 +219,7 @@ impl<'a> NativePaintHost for Builder<'a, '_> {
         if node.kind == Kind::Scroll {
             self.frame.scrollers.push(Scroller {
                 id: &node.id,
-                viewport: Rect::from(entry.offset.rect(node.padding_box())),
+                viewport: Rect::from(entry.content_offset().rect(node.padding_box())),
                 rank,
             });
         }
@@ -225,6 +231,12 @@ impl<'a> NativePaintHost for Builder<'a, '_> {
 }
 
 impl Builder<'_, '_> {
+    fn hovered<'n>(&self, node: &'n Node) -> Option<&'n Variant> {
+        (self.hover == Some(node.id.as_str()))
+            .then(|| node.state_styles.get(&Pseudo::Hover))
+            .flatten()
+    }
+
     fn paint_box(&mut self, rank: usize, rect: Rect, style: &Style, opacity: f32, clip: Rect) {
         let fill = color(style.background_color.as_deref());
         let border = resolve_border_width(style, 0.0) as f32;

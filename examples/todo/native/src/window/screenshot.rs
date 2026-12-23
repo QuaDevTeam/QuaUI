@@ -41,6 +41,7 @@ fn demo(
     if let Some(id) = focus {
         host.keyboard_focus(&id);
     }
+    host.settle();
     Ok(host)
 }
 

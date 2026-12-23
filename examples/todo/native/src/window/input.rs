@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use quaui::motion::Motion;
 use quaui::{
     Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
@@ -91,6 +92,10 @@ pub struct Interaction {
     /// Focus arrived from the keyboard, so `:focus-visible` matches.
     pub focus_visible: bool,
     pub edit: Option<Edit>,
+    /// CSS transitions between committed surfaces and interaction states.
+    pub motion: Motion,
+    /// The host clock in milliseconds.
+    pub now: f64,
     /// Vertical scroll offsets by node id. They survive recompiles.
     pub scroll: HashMap<String, f32>,
     /// The offset each scroll node's surface last asked for. A changed request
@@ -133,6 +138,8 @@ pub struct Host {
     scene: Scene,
     state: Interaction,
     pointer: Option<(f32, f32)>,
+    /// The scene shows a transition in progress.
+    animating: bool,
 }
 
 impl Host {
@@ -152,6 +159,7 @@ impl Host {
             scene: Scene::default(),
             state: Interaction::default(),
             pointer: None,
+            animating: false,
         };
         host.recompile();
         Ok(host)
@@ -162,10 +170,35 @@ impl Host {
         (&mut self.text.fonts, &self.scene)
     }
 
+    /// Move the host clock. Input and frames both happen at this time.
+    pub fn set_time(&mut self, now_ms: f64) {
+        self.state.now = now_ms;
+    }
+
+    /// Bring a running transition up to the host clock.
+    pub fn animate(&mut self) {
+        if self.animating {
+            self.rebuild();
+        }
+    }
+
+    /// Finish every transition at once, for a host that shows a single frame.
+    pub fn settle(&mut self) {
+        self.state.motion.reset();
+        self.rebuild();
+    }
+
+    /// Whether to request another frame after this one.
+    pub fn animating(&self) -> bool {
+        self.animating
+    }
+
     /// Lay out for a new logical stage size.
     pub fn resize(&mut self, width: f32, height: f32) {
         if self.size != (width, height) {
             self.size = (width, height);
+            // Boxes follow the window's edge at once.
+            self.state.motion.reset();
             self.recompile();
         }
     }
@@ -294,6 +327,7 @@ impl Host {
             self.state.hover = hover;
             self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
         }
+        self.animating = self.state.motion.is_active(self.state.now);
     }
 
     fn node(&self, id: &str) -> Option<&Node> {
@@ -375,7 +409,7 @@ impl Host {
         };
         let id = scroller.id.clone();
         let current = self.state.scroll.get(&id).copied().unwrap_or(0.0);
-        let next = (current - dy).clamp(0.0, scroller.max);
+        let next = (current - dy / scroller.scale).clamp(0.0, scroller.max);
         if next == current {
             return false;
         }
@@ -611,7 +645,7 @@ impl Host {
         } else {
             return;
         };
-        let next = (current + delta).clamp(0.0, scroller.max);
+        let next = (current + delta / scroller.scale).clamp(0.0, scroller.max);
         self.state.scroll.insert(scroller.id.clone(), next);
         self.apply_scroll();
         self.rebuild();
@@ -768,6 +802,115 @@ mod tests {
         let rect = host.scene.target("toggle-1").unwrap().rect;
         host.pointer_moved(rect.x + 1.0, rect.y + rect.h / 2.0);
         assert_eq!(host.cursor(), Cursor::Pointer);
+    }
+
+    #[test]
+    fn a_hovered_button_fades_on_the_host_clock() {
+        use crate::window::scene::{Item, Scene};
+        let mut host = host();
+        host.dispatch(&quaui::action("draft").param("value", "Water the plants"));
+        host.set_time(0.0);
+        let target = host.scene.target("add").unwrap().rect;
+        let fill = |scene: &Scene| {
+            scene.items.iter().find_map(|item| match item {
+                Item::Quad(quad) if quad.rect == target => Some(quad.fill),
+                _ => None,
+            })
+        };
+        let resting = fill(&host.scene).unwrap();
+        host.set_time(1000.0);
+        assert!(host.pointer_moved(target.x + 5.0, target.y + 5.0));
+        assert!(host.animating());
+        assert_eq!(fill(&host.scene), Some(resting));
+        host.set_time(1060.0);
+        host.animate();
+        let half = fill(&host.scene).unwrap();
+        host.set_time(1120.0);
+        host.animate();
+        let hovered = fill(&host.scene).unwrap();
+        assert!(!host.animating());
+        assert!(
+            resting[0] > half[0] && half[0] > hovered[0],
+            "{resting:?} {half:?} {hovered:?}"
+        );
+    }
+
+    #[test]
+    fn a_scaled_list_scales_its_text_and_takes_input_where_it_is_painted() {
+        use crate::window::scene::{Item, Scene};
+        let mut host = host();
+        for index in 0..12 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {index}")));
+        }
+        // Lines of text as (left, top, glyph scale, wrapped line count).
+        let lines = |scene: &Scene| -> Vec<(f32, f32, f32, usize)> {
+            let run = |item: &Item| match item {
+                Item::Text(run) => {
+                    Some((run.x, run.y, run.scale, run.buffer.layout_runs().count()))
+                }
+                _ => None,
+            };
+            scene.items.iter().filter_map(run).collect()
+        };
+        let plain = lines(&host.scene);
+        let row = host.scene.target("toggle-1").unwrap().rect;
+        let (list, max) = {
+            let list = host.scene.scroller("list").unwrap();
+            (list.viewport, list.max)
+        };
+
+        // Halve the list about its top-left corner, as `transform-origin: 0 0`
+        // and `scale: 0.5` compile.
+        fn halve(host: &mut Host) -> (f32, f32) {
+            let root = host.surface.root.as_mut().unwrap();
+            let node = root.children.iter_mut().find(|n| n.id == "list").unwrap();
+            node.bounds.width /= 2.0;
+            node.bounds.height /= 2.0;
+            node.style.scale = Some(quaui::UiSurfaceScaleProjection::new(0.5, 0.5));
+            let origin = (node.bounds.x as f32, node.bounds.y as f32);
+            host.state.motion = Default::default();
+            host.rebuild();
+            origin
+        }
+        let origin = halve(&mut host);
+        let halved = |x: f32, y: f32| {
+            (
+                origin.0 + (x - origin.0) / 2.0,
+                origin.1 + (y - origin.1) / 2.0,
+            )
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        let scaled = lines(&host.scene);
+        let small: Vec<_> = scaled.iter().filter(|line| line.2 == 0.5).collect();
+        assert!(small.len() >= 6, "{scaled:?}");
+        for line in small {
+            assert!(
+                plain.iter().any(|&(x, y, _, wrapped)| {
+                    let (x, y) = halved(x, y);
+                    near(line.0, x) && near(line.1, y) && line.3 == wrapped
+                }),
+                "{line:?} is not half of any of {plain:?}"
+            );
+        }
+
+        let small = host.scene.target("toggle-1").unwrap().rect;
+        let (x, y) = halved(row.x, row.y);
+        assert!(near(small.x, x) && near(small.y, y) && near(small.w, row.w / 2.0));
+        click(&mut host, "toggle-1");
+        assert!(host.app.items[0].done);
+
+        // The click recompiled the view, so scale the list again to scroll it.
+        halve(&mut host);
+        let scroller = host.scene.scroller("list").unwrap();
+        assert_eq!(scroller.max, max);
+        assert!(near(scroller.viewport.w, list.w / 2.0));
+        let before = host.scene.target("toggle-1").unwrap().rect.y;
+        host.pointer_moved(list.x + 20.0, list.y + 20.0);
+        assert!(host.wheel(-10.0));
+        // Ten stage pixels of wheel move the painted content ten stage pixels.
+        assert_eq!(host.state.scroll.get("list"), Some(&20.0));
+        let after = host.scene.target("toggle-1").unwrap().rect.y;
+        assert!(near(before - after, 10.0), "{before} {after}");
     }
 
     #[test]

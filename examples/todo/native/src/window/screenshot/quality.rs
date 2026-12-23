@@ -40,6 +40,14 @@ fn title_edges(scale: f64, sample: impl Fn(u32, u32) -> f64) -> f64 {
 }
 
 #[test]
+fn a_still_shows_finished_transitions() {
+    let options = WindowOptions::default();
+    let viewport = WindowViewport::from_logical(WindowSize::new(480., 640.), 1.).unwrap();
+    // The demo's clock stands still, so a running fade would never end.
+    assert!(!demo(&options, viewport, None).unwrap().animating());
+}
+
+#[test]
 #[ignore = "requires a GPU adapter and fonts"]
 fn redraw_at_display_density_after_resize() {
     let options = WindowOptions {
