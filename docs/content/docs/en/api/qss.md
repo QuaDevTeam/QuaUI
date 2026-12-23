@@ -33,6 +33,8 @@ QSS (Qua Style Sheets) is QuaUI's supported subset of W3C CSS. In TSX, it can be
 | `:checked` | Yes | `Checkbox` / `Radio` is checked (merged statically into base paint at compile time) |
 | `:enabled` / `:indeterminate` / `:selected` / `:open` / `:root` | Stylesheets only | Static state and root element selectors |
 
+As in CSS, a pressed node keeps its `:hover` styles unless `:active` overrides them, and visible focus keeps its `:focus` styles. When several states apply, `:active` wins over `:focus-visible`, `:focus` and then `:hover`.
+
 In the property tables below, **State = Yes** indicates membership in `inlineStateProperties` (allowed inside `:hover`, `:active`, `:focus`, `:focus-visible`, `:disabled`, and `:checked`). Properties marked `—` apply to base layout only.
 
 ## Box model, display, and positioning
@@ -91,9 +93,9 @@ Color values follow CSS Color 4/5: hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`)
 | `background` | `background` | Yes | Shorthand combining color, image/gradient, `position / size`, and `repeat`, or `none` |
 | `background-color` | `backgroundColor` | Yes | Any supported CSS color |
 | `background-image` | `backgroundImage` | Yes | `none`, `asset("path")`, `asset("path", "images")`, `linear-gradient(...)`, `radial-gradient(...)` (2–8 stops) |
-| `background-size` | `backgroundSize` | Yes | `cover`, `contain`, `fill`, `none`, `scale-down` |
-| `background-position` | `backgroundPosition` | Yes | Keywords (`center`, `left top`, `right bottom`) or percentages (`50% 50%`) |
-| `background-repeat` | `backgroundRepeat` | Yes | `repeat`, `no-repeat`, `repeat-x`, `repeat-y` |
+| `background-size` | `backgroundSize` | Yes | `cover`, `contain`, `fill`, `none`, `scale-down`; defaults to the image's natural size, as in CSS |
+| `background-position` | `backgroundPosition` | Yes | Keywords (`center`, `left top`, `right bottom`) or percentages (`50% 50%`); defaults to `0% 0%` |
+| `background-repeat` | `backgroundRepeat` | Yes | `repeat` (default), `no-repeat`, `repeat-x`, `repeat-y` |
 | `color` | `color` | Yes | Text foreground color; also paints checkbox, radio, and progress indicators |
 | `opacity` | `opacity` | Yes | `0`–`1`; values `< 1` establish a stacking context |
 | `object-fit` | `objectFit` | Yes | `cover`, `contain`, `fill`, `none`, `scale-down` (for `Image` / `Video`) |
@@ -103,7 +105,7 @@ Color values follow CSS Color 4/5: hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`)
 
 | QSS property | `UiStyle` key | State | Accepted values & notes |
 | --- | --- | --- | --- |
-| `border` | `border` | — | Uniform shorthand: `[width] [style] [color]` or `'none'` |
+| `border` | `border` | — | Uniform shorthand: `[width] [style] [color]` or `'none'`. Without a color it uses the text color |
 | `border-top` / `-right` / `-bottom` / `-left` | `borderTop`, etc. | — | Per-side shorthand: `[width] [style] [color]` |
 | `border-style` | `borderStyle` | — | `solid`, `dashed`, `none` (`none` suppresses border width and paint) |
 | `border-width` | `borderWidth` | — | 1–4 edge logical px shorthand |
@@ -140,17 +142,17 @@ Color values follow CSS Color 4/5: hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`)
 | --- | --- | --- | --- |
 | `box-shadow` | `boxShadow` | Yes | `none`, or single `[inset] <x> <y> [blur] [spread] <color>` |
 | `text-shadow` | `textShadow` | Yes | `none`, or single `<x> <y> [blur] <color>` |
-| `filter` | `filter` | Yes | `none`, or combined `blur(Npx)`, `brightness`, `saturate`, `contrast`, `grayscale`, `sepia`, `hue-rotate(Ndeg)`, `invert` |
+| `filter` | `filter` | Yes | `none`, or up to eight of `blur(Npx)`, `brightness`, `saturate`, `contrast`, `grayscale`, `sepia`, `hue-rotate(Ndeg)` and `invert`, applied in the order written; a function may repeat |
 | `backdrop-filter` | `backdropFilter` | Yes | `none` or `blur(Npx)` (requires wgpu host blur pass natively) |
-| `transform` | `transform` | Yes | `none`, or combined `translate` / `translateX` / `translateY` (length or `%`), `scale` / `scaleX` / `scaleY`, `rotate` |
+| `transform` | `transform` | Yes | `none`, or any list of `translate` / `translateX` / `translateY` (length or `%`), `scale` / `scaleX` / `scaleY` and `rotate`, applied in the order written, after the `translate`, `rotate` and `scale` properties |
 | `translate` | `translate` | Yes | Standalone translation in length or `%` (e.g. `12px 0`, `-50% -50%`) |
-| `scale` | `scale` | Yes | Standalone scale (e.g. `1.05` or `1.05 0.95`) |
-| `rotate` | `rotate` | Yes | Standalone rotation (`deg`, `rad`, `grad`, `turn`, `0`, or `none`) |
-| `transform-origin` | `transformOrigin` | Yes | Keyword or percentage origin; defaults to `50% 50%` |
+| `scale` | `scale` | Yes | Standalone scale (e.g. `1.05` or `1.05 0.95`); magnifies text and descendants too |
+| `rotate` | `rotate` | Yes | Standalone rotation (`deg`, `rad`, `grad`, `turn`, `0`, or `none`); turns descendants too |
+| `transform-origin` | `transformOrigin` | Yes | Keyword or percentage origin of `scale` and `rotate`; defaults to `50% 50%` |
 | `transition` | `transition` | — | `none`, or comma-separated `<property> <duration> [easing] [delay]`; max `5000ms`, supports `cubic-bezier` (`x1, x2 ∈ [0, 1]`) |
 | `transition-property` / `-duration` / `-timing-function` / `-delay` | `transitionProperty`, etc. | — | Longhand comma-separated lists, cycled to match `transition-property` length |
 
-Interpolated properties supported by `transition`: `all`, `background-color`, `border-color`, `box-shadow`, `color`, `filter`, `opacity`, `rotate`, `scale`, `transform`, and `translate`.
+Interpolated properties supported by `transition`: `all`, `background-color`, `border-color`, `box-shadow`, `color`, `filter`, `opacity`, `rotate`, `scale`, `transform`, and `translate`. `all` also interpolates radii, border widths, `text-shadow`, `backdrop-filter`, `padding`, `font-size`, `line-height`, `letter-spacing` and background and object positions.
 
 ## Reserved diagnostic properties
 

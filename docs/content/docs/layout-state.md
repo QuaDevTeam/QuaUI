@@ -14,8 +14,9 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 | 查询能力 | Rust | TypeScript (`@quajs/quaui`) | GPUI / 浏览器 DOM 对应 |
 | --- | --- | --- | --- |
 | 查找节点 | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
-| 边框盒矩形 | `surface.rect(id)` / `node.bounds` | `node.bounds` | `getBoundingClientRect` |
-| 内边距视口盒 | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `clientWidth` / `clientHeight` |
+| 布局边框盒 | `surface.rect(id)` / `node.bounds` | `node.bounds` | `offsetLeft` / `offsetWidth` |
+| 舞台上的边框盒 | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `getBoundingClientRect` |
+| 节点的内边距盒 | `node.padding_box()` | `nativeUiScrollMetrics(surface, id).viewport`（滚动容器） | `clientWidth` / `clientHeight` |
 | 滚动度量 | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
 | 设置实时滚动偏移 | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` 回调 | `element.scrollTo` |
 | 读取滚动事件偏移 | `intent.scroll_offset()` | `intent.payload` / `onScroll` 参数 | `scrollLeft` / `scrollTop` |
@@ -28,7 +29,7 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 
 ## 边框盒与视口盒的区别
 
-`rect`（以及 `node.bounds`）返回节点包含边框在内的外围矩形。在计算可滚动视口、内容区裁剪边界或文字排版可用宽度时，需要改用 `client_rect`（`nativeUiClientRect`），它会扣掉容器自身的 `borderWidth`。
+`rect`（以及 `node.bounds`）返回布局得到的边框盒，滚动不会移动它；位于带 `scale` 的节点内部时，使用该节点缩放前的单位。若要在节点旁放置浮层，请使用 `client_rect`（`nativeUiClientRect`），它返回外层视口滚动、祖先缩放与旋转之后舞台上的边框盒；盒子旋转后，结果是能包住它的最小直立矩形，与 `getBoundingClientRect` 一致。计算裁剪边界或内部可用宽度时，请使用扣除 `borderWidth` 的内边距盒。
 
 ## 差异受控滚动与滚入视口
 

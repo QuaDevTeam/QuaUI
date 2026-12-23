@@ -155,6 +155,9 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | Export | Signature / value | Notes |
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
+| `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs `transition` for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
+| `nativeUiInteractionState` | `(node, { hovered?, pressed?, focused?, focusVisible? }) => state \| undefined` | The pseudo-state variant to paint, matching Rust `interaction_state` |
+| `easeTransition` | `(easing, progress) => number` | Output of a CSS timing function |
 | `CHECK_MARK_POINTS` / `MARK_STROKE` | Constants | Normalized check polyline points and stroke ratio (`0.14`) |
 | `isSafeNativeAssetType` / `isSafePackageAssetName` | `(value: string) => boolean` | Validates asset type names and relative asset paths |
 | `literalStringValue` | `(value: string \| undefined) => string \| undefined` | Unquotes string literals |
@@ -214,10 +217,11 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
   nodes: SceneSurfaceHost<Handle, Image>
   viewport?: Rect
   resolveImage?: (image, node, provenance) => Promise<Image | undefined>
-  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance) => void | Promise<void>
+  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance, filter) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
   onNode?: (node, handle, parent, origin, style, placement) => void
+  onSprite?: (node, handle, repaint: (filter) => void) => void
   scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
 }
 ```
@@ -225,8 +229,11 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
 | Export | Signature / notes |
 | --- | --- |
 | `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`; handles stacking lifts, clips, backdrop blur, sprites, and media binding |
-| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?) => Style`; repaints one node with an optional `'hover' \| 'active' \| 'focus-visible'` state |
-| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, tiled }`; computes clip and destination rects for `objectFit` / `backgroundSize` |
+| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?, frame?, outerFilter?) => Style`; repaints one node with an optional `'hover' \| 'active' \| 'focus-visible'` state, or a `SurfaceMotion` frame |
+| `sceneColorFilter` | `(style, outer?) => NativeUiColorMatrix[]`; color matrices of a node's filter and its ancestors'. Pass the parent's as `outerFilter` when repainting one node |
+| `sceneNodePlacement` | `(bounds, style, origin) => { x, y, width, height, scaleX, scaleY, rotation }`; the placement `setNodeTransform` receives |
+| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, repeatX, repeatY }`; computes clip and destination rects for `objectFit` / `backgroundSize`. `rect` is one tile when the background repeats |
+| `sceneTiledRect` | `(mediaBox) => Rect`; the whole tiles that cover the clip of a repeating background |
 | `SceneSurfaceHost` / `ScenePaintHost` / `ScenePaintState` / `NativeUiSurfaceIndicator` | TypeScript host interfaces and indicator type |
 
 ## `@quajs/quaui/asset-references`

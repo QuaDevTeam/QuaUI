@@ -36,6 +36,8 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `:checked` | 支持 | `Checkbox` / `Radio` 处于选中态（编译期合入基础绘制样式） |
 | `:enabled` / `:indeterminate` / `:selected` / `:open` / `:root` | 仅 QSS 样式表 | 静态状态与根节点选择器 |
 
+与 CSS 一致，按下的节点会保留 `:hover` 样式，除非 `:active` 覆盖；可见焦点同样保留 `:focus` 样式。多个状态同时成立时，优先级依次为 `:active`、`:focus-visible`、`:focus`、`:hover`。
+
 以下属性表中，「伪态覆写」为 **是** 的属性属于 `inlineStateProperties`，可在 `:hover`、`:active`、`:focus`、`:focus-visible`、`:disabled`、`:checked` 中覆写；标记为 `—` 的属性仅作用于基础布局。
 
 ## 盒模型、显示与定位
@@ -94,9 +96,9 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `background` | `background` | 是 | 背景简写：组合颜色、图片/渐变、`position / size` 与 `repeat`，或 `none` |
 | `background-color` | `backgroundColor` | 是 | 任意受支持的 CSS 颜色 |
 | `background-image` | `backgroundImage` | 是 | `none`、`asset("path")`、`asset("path", "images")`、`linear-gradient(...)`、`radial-gradient(...)`（2–8 色标） |
-| `background-size` | `backgroundSize` | 是 | `cover`、`contain`、`fill`、`none`、`scale-down` |
-| `background-position` | `backgroundPosition` | 是 | 关键字（`center`、`left top`、`right bottom`）或百分比（`50% 50%`） |
-| `background-repeat` | `backgroundRepeat` | 是 | `repeat`、`no-repeat`、`repeat-x`、`repeat-y` |
+| `background-size` | `backgroundSize` | 是 | `cover`、`contain`、`fill`、`none`、`scale-down`；与 CSS 一致，默认使用图片原始尺寸 |
+| `background-position` | `backgroundPosition` | 是 | 关键字（`center`、`left top`、`right bottom`）或百分比（`50% 50%`），默认 `0% 0%` |
+| `background-repeat` | `backgroundRepeat` | 是 | `repeat`（默认）、`no-repeat`、`repeat-x`、`repeat-y` |
 | `color` | `color` | 是 | 文字前景色与复选框/单选框/进度条标记颜色 |
 | `opacity` | `opacity` | 是 | `0` ~ `1`；`< 1` 建立层叠上下文 |
 | `object-fit` | `objectFit` | 是 | `cover`、`contain`、`fill`、`none`、`scale-down`（用于 `Image` / `Video`） |
@@ -106,7 +108,7 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 
 | QSS 属性 | `UiStyle` 键名 | 伪态覆写 | 支持取值与说明 |
 | --- | --- | --- | --- |
-| `border` | `border` | — | 统一边框简写：`[width] [style] [color]` 或 `'none'` |
+| `border` | `border` | — | 统一边框简写：`[width] [style] [color]` 或 `'none'`。省略颜色时使用文字颜色 |
 | `border-top` / `-right` / `-bottom` / `-left` | `borderTop` 等 | — | 单边边框简写：`[width] [style] [color]` |
 | `border-style` | `borderStyle` | — | `solid`、`dashed`、`none`（`none` 抑制边框宽度与绘制） |
 | `border-width` | `borderWidth` | — | 1–4 边逻辑像素宽度简写 |
@@ -143,17 +145,17 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | --- | --- | --- | --- |
 | `box-shadow` | `boxShadow` | 是 | `none`，或单层 `[inset] <x> <y> [blur] [spread] <color>` |
 | `text-shadow` | `textShadow` | 是 | `none`，或单层 `<x> <y> [blur] <color>` |
-| `filter` | `filter` | 是 | `none`，或组合 `blur(Npx)`、`brightness`、`saturate`、`contrast`、`grayscale`、`sepia`、`hue-rotate(Ndeg)`、`invert` |
+| `filter` | `filter` | 是 | `none`，或最多八个 `blur(Npx)`、`brightness`、`saturate`、`contrast`、`grayscale`、`sepia`、`hue-rotate(Ndeg)`、`invert`，按书写顺序依次生效，同一函数可重复 |
 | `backdrop-filter` | `backdropFilter` | 是 | `none` 或 `blur(Npx)`（需支持毛玻璃管线的 wgpu 宿主） |
-| `transform` | `transform` | 是 | `none`，或组合 `translate` / `translateX` / `translateY`（长度或 `%`）、`scale` / `scaleX` / `scaleY`、`rotate` |
+| `transform` | `transform` | 是 | `none`，或由 `translate` / `translateX` / `translateY`（长度或 `%`）、`scale` / `scaleX` / `scaleY`、`rotate` 组成的列表，在 `translate`、`rotate`、`scale` 属性之后按书写顺序生效 |
 | `translate` | `translate` | 是 | 独立平移分量，支持长度与百分比（如 `12px 0`、`-50% -50%`） |
-| `scale` | `scale` | 是 | 独立缩放分量（如 `1.05` 或 `1.05 0.95`） |
-| `rotate` | `rotate` | 是 | 独立旋转角（`deg`、`rad`、`grad`、`turn`、`0` 或 `none`） |
-| `transform-origin` | `transformOrigin` | 是 | 关键字或百分比原点，默认 `50% 50%` |
+| `scale` | `scale` | 是 | 独立缩放分量（如 `1.05` 或 `1.05 0.95`），文字与后代一同缩放 |
+| `rotate` | `rotate` | 是 | 独立旋转角（`deg`、`rad`、`grad`、`turn`、`0` 或 `none`），后代一同旋转 |
+| `transform-origin` | `transformOrigin` | 是 | `scale` 与 `rotate` 的关键字或百分比原点，默认 `50% 50%` |
 | `transition` | `transition` | — | `none`，或逗号分隔 `<property> <duration> [easing] [delay]`；时长上限 `5000ms`，支持 `cubic-bezier`（`x1, x2 ∈ [0, 1]`） |
 | `transition-property` / `-duration` / `-timing-function` / `-delay` | `transitionProperty` 等 | — | 逗号分隔列表，按 CSS 规则循环对齐至 `transition-property` 长度 |
 
-`transition` 支持插值的属性：`all`、`background-color`、`border-color`、`box-shadow`、`color`、`filter`、`opacity`、`rotate`、`scale`、`transform`、`translate`。
+`transition` 支持插值的属性：`all`、`background-color`、`border-color`、`box-shadow`、`color`、`filter`、`opacity`、`rotate`、`scale`、`transform`、`translate`。`all` 还会插值圆角、边框宽度、`text-shadow`、`backdrop-filter`、`padding`、`font-size`、`line-height`、`letter-spacing` 以及背景与对象定位。
 
 ## 保留诊断属性
 

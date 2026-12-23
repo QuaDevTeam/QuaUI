@@ -167,9 +167,9 @@ impl Element {
 | --- | --- | --- |
 | Positioning & insets | `.relative()` / `.absolute()` / `.fixed()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` is shorthand for `.fixed().left(x).top(y)` |
 | Visibility & clipping | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` sets `display: none`; `.z_index(0)` creates a stacking context |
-| Pseudo-states | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`; sparse paint/transform overrides |
+| Pseudo-states | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`; sparse paint/transform overrides. `active` keeps `hover` styles and `focus_visible` keeps `focus` styles |
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
-| Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms |
+| Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
 | Shaders | `.shader(LayerShader)` | Attaches a WGSL layer pass and sets `stacking_context = true` |
 | Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
 
@@ -215,17 +215,18 @@ impl Element {
 | `.uppercase` / `.lowercase` / `.capitalize` / `.normal_case` | `fn(self) -> Self` | Text casing transform |
 | `.whitespace_{normal,nowrap,pre,pre_wrap,pre_line}` | `fn(self) -> Self` | Whitespace and line-wrapping policy |
 | `.truncate` / `.text_ellipsis` / `.text_clip` | `fn(self) -> Self` | `.truncate()` combines `Ellipsis` and `Nowrap` |
-| `.filter_none` / `.blur` / `.brightness` / `.saturate` / `.contrast` / `.grayscale` / `.sepia` / `.hue_rotate` / `.invert` | `blur` clamped to `0..=256`; others clamped to `0..=8` (`hue_rotate` wraps mod `360`) | Chained calls accumulate on the element filter |
+| `.filter_none` / `.blur` / `.brightness` / `.saturate` / `.contrast` / `.grayscale` / `.sepia` / `.hue_rotate` / `.invert` | `blur` clamped to `0..=256`; others clamped to `0..=8` (`hue_rotate` wraps mod `360`) | Chained calls append to the filter and apply in that order, at most eight |
 | `.backdrop_blur` | `backdrop_blur(impl Into<f64>)` | Backdrop blur radius in logical pixels |
 | `.object_fit` / `.object_position` | `ObjectFit` / `(x, y)` | Media fitting for `Image` and `Video` |
-| `.rotate` | `rotate(impl Into<f64>)` | Rotation in degrees (on `Element`, sets `stacking_context = true`) |
+| `.rotate` | `rotate(impl Into<f64>)` | Clockwise degrees about the transform origin, with descendants (on `Element`, sets `stacking_context = true`) |
 
 ### Transforms (`Transformable`)
 
 | Method | Parameters | Notes |
 | --- | --- | --- |
 | `.translate` | `translate(x: impl Into<Translate>, y: impl Into<Translate>)` | Accepts logical pixels or `relative(f)` fractions of the node box |
-| `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | Scales about transform origin |
+| `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | Scales the box, its text and its descendants about the transform origin |
+| `.transform` | `transform(f: impl FnOnce(TransformList) -> TransformList)` | CSS `transform`: `translate`, `rotate`, `scale` and `scale_xy` applied in the order called, after the properties above. Return `t` unchanged in a state for `transform: none` |
 | `.origin` | `origin(x: f64, y: f64)` | Normalized origin `(0.0..=1.0, 0.0..=1.0)`, defaults to `(0.5, 0.5)` |
 
 ## Intents and action dispatch (`quaui::intent` / `quaui::surface`)
@@ -317,8 +318,9 @@ pub trait NativePaintHost {
 
 | Symbol | Signature / fields | Notes |
 | --- | --- | --- |
-| `Offset` | `struct Offset { pub x: f64, pub y: f64 }` | Provides `rect(self, rect) -> UiSurfaceNodeRect` |
-| `PaintNode<'a, C>` | `node`, `image`, `offset`, `span: PaintSpan`, `clips: &'a [C]`, `provenance` | Passed to `paint` / `finish`; provides `paints_box(&self) -> bool` |
+| `Offset` | `struct Offset { pub x: f64, pub y: f64, pub scale: UiSurfaceScaleProjection }`, `Offset::new(x, y)` | A layout space on the stage. `rect(rect)` maps a box to the stage and `local(x, y)` maps a stage point back |
+| `PaintedBox` | `struct PaintedBox { pub bounds, pub scale }`, `new(bounds, style)`, `of(node)` | The box and scale to paint now. Return it from `NativePaintHost::painted_box` for a hovered or animating node |
+| `PaintNode<'a, C>` | `node`, `image`, `offset`, `painted: PaintedBox`, `span: PaintSpan`, `clips: &'a [C]`, `provenance` | Passed to `paint` / `finish`; provides `paints_box()`, the stage rectangle `bounds()`, `magnification()` for `style.magnified(...)` and `content_offset()` for `padding_box()` / `content_box()` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | Traverses the tree from `offset`, resolving paint order per call |
 | `PreparedSurface` | `new`, `with_ink`, `surface`, `into_surface`, `scroll_offset`, `set_scroll_offset`, `canvas`, `canvas_revision`, `set_canvas`, `update_canvas`, `canvas_hit_test`, `shaders`, `set_shaders`, `update_shader`, `paint`, `paint_visible` | Precomputes paint ranks and subtree `Ink` bounds with in-place scroll, canvas, and shader updates |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`, `EMPTY`, `UNBOUNDED`, `INK_MARGIN = 4.0` | Helpers: `rect`, `union`, `intersect`, `overlaps`, `outset` |
@@ -345,10 +347,13 @@ pub enum ShaderKind {
 | Module | Public symbols | Notes |
 | --- | --- | --- |
 | `quaui::paint` | `indicator(node, bounds, style) -> Option<Indicator>` | Computes stage-coordinate geometry for checkbox, radio, and progress marks |
-| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | Computes CSS `object-fit`/`object-position` and background placement for raster and SVG images (mirrors TS `sceneMediaBox`) |
+| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | Computes CSS `object-fit`/`object-position` and background placement for raster and SVG images (mirrors TS `sceneMediaBox`). `MediaBox` has `clip`, `rect`, `repeat_x`, `repeat_y` and `tiled_rect()` |
+| `quaui::paint` | `resolve_filter(style) -> Vec<FilterStep>`, `FilterStep::{Blur, Color}`, `MAX_FILTER_FUNCTIONS` | The CSS filter as blurs and color matrices, in order (mirrors TS `nativeUiFilterSteps`) |
 | `quaui::paint` | `CHECK_MARK_POINTS`, `MARK_STROKE`, `MAX_NATIVE_UI_STYLE_LOGICAL_VALUE` | Mark proportions and safe logical-value upper bound (`1_000_000.0`) |
-| `quaui::paint` | `is_safe_native_ui_style_logical_value`, `resolve_image_filter`, `resolve_border_radius`, `resolve_corner_radii`, `resolve_rotate_deg`, `resolve_border_width`, `resolve_font_size`, `resolve_letter_spacing`, `resolve_line_height`, `resolve_positive_number` | Safe style value resolvers that filter non-finite or out-of-range inputs |
+| `quaui::paint` | `is_safe_native_ui_style_logical_value`, `resolve_border_radius`, `resolve_corner_radii`, `resolve_rotate_deg`, `resolve_border_width`, `resolve_font_size`, `resolve_letter_spacing`, `resolve_line_height`, `resolve_positive_number` | Safe style value resolvers that filter non-finite or out-of-range inputs |
 | `quaui` (crate root) | `is_svg_asset_name(asset_name)`, `UiSurfaceImageProjection::is_svg(&self)` | Detects `.svg` / `.svgz` vector image references (ignoring `?query`/`#fragment`) |
+| `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`, `format_color(rgba)` | Reads every color form a resolved style contains, as straight-alpha sRGB |
+| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`, `Frame`, `Interaction`, `interaction_state(node, on)`, `ease(easing, x)` | Runs `transition` on the host's clock and picks the pseudo-state to paint |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`, `PaintOrder::new(root)`, `span(&self, id)` | CSS paint ranks and subtree spans |
 | `quaui::canvas` | `CanvasTransform`, `flatten_path`, `canvas_bounds`, `hit_test`, `hit_test_local`, `normalized_arc_sweep_deg` | Pure-math 2D vector geometry, curve flattening, bounds, and hit testing (zero graphics deps) |
 | `quaui::shader_pipeline` | `compile`, `build_wgsl_source`, `bind_group_layout_entries`, `create_bind_group_layout`, `pack_data_buffer_bytes`, `LayerShader` (at crate root) | Requires the `wgpu` feature (`wgpu 30`); compiles isolated layer (with optional `quaData` storage buffer) or transition WGSL pipelines |

@@ -13,7 +13,9 @@ QuaUI 中所有尺寸与坐标均使用逻辑像素，渲染宿主在最终绘�
 
 默认遵循 CSS `content-box`：`size(160, 48)` 或 `width: 160px; height: 48px` 指定内容盒宽高；如果四边各有 `8px` 内边距与 `1px` 边框，解析后的边框盒为 `178 × 66`。调用 Rust `.border_box()` 或设置 `boxSizing: 'border-box'` 后，内边距和边框计入声明尺寸，边框盒保持 `160 × 48`。
 
-每个编译后的节点暴露三个矩形区域：`node.bounds` 是舞台坐标系中的边框盒；`node.padding_box()` 扣除边框宽度，用于裁剪溢出子元素及作为绝对定位子元素的包含块；`node.content_box()` 再扣除内边距，用于排版文本和绘制复选框、单选框与进度条标记。
+每个编译后的节点暴露三个矩形区域：`node.bounds` 是舞台坐标系中实际绘制的边框盒；`node.padding_box()` 扣除边框宽度，用于裁剪溢出子元素及作为绝对定位子元素的包含块；`node.content_box()` 再扣除内边距，用于排版文本和绘制复选框、单选框与进度条标记。
+
+带 `scale` 的节点从 `bounds` 左上角起，按缩放前的尺寸排布内容。它的 `padding_box()`、`content_box()` 以及后代的 `bounds` 都使用缩放前的单位，只有在外层节点均未缩放时才等于舞台像素。`surface.client_rect(id)` 与命中测试始终使用舞台坐标。
 
 ## 容器布局模式
 
@@ -75,7 +77,7 @@ fn toolbar(names: &[&str]) -> Result<Surface, LayoutError> {
 
 QuaUI 支持三种定位模式：`relative`（默认）正常参与流式布局，设置 `left` / `top` 会在布局后平移自身而不影响兄弟元素；`absolute` 脱离文档流，依据 `top`、`right`、`bottom`、`left` 或 `inset` 相对于父元素内边距盒定位；`fixed`（Rust `.at(x, y)` 与 TSX `x` / `y` 属性）脱离文档流并直接按舞台逻辑坐标放置，适合 HUD、弹窗与拖拽预览。
 
-变换支持 `translate(x, y)`、`scale(s)`、`scale_xy(x, y)`、`origin(x, y)`（归一化比例，默认 `(0.5, 0.5)`）以及 `rotate(deg)`。变换在布局结束后修改绘制盒并带动子树移动，不影响兄弟元素排版；交互伪态（如 `:hover`）中只覆写部分变换分量时，会自动保留基础态已设置的其余分量。
+变换支持 `translate(x, y)`、`scale(s)`、`scale_xy(x, y)`、`origin(x, y)`（归一化比例，默认 `(0.5, 0.5)`）以及 `rotate(deg)`。变换在布局结束后修改绘制盒并带动子树移动，不影响兄弟元素排版；`scale` 会整体缩放节点，包括边框、圆角、阴影、文字、图片与后代，文字换行与未缩放时一致；`scale` 与 `rotate` 均以 `origin` 为原点。`translate`、`rotate`、`scale` 依次生效，随后按书写顺序应用 `transform` 中的函数，每个函数都沿用前面函数变换后的坐标轴：CSS `transform: rotate(90deg) translate(10px)` 或 `.transform(|t| t.rotate(90).translate(10, 0))` 会让盒子向下移动。函数列表在编译界面时就已合并，不增加每帧开销。过渡会在两个最终结果之间直线移动，而 CSS 会逐个函数插值。先做不等比缩放、再旋转非直角的角度会让盒子倾斜，QuaUI 绘制时会去掉倾斜，QSS 会给出警告。旋转会带动后代，命中测试与指针坐标随之变化；交互伪态（如 `:hover`）中只覆写部分变换分量时，会自动保留基础态已设置的其余分量。
 
 ## 可见性、裁剪与层叠上下文
 

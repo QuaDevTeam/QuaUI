@@ -14,8 +14,9 @@ Geometry and hit-testing queries run synchronously against a compiled surface or
 | Query | Rust | TypeScript (`@quajs/quaui`) | GPUI / DOM equivalent |
 | --- | --- | --- | --- |
 | Find node | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
-| Border box bounds | `surface.rect(id)` / `node.bounds` | `node.bounds` | `getBoundingClientRect` |
-| Padding viewport box | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `clientWidth` / `clientHeight` |
+| Border box from layout | `surface.rect(id)` / `node.bounds` | `node.bounds` | `offsetLeft` / `offsetWidth` |
+| Border box on the stage | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `getBoundingClientRect` |
+| Padding box of a node | `node.padding_box()` | `nativeUiScrollMetrics(surface, id).viewport`, for scroll viewports | `clientWidth` / `clientHeight` |
 | Scroll metrics | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
 | Set live scroll offset | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` callback | `element.scrollTo` |
 | Read scroll event offset | `intent.scroll_offset()` | `intent.payload` / `onScroll` payload | `scrollLeft` / `scrollTop` |
@@ -28,7 +29,7 @@ In `scroll_metrics` (`nativeUiScrollMetrics`), `viewport` reflects the container
 
 ## Border box vs. client rect
 
-`rect` (and `node.bounds`) returns the outer border box of a node. When positioning overlays inside a frame, clipping scroll contents, or computing available inner width, use `client_rect` (`nativeUiClientRect`) so `borderWidth` is excluded.
+`rect` (and `node.bounds`) returns a node's border box from layout. Scrolling does not move it, and inside a node with `scale` it is in that node's unscaled units. To place an overlay beside a node, use `client_rect` (`nativeUiClientRect`), which returns the border box on the stage after enclosing viewports scroll and transforms apply. For a turned box it is the smallest upright box around it, as with `getBoundingClientRect`. To clip contents or compute the available inner width, use the padding box, which excludes `borderWidth`.
 
 ## Diff-controlled scroll offsets and `scroll_into_view`
 

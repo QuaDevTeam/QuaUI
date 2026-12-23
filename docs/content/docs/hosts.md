@@ -81,7 +81,16 @@ renderSceneSurface(surface.root!, stageRoot, {
 });
 ```
 
-`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`，并支持可选的 `setNodeCanvas(handle, canvas, contentBounds)`（绘制 `Canvas` 矢量指令）与 `presentEmbed(embed, node, handle, provenance)` 回调。局部状态改变时，可配合 `paintSceneNode`、`sceneMediaBox` 与 `@quajs/quaui/runtime` 的 `PreparedSurface` 完成单节点原地更新而无需重建整棵场景图。
+`SceneSurfaceHost` 要求宿主实现 6 个节点原语：`createNode`、`setNodeTransform`、`setNodeBoxStyle`、`setNodeText`、`setNodeIndicator` 和 `setNodeSprite`，并支持可选的 `setNodeCanvas(handle, canvas, contentBounds)`（绘制 `Canvas` 矢量指令）与 `presentEmbed(embed, node, handle, provenance)` 回调。`setNodeTransform` 会收到 `scaleX`、`scaleY`，以及围绕节点左上角顺时针旋转的角度 `rotation`，两者连同内容与子节点一起生效；节点上设置的其他数值均为变换前的单位。重复平铺的背景以 `setNodeSprite(handle, image, { mode: 'tiled', tile: { width, height } })` 传入。
+
+CSS `filter` 分两部分交给场景宿主：
+
+- **颜色**：盒子、文字、标记与 `Canvas` 指令的颜色传入时已应用滤镜，包括祖先节点的滤镜。图片则通过 `setNodeSprite` 的 `filter.color` 收到最多八个颜色矩阵，请按顺序作用于每个像素，并在每个矩阵之后截断到 `0..1`。`presentMedia` 的最后一个参数是同样的矩阵。
+- **模糊**：`setNodeTransform` 的 `blur` 是高斯模糊的标准差，以节点单位表示，作用于节点及其子节点的整体。不支持模糊的宿主可以忽略它。
+
+颜色逐个应用滤镜，模糊最后执行。若滤镜使颜色超出范围而被截断（如 `blur(8px) saturate(3)`），相互重叠的半透明部分会与浏览器略有差异。自行绘制的宿主可以用 `@quajs/quaui/runtime` 的 `nativeUiFilterSteps(style)` 按书写顺序取得每一步。
+
+局部状态改变时，可配合 `paintSceneNode`、`sceneMediaBox` 与 `@quajs/quaui/runtime` 的 `PreparedSurface` 完成单节点原地更新而无需重建整棵场景图。
 
 ## 原生 Rust 绘制协议
 
@@ -89,32 +98,36 @@ Rust 宿主只需实现 `quaui::renderer::NativePaintHost` trait，然后调用 
 
 ```rust
 use quaui::{
-    paint::PaintEntry,
-    renderer::{NativePaintHost, PreparedSurface},
-    surface::{Offset, UiSurfaceNodeRect},
+    renderer::{NativePaintHost, PaintNode},
+    UiSurfaceNodeRect as Rect,
 };
 
 struct DrawList(Vec<(usize, String)>);
 
 impl NativePaintHost for DrawList {
-    type Clip = UiSurfaceNodeRect;
+    type Clip = Rect;
     type Mark = ();
 
-    fn begin_box(&mut self, entry: &PaintEntry<'_>) -> Self::Mark {
-        self.0.push((entry.span.start, entry.node.id.clone()));
+    fn clip(&self, bounds: Rect) -> Rect {
+        bounds
     }
 
-    fn end_box(&mut self, _mark: Self::Mark, _entry: &PaintEntry<'_>) {}
-
-    fn push_clip(&mut self, rect: UiSurfaceNodeRect, _corner_radius: f32) -> Self::Clip {
-        rect
+    fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
+        if entry.paints_box() {
+            self.0.push((entry.span.start, entry.node.id.clone()));
+        }
     }
-
-    fn pop_clip(&mut self, _clip: Self::Clip) {}
 }
 ```
 
-每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。实际后端从 `entry.node` 读取绘制属性，用 `entry.offset.rect(entry.node.bounds)` 取得偏移边界（对于 `<Embed>` 槽位，使用 `entry.node.content_box()` 获取裁剪后的内容区矩形），应用 `entry.clips` 并传递 `entry.provenance` 查找资源。
+每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。实际后端从 `entry.node` 读取绘制属性，应用 `entry.clips` 并传递 `entry.provenance` 查找资源。以下结果均为舞台坐标：
+
+- `entry.bounds()` 是要绘制的边框盒。
+- `entry.node.style.magnified(entry.magnification())` 中的边框、圆角、阴影与字号已乘上各层 `scale`。请按缩放前的宽度换行，再放大字形，这样文字在任何缩放下换行都一致。
+- `entry.content_offset().rect(entry.node.content_box())` 用于放置文字、媒体与 `<Embed>` 槽位。
+- `resolve_rotate_deg(&entry.node.style)` 是顺时针角度。请将节点连同后代围绕 `entry.bounds()` 的中心旋转；`transform-origin` 已计入 `bounds`。以上结果均为旋转前的坐标。
+
+`quaui::paint::resolve_filter(style)` 按顺序列出 CSS 滤镜对应的模糊与颜色矩阵，请依次应用到节点及其后代。`quaui::paint::media_box` 负责图片定位：与 CSS 一致，未设置 `background-size` 的背景保持原始尺寸并重复平铺。
 
 对 `<Embed>` 节点而言，原生宿主通过独立的槽位映射（如 `slot_id -> content_key`）关联外部纹理或离屏 `RenderTarget`，以独立于 `Image` 的合成管线绘制；同时依据当前节点解析后的 CSS（例如仅当存在 `filter`、`box-shadow`、`backdrop-filter` 或多绘制 `opacity < 1` 时）动态决定是否分配离屏纹理与启用后处理着色器。
 
@@ -137,6 +150,65 @@ prepared.paint_visible(viewport, &mut gpu_host);
 // 如需构建 Tab 焦点顺序或无障碍树，遍历完整文档树
 prepared.paint(&mut a11y_collector);
 ```
+
+## 过渡动画
+
+DOM 后端的 `transition` 由浏览器执行。自绘宿主在 Rust 中使用 `quaui::motion::Motion`，在 TypeScript 中使用 `SurfaceMotion`。两者逐帧结果一致，测试会将其与 Chromium 自身的过渡对比。中断和中途折返遵循 CSS 规则。
+
+时钟由宿主掌管。提交新界面，或悬停、按下、焦点变化时调用 `update`，绘制 `frame` 返回的结果，并在过渡进行期间继续请求下一帧：
+
+```rust
+use quaui::{
+    motion::{Interaction, Motion},
+    renderer::PaintedBox,
+    UiSurfaceNodeProjection as Node,
+};
+
+impl NativePaintHost for Host {
+    // clip, Clip and Mark as above
+
+    fn painted_box(&self, node: &Node) -> PaintedBox {
+        self.motion.frame(node, self.now).painted_box()
+    }
+
+    fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
+        let frame = self.motion.frame(entry.node, self.now);
+        let style = frame.style.magnified(entry.magnification());
+        self.draw.push(entry.bounds(), &style, frame.opacity, entry.clips);
+    }
+}
+
+// 提交新界面或交互状态变化后
+host.motion.update(&surface, now, |node| Interaction {
+    hovered: hovered.as_deref() == Some(node.id.as_str()),
+    ..Interaction::default()
+});
+
+// 每一帧
+host.now = now;
+surface.paint(&mut host);
+if host.motion.is_active(now) {
+    window.request_redraw();
+}
+```
+
+在 `painted_box` 中返回当前帧的盒子，后代与裁剪区域会像 DOM 中一样随之移动。过渡进行期间请调用 `paint` 而非 `paint_visible`，因为盒子可能仍在离开新界面已不再分配给它的位置。
+
+场景图宿主把过渡引擎和当前时间传给 `renderSceneSurface`：
+
+```ts
+import { SurfaceMotion } from "@quajs/quaui/runtime";
+
+const motion = new SurfaceMotion();
+motion.update(surface.root, performance.now(), (node) => ({ hovered: node.id === hoveredId }));
+
+async function draw(now: number) {
+  await renderSceneSurface(surface.root!, stageRoot, { nodes: host, motion, now });
+  if (motion.isActive(now)) requestAnimationFrame(draw);
+}
+```
+
+保留式场景只需重绘 `motion.running(now)` 列出的节点，并把 `motion.frame(node, now)` 作为 `paintSceneNode` 的最后一个参数。新增、隐藏或被替换的节点直接以最终状态出现。如果某次变化不应产生动画（例如调整窗口大小），请调用 `reset()`。
 
 ## 表单控件、指示器与事件回传
 

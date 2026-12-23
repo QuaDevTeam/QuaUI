@@ -81,40 +81,53 @@ renderSceneSurface(surface.root!, stageRoot, {
 });
 ```
 
-`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`, plus optional `setNodeCanvas(handle, canvas, contentBounds)` for `Canvas` vector draw lists and `presentEmbed(embed, node, handle, provenance)` for `<Embed>` slots. For local updates without walking the whole scene, pair `paintSceneNode` and `sceneMediaBox` with `PreparedSurface` from `@quajs/quaui/runtime`.
+`SceneSurfaceHost` expects six primitives: `createNode`, `setNodeTransform`, `setNodeBoxStyle`, `setNodeText`, `setNodeIndicator`, and `setNodeSprite`, plus optional `setNodeCanvas(handle, canvas, contentBounds)` for `Canvas` vector draw lists and `presentEmbed(embed, node, handle, provenance)` for `<Embed>` slots. `setNodeTransform` receives `scaleX`, `scaleY` and `rotation`, in clockwise degrees about the node's top-left corner. They apply to the node together with its contents and children. Everything else set on the node is in untransformed units. A repeating background arrives as `setNodeSprite(handle, image, { mode: 'tiled', tile: { width, height } })`.
+
+A scene host receives a CSS `filter` in two parts:
+
+- **Color**: boxes, text, marks and `Canvas` draw lists arrive with their colors already filtered, including by the filters of ancestors. An image gets up to eight color matrices as `filter.color` in `setNodeSprite`. Apply them to every pixel in order and clamp to `0..1` after each one. `presentMedia` gets the same matrices as its last argument.
+- **Blur**: `blur` in `setNodeTransform` is the standard deviation, in the node's units, of a Gaussian blur over the node drawn with its children. A host that can't blur may ignore it.
+
+Each color is filtered on its own and the blur comes last. Where a filter pushes colors out of range, as in `blur(8px) saturate(3)`, overlapping translucent parts can differ slightly from a browser. A host with its own painter can read every step in the order written from `nativeUiFilterSteps(style)` in `@quajs/quaui/runtime`.
+
+For local updates without walking the whole scene, pair `paintSceneNode` and `sceneMediaBox` with `PreparedSurface` from `@quajs/quaui/runtime`.
 
 ## Native Rust paint protocol
 
-Native Rust hosts implement `quaui::renderer::NativePaintHost` and invoke `surface.paint(&mut host)` or `paint_surface(root, Offset { x: 0.0, y: 0.0 }, &mut host)`:
+Native Rust hosts implement `quaui::renderer::NativePaintHost` and invoke `surface.paint(&mut host)` or `paint_surface(root, Offset::default(), &mut host)`:
 
 ```rust
 use quaui::{
-    paint::PaintEntry,
-    renderer::{NativePaintHost, PreparedSurface},
-    surface::{Offset, UiSurfaceNodeRect},
+    renderer::{NativePaintHost, PaintNode},
+    UiSurfaceNodeRect as Rect,
 };
 
 struct DrawList(Vec<(usize, String)>);
 
 impl NativePaintHost for DrawList {
-    type Clip = UiSurfaceNodeRect;
+    type Clip = Rect;
     type Mark = ();
 
-    fn begin_box(&mut self, entry: &PaintEntry<'_>) -> Self::Mark {
-        self.0.push((entry.span.start, entry.node.id.clone()));
+    fn clip(&self, bounds: Rect) -> Rect {
+        bounds
     }
 
-    fn end_box(&mut self, _mark: Self::Mark, _entry: &PaintEntry<'_>) {}
-
-    fn push_clip(&mut self, rect: UiSurfaceNodeRect, _corner_radius: f32) -> Self::Clip {
-        rect
+    fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
+        if entry.paints_box() {
+            self.0.push((entry.span.start, entry.node.id.clone()));
+        }
     }
-
-    fn pop_clip(&mut self, _clip: Self::Clip) {}
 }
 ```
 
-Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree. A drawing backend reads paint properties from `entry.node`, computes offset bounds with `entry.offset.rect(entry.node.bounds)` (and content-box placement via `entry.node.content_box()` for `<Embed>` slots), applies ancestor `entry.clips`, and resolves resources with `entry.provenance`.
+Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree. A drawing backend reads paint properties from `entry.node`, applies ancestor `entry.clips`, and resolves resources with `entry.provenance`. All of these are in stage coordinates:
+
+- `entry.bounds()` is the border box to paint.
+- `entry.node.style.magnified(entry.magnification())` has borders, radii, shadows and font sizes multiplied by every enclosing `scale`. Break lines at the unscaled width and enlarge the glyphs, so that text wraps the same at any scale.
+- `entry.content_offset().rect(entry.node.content_box())` places text, media and `<Embed>` slots.
+- `resolve_rotate_deg(&entry.node.style)` is the clockwise rotation. Turn the node with its descendants about the center of `entry.bounds()`, which already accounts for `transform-origin`. The results above are before rotation.
+
+`quaui::paint::resolve_filter(style)` lists the CSS filter as blurs and color matrices. Apply them in order to the node together with its descendants. `quaui::paint::media_box` places images: a background without `background-size` keeps its natural size and repeats, as in CSS.
 
 Native hosts bind `<Embed>` slots via decoupled slot-to-content keys (`slot_id -> content_key` pointing to external GPU textures or managed render targets) using a composite pipeline separate from static `Image` decoding, and plan shader variants and offscreen post-processing dynamically from resolved CSS (skipping offscreen passes when `filter`, `box-shadow`, `backdrop-filter`, and multi-draw `opacity < 1` are absent).
 
@@ -137,6 +150,65 @@ prepared.paint_visible(viewport, &mut gpu_host);
 // Visit the full surface when building tab order or accessibility trees
 prepared.paint(&mut a11y_collector);
 ```
+
+## Transitions
+
+The browser runs `transition` for the DOM backend. Hosts that paint surfaces themselves run it with `quaui::motion::Motion` in Rust or `SurfaceMotion` in TypeScript. Both compute the same frames, and the test suite compares those frames with Chromium's own transitions. Interruptions and mid-way reversals follow CSS.
+
+The host owns the clock. Call `update` when it commits a surface or when hover, press or focus changes, paint what `frame` returns, and request another frame while the motion is active:
+
+```rust
+use quaui::{
+    motion::{Interaction, Motion},
+    renderer::PaintedBox,
+    UiSurfaceNodeProjection as Node,
+};
+
+impl NativePaintHost for Host {
+    // clip, Clip and Mark as above
+
+    fn painted_box(&self, node: &Node) -> PaintedBox {
+        self.motion.frame(node, self.now).painted_box()
+    }
+
+    fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
+        let frame = self.motion.frame(entry.node, self.now);
+        let style = frame.style.magnified(entry.magnification());
+        self.draw.push(entry.bounds(), &style, frame.opacity, entry.clips);
+    }
+}
+
+// After a new surface, or when the interaction changes
+host.motion.update(&surface, now, |node| Interaction {
+    hovered: hovered.as_deref() == Some(node.id.as_str()),
+    ..Interaction::default()
+});
+
+// Every frame
+host.now = now;
+surface.paint(&mut host);
+if host.motion.is_active(now) {
+    window.request_redraw();
+}
+```
+
+Return the frame's box from `painted_box` so that descendants and clips move with it, as they do in the DOM. While a transition runs, call `paint` instead of `paint_visible`, because a box can still be leaving a place the new surface no longer gives it.
+
+Scene hosts pass the motion and the current time to `renderSceneSurface`:
+
+```ts
+import { SurfaceMotion } from "@quajs/quaui/runtime";
+
+const motion = new SurfaceMotion();
+motion.update(surface.root, performance.now(), (node) => ({ hovered: node.id === hoveredId }));
+
+async function draw(now: number) {
+  await renderSceneSurface(surface.root!, stageRoot, { nodes: host, motion, now });
+  if (motion.isActive(now)) requestAnimationFrame(draw);
+}
+```
+
+A retained scene can repaint only the nodes `motion.running(now)` lists, passing `motion.frame(node, now)` as the last argument of `paintSceneNode`. New, hidden and replaced nodes appear in their final state. Call `reset()` when a change should not animate, such as after a resize.
 
 ## Controls, indicators, and input dispatch
 

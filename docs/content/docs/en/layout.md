@@ -13,7 +13,9 @@ All sizes and coordinates in QuaUI are logical pixels. Backends scale logical co
 
 By default, elements use CSS `content-box`: `size(160, 48)` or `width: 160px; height: 48px` sets the content box, so adding `8px` padding and a `1px` border on each side results in a `178 × 66` border box. Calling Rust `.border_box()` or setting `boxSizing: 'border-box'` includes padding and borders inside the declared dimensions.
 
-Each compiled node exposes three rectangles: `node.bounds` is the resolved border box in stage coordinates; `node.padding_box()` insets borders to define the child clip rect and the containing block for `position: absolute` descendants; and `node.content_box()` insets padding for text layout and checkbox, radio, and progress indicators.
+Each compiled node exposes three rectangles: `node.bounds` is the painted border box in stage coordinates; `node.padding_box()` insets borders to define the child clip rect and the containing block for `position: absolute` descendants; and `node.content_box()` insets padding for text layout and checkbox, radio, and progress indicators.
+
+A scaled node lays out its content before `scale`, from the top-left corner of `bounds`. Its `padding_box()`, `content_box()` and descendants' `bounds` are in those unscaled units, so they match stage pixels only where no enclosing node is scaled. `surface.client_rect(id)` and the hit tests return and accept stage coordinates.
 
 ## Container layout modes
 
@@ -75,7 +77,7 @@ When `width` or `height` is omitted, QuaUI resolves box dimensions from content 
 
 Three CSS positioning modes are supported: `relative` (default) participates in normal flow and shifts visually by `left`/`top` without moving siblings; `absolute` takes the element out of flow and positions it via `top`, `right`, `bottom`, `left`, or `inset` against its parent's padding box; and `fixed` (Rust `.at(x, y)` or TSX `x` / `y` props) places the element directly at stage coordinates for HUDs, dialogs, and drag previews.
 
-Transforms support `translate(x, y)`, `scale(s)`, `scale_xy(x, y)`, `origin(x, y)` (normalized fractions `0.0..=1.0`, defaulting to `(0.5, 0.5)`), and `rotate(deg)`. Transforms run after layout and displace the painted `bounds` and descendants without shifting siblings. A pseudo-state override such as `:hover { scale: 1.05 }` inherits any `translate` or `origin` declared on the base element.
+Transforms support `translate(x, y)`, `scale(s)`, `scale_xy(x, y)`, `origin(x, y)` (normalized fractions `0.0..=1.0`, defaulting to `(0.5, 0.5)`), and `rotate(deg)`. Transforms run after layout and displace the painted `bounds` and descendants without shifting siblings. `scale` magnifies the whole node: borders, corner radii, shadows, text, images and descendants. Text wraps as it would without `scale`. Both `scale` and `rotate` are about the `origin`. `translate`, `rotate` and `scale` apply in that order, then the functions of `transform`, each along the axes the ones before it left: CSS `transform: rotate(90deg) translate(10px)`, or `.transform(|t| t.rotate(90).translate(10, 0))`, moves the box down. The list is combined when the surface is compiled, so it costs nothing per frame. A transition moves straight between the two results, where CSS animates each function. Rotating by other than a right angle after an unequal scale would skew the box, which QuaUI paints without the skew; QSS warns about it. Rotation turns descendants too, and hit tests and pointer positions follow it. A pseudo-state override such as `:hover { scale: 1.05 }` inherits any `translate` or `origin` declared on the base element.
 
 ## Visibility, clipping, and stacking contexts
 

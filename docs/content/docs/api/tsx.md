@@ -155,6 +155,9 @@ export function compileQuiTsxProjection(
 | 导出 | 签名 / 值 | 说明 |
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
+| `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行 `transition`，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
+| `nativeUiInteractionState` | `(node, { hovered?, pressed?, focused?, focusVisible? }) => state \| undefined` | 返回要绘制的伪状态，与 Rust `interaction_state` 一致 |
+| `easeTransition` | `(easing, progress) => number` | CSS 缓动函数的输出 |
 | `CHECK_MARK_POINTS` / `MARK_STROKE` | 常量 | 勾选折线坐标与线宽比例（`0.14`） |
 | `isSafeNativeAssetType` / `isSafePackageAssetName` | `(value: string) => boolean` | 检查资源类型名与相对资源路径是否安全 |
 | `literalStringValue` | `(value: string \| undefined) => string \| undefined` | 去除引号字面量外层引号 |
@@ -214,10 +217,11 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
   nodes: SceneSurfaceHost<Handle, Image>
   viewport?: Rect
   resolveImage?: (image, node, provenance) => Promise<Image | undefined>
-  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance) => void | Promise<void>
+  presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance, filter) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
   onNode?: (node, handle, parent, origin, style, placement) => void
+  onSprite?: (node, handle, repaint: (filter) => void) => void
   scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
 }
 ```
@@ -225,8 +229,11 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
 | 导出 | 签名 / 说明 |
 | --- | --- |
 | `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`，遍历界面树并完成层叠提升、裁剪、背景模糊、图片与媒体绑定 |
-| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?) => Style`，绘制单个节点并支持 `'hover' \| 'active' \| 'focus-visible'` 覆写 |
-| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, tiled }`，按 `objectFit` / `backgroundSize` 与位置计算裁剪与目标矩形 |
+| `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?, frame?, outerFilter?) => Style`，绘制单个节点，可传入 `'hover' \| 'active' \| 'focus-visible'` 状态或 `SurfaceMotion` 的某一帧 |
+| `sceneColorFilter` | `(style, outer?) => NativeUiColorMatrix[]`，节点及其祖先滤镜的颜色矩阵；重绘单个节点时把父节点的结果作为 `outerFilter` 传入 |
+| `sceneNodePlacement` | `(bounds, style, origin) => { x, y, width, height, scaleX, scaleY, rotation }`，与 `setNodeTransform` 收到的位置一致 |
+| `sceneMediaBox` | `(node, resource, background?) => { clip, rect, repeatX, repeatY }`，按 `objectFit` / `backgroundSize` 与位置计算裁剪与目标矩形；背景重复时 `rect` 为单个图块 |
+| `sceneTiledRect` | `(mediaBox) => Rect`，返回铺满重复背景裁剪区所需的整块图块范围 |
 | `SceneSurfaceHost` / `ScenePaintHost` / `ScenePaintState` / `NativeUiSurfaceIndicator` | 场景宿主接口与相关类型 |
 
 ## `@quajs/quaui/asset-references`

@@ -17,7 +17,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | --- | --- | --- |
 | 块级容器 | `panel()` | `<Panel>` / `<div>` |
 | 横向弹性行 | `row()` | `<Row>` |
-| 纵向弹性列 | `col()` | `<Column>` |
+| 纵向弹性列 | `column()` | `<Column>` |
 | 叠放层容器 | `stack()` | `<Stack>` |
 | 网格容器 | `grid()` | `<Grid>` |
 | 滚动容器 | `scroll()` | `<Scroll>` |
@@ -30,10 +30,10 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 语义 | Rust (`quaui::prelude`) | TSX |
 | --- | --- | --- |
 | 复选框 | `checkbox(checked)` | `<Checkbox checked={checked} />` |
-| 单选框 | `radio(checked, "group")` | `<Radio checked={checked} name="group" />` |
+| 单选框 | `radio(checked).name("group")` | `<Radio checked={checked} name="group" />` |
 | 单行输入框 | `text_field(value)` | `<TextField value={value} />` |
 | 多行输入框 | `text_area(value)` | `<TextArea value={value} />` |
-| 进度条 | `progress(0.6)` | `<Progress value={0.6} />` |
+| 进度条 | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
 | 标签 | `label("标题").label_for("field")` | `<Label for="field">标题</Label>` |
 | 图片 | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | 视频 | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
@@ -99,9 +99,13 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 边框与圆角 | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
 | 字体与排版 | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | 透明度与阴影 | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
-| 几何变换 | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
+| 几何变换 | `.translate(x, y)` / `.scale(s)` / `.scale_xy(x, y)` / `.rotate(deg)` / `.transform(f)` / `.origin(x, y)` | `translate` / `scale` / `rotate` / `transform` / `transformOrigin` |
+| 按顺序生效的滤镜 | `.grayscale(1).sepia(1).blur(2)` | `filter: 'grayscale(1) sepia(1) blur(2px)'` |
+| 背景图片 | `.bg_image(asset)`，配合 `.bg_size` / `.bg_position` / `.bg_repeat` | `backgroundImage: 'asset(...)'`，配合 `backgroundSize` / `backgroundPosition` / `backgroundRepeat` |
 | WGSL 图层着色器 | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | 交互伪态 | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| 过渡 | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
+| 自绘宿主的过渡引擎 | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
 | 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `className` 与 QSS 类选择器 |
 | 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 

@@ -34,7 +34,7 @@ order: 4
 | `kind` | `kind` | `UiSurfaceNodeKind` | 默认 `"Box"`；可选 27 种原生节点类型（`Slider` / `Switch` / `Select` 投影为 `"Box"`） |
 | `visible` | `visible` | `boolean` | 默认 `true` |
 | `clipChildren` | `clip_children` | `boolean` | 默认 `false`；`Scroll` 与 `SafeArea` 总是裁剪后代 |
-| `bounds` | `bounds` | `{ x, y, width, height }` | 舞台逻辑像素坐标中的边框盒 |
+| `bounds` | `bounds` | `{ x, y, width, height }` | 应用 `scale` 后、旋转前绘制的边框盒，使用父节点的布局单位；祖先均未缩放或旋转时即舞台逻辑像素 |
 | `zIndex` | `z_index` | `number`（`i32`） | 默认 `0` |
 | `stackingContext` | `stacking_context` | `boolean` | 默认 `false`；显式 `z-index: 0` 或任意变换设为 `true` |
 | `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | 可选，每项为独立的意图，旧界面默认无绑定。 |
@@ -64,9 +64,36 @@ order: 4
 
 | Rust 方法 | 返回类型 | 说明 |
 | --- | --- | --- |
-| `padding_box()` | `UiSurfaceNodeRect` | 边框盒扣除边框宽度（`border_style == None` 时边框宽为 `0`） |
+| `layout_box()` | `UiSurfaceNodeRect` | 应用 `scale` 前的边框盒，左上角不变 |
+| `padding_box()` | `UiSurfaceNodeRect` | 布局盒扣除边框宽度（`border_style == None` 时边框宽为 `0`） |
 | `content_box()` | `UiSurfaceNodeRect` | 内边距盒再扣除 `style.padding` |
+| `style.padding_box(rect)` / `style.content_box(rect)` | `UiSurfaceNodeRect` | 对任意边框盒应用同样的内缩，例如过渡中的某一帧或舞台上经 `magnified` 缩放的绘制 |
 | `painted_text()` | `Option<(&str, bool)>` | 返回待绘制文本及是否为占位符（`true` 表示空输入框的 `placeholder`） |
+
+### 变换与滤镜样式
+
+```json
+{
+  "bounds": { "x": 25, "y": 15, "width": 150, "height": 90 },
+  "style": {
+    "scale": { "x": 1.5, "y": 1.5 },
+    "transformOrigin": { "x": 0, "y": 0 },
+    "filter": [
+      { "name": "grayscale", "value": 1 },
+      { "name": "blur", "value": 2 }
+    ]
+  }
+}
+```
+
+| 样式字段 | 含义 |
+| --- | --- |
+| `scale` | 缩放节点的边框、内边距、文字、图片与后代；这些内容从 `bounds` 左上角起使用缩放前的单位。为 `1` 时省略，`scale: 0` 以极小的正数表示 |
+| `transformOrigin` | `scale` 与 `rotateDeg` 的原点，以盒子尺寸的比例表示。`bounds` 已计入该原点，动画仍需要它。位于中心时省略 |
+| `rotateDeg` | 围绕 `bounds` 中心顺时针旋转的角度，作用于节点及其后代 |
+| `filter` | 最多八个函数，按生效顺序排列；`blur` 为逻辑像素，`hue-rotate` 为角度，其余为系数。`[]` 表示 `none` |
+
+若状态样式要撤销基础变换，会显式写出 `scale: { "x": 1, "y": 1 }`、`transformOrigin: { "x": 0.5, "y": 0.5 }` 或 `rotateDeg: 0`。
 
 ## 控件描述符（`UiSurfaceControlProjection`）
 
@@ -100,7 +127,7 @@ order: 4
 | 文本编辑 / 提交 | `control.change` / `control.submit` | `value: string` |
 | 复选框 / 单选框切换 | `control.change` | `checked: boolean` |
 | 键盘按下 | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
-| 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（相对边框盒的逻辑像素）, `button: number`（`0` 为主按键） |
+| 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（从节点边框盒左上角起、缩放与旋转前的逻辑像素）, `button: number`（`0` 为主按键） |
 | 视口滚动 | `events.scroll` | `scrollX: number`, `scrollY: number` |
 | `ui.*` 导航辅助 | `intent` | `arg0: string`（目标名称） |
 

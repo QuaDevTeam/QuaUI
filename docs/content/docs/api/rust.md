@@ -167,9 +167,9 @@ impl Element {
 | --- | --- | --- |
 | 定位与偏移 | `.relative()` / `.absolute()` / `.fixed()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` 为 `.fixed().left(x).top(y)` 的简写 |
 | 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文 |
-| 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换 |
+| 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换。`active` 保留 `hover` 样式，`focus_visible` 保留 `focus` 样式 |
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
-| 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms |
+| 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
 | 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
 | 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
 
@@ -215,17 +215,18 @@ impl Element {
 | `.uppercase` / `.lowercase` / `.capitalize` / `.normal_case` | `fn(self) -> Self` | 英文大小写转换 |
 | `.whitespace_{normal,nowrap,pre,pre_wrap,pre_line}` | `fn(self) -> Self` | 空白折叠与换行策略 |
 | `.truncate` / `.text_ellipsis` / `.text_clip` | `fn(self) -> Self` | `.truncate()` 组合 `Ellipsis` 与 `Nowrap` |
-| `.filter_none` / `.blur` / `.brightness` / `.saturate` / `.contrast` / `.grayscale` / `.sepia` / `.hue_rotate` / `.invert` | `blur` 钳制 `0..=256`，其余系数钳制 `0..=8`（`hue_rotate` 按 `360` 取模） | 多次调用累加到同一 CSS 滤镜 |
+| `.filter_none` / `.blur` / `.brightness` / `.saturate` / `.contrast` / `.grayscale` / `.sepia` / `.hue_rotate` / `.invert` | `blur` 钳制 `0..=256`，其余系数钳制 `0..=8`（`hue_rotate` 按 `360` 取模） | 多次调用依次追加，按调用顺序生效，最多八个 |
 | `.backdrop_blur` | `backdrop_blur(impl Into<f64>)` | 背景毛玻璃模糊半径 |
 | `.object_fit` / `.object_position` | `ObjectFit` / `(x, y)` | `Image` 与 `Video` 内容适配 |
-| `.rotate` | `rotate(impl Into<f64>)` | 绕中心旋转角度（在 `Element` 上自动设 `stacking_context = true`） |
+| `.rotate` | `rotate(impl Into<f64>)` | 围绕变换原点顺时针旋转的角度，后代一同旋转（在 `Element` 上自动设 `stacking_context = true`） |
 
 ### 变换（`Transformable`）
 
 | 方法 | 参数类型 | 说明 |
 | --- | --- | --- |
 | `.translate` | `translate(x: impl Into<Translate>, y: impl Into<Translate>)` | 接受逻辑像素数字或 `relative(f)` 自身比例 |
-| `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | 围绕变换原点缩放 |
+| `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | 围绕变换原点缩放盒子、文字与后代 |
+| `.transform` | `transform(f: impl FnOnce(TransformList) -> TransformList)` | CSS `transform`：在上述属性之后，按调用顺序应用 `translate`、`rotate`、`scale`、`scale_xy`；在伪态中原样返回 `t` 即 `transform: none` |
 | `.origin` | `origin(x: f64, y: f64)` | 归一化原点 `(0.0..=1.0, 0.0..=1.0)`，默认 `(0.5, 0.5)` |
 
 ## 意图与动作表（`quaui::intent` / `quaui::surface`）
@@ -317,8 +318,9 @@ pub trait NativePaintHost {
 
 | 符号 | 签名 / 字段 | 说明 |
 | --- | --- | --- |
-| `Offset` | `struct Offset { pub x: f64, pub y: f64 }` | 提供 `rect(self, rect) -> UiSurfaceNodeRect` 偏移辅助 |
-| `PaintNode<'a, C>` | `node`、`image`、`offset`、`span: PaintSpan`、`clips: &'a [C]`、`provenance` | 传给 `NativePaintHost::paint` / `finish`；提供 `paints_box(&self) -> bool` |
+| `Offset` | `struct Offset { pub x: f64, pub y: f64, pub scale: UiSurfaceScaleProjection }`、`Offset::new(x, y)` | 布局坐标系在舞台上的位置。`rect(rect)` 把矩形映射到舞台，`local(x, y)` 把舞台坐标映射回来 |
+| `PaintedBox` | `struct PaintedBox { pub bounds, pub scale }`、`new(bounds, style)`、`of(node)` | 当前要绘制的盒子与缩放。节点处于悬停或过渡中时，由 `NativePaintHost::painted_box` 返回 |
+| `PaintNode<'a, C>` | `node`、`image`、`offset`、`painted: PaintedBox`、`span: PaintSpan`、`clips: &'a [C]`、`provenance` | 传给 `NativePaintHost::paint` / `finish`；提供 `paints_box()`、舞台矩形 `bounds()`、用于 `style.magnified(...)` 的 `magnification()`，以及用于 `padding_box()` / `content_box()` 的 `content_offset()` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | 带起始偏移遍历整棵树（每次调用重新计算层叠顺序） |
 | `PreparedSurface` | `new`、`with_ink`、`surface`、`into_surface`、`scroll_offset`、`set_scroll_offset`、`canvas`、`canvas_revision`、`set_canvas`、`update_canvas`、`canvas_hit_test`、`shaders`、`set_shaders`、`update_shader`、`paint`、`paint_visible` | 预处理层叠序号与子树边界 `Ink`，支持滚动、画布与着色器免重排原地更新 |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`、常量 `EMPTY` / `UNBOUNDED` / `INK_MARGIN = 4.0` | 方法：`rect`、`union`、`intersect`、`overlaps`、`outset` |
@@ -345,10 +347,13 @@ pub enum ShaderKind {
 | 模块 | 公开符号 | 说明 |
 | --- | --- | --- |
 | `quaui::paint` | `indicator(node, bounds, style) -> Option<Indicator>` | 计算复选框、单选框与进度条标记在舞台坐标下的几何 |
-| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | 按 CSS `object-fit`/`object-position` 与背景规则计算位图及 SVG 的裁剪与绘制区域（与 TS `sceneMediaBox` 对等） |
+| `quaui::paint` | `media_box(node, intrinsic_w, intrinsic_h, background) -> MediaBox` | 按 CSS `object-fit`/`object-position` 与背景规则计算位图及 SVG 的裁剪与绘制区域（与 TS `sceneMediaBox` 对等）。`MediaBox` 包含 `clip`、`rect`、`repeat_x`、`repeat_y` 与 `tiled_rect()` |
+| `quaui::paint` | `resolve_filter(style) -> Vec<FilterStep>`、`FilterStep::{Blur, Color}`、`MAX_FILTER_FUNCTIONS` | 按顺序给出 CSS 滤镜对应的模糊与颜色矩阵（与 TS `nativeUiFilterSteps` 对等） |
 | `quaui::paint` | `CHECK_MARK_POINTS`、`MARK_STROKE`、`MAX_NATIVE_UI_STYLE_LOGICAL_VALUE` | 标记比例常量与安全逻辑值上限（`1_000_000.0`） |
-| `quaui::paint` | `is_safe_native_ui_style_logical_value`、`resolve_image_filter`、`resolve_border_radius`、`resolve_corner_radii`、`resolve_rotate_deg`、`resolve_border_width`、`resolve_font_size`、`resolve_letter_spacing`、`resolve_line_height`、`resolve_positive_number` | 过滤非有限或越界值的样式数值解析器 |
+| `quaui::paint` | `is_safe_native_ui_style_logical_value`、`resolve_border_radius`、`resolve_corner_radii`、`resolve_rotate_deg`、`resolve_border_width`、`resolve_font_size`、`resolve_letter_spacing`、`resolve_line_height`、`resolve_positive_number` | 过滤非有限或越界值的样式数值解析器 |
 | `quaui`（根模块） | `is_svg_asset_name(asset_name)`、`UiSurfaceImageProjection::is_svg(&self)` | 识别 `.svg` / `.svgz` 矢量图片引用（忽略 `?query`/`#fragment`） |
+| `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`、`format_color(rgba)` | 解析已解析样式中出现的所有颜色写法，返回非预乘 sRGB |
+| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`、`Frame`、`Interaction`、`interaction_state(node, on)`、`ease(easing, x)` | 按宿主时钟执行 `transition`，并选出要绘制的伪状态 |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`、`PaintOrder::new(root)`、`span(&self, id)` | 全树 CSS 层叠排序与子树区间 |
 | `quaui::canvas` | `CanvasTransform`、`flatten_path`、`canvas_bounds`、`hit_test`、`hit_test_local`、`normalized_arc_sweep_deg` | 纯数学 2D 矢量几何、曲线细分、包围盒与命中测试（零图形库依赖） |
 | `quaui::shader_pipeline` | `compile`、`build_wgsl_source`、`bind_group_layout_entries`、`create_bind_group_layout`、`pack_data_buffer_bytes`、`LayerShader`（位于根模块） | 需启用 `wgpu` feature（对齐 `wgpu 30`）；编译离屏图层（含可选 `quaData` 存储缓冲）或转场 WGSL 管线 |

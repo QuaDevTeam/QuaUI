@@ -17,7 +17,7 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | --- | --- | --- |
 | Block container | `panel()` | `<Panel>` / `<div>` |
 | Horizontal flex row | `row()` | `<Row>` |
-| Vertical flex column | `col()` | `<Column>` |
+| Vertical flex column | `column()` | `<Column>` |
 | Overlay stack | `stack()` | `<Stack>` |
 | Grid container | `grid()` | `<Grid>` |
 | Scroll container | `scroll()` | `<Scroll>` |
@@ -30,10 +30,10 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Role | Rust (`quaui::prelude`) | TSX |
 | --- | --- | --- |
 | Checkbox | `checkbox(checked)` | `<Checkbox checked={checked} />` |
-| Radio button | `radio(checked, "group")` | `<Radio checked={checked} name="group" />` |
+| Radio button | `radio(checked).name("group")` | `<Radio checked={checked} name="group" />` |
 | Single-line input | `text_field(value)` | `<TextField value={value} />` |
 | Multi-line input | `text_area(value)` | `<TextArea value={value} />` |
-| Progress bar | `progress(0.6)` | `<Progress value={0.6} />` |
+| Progress bar | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
 | Label | `label("Title").label_for("field")` | `<Label for="field">Title</Label>` |
 | Image | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | Video | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
@@ -99,9 +99,13 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Borders and radii | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
 | Typography | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | Opacity and shadow | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
-| Transform | `.translate(x, y)` / `.scale(s)` / `.rotate(deg)` / `.transform_origin(x, y)` | `transform` / `transformOrigin` |
+| Transform | `.translate(x, y)` / `.scale(s)` / `.scale_xy(x, y)` / `.rotate(deg)` / `.transform(f)` / `.origin(x, y)` | `translate` / `scale` / `rotate` / `transform` / `transformOrigin` |
+| Filter, in order | `.grayscale(1).sepia(1).blur(2)` | `filter: 'grayscale(1) sepia(1) blur(2px)'` |
+| Background image | `.bg_image(asset)` with `.bg_size` / `.bg_position` / `.bg_repeat` | `backgroundImage: 'asset(...)'` with `backgroundSize` / `backgroundPosition` / `backgroundRepeat` |
 | WGSL layer shaders | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | State styles | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| Transitions | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
+| Transition engine for native and scene hosts | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
 | Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `className` and QSS selectors |
 | Media fit and lazy load | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 

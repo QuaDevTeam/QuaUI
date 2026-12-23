@@ -34,7 +34,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `kind` | `kind` | `UiSurfaceNodeKind` | Defaults to `"Box"`; 27 native kinds (`Slider`, `Switch`, `Select` project to `"Box"`) |
 | `visible` | `visible` | `boolean` | Defaults to `true` |
 | `clipChildren` | `clip_children` | `boolean` | Defaults to `false`; `Scroll` and `SafeArea` always clip |
-| `bounds` | `bounds` | `{ x, y, width, height }` | Border box in stage logical pixels |
+| `bounds` | `bounds` | `{ x, y, width, height }` | Painted border box, after `scale` and before rotation, in the parent's layout units. These are stage logical pixels unless an ancestor is scaled or turned |
 | `zIndex` | `z_index` | `number` (`i32`) | Defaults to `0` |
 | `stackingContext` | `stacking_context` | `boolean` | Defaults to `false`; `true` for explicit `z-index: 0` or transforms |
 | `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | Optional intent bindings, omitted on older surfaces. |
@@ -64,9 +64,36 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 
 | Rust method | Return type | Notes |
 | --- | --- | --- |
-| `padding_box()` | `UiSurfaceNodeRect` | Border box inset by border widths (`0` when `border_style == None`) |
+| `layout_box()` | `UiSurfaceNodeRect` | Border box before `scale`, with the same top-left corner |
+| `padding_box()` | `UiSurfaceNodeRect` | Layout box inset by border widths (`0` when `border_style == None`) |
 | `content_box()` | `UiSurfaceNodeRect` | Padding box inset by `style.padding` |
+| `style.padding_box(rect)` / `style.content_box(rect)` | `UiSurfaceNodeRect` | The same insets for any border box, such as a transition frame or a `magnified` paint on the stage |
 | `painted_text()` | `Option<(&str, bool)>` | Text to draw plus a boolean indicating whether it is an empty field's `placeholder` |
+
+### Transform and filter styles
+
+```json
+{
+  "bounds": { "x": 25, "y": 15, "width": 150, "height": 90 },
+  "style": {
+    "scale": { "x": 1.5, "y": 1.5 },
+    "transformOrigin": { "x": 0, "y": 0 },
+    "filter": [
+      { "name": "grayscale", "value": 1 },
+      { "name": "blur", "value": 2 }
+    ]
+  }
+}
+```
+
+| Style field | Meaning |
+| --- | --- |
+| `scale` | Magnifies the node's border, padding, text, images and descendants, which stay in unscaled units from the top-left corner of `bounds`. Omitted at `1`. `scale: 0` is stored as a tiny positive number |
+| `transformOrigin` | The point `scale` and `rotateDeg` apply about, as fractions of the box. `bounds` already accounts for it; animations need it. Omitted at the center |
+| `rotateDeg` | Clockwise degrees about the center of `bounds`, applied to the node with its descendants |
+| `filter` | At most eight functions in the order they apply, with `blur` in logical pixels, `hue-rotate` in degrees and the rest as factors. `[]` is `none` |
+
+A state style that undoes a base transform says so with `scale: { "x": 1, "y": 1 }`, `transformOrigin: { "x": 0.5, "y": 0.5 }` or `rotateDeg: 0`.
 
 ## Control descriptors (`UiSurfaceControlProjection`)
 
@@ -100,7 +127,7 @@ Native bridges reserve `action`, `choiceId`, and `elementId`, so avoid reusing t
 | Text field edit / submit | `control.change` / `control.submit` | `value: string` |
 | Checkbox / radio toggle | `control.change` | `checked: boolean` |
 | Key press | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
-| Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px relative to node border box), `button: number` (`0` = primary) |
+| Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px from the node's border box corner, before `scale` and rotation), `button: number` (`0` = primary) |
 | Viewport scroll | `events.scroll` | `scrollX: number`, `scrollY: number` |
 | `ui.*` navigation helpers | `intent` | `arg0: string` (navigation target) |
 
