@@ -6,6 +6,7 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Instant;
 
+use quaui::paint::{media_box, MediaBox};
 use quaui::{
     UiSurfaceBackgroundPositionProjection, UiSurfaceCanvasProjection, UiSurfaceNodeProjection,
     UiSurfaceNodeRect, UiSurfaceObjectFitProjection,
@@ -59,6 +60,10 @@ pub struct SvgRenderRequest {
     pub object_fit: UiSurfaceObjectFitProjection,
     /// Normalized `object-position` / `background-position` in `0.0..=1.0`.
     pub object_position: UiSurfaceBackgroundPositionProjection,
+    /// Where a node's box places the image, from [`quaui::paint::media_box`].
+    /// The texture covers its `clip`. Replaces `object_fit` and `object_position`,
+    /// and repeats a background as CSS does.
+    pub media_box: Option<MediaBox>,
     /// Background clear color (defaults to transparent so the texture composites over UI).
     pub base_color: Color,
     /// Retain the rendered texture in the L2 LRU GPU cache. Set `false` during active
@@ -73,6 +78,7 @@ impl SvgRenderRequest {
             height,
             object_fit: UiSurfaceObjectFitProjection::Fill,
             object_position: UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 },
+            media_box: None,
             base_color: Color::TRANSPARENT,
             cache: true,
         }
@@ -85,6 +91,11 @@ impl SvgRenderRequest {
 
     pub fn object_position(mut self, position: UiSurfaceBackgroundPositionProjection) -> Self {
         self.object_position = position;
+        self
+    }
+
+    pub fn media_box(mut self, media_box: MediaBox) -> Self {
+        self.media_box = Some(media_box);
         self
     }
 
@@ -104,6 +115,27 @@ impl SvgRenderRequest {
         std::mem::discriminant(&self.object_fit).hash(&mut hasher);
         self.object_position.x.to_bits().hash(&mut hasher);
         self.object_position.y.to_bits().hash(&mut hasher);
+        if let Some(MediaBox {
+            clip,
+            rect,
+            repeat_x,
+            repeat_y,
+        }) = self.media_box
+        {
+            for v in [
+                clip.x,
+                clip.y,
+                clip.width,
+                clip.height,
+                rect.x,
+                rect.y,
+                rect.width,
+                rect.height,
+            ] {
+                v.to_bits().hash(&mut hasher);
+            }
+            (repeat_x, repeat_y).hash(&mut hasher);
+        }
         self.base_color.to_rgba8().to_u32().hash(&mut hasher);
         hasher.finish()
     }
@@ -258,13 +290,25 @@ impl VectorRenderer {
 
         let parsed = self.parse_or_get_svg(cache_key, bytes)?;
         self.scratch_scene.reset();
-        parsed.append_fitted_to_size(
-            &mut self.scratch_scene,
-            f64::from(request.width),
-            f64::from(request.height),
-            request.object_fit,
-            request.object_position,
-        );
+        let (width, height) = (f64::from(request.width), f64::from(request.height));
+        match request.media_box {
+            Some(media_box) => {
+                let clip = media_box.clip;
+                parsed.append_tiles(
+                    &mut self.scratch_scene,
+                    media_box,
+                    (-clip.x, -clip.y),
+                    (width / clip.width, height / clip.height),
+                );
+            }
+            None => parsed.append_fitted_to_size(
+                &mut self.scratch_scene,
+                width,
+                height,
+                request.object_fit,
+                request.object_position,
+            ),
+        }
 
         let target = Arc::new(CachedTexture::new(
             device,
@@ -298,7 +342,9 @@ impl VectorRenderer {
 
     /// Resolve and render an SVG referenced by a QuaUI `Image` node (or a node's
     /// `background-image`), matching its resolved box, `object-fit`, `object-position`,
-    /// and display `scale_factor`.
+    /// background repetition and display `scale_factor`. Multiply `scale_factor`
+    /// by [`magnification`](quaui::renderer::PaintNode::magnification) to keep a
+    /// scaled node crisp.
     ///
     /// Returns `Ok(None)` when the node's target clip box is empty (`width <= 0` or `height <= 0`).
     #[allow(clippy::too_many_arguments)]
@@ -325,21 +371,7 @@ impl VectorRenderer {
         }
         let physical_w = (box_bounds.width * scale_factor).round().max(1.0) as u32;
         let physical_h = (box_bounds.height * scale_factor).round().max(1.0) as u32;
-        let object_fit = if background {
-            node.style
-                .background_size
-                .unwrap_or(UiSurfaceObjectFitProjection::Fill)
-        } else {
-            node.style
-                .object_fit
-                .unwrap_or(UiSurfaceObjectFitProjection::Fill)
-        };
-        let object_position = if background {
-            node.style.background_position
-        } else {
-            node.style.object_position
-        }
-        .unwrap_or(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 });
+        let (width, height) = self.parse_or_get_svg(cache_key, bytes)?.intrinsic_size();
 
         let texture = self.render_svg_texture(
             device,
@@ -347,8 +379,7 @@ impl VectorRenderer {
             cache_key,
             bytes,
             SvgRenderRequest::new(physical_w, physical_h)
-                .object_fit(object_fit)
-                .object_position(object_position),
+                .media_box(media_box(node, width, height, background)),
         )?;
         Ok(Some(texture))
     }

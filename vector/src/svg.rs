@@ -310,34 +310,50 @@ impl ParsedSvg {
         {
             return;
         }
-        let clip_x = (stage_origin.0 + media_box.clip.x) * scale_factor;
-        let clip_y = (stage_origin.1 + media_box.clip.y) * scale_factor;
-        let clip_w = media_box.clip.width * scale_factor;
-        let clip_h = media_box.clip.height * scale_factor;
+        self.append_tiles(target, media_box, stage_origin, (scale_factor, scale_factor));
+    }
 
-        let rect_x = (stage_origin.0 + media_box.rect.x) * scale_factor;
-        let rect_y = (stage_origin.1 + media_box.rect.y) * scale_factor;
-        let rect_w = media_box.rect.width * scale_factor;
-        let rect_h = media_box.rect.height * scale_factor;
-
-        let sx = rect_w / self.width;
-        let sy = rect_h / self.height;
-        let affine = Affine::new([sx, 0.0, 0.0, sy, rect_x, rect_y]);
-
-        let needs_clip = rect_x < clip_x - 1e-3
-            || rect_y < clip_y - 1e-3
-            || rect_x + rect_w > clip_x + clip_w + 1e-3
-            || rect_y + rect_h > clip_y + clip_h + 1e-3;
+    /// Append the image and its repetitions, moved by `origin` and then scaled.
+    pub(crate) fn append_tiles(
+        &self,
+        target: &mut Scene,
+        media_box: MediaBox,
+        origin: (f64, f64),
+        scale: (f64, f64),
+    ) {
+        let place = |r: UiSurfaceNodeRect| {
+            Rect::from_origin_size(
+                ((origin.0 + r.x) * scale.0, (origin.1 + r.y) * scale.1),
+                (r.width * scale.0, r.height * scale.1),
+            )
+        };
+        let (clip, tile) = (place(media_box.clip), place(media_box.rect));
+        let area = place(media_box.tiled_rect());
+        let (sx, sy) = (tile.width() / self.width, tile.height() / self.height);
+        let needs_clip = area.x0 < clip.x0 - 1e-3
+            || area.y0 < clip.y0 - 1e-3
+            || area.x1 > clip.x1 + 1e-3
+            || area.y1 > clip.y1 + 1e-3;
         if needs_clip {
-            let clip_rect = Rect::from_origin_size((clip_x, clip_y), (clip_w, clip_h));
-            target.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-            target.append(&self.scene, Some(affine));
+            target.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+        }
+        let count = |area: f64, tile: f64| (area / tile).round().max(1.0) as usize;
+        let columns = count(area.width(), tile.width());
+        let rows = count(area.height(), tile.height());
+        // Every tile is encoded into the scene, so bound a tiny image in a large box.
+        for index in 0..columns.saturating_mul(rows).min(MAX_TILES) {
+            let x = area.x0 + (index % columns) as f64 * tile.width();
+            let y = area.y0 + (index / columns) as f64 * tile.height();
+            target.append(&self.scene, Some(Affine::new([sx, 0.0, 0.0, sy, x, y])));
+        }
+        if needs_clip {
             target.pop_layer();
-        } else {
-            target.append(&self.scene, Some(affine));
         }
     }
 }
+
+/// The most repetitions of one background image.
+const MAX_TILES: usize = 4096;
 
 /// Compute the affine transform mapping `[0..intrinsic_w, 0..intrinsic_h]` into
 /// `target_rect` using CSS `object-fit` and `object-position` semantics.
