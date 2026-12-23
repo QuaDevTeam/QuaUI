@@ -3,12 +3,17 @@
 // implements the same functions for Rust surfaces; the shared fixture in
 // `test/fixtures/query.json` keeps them equal.
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceProjection as Surface, NativeUiSurfaceRect as Rect } from '../model/surface.js'
+import { type Affine, boxAround, contentSpace, descend, paddingBox, pointIn, scrolledSpace, turnedSpace, UPRIGHT } from './space.js'
 
 /** A scroll viewport's position and extent, in logical pixels. */
 export interface NativeUiScrollMetrics {
   scrollX: number
   scrollY: number
-  /** The padding box that shows content, in stage coordinates before any enclosing viewport scrolls. */
+  /**
+   * The padding box that shows content, before any enclosing viewport scrolls
+   * and before this node's `scale`. All lengths here are in the units its
+   * content is laid out in, like the DOM's `clientWidth`.
+   */
   viewport: Rect
   /** The scrollable area measured from the viewport's top-left corner. */
   contentWidth: number
@@ -33,20 +38,6 @@ export interface NativeUiPaintSpan { start: number, last: number }
 
 const visible = (node: Node) => node.visible !== false
 const clipsChildren = (node: Node) => !!node.clipChildren || node.kind === 'SafeArea' || node.kind === 'Scroll'
-const shifted = (rect: Rect, dx: number, dy: number): Rect => ({ ...rect, x: rect.x - dx, y: rect.y - dy })
-
-function paddingBox(node: Node): Rect {
-  const style = node.style
-  const edge = (side?: number) => style?.borderStyle === 'none' ? 0 : side ?? style?.borderWidth ?? 0
-  const left = edge(style?.borderLeftWidth), top = edge(style?.borderTopWidth)
-  const { x, y, width, height } = node.bounds
-  return {
-    x: x + left,
-    y: y + top,
-    width: Math.max(0, width - left - edge(style?.borderRightWidth)),
-    height: Math.max(0, height - top - edge(style?.borderBottomWidth)),
-  }
-}
 
 function find(node: Node, id: string, ancestors: Node[]): Node | undefined {
   if (node.id === id)
@@ -61,41 +52,40 @@ function find(node: Node, id: string, ancestors: Node[]): Node | undefined {
   return undefined
 }
 
-const scrolled = (ancestors: readonly Node[]) => ancestors
-  .filter(a => a.kind === 'Scroll')
-  .reduce(([x, y], a) => [x + (a.scrollOffsetX ?? 0), y + (a.scrollOffsetY ?? 0)], [0, 0])
-
 /** The first node with this id in document order. */
 export function nativeUiSurfaceNode(surface: Surface, id: string): Node | undefined {
   return surface.root && find(surface.root, id, [])
 }
 
-/** Where the node's border box appears on the stage after enclosing viewports scroll, like `getBoundingClientRect`. */
+/**
+ * The upright box around the node on the stage, after enclosing viewports
+ * scroll and it and its ancestors are transformed, like `getBoundingClientRect`.
+ */
 export function nativeUiClientRect(surface: Surface, id: string): Rect | undefined {
   const ancestors: Node[] = []
   const node = surface.root && find(surface.root, id, ancestors)
   if (!node)
     return undefined
-  const [dx, dy] = scrolled(ancestors)
-  return shifted(node.bounds, dx, dy)
+  return boxAround(turnedSpace(ancestors.reduce(descend, UPRIGHT), node), node.bounds)
 }
 
-function contentExtent(node: Node, extent: { right: number, bottom: number }) {
+function contentExtent(node: Node, space: Affine, extent: { right: number, bottom: number }) {
   for (const child of node.children ?? []) {
     if (!visible(child))
       continue
-    extent.right = Math.max(extent.right, child.bounds.x + child.bounds.width)
-    extent.bottom = Math.max(extent.bottom, child.bounds.y + child.bounds.height)
+    const bounds = boxAround(turnedSpace(space, child), child.bounds)
+    extent.right = Math.max(extent.right, bounds.x + bounds.width)
+    extent.bottom = Math.max(extent.bottom, bounds.y + bounds.height)
     if (!clipsChildren(child) && child.kind !== 'Spacer')
-      contentExtent(child, extent)
+      contentExtent(child, descend(space, child), extent)
   }
 }
 
 /** Scroll metrics of a `Scroll` node already in hand. */
 export function nativeUiNodeScrollMetrics(node: Node): NativeUiScrollMetrics {
-  const viewport = paddingBox(node)
+  const viewport = paddingBox(node.bounds, node.style)
   const extent = { right: viewport.x + viewport.width, bottom: viewport.y + viewport.height }
-  contentExtent(node, extent)
+  contentExtent(node, UPRIGHT, extent)
   const contentWidth = extent.right - viewport.x
   const contentHeight = extent.bottom - viewport.y
   return {
@@ -141,9 +131,8 @@ export function nativeUiScrollIntoView(surface: Surface, scroll: string, target:
   const node = find(viewport, target, ancestors)
   if (!node || node === viewport)
     return undefined
-  const [dx, dy] = scrolled(ancestors.slice(1))
   const m = nativeUiNodeScrollMetrics(viewport)
-  const at = shifted(node.bounds, dx + m.scrollX, dy + m.scrollY)
+  const at = boxAround(turnedSpace(ancestors.slice(1).reduce(descend, scrolledSpace(UPRIGHT, viewport)), node), node.bounds)
   const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max)
   return {
     x: clamp(align(m.scrollX, at.x, at.width, m.viewport.x, m.viewport.width, how), m.maxScrollX),
@@ -154,8 +143,9 @@ export function nativeUiScrollIntoView(surface: Surface, scroll: string, target:
 /** Whether a node starts a CSS stacking context in native and scene painting. */
 export function establishesStackingContext(node: Node) {
   return !!node.stackingContext || !!node.shaders?.length || (node.zIndex ?? 0) !== 0 || node.kind === 'Layer'
-    || (node.opacity ?? 1) * (node.style?.opacity ?? 1) < 1 || node.style?.filter !== undefined
+    || (node.opacity ?? 1) * (node.style?.opacity ?? 1) < 1 || !!node.style?.filter?.length
     || node.style?.backdropFilter !== undefined || node.style?.rotateDeg !== undefined
+    || node.style?.scale !== undefined
 }
 
 /**
@@ -237,20 +227,25 @@ export function nativeUiNodeAt(surface: Surface, x: number, y: number): Node | u
   if (!root)
     return undefined
   const spans = nativeUiPaintOrder(root)
-  const inside = (r: Rect) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
+  const hit = (space: Affine, r: Rect) => {
+    const [left, top] = pointIn(space, x, y)
+    return left >= r.x && top >= r.y && left < r.x + r.width && top < r.y + r.height
+  }
   let best: { rank: number, node: Node } | undefined
-  const stack: [Node, number, number][] = [[root, 0, 0]]
+  const stack: [Node, Affine][] = [[root, UPRIGHT]]
   while (stack.length) {
-    const [node, dx, dy] = stack.pop()!
+    const [node, space] = stack.pop()!
     if (!visible(node))
       continue
     const rank = spans.get(node)?.start ?? 0
-    if (inside(shifted(node.bounds, dx, dy)) && (!best || rank > best.rank))
+    const turned = turnedSpace(space, node)
+    if (hit(turned, node.bounds) && (!best || rank > best.rank))
       best = { rank, node }
-    if (node.kind === 'Spacer' || (clipsChildren(node) && !inside(shifted(paddingBox(node), dx, dy))))
+    const content = contentSpace(turned, node)
+    if (node.kind === 'Spacer' || (clipsChildren(node) && !hit(content, paddingBox(node.bounds, node.style))))
       continue
-    const [cx, cy] = node.kind === 'Scroll' ? [dx + (node.scrollOffsetX ?? 0), dy + (node.scrollOffsetY ?? 0)] : [dx, dy]
-    for (const child of node.children ?? []) stack.push([child, cx, cy])
+    const inner = scrolledSpace(content, node)
+    for (const child of node.children ?? []) stack.push([child, inner])
   }
   return best?.node
 }

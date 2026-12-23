@@ -3,9 +3,11 @@ import type {
   NativeUiSurfaceNodeProjection as Node,
   NativeUiSurfaceRect as Rect,
 } from '../compiler/model/surface.js'
+import { paintedRotation, rotatePoint } from '../compiler/shared/space.js'
 
 interface EventTarget {
   node: Node
+  /** The box before CSS `scale` and `rotate`. */
   paintBounds: Rect
   effectiveVisible: boolean
 }
@@ -15,9 +17,38 @@ interface EventTarget {
 // hover and pressed paint keep working.
 const handled = new WeakSet<Event>()
 
+/** A client position in the element's own border box, before it and everything around it is scaled and turned. */
+function positionIn(element: HTMLElement, { width, height }: Rect, clientX: number, clientY: number): [number, number] {
+  const rect = element.getBoundingClientRect()
+  // Where the element's right and down unit vectors point, up to a uniform
+  // scale the page applies in some other way.
+  let right: [number, number] = [1, 0], down: [number, number] = [0, 1], turned = false
+  const view = element.ownerDocument.defaultView
+  for (let at: Element | null = view && element; at; at = at.parentElement) {
+    const { rotate, scale } = view!.getComputedStyle(at)
+    const [x = 1, y = x] = (scale || '1').split(' ').map(value => Number.parseFloat(value) || 1)
+    const angle = paintedRotation({ rotateDeg: Number.parseFloat(rotate) || 0 })
+    turned ||= angle !== 0
+    right = rotatePoint(right[0] * x, right[1] * y, angle)
+    down = rotatePoint(down[0] * x, down[1] * y, angle)
+  }
+  if (!turned) {
+    const scaleX = width > 0 && rect.width > 0 ? rect.width / width : 1
+    const scaleY = height > 0 && rect.height > 0 ? rect.height / height : 1
+    return [(clientX - rect.left) / scaleX, (clientY - rect.top) / scaleY]
+  }
+  // The center of the box around a turned element is still its own center.
+  const extent = Math.abs(right[0]) * width + Math.abs(down[0]) * height
+  const zoom = extent > 0 && rect.width > 0 ? rect.width / extent : 1
+  const x = (clientX - rect.left - rect.width / 2) / zoom, y = (clientY - rect.top - rect.height / 2) / zoom
+  const area = right[0] * down[1] - right[1] * down[0]
+  return [width / 2 + (down[1] * x - down[0] * y) / area, height / 2 + (right[0] * y - right[1] * x) / area]
+}
+
 /**
  * Send a node's keyboard, pointer and scroll intents with the event's data in
- * `metadata`. Pointer positions are logical pixels relative to the node.
+ * `metadata`. Pointer positions are logical pixels from the node's corner, before
+ * its own or an ancestor's `scale` and `rotate`.
  */
 export function bindSurfaceEvents(element: HTMLElement, target: EventTarget, dispatch: (intent: Intent | undefined) => void) {
   const binding = (event: Event, name: keyof NonNullable<Node['events']>) => {
@@ -35,15 +66,8 @@ export function bindSurfaceEvents(element: HTMLElement, target: EventTarget, dis
     // Reading the rect can flush pending layout, including on ancestors of
     // the element that already handled this bubbling event.
     if (!intent) return
-    const rect = element.getBoundingClientRect()
-    const bounds = target.paintBounds
-    const scaleX = bounds.width > 0 && rect.width > 0 ? rect.width / bounds.width : 1
-    const scaleY = bounds.height > 0 && rect.height > 0 ? rect.height / bounds.height : 1
-    send(intent, {
-      x: (event.clientX - rect.left) / scaleX,
-      y: (event.clientY - rect.top) / scaleY,
-      button: Math.max(0, event.button),
-    })
+    const [x, y] = positionIn(element, target.paintBounds, event.clientX, event.clientY)
+    send(intent, { x, y, button: Math.max(0, event.button) })
   }
   element.addEventListener('keydown', (event) => {
     if (event.isComposing)

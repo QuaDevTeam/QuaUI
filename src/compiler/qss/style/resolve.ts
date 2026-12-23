@@ -1,4 +1,5 @@
 import type {
+  NativeQssBackgroundPositionValue,
   NativeQssBorderImageValue,
   NativeQssCalcExpr,
   NativeQssDeclaration,
@@ -11,6 +12,7 @@ import type {
   NativeQssTransitionProperty,
   NativeQssTransitionValue,
 } from '../../model/qss.js'
+import { resolvedScale } from '../../projection/flow.js'
 import {
   pruneUndefinedResolvedNodeStyle,
   resolveNativeQssEdgeInset,
@@ -48,6 +50,7 @@ import {
   parseTransitionPropertyList,
   parseTransitionTimeList,
 } from './shorthands.js'
+import { combineTransform, type NativeQssTransformParts } from './transform.js'
 import {
   DEFAULT_QSS_ROOT_FONT_SIZE,
   evaluateCalcLength,
@@ -56,7 +59,6 @@ import {
   type ResolvedQssLength,
 } from './units.js'
 import {
-  defaultNativeQssTransform,
   parseNativeQssAlignItems,
   parseNativeQssAlignSelf,
   parseNativeQssBackdropFilter,
@@ -221,6 +223,10 @@ export function resolveNativeQssDeclarations(
   let borderImageSliceResult: ReturnType<typeof parseNativeQssBorderImageSlice> | undefined
   let borderImageWidth: ReturnType<typeof parseNativeQssBorderImageWidth> | undefined
   let borderImageRepeat: ReturnType<typeof parseNativeQssBorderImageRepeat> | undefined
+
+  // `border-left: 1px solid` styles one side. The surface has one style for all
+  // four, so the sides that were never styled get no width.
+  let styledSides: Set<'Top' | 'Right' | 'Bottom' | 'Left'> | undefined
 
   // Accumulate transition longhands when authored separately from `transition`.
   let transitionProps: NativeQssTransitionProperty[] | 'none' | undefined
@@ -388,10 +394,12 @@ export function resolveNativeQssDeclarations(
     }
   }
 
-  const ensureTransform = () => resolved.layout?.transform ?? defaultNativeQssTransform()
+  const transform: NativeQssTransformParts = {}
+  let transformOrigin: NativeQssBackgroundPositionValue | undefined
 
   for (const declaration of effectiveDeclarations) {
     const value = declaration.value.trim()
+    const none = value.toLowerCase() === 'none'
     switch (declaration.name) {
       case 'backdrop-filter':
         resolved.style.backdropFilter = parseNativeQssBackdropFilter(value, unitCtx)
@@ -619,6 +627,7 @@ export function resolveNativeQssDeclarations(
       case 'border': {
         const b = parseBorderShorthand(value, unitCtx)
         if (b) {
+          styledSides = undefined
           resolved.style.borderWidth = b.width
           resolved.style.borderTopWidth = undefined
           resolved.style.borderRightWidth = undefined
@@ -657,6 +666,13 @@ export function resolveNativeQssDeclarations(
             resolved.style.borderLeftWidth = sideWidth
             if (b.color) resolved.style.borderLeftColor = b.color
           }
+          const side = ({ 'border-top': 'Top', 'border-right': 'Right', 'border-bottom': 'Bottom', 'border-left': 'Left' } as const)[declaration.name]
+          if (!isNone && (!resolved.style.borderStyle || resolved.style.borderStyle === 'none'))
+            styledSides ??= new Set()
+          if (isNone)
+            styledSides?.delete(side)
+          else
+            styledSides?.add(side)
           if (!isNone)
             resolved.style.borderStyle = b.style ?? resolved.style.borderStyle ?? 'solid'
           else if (resolved.style.borderStyle === undefined)
@@ -754,6 +770,7 @@ export function resolveNativeQssDeclarations(
         resolved.style.borderBottomLeftRadius = parseNativeQssLogicalNumber(value, unitCtx)
         break
       case 'border-style':
+        styledSides = undefined
         resolved.style.borderStyle = parseNativeQssBorderStyle(value)
         break
       case 'border-width': {
@@ -985,87 +1002,22 @@ export function resolveNativeQssDeclarations(
       case 'text-shadow':
         resolved.style.textShadow = value.toLowerCase() === 'none' ? undefined : parseNativeQssTextShadow(value)
         break
-      case 'transform': {
-        const transform = parseNativeQssTransform(value, unitCtx)
-        if (transform) {
-          const prev = resolved.layout?.transform
-          resolved.layout = {
-            ...resolved.layout,
-            transform: {
-              ...transform,
-              originX: prev?.originX ?? transform.originX,
-              originY: prev?.originY ?? transform.originY,
-            },
-          }
-          if (transform.rotateDeg !== undefined) {
-            resolved.style.rotateDeg = transform.rotateDeg
-          }
-          else if (value.toLowerCase() === 'none') {
-            resolved.style.rotateDeg = undefined
-          }
-        }
+      case 'transform':
+        transform.transform = none ? undefined : parseNativeQssTransform(value, unitCtx) ?? transform.transform
         break
-      }
-      case 'transform-origin': {
-        const origin = parseNativeQssTransformOrigin(value)
-        if (origin) {
-          const prev = ensureTransform()
-          resolved.layout = {
-            ...resolved.layout,
-            transform: {
-              ...prev,
-              originX: origin.x,
-              originY: origin.y,
-            },
-          }
-        }
+      case 'transform-origin':
+        transformOrigin = parseNativeQssTransformOrigin(value) ?? transformOrigin
         break
-      }
-      case 'translate': {
-        const translate = parseNativeQssTranslate(value, unitCtx)
-        if (translate) {
-          const prev = ensureTransform()
-          const next = {
-            ...prev,
-            translateX: translate.x,
-            translateY: translate.y,
-            translatePercentX: translate.percentX,
-            translatePercentY: translate.percentY,
-          }
-          if (next.translatePercentX === undefined) delete next.translatePercentX
-          if (next.translatePercentY === undefined) delete next.translatePercentY
-          resolved.layout = { ...resolved.layout, transform: next }
-        }
+      case 'translate':
+        transform.translate = none ? undefined : parseNativeQssTranslate(value, unitCtx) ?? transform.translate
         break
-      }
-      case 'scale': {
-        const scale = parseNativeQssScale(value)
-        if (scale) {
-          const prev = ensureTransform()
-          resolved.layout = {
-            ...resolved.layout,
-            transform: {
-              ...prev,
-              scaleX: scale.x,
-              scaleY: scale.y,
-            },
-          }
-        }
+      case 'scale':
+        transform.scale = none ? undefined : parseNativeQssScale(value) ?? transform.scale
         break
-      }
       case 'rotate': {
-        const rotateDeg = parseNativeQssRotate(value, true)
-        if (rotateDeg !== undefined) {
-          resolved.style.rotateDeg = rotateDeg
-          const prev = ensureTransform()
-          resolved.layout = {
-            ...resolved.layout,
-            transform: {
-              ...prev,
-              rotateDeg,
-            },
-          }
-        }
+        const degrees = parseNativeQssRotate(value, true)
+        if (degrees !== undefined)
+          transform.rotate = none ? undefined : { kind: 'rotate', degrees }
         break
       }
       case 'transition':
@@ -1149,6 +1101,24 @@ export function resolveNativeQssDeclarations(
       ...(borderImageWidth ? { width: borderImageWidth } : {}),
       ...(borderImageRepeat ? { repeat: borderImageRepeat } : {}),
     }
+  }
+
+  if (styledSides) {
+    resolved.style.borderWidth = 0
+    for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+      if (!styledSides.has(side))
+        delete resolved.style[`border${side}Width`]
+    }
+  }
+
+  if (transformOrigin || Object.values(transform).some(part => part !== undefined)) {
+    const { x: originX, y: originY } = transformOrigin ?? { x: 0.5, y: 0.5 }
+    const combined = { originX, originY, ...combineTransform(transform) }
+    resolved.layout = { ...resolved.layout, transform: combined }
+    resolved.style.rotateDeg = combined.rotateDeg
+    resolved.style.scale = resolvedScale(combined)
+    if (originX !== 0.5 || originY !== 0.5)
+      resolved.style.transformOrigin = { x: originX, y: originY }
   }
 
   return pruneUndefinedResolvedNodeStyle(resolved, boxSizing)

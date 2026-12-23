@@ -88,6 +88,7 @@ import {
   isCustomPropertyName,
   validateVariableReferences,
 } from '../style/variables.js'
+import { transformSkews } from '../style/transform.js'
 
 // Physical print units remain unsupported; relative and viewport CSS units are supported.
 const UNSUPPORTED_UNIT_PATTERN = /(?:^|[^\w-])-?(?:\d+(?:\.\d+)?|\.\d+)(cm|mm|in|pt|pc)\b/g
@@ -174,6 +175,15 @@ export function validateDeclaration(
         message,
         range: declaration.valueRange,
         severity: 'error',
+        source: 'qss',
+      })
+    }
+    else if (declaration.name === 'transform' && transformSkews(parseNativeQssTransform(declaration.value) ?? [])) {
+      diagnostics.push({
+        code: 'QSS_APPROXIMATE_VALUE',
+        message: 'Rotating after an unequal scale skews the box in CSS. QuaUI paints the closest shape without the skew; rotate first to avoid it.',
+        range: declaration.valueRange,
+        severity: 'warning',
         source: 'qss',
       })
     }
@@ -317,9 +327,9 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
         ? undefined
         : 'border-style supports solid, dashed or none.'
     case 'border-image':
-      return parseBorderImageShorthand(value) !== undefined
+      return value.toLowerCase() === 'none' || parseBorderImageShorthand(value) !== undefined
         ? undefined
-        : 'border-image supports asset("path") <slice> [/ <width>] [stretch|repeat].'
+        : 'border-image supports none or asset("path") <slice> [/ <width>] [stretch|repeat].'
     case 'box-sizing':
       return parseNativeQssBoxSizing(value)
         ? undefined
@@ -405,7 +415,7 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
     case 'filter':
       return parseNativeQssFilter(value)
         ? undefined
-        : 'filter supports none and bounded brightness(...) / saturate(...) / blur(...) / contrast(...) / grayscale(...) / sepia(...) / hue-rotate(...) / invert(...) functions.'
+        : 'filter supports none and up to eight bounded brightness(...) / saturate(...) / blur(...) / contrast(...) / grayscale(...) / sepia(...) / hue-rotate(...) / invert(...) functions.'
     case 'font-family':
       return parseNativeQssFontFamilyList(value)
         ? undefined
@@ -524,7 +534,7 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
         ? undefined
         : 'backdrop-filter supports none or blur(<length>) with a non-negative radius.'
     case 'border-image-source':
-      return parseNativeQssBorderImageSource(value)
+      return value.toLowerCase() === 'none' || parseNativeQssBorderImageSource(value)
         ? undefined
         : 'border-image-source must use package-relative asset("path").'
     case 'border-image-slice':

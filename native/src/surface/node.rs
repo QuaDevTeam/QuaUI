@@ -358,28 +358,21 @@ impl UiSurfaceNodeProjection {
         }
     }
 
-    /// The padding edge clips overflow and establishes the containing block.
-    pub fn padding_box(&self) -> UiSurfaceNodeRect {
-        let style = &self.style;
-        let edge = |side: Option<f64>| {
-            if style.border_style == Some(super::UiSurfaceBorderStyleProjection::None) {
-                0.0
-            } else {
-                side.or(style.border_width).unwrap_or(0.0)
-            }
-        };
-        self.bounds.inset(
-            edge(style.border_left_width),
-            edge(style.border_top_width),
-            edge(style.border_right_width),
-            edge(style.border_bottom_width),
-        )
+    /// The border box before `scale`, in the coordinates of the children's
+    /// `bounds`. It shares its top-left corner with `bounds`.
+    pub fn layout_box(&self) -> UiSurfaceNodeRect {
+        self.bounds.unscaled(self.style.painted_scale())
     }
 
+    /// The padding edge clips overflow and establishes the containing block.
+    /// Like the children's `bounds`, it is before this node's `scale`.
+    pub fn padding_box(&self) -> UiSurfaceNodeRect {
+        self.style.padding_box(self.layout_box())
+    }
+
+    /// Where text and media go, in the same coordinates as [`padding_box`](Self::padding_box).
     pub fn content_box(&self) -> UiSurfaceNodeRect {
-        let padding = self.style.padding.unwrap_or_default();
-        self.padding_box()
-            .inset(padding.left, padding.top, padding.right, padding.bottom)
+        self.style.content_box(self.layout_box())
     }
 
     /// The text a host paints for this node and whether it is a text field's

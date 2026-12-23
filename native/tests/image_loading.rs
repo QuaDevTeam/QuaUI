@@ -78,7 +78,7 @@ fn lazy_requests_follow_the_stage_and_clipped_scroll_positions() {
     host.requests.clear();
     quaui::renderer::paint_surface(
         prepared.surface().root.as_ref().unwrap(),
-        Offset { x: 0.0, y: 4000.0 },
+        Offset::new(0.0, 4000.0),
         &mut host,
     );
     assert_eq!(host.requests, ["far", "eager"]);

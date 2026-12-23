@@ -81,6 +81,7 @@ export const trees = {
   hueRotate: box({ filter: 'hue-rotate(90deg)' }),
   invert: box({ filter: 'invert(0.5)' }),
   filterChain: box({ filter: 'blur(2px) brightness(0.5) saturate(2) contrast(1.25) grayscale(0.5) sepia(1) hue-rotate(450deg) invert(1)' }),
+  filterRepeats: box({ filter: 'grayscale(1) brightness(2) grayscale(0.5)' }),
   filterNone: box({ filter: 'none' }),
   backdropBlur: box({ backdropFilter: 'blur(8px)' }),
   backdropNone: box({ backdropFilter: 'none' }),
@@ -99,8 +100,15 @@ export const trees = {
 
   // Transforms
   rotate: box({ transform: 'rotate(45deg)' }),
+  scale: box({ scale: 1.5, padding: 2 }),
+  scaleAxes: box({ transform: 'scale(2, 0.5)', transformOrigin: 'left top' }),
+  scaleToNothing: box({ scale: 0 }),
+  hoverUndoesTransforms: box({ transform: 'scale(2) rotate(20deg)', ':hover': { transform: 'none' }, ':active': { scale: 3 } }),
+  rotateAboutCorner: box({ rotate: '30deg', transformOrigin: 'right bottom', ':hover': { transformOrigin: 'center' } }),
   standaloneRotate: box({ rotate: '30deg', ':hover': { rotate: '0deg' } }),
   hoverRotate: box({ ':hover': { transform: 'rotate(10deg)' } }),
+  activeKeepsHover: box({ opacity: 0.9, ':hover': { opacity: 0.5, translate: '2px 0' }, ':active': { backgroundColor: '#112233' } }),
+  focusVisibleKeepsFocus: box({ ':focus': { borderRadius: 3 }, ':focus-visible': { backgroundColor: '#112233' } }),
   bgRepeat: box({ backgroundRepeat: 'repeat' }),
   borderShorthand: box({ boxSizing: 'border-box', border: '2px solid #334455' }),
   negativeLetterSpacing: text({ letterSpacing: -1 }),

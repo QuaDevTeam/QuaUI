@@ -11,10 +11,12 @@ import type {
   NativeQssGridTrackBound,
   NativeQssJustifyContentValue,
   NativeQssResolvedLayout,
+  NativeQssScaleValue,
   NativeQssTransformValue,
 } from '../model/qss.js'
 import type { NativeUiSurfaceRect as Rect } from '../model/surface.js'
 import { evaluateCalcLength } from '../qss/style/units.js'
+import { MIN_SCALE, placedBox } from '../shared/space.js'
 import type { NativeUiCompilerSurfaceNodeProjection as Node, NativeUiInsets, NativeUiLayoutConstraint } from './layout.js'
 
 export type FlowMode = 'row' | 'column' | 'block' | 'grid' | 'overlay'
@@ -84,20 +86,30 @@ export function clampSize(value: number, min = 0, max = Number.POSITIVE_INFINITY
   return Math.max(min, Math.min(max, value))
 }
 
-/** A transformed rect: scale about the origin, then translate (including % of own box). */
+/** The painted scale of a transform, or undefined when it does not scale. */
+export function resolvedScale(transform: NativeQssTransformValue | undefined): NativeQssScaleValue | undefined {
+  if (!transform || (transform.scaleX === 1 && transform.scaleY === 1))
+    return undefined
+  return { x: Math.max(MIN_SCALE, transform.scaleX), y: Math.max(MIN_SCALE, transform.scaleY) }
+}
+
+/**
+ * The box of a transformed node: moved (including by % of its own size), then
+ * scaled and rotated about the origin. Hosts turn it about its center.
+ */
 export function transformRect(rect: Rect, transform: NativeQssTransformValue | undefined): Rect {
   if (!transform)
     return rect
-  const width = rect.width * transform.scaleX
-  const height = rect.height * transform.scaleY
-  const tx = transform.translateX + (transform.translatePercentX ?? 0) * rect.width
-  const ty = transform.translateY + (transform.translatePercentY ?? 0) * rect.height
-  return {
-    x: rect.x + tx + (rect.width - width) * transform.originX,
-    y: rect.y + ty + (rect.height - height) * transform.originY,
-    width,
-    height,
+  const moved = {
+    ...rect,
+    x: rect.x + transform.translateX + (transform.translatePercentX ?? 0) * rect.width + (transform.translateXByHeight ?? 0) * rect.height,
+    y: rect.y + transform.translateY + (transform.translateYByWidth ?? 0) * rect.width + (transform.translatePercentY ?? 0) * rect.height,
   }
+  return placedBox(moved, {
+    scale: resolvedScale(transform),
+    rotateDeg: transform.rotateDeg,
+    transformOrigin: { x: transform.originX, y: transform.originY },
+  })
 }
 
 function item(node: Node): FlowItem | undefined {

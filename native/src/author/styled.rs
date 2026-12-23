@@ -3,7 +3,7 @@ use crate::{
     FontFamilyProjection, FontWeightProjection, UiSurfaceBackdropFilterProjection,
     UiSurfaceBackgroundPositionProjection as Position,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat, UiSurfaceBorderImageProjection,
-    UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceFilterProjection as Filter,
+    UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceFilterFunction as Filter,
     UiSurfaceFontStyleProjection as FontStyle, UiSurfaceGradientProjection,
     UiSurfaceImageProjection, UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint, UiSurfaceShadowProjection,
@@ -12,27 +12,14 @@ use crate::{
     UiSurfaceTextTransformProjection as TextTransform, UiSurfaceWhiteSpaceProjection as WhiteSpace,
 };
 
-/// The identity filter QSS starts from: `brightness(1) saturate(1)` and every
-/// other function at its neutral amount.
-const IDENTITY_FILTER: Filter = Filter {
-    brightness: 1.0,
-    saturate: 1.0,
-    blur: 0.0,
-    contrast: 1.0,
-    grayscale: 0.0,
-    sepia: 0.0,
-    hue_rotate: 0.0,
-    invert: 0.0,
-};
-
 /// QSS accepts filter amounts from 0 to 8 (`150%` is `1.5`).
 fn filter_amount(amount: impl Into<f64>) -> f64 {
     amount.into().clamp(0.0, 8.0)
 }
 
-/// The filter a function call adds to, starting from the identity.
-fn filter(paint: &mut Paint) -> &mut Filter {
-    paint.filter.get_or_insert(IDENTITY_FILTER)
+/// A CSS filter function appended to the ones already there.
+fn filter(paint: &mut Paint, function: Filter) {
+    paint.filter.get_or_insert_with(Vec::new).push(function);
 }
 
 fn shadow(x: f64, y: f64, blur: f64, color: String) -> UiSurfaceShadowProjection {
@@ -393,61 +380,62 @@ pub trait Styled: Sized {
         self
     }
 
-    // Filters. Each call adds one function to the element's CSS `filter`, so
-    // `.blur(4).grayscale(1.0)` is `filter: blur(4px) grayscale(1)`. A state
-    // override replaces the whole filter, as in CSS.
+    // Filters. Each call adds one function to the end of the element's CSS
+    // `filter`, so `.blur(4).grayscale(1.0)` is `filter: blur(4px) grayscale(1)`.
+    // They apply in that order, up to 8. A state override replaces the whole
+    // filter, as in CSS.
 
-    /// CSS `filter: none`.
+    /// CSS `filter: none`. Functions added after it start a new filter.
     fn filter_none(mut self) -> Self {
-        self.paint_mut().filter = Some(IDENTITY_FILTER);
+        self.paint_mut().filter = Some(Vec::new());
         self
     }
 
     /// CSS `blur()` radius in logical pixels, up to 256.
     fn blur(mut self, radius: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).blur = radius.into().clamp(0.0, 256.0);
+        filter(self.paint_mut(), Filter::Blur(radius.into().clamp(0.0, 256.0)));
         self
     }
 
     /// CSS `brightness()`, where `1.0` is unchanged.
     fn brightness(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).brightness = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Brightness(filter_amount(amount)));
         self
     }
 
     /// CSS `saturate()`, where `1.0` is unchanged.
     fn saturate(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).saturate = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Saturate(filter_amount(amount)));
         self
     }
 
     /// CSS `contrast()`, where `1.0` is unchanged.
     fn contrast(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).contrast = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Contrast(filter_amount(amount)));
         self
     }
 
     /// CSS `grayscale()`, from `0.0` (unchanged) to `1.0`.
     fn grayscale(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).grayscale = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Grayscale(filter_amount(amount).min(1.0)));
         self
     }
 
     /// CSS `sepia()`, from `0.0` (unchanged) to `1.0`.
     fn sepia(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).sepia = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Sepia(filter_amount(amount).min(1.0)));
         self
     }
 
     /// CSS `hue-rotate()` in degrees.
     fn hue_rotate(mut self, degrees: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).hue_rotate = degrees.into() % 360.0;
+        filter(self.paint_mut(), Filter::HueRotate(degrees.into() % 360.0));
         self
     }
 
     /// CSS `invert()`, from `0.0` (unchanged) to `1.0`.
     fn invert(mut self, amount: impl Into<f64>) -> Self {
-        filter(self.paint_mut()).invert = filter_amount(amount);
+        filter(self.paint_mut(), Filter::Invert(filter_amount(amount).min(1.0)));
         self
     }
 
@@ -480,14 +468,16 @@ pub trait Styled: Sized {
         self
     }
 
-    /// CSS `background-size` as a fitting mode: `ObjectFit::Cover` is `cover`.
+    /// CSS `background-size` as a fitting mode: `ObjectFit::Cover` is `cover`
+    /// and `ObjectFit::Fill` is `100% 100%`. The image keeps its natural size
+    /// by default.
     fn bg_size(mut self, fit: ObjectFit) -> Self {
         self.paint_mut().background_size = Some(fit);
         self
     }
 
     /// CSS `background-position` as fractions of the free space: `(0.0, 1.0)`
-    /// is `left bottom` and `(0.5, 0.5)` is `center`.
+    /// is `left bottom` and `(0.5, 0.5)` is `center`. The default is `left top`.
     fn bg_position(mut self, x: impl Into<f64>, y: impl Into<f64>) -> Self {
         self.paint_mut().background_position = Some(Position {
             x: x.into(),
@@ -496,7 +486,8 @@ pub trait Styled: Sized {
         self
     }
 
-    /// CSS `background-repeat` tiling mode (`Repeat`, `NoRepeat`, `RepeatX`, `RepeatY`).
+    /// CSS `background-repeat` tiling mode (`Repeat`, `NoRepeat`, `RepeatX`,
+    /// `RepeatY`). An image that does not fill the box repeats by default.
     fn bg_repeat(mut self, repeat: BackgroundRepeat) -> Self {
         self.paint_mut().background_repeat = Some(repeat);
         self
@@ -519,8 +510,9 @@ pub trait Styled: Sized {
 
     // Transforms
 
-    /// CSS `transform: rotate(Ndeg)` about the center. On an element this also
-    /// creates a stacking context, as any CSS transform does.
+    /// CSS `transform: rotate(Ndeg)`, with the node's descendants, about its
+    /// [`origin`](super::Transformable::origin), by default the center. On an
+    /// element this also creates a stacking context, as any CSS transform does.
     fn rotate(mut self, degrees: impl Into<f64>) -> Self {
         self.paint_mut().rotate_deg = Some(degrees.into());
         self

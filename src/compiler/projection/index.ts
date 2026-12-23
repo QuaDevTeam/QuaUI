@@ -1,7 +1,6 @@
 import type {
   NativePackageProvenance,
   NativeQssDocument,
-  NativeQssResolvedNodeStyle,
   NativeQssResolvedStyle,
   NativeQuiAstNode,
   NativeQuiDocument,
@@ -26,6 +25,7 @@ import {
   evaluateQuiCondition,
   loopIterationsForNode,
 } from './directives.js'
+import { transformRect } from './flow.js'
 import {
   applyNativeQssStructuralLayout,
   nativeQssPaddingBounds,
@@ -150,14 +150,16 @@ function surfaceNodeFromQuiNode(
     resolveNumberProp,
     resolvedStyle.layout,
   )
-  const rect = applyResolvedTransform(
+  const rect = transformRect(
     untransformedRect,
     resolvedStyle.layout?.transform,
   )
+  // Children are laid out unscaled from the painted corner.
+  const layoutRect = { ...untransformedRect, x: rect.x, y: rect.y }
   const childContext: QuiProjectionContext = {
     ...context,
     ancestors: [...context.ancestors, node],
-    parentBounds: nativeQssPaddingBounds(rect, resolvedStyle.style),
+    parentBounds: nativeQssPaddingBounds(layoutRect, resolvedStyle.style),
     scope: {
       ...context.scope,
       currentLoopKey: undefined,
@@ -165,7 +167,7 @@ function surfaceNodeFromQuiNode(
   }
   const children = applyNativeQssStructuralLayout(
     node.name as NativeUiSurfaceNodeKind,
-    rect,
+    layoutRect,
     surfaceNodesFromQuiChildren(source, node.children, childContext, sheet, provenance),
     resolvedStyle.layout,
     resolvedStyle.style,
@@ -204,16 +206,13 @@ function surfaceNodeFromQuiNode(
     ...(embed ? { embed } : {}),
     ...(mediaKind && media ? { [mediaKind]: media } : {}),
     intent: intent && context.mapIntent ? context.mapIntent(intent) : intent,
-    style: resolveGradientGeometry(resolvedStyle.style, rect),
+    style: resolveGradientGeometry(resolvedStyle.style, layoutRect),
     stateStyles: resolvedStyle.stateStyles
       ? Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([state, stateStyle]) => [
           state,
           {
-            bounds: applyResolvedTransform(untransformedRect, stateStyle?.layout?.transform),
-            style: resolveGradientGeometry(
-              stateStyle?.style || {},
-              applyResolvedTransform(untransformedRect, stateStyle?.layout?.transform),
-            ),
+            bounds: transformRect(untransformedRect, stateStyle?.layout?.transform),
+            style: resolveGradientGeometry(stateStyle?.style || {}, untransformedRect),
           },
         ]))
       : undefined,
@@ -248,25 +247,6 @@ function resolveGradientGeometry(
       ...gradient,
       radius: Math.hypot(horizontalDistance, verticalDistance),
     },
-  }
-}
-
-function applyResolvedTransform(
-  rect: NativeUiSurfaceRect,
-  transform: NonNullable<NativeQssResolvedNodeStyle['layout']>['transform'],
-): NativeUiSurfaceRect {
-  if (!transform)
-    return rect
-
-  const width = rect.width * transform.scaleX
-  const height = rect.height * transform.scaleY
-  const tx = transform.translateX + (transform.translatePercentX ?? 0) * rect.width
-  const ty = transform.translateY + (transform.translatePercentY ?? 0) * rect.height
-  return {
-    x: rect.x + tx + (rect.width - width) * transform.originX,
-    y: rect.y + ty + (rect.height - height) * transform.originY,
-    width,
-    height,
   }
 }
 

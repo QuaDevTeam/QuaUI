@@ -15,10 +15,22 @@ describe('TSX and Rust feature parity', () => {
     expect(json).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
   })
 
-  it('combines filter functions over the identity filter', () => {
-    expect(root('blur').style.filter).toEqual({ brightness: 1, saturate: 1, blur: 4 })
-    expect(root('filterNone').style.filter).toEqual({ brightness: 1, saturate: 1 })
-    expect(root('filterChain').style.filter).toMatchObject({ blur: 2, hueRotate: 90, invert: 1 })
+  it('keeps filter functions in their written order', () => {
+    expect(root('blur').style.filter).toEqual([{ name: 'blur', value: 4 }])
+    expect(root('filterNone').style.filter).toEqual([])
+    expect(root('filterChain').style.filter.map((f: { name: string }) => f.name).join(' '))
+      .toBe('blur brightness saturate contrast grayscale sepia hue-rotate invert')
+    expect(root('filterRepeats').style.filter).toHaveLength(3)
+  })
+
+  it('records the scale of a node and what its states change', () => {
+    const { bounds, style, stateStyles } = root('hoverUndoesTransforms')
+    expect([bounds.width, style.scale]).toEqual([80, { x: 2, y: 2 }])
+    expect(stateStyles.hover).toMatchObject({ bounds: { width: 40 }, style: { scale: { x: 1, y: 1 }, rotateDeg: 0 } })
+    expect(stateStyles.active).toMatchObject({ bounds: { width: 120 }, style: { scale: { x: 3, y: 3 }, rotateDeg: 0 } })
+    // The layout size stays recoverable from a node scaled to nothing.
+    const none = root('scaleToNothing')
+    expect(none.bounds.width / none.style.scale.x).toBeCloseTo(40, 6)
   })
 
   it('repaints any paint property in an interactive state', () => {

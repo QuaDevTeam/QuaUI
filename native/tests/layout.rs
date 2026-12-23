@@ -183,7 +183,72 @@ fn trees() -> Vec<(&'static str, Element)> {
                         .origin(0, 0)
                         .hover(|s| s.translate(3, 4)),
                 )
+                .child(
+                    div()
+                        .size(40, 20)
+                        .p(4)
+                        .scale(0.5)
+                        .child(div().w(relative(0.5)).h(6)),
+                )
                 .child(div().size(10, 10)),
+        ),
+        (
+            "transformOrigins",
+            row()
+                .size(200, 40)
+                .child(
+                    div()
+                        .size(40, 20)
+                        .rotate(90)
+                        .origin(0, 0)
+                        .hover(|s| s.rotate(180))
+                        .active(|s| s.origin(0.5, 0.5))
+                        .child(div().size(10, 6)),
+                )
+                .child(
+                    div()
+                        .size(40, 20)
+                        .transform(|t| t.translate(relative(0.5), 5).scale_xy(2, 0.5).rotate(-90))
+                        .origin(1, 0.25),
+                )
+                .child(div().size(40, 20).rotate(450).scale(0.5).origin(1, 0.5)),
+        ),
+        (
+            "transformOrder",
+            row()
+                .size(200, 40)
+                .child(div().size(40, 20).transform(|t| {
+                    t.rotate(90)
+                        .translate(10, relative(0.25))
+                        .translate(relative(-0.5), 0)
+                }))
+                .child(
+                    div()
+                        .size(40, 20)
+                        .transform(|t| {
+                            t.scale_xy(2, 0.5)
+                                .translate(10, 4)
+                                .rotate(90)
+                                .scale_xy(3, 1)
+                                .translate(0, relative(0.5))
+                        })
+                        .origin(0, 0),
+                )
+                .child(
+                    div()
+                        .size(40, 20)
+                        .translate(5, 0)
+                        .rotate(-90)
+                        .scale_xy(2, 3)
+                        .transform(|t| t.translate(4, 1).rotate(30).scale(0.5)),
+                )
+                .child(
+                    div()
+                        .size(40, 20)
+                        .transform(|t| t.rotate(30).translate(8, 6))
+                        .hover(|s| s.transform(|t| t))
+                        .active(|s| s.translate(1, 2)),
+                ),
         ),
         (
             "rotateKeepsStackingContext",

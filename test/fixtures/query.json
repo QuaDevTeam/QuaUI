@@ -674,6 +674,142 @@
        "style": {
         "opacity": 0.5
        }
+      },
+      {
+       "id": "zoomed",
+       "kind": "Box",
+       "bounds": {
+        "x": 290,
+        "y": 220,
+        "width": 80,
+        "height": 45
+       },
+       "visible": true,
+       "clipChildren": true,
+       "stackingContext": true,
+       "style": {
+        "scale": {
+         "x": 2,
+         "y": 1.5
+        },
+        "transformOrigin": {
+         "x": 0,
+         "y": 0
+        }
+       },
+       "children": [
+        {
+         "id": "zoomed-list",
+         "kind": "Scroll",
+         "bounds": {
+          "x": 295,
+          "y": 224,
+          "width": 10,
+          "height": 10
+         },
+         "visible": true,
+         "stackingContext": true,
+         "scrollOffsetY": 8,
+         "style": {
+          "borderWidth": 1,
+          "borderStyle": "solid",
+          "scale": {
+           "x": 0.5,
+           "y": 0.5
+          },
+          "transformOrigin": {
+           "x": 0,
+           "y": 0
+          }
+         },
+         "children": [
+          {
+           "id": "zoomed-row",
+           "kind": "Box",
+           "bounds": {
+            "x": 298,
+            "y": 237,
+            "width": 10,
+            "height": 10
+           },
+           "visible": true
+          },
+          {
+           "id": "zoomed-tall",
+           "kind": "Box",
+           "bounds": {
+            "x": 296,
+            "y": 255,
+            "width": 20,
+            "height": 20
+           },
+           "visible": true,
+           "stackingContext": true,
+           "style": {
+            "scale": {
+             "x": 2,
+             "y": 2
+            },
+            "transformOrigin": {
+             "x": 0,
+             "y": 0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "turned",
+       "kind": "Box",
+       "bounds": {
+        "x": 290,
+        "y": 260,
+        "width": 60,
+        "height": 20
+       },
+       "visible": true,
+       "stackingContext": true,
+       "style": {
+        "rotateDeg": 90,
+        "transformOrigin": {
+         "x": 0,
+         "y": 0
+        }
+       },
+       "children": [
+        {
+         "id": "turned-end",
+         "kind": "Box",
+         "bounds": {
+          "x": 330,
+          "y": 260,
+          "width": 20,
+          "height": 20
+         },
+         "visible": true
+        },
+        {
+         "id": "tilted",
+         "kind": "Box",
+         "bounds": {
+          "x": 280,
+          "y": 255,
+          "width": 40,
+          "height": 20
+         },
+         "visible": true,
+         "stackingContext": true,
+         "style": {
+          "rotateDeg": 30,
+          "scale": {
+           "x": 2,
+           "y": 2
+          }
+         }
+        }
+       ]
       }
      ]
     }
@@ -1307,6 +1443,142 @@
        "style": {
         "opacity": 0.5
        }
+      },
+      {
+       "id": "zoomed",
+       "kind": "Box",
+       "bounds": {
+        "x": 290,
+        "y": 220,
+        "width": 80,
+        "height": 45
+       },
+       "visible": true,
+       "clipChildren": true,
+       "stackingContext": true,
+       "style": {
+        "scale": {
+         "x": 2,
+         "y": 1.5
+        },
+        "transformOrigin": {
+         "x": 0,
+         "y": 0
+        }
+       },
+       "children": [
+        {
+         "id": "zoomed-list",
+         "kind": "Scroll",
+         "bounds": {
+          "x": 295,
+          "y": 224,
+          "width": 10,
+          "height": 10
+         },
+         "visible": true,
+         "stackingContext": true,
+         "scrollOffsetY": 8,
+         "style": {
+          "borderWidth": 1,
+          "borderStyle": "solid",
+          "scale": {
+           "x": 0.5,
+           "y": 0.5
+          },
+          "transformOrigin": {
+           "x": 0,
+           "y": 0
+          }
+         },
+         "children": [
+          {
+           "id": "zoomed-row",
+           "kind": "Box",
+           "bounds": {
+            "x": 298,
+            "y": 237,
+            "width": 10,
+            "height": 10
+           },
+           "visible": true
+          },
+          {
+           "id": "zoomed-tall",
+           "kind": "Box",
+           "bounds": {
+            "x": 296,
+            "y": 255,
+            "width": 20,
+            "height": 20
+           },
+           "visible": true,
+           "stackingContext": true,
+           "style": {
+            "scale": {
+             "x": 2,
+             "y": 2
+            },
+            "transformOrigin": {
+             "x": 0,
+             "y": 0
+            }
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "turned",
+       "kind": "Box",
+       "bounds": {
+        "x": 290,
+        "y": 260,
+        "width": 60,
+        "height": 20
+       },
+       "visible": true,
+       "stackingContext": true,
+       "style": {
+        "rotateDeg": 90,
+        "transformOrigin": {
+         "x": 0,
+         "y": 0
+        }
+       },
+       "children": [
+        {
+         "id": "turned-end",
+         "kind": "Box",
+         "bounds": {
+          "x": 330,
+          "y": 260,
+          "width": 20,
+          "height": 20
+         },
+         "visible": true
+        },
+        {
+         "id": "tilted",
+         "kind": "Box",
+         "bounds": {
+          "x": 280,
+          "y": 255,
+          "width": 40,
+          "height": 20
+         },
+         "visible": true,
+         "stackingContext": true,
+         "style": {
+          "rotateDeg": 30,
+          "scale": {
+           "x": 2,
+           "y": 2
+          }
+         }
+        }
+       ]
       }
      ]
     }
@@ -1345,6 +1617,48 @@
     "width": 100,
     "height": 50
    },
+   "zoomed": {
+    "x": 290,
+    "y": 220,
+    "width": 80,
+    "height": 45
+   },
+   "zoomed-list": {
+    "x": 300,
+    "y": 226,
+    "width": 20,
+    "height": 15
+   },
+   "zoomed-row": {
+    "x": 303,
+    "y": 229.75,
+    "width": 10,
+    "height": 7.5
+   },
+   "zoomed-tall": {
+    "x": 301,
+    "y": 243.25,
+    "width": 20,
+    "height": 15
+   },
+   "turned": {
+    "x": 310,
+    "y": 240,
+    "width": 20,
+    "height": 60
+   },
+   "turned-end": {
+    "x": 310,
+    "y": 280,
+    "width": 20,
+    "height": 20
+   },
+   "tilted": {
+    "x": 306.33974596215995,
+    "y": 227.67949192432,
+    "width": 37.320508075679996,
+    "height": 44.64101615136
+   },
    "missing": null
   },
   "scrollMetrics": {
@@ -1375,6 +1689,20 @@
     "contentHeight": 200,
     "maxScrollX": 0,
     "maxScrollY": 140
+   },
+   "zoomed-list": {
+    "scrollX": 0,
+    "scrollY": 8,
+    "viewport": {
+     "x": 296,
+     "y": 225,
+     "width": 18,
+     "height": 18
+    },
+    "contentWidth": 20,
+    "contentHeight": 50,
+    "maxScrollX": 2,
+    "maxScrollY": 32
    },
    "rows": null
   },
@@ -1470,6 +1798,24 @@
     }
    },
    {
+    "scroll": "zoomed-list",
+    "target": "zoomed-tall",
+    "how": "end",
+    "offset": {
+     "x": 2,
+     "y": 32
+    }
+   },
+   {
+    "scroll": "zoomed-list",
+    "target": "zoomed-row",
+    "how": "start",
+    "offset": {
+     "x": 2,
+     "y": 12
+    }
+   },
+   {
     "scroll": "list",
     "target": "list",
     "how": "start",
@@ -1537,6 +1883,56 @@
     "x": -5,
     "y": 5,
     "id": null
+   },
+   {
+    "x": 305,
+    "y": 232,
+    "id": "zoomed-row"
+   },
+   {
+    "x": 310,
+    "y": 238,
+    "id": "zoomed-list"
+   },
+   {
+    "x": 368,
+    "y": 260,
+    "id": "zoomed"
+   },
+   {
+    "x": 306,
+    "y": 240,
+    "id": "zoomed-list"
+   },
+   {
+    "x": 322,
+    "y": 281,
+    "id": "turned-end"
+   },
+   {
+    "x": 340,
+    "y": 281,
+    "id": "root"
+   },
+   {
+    "x": 322,
+    "y": 301,
+    "id": "root"
+   },
+   {
+    "x": 325,
+    "y": 250,
+    "id": "tilted"
+   },
+   {
+    "x": 316,
+    "y": 264,
+    "id": "tilted"
+   },
+   {
+    "x": 337,
+    "y": 266,
+    "id": "overlay"
    }
   ],
   "paintRanks": {
@@ -1545,7 +1941,7 @@
    "inner": 46,
    "deep": 49,
    "overlay": 51,
-   "under": 54,
+   "under": 61,
    "over": 52,
    "faded": 53
   },

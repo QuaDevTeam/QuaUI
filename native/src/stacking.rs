@@ -168,7 +168,8 @@ pub(crate) fn establishes_context(n: &Node) -> bool {
         || n.z_index != 0
         || n.kind == Kind::Layer
         || n.opacity * n.style.opacity.unwrap_or(1.0) < 1.0
-        || n.style.filter.is_some()
+        || n.style.filter.as_ref().is_some_and(|f| !f.is_empty())
         || n.style.backdrop_filter.is_some()
         || n.style.rotate_deg.is_some()
+        || n.style.scale.is_some()
 }

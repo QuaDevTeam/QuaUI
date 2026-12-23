@@ -17,6 +17,12 @@ export type { NativeUiSurfaceIndicator } from './shared/indicator.js'
 /** Read layout, scroll metrics, hit tests and layout changes from a compiled surface. */
 export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from './shared/query.js'
 export type { NativeUiLayoutChange, NativeUiPaintSpan, NativeUiScrollAlign, NativeUiScrollMetrics } from './shared/query.js'
+/** Transitions for hosts that paint surfaces themselves. The host supplies the clock. */
+export { easeTransition, nativeUiInteractionState, SurfaceMotion } from './shared/motion.js'
+export type { NativeUiInteraction, NativeUiMotionFrame } from './shared/motion.js'
+/** The ordered color matrices and blurs of a CSS `filter`, for hosts that paint surfaces themselves. */
+export { nativeUiFilterSteps } from './shared/filter.js'
+export type { NativeUiColorMatrix, NativeUiFilterStep } from './shared/filter.js'
 export { nativeUiLifecycleIntents, SurfaceLifecycle } from './shared/lifecycle.js'
 export type { LifecycleBindings, LifecyclePhase } from './shared/lifecycle.js'
 export { floatingWindow, resolveWindowOptions, WindowRegistry } from './shared/windows.js'

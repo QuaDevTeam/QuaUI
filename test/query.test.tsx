@@ -32,6 +32,16 @@ function scene(version: 1 | 2) {
       <Box id="under" style={{ position: 'absolute', left: 0, top: 0, width: 100, height: 50, zIndex: 1 }} />
       <Box id="over" style={{ position: 'absolute', left: 50, top: 10, width: 100, height: 50 }} />
       <Box id="faded" style={{ position: 'absolute', left: 200, top: 0, width: 60, height: 40, opacity: 0.5 }} />
+      <Box id="zoomed" style={{ position: 'absolute', left: 280, top: 0, width: 40, height: 30, scale: '2 1.5', transformOrigin: 'left top', overflow: 'hidden' }}>
+        <Scroll id="zoomed-list" scrollY={8} style={{ position: 'absolute', left: 5, top: 4, width: 20, height: 20, boxSizing: 'border-box', borderWidth: 1, borderStyle: 'solid', scale: 0.5, transformOrigin: 'left top' }}>
+          <Box id="zoomed-row" style={{ position: 'absolute', left: 2, top: 12, width: 10, height: 10 }} />
+          <Box id="zoomed-tall" style={{ position: 'absolute', left: 0, top: 30, width: 10, height: 10, scale: 2, transformOrigin: 'left top' }} />
+        </Scroll>
+      </Box>
+      <Box id="turned" style={{ position: 'absolute', left: 320, top: 20, width: 60, height: 20, rotate: '90deg', transformOrigin: 'left top' }}>
+        <Box id="turned-end" style={{ position: 'absolute', left: 40, top: 0, width: 20, height: 20 }} />
+        <Box id="tilted" style={{ position: 'absolute', left: 0, top: 0, width: 20, height: 10, rotate: '30deg', scale: 2 }} />
+      </Box>
     </Column>
   </Column>
 }
@@ -55,17 +65,18 @@ it('keeps document-order spans across zero-level contexts and hidden subtrees', 
 it('answers layout queries the same way as the Rust surface API', () => {
   const surface = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(1))))
   const next = JSON.parse(JSON.stringify(compileQuiTsxProjection(scene(2))))
-  const ids = ['a', 'cell-0', 'cell-5', 'deep', 'under', 'missing']
+  const ids = ['a', 'cell-0', 'cell-5', 'deep', 'under', 'zoomed', 'zoomed-list', 'zoomed-row', 'zoomed-tall', 'turned', 'turned-end', 'tilted', 'missing']
   const spans = nativeUiPaintOrder(surface.root)
   const rank = (id: string) => spans.get(nativeUiSurfaceNode(surface, id)!)?.start
   const answers = {
     clientRect: Object.fromEntries(ids.map(id => [id, nativeUiClientRect(surface, id) ?? null])),
-    scrollMetrics: Object.fromEntries(['list', 'inner', 'rows'].map(id => [id, nativeUiScrollMetrics(surface, id) ?? null])),
+    scrollMetrics: Object.fromEntries(['list', 'inner', 'zoomed-list', 'rows'].map(id => [id, nativeUiScrollMetrics(surface, id) ?? null])),
     scrollIntoView: ([['list', 'Row:12', 'start'], ['list', 'Row:12', 'center'], ['list', 'Row:12', 'end'], ['list', 'Row:12', 'nearest'],
       ['list', 'cell-2', 'nearest'], ['list', 'Row:0', 'nearest'], ['list', 'Row:19', 'start'], ['list', 'deep', 'start'],
-      ['inner', 'deeper', 'nearest'], ['inner', 'first', 'end'], ['list', 'list', 'start'], ['a', 'b', 'start']] as const)
+      ['inner', 'deeper', 'nearest'], ['inner', 'first', 'end'], ['zoomed-list', 'zoomed-tall', 'end'], ['zoomed-list', 'zoomed-row', 'start'], ['list', 'list', 'start'], ['a', 'b', 'start']] as const)
       .map(([scroll, target, how]) => ({ scroll, target, how, offset: nativeUiScrollIntoView(surface, scroll, target, how) ?? null })),
-    nodeAt: [[15, 15], [205, 15], [20, 82], [20, 64], [215, 165], [215, 140], [60, 230], [120, 245], [220, 230], [390, 290], [-5, 5]]
+    nodeAt: [[15, 15], [205, 15], [20, 82], [20, 64], [215, 165], [215, 140], [60, 230], [120, 245], [220, 230], [390, 290], [-5, 5], [305, 232], [310, 238], [368, 260], [306, 240],
+      [322, 281], [340, 281], [322, 301], [325, 250], [316, 264], [337, 266]]
       .map(([x, y]) => ({ x, y, id: nativeUiNodeAt(surface, x!, y!)?.id ?? null })),
     paintRanks: Object.fromEntries(['root', 'list', 'inner', 'deep', 'overlay', 'under', 'over', 'faded'].map(id => [id, rank(id)])),
     layoutChanges: nativeUiLayoutChanges(next, surface),

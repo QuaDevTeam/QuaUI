@@ -5,7 +5,6 @@ import type { QuiActionsBinder } from '../shared/actions.js'
 import type {
   NativePackageProvenance,
   NativeQssDocument,
-  NativeQssResolvedLayout,
   NativeQssResolvedStyle,
   NativeQuiAstNode,
   NativeQuiProp,
@@ -215,14 +214,6 @@ function provenanceFromOptions(options: CompileQuiTsxProjectionOptions): NativeP
       ? [...new Set(options.requiredRuntimePackages)]
       : undefined,
   }
-}
-
-/** Mirror of projection.ts — applies the resolved QSS transform to a rect. */
-function applyResolvedTransform(
-  rect: NativeUiSurfaceRect,
-  transform: NativeQssResolvedLayout['transform'],
-): NativeUiSurfaceRect {
-  return transformRect(rect, transform)
 }
 
 // Composite widgets lower to painted parts and a semantic control descriptor.
@@ -687,13 +678,13 @@ function surfaceNodeFromQuiNode(
   const style = resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds)
   const stateStyles = resolvedStyle.stateStyles && Object.fromEntries(
     Object.entries(resolvedStyle.stateStyles).map(([stateName, ss]) => {
-      const stateBounds = applyResolvedTransform(untransformedBounds, ss?.layout?.transform)
+      const stateBounds = transformRect(untransformedBounds, ss?.layout?.transform)
       const mergedStateStyle = laid.style?.padding && !ss?.style?.padding
         ? { ...ss?.style, padding: laid.style.padding }
         : (ss?.style ?? {})
       return [stateName, {
         bounds: stateBounds,
-        style: resolveGradientGeometry(mergedStateStyle, stateBounds),
+        style: resolveGradientGeometry(mergedStateStyle, untransformedBounds),
       }]
     }),
   )

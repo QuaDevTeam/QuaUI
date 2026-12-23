@@ -39,6 +39,7 @@ export async function checkSvgImages(page) {
               backgroundImage: 'asset("media/badge.svg")',
               backgroundSize: 'contain',
               backgroundPosition: 'center',
+              backgroundRepeat: 'no-repeat',
             },
           }),
         ],

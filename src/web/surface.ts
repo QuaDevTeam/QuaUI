@@ -11,7 +11,9 @@ import { nativeUiSurfaceCanvasHitTest, sanitizeCanvasProjection } from '../compi
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
 export { observeDomViewport, type DomViewport } from './viewport.js'
-import { applyQuiStyle, createBoxPainter } from './style.js'
+import { nativeUiInteractionState } from '../compiler/shared/motion.js'
+import { contentBox, placementBox } from '../compiler/shared/space.js'
+import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
 import { paintDomCanvas } from './canvas.js'
 
@@ -135,7 +137,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       id: node.id, kind: node.kind, controlKind: node.control?.kind, tag,
       element,
       node,
+      /** The element's box in its parent's coordinates. CSS `scale` applies to it. */
       paintBounds: node.bounds,
+      contentBounds: node.bounds,
       parentX: 0,
       parentY: 0,
       isRoot: false,
@@ -145,6 +149,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       effectiveVisible: true,
       source: { key: '' } as AssetSlot,
       background: { key: '' } as AssetSlot,
+      borderImage: { key: '' } as AssetSlot,
       playing: false,
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
@@ -255,15 +260,19 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
   function paintEntry(entry: Entry) {
     const { element, node } = entry
-    const states = node.stateStyles
-    const variant = (entry.pressed && states?.active)
-      || (entry.focused && element.matches(':focus-visible') && states?.['focus-visible'])
-      || (entry.focused && states?.focus) || (entry.hover && states?.hover) || undefined
-    const bounds = variant?.bounds || node.bounds
-    entry.paintBounds = bounds
+    const state = nativeUiInteractionState(node, {
+      hovered: entry.hover, pressed: entry.pressed, focused: entry.focused,
+      focusVisible: entry.focused && element.matches(':focus-visible'),
+    })
+    const variant = state && node.stateStyles?.[state]
     // An interaction state may show its own background asset.
     bindAsset(entry, 'background', variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
+    bindAsset(entry, 'borderImage', (variant?.style ?? node.style)?.borderImage?.source, entry.provenance)
     const style = { ...node.style, ...variant?.style }
+    const painted = variant?.bounds || node.bounds
+    const bounds = placementBox(painted, style)
+    entry.paintBounds = bounds
+    entry.contentBounds = contentBox(painted, style)
     const opacity = (node.opacity ?? 1) * (style.opacity ?? 1)
     const properties: Partial<CSSStyleDeclaration> = {
       display: entry.effectiveVisible ? 'block' : 'none',
@@ -279,7 +288,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       properties.pointerEvents = 'auto'
     if (node.intent || node.control)
       properties.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
-    properties.transition = node.transitions?.map(t => `${['transform', 'translate', 'scale', 'rotate'].includes(t.property) ? 'all' : t.property} ${t.durationMs}ms ${t.easing} ${t.delayMs || 0}ms`).join(',') || 'none'
+    properties.transition = transitionList(node.transitions)
     const left = bounds.x - entry.parentX - borderInset(element.parentElement, 'Left')
     const top = bounds.y - entry.parentY - borderInset(element.parentElement, 'Top')
     boxes.paint(element, properties, left, top, bounds.width, bounds.height)
@@ -319,7 +328,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       // The author's style is the whole look, as with CSS `appearance: none`.
       Object.assign(element.style, { appearance: 'none', pointerEvents: 'auto', cursor: node.accessibility?.disabled ? 'default' : 'pointer' })
     }
-    const mark = nativeUiSurfaceIndicator(node, bounds, style)
+    const mark = nativeUiSurfaceIndicator(node, bounds, { ...style, scale: undefined })
     if (mark && mark.kind !== 'fill') {
       Object.assign(element.style, {
         backgroundImage: indicatorImage(mark, bounds, bounds.width, bounds.height, style.color ?? '#ffffff'),
@@ -395,6 +404,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       element.style.outline = '2px solid currentColor'
     if (entry.background.url)
       element.style.backgroundImage = `url(${JSON.stringify(entry.background.url)})`
+    if (style.borderImage && entry.borderImage.url)
+      element.style.borderImage = borderImageCss(style.borderImage, entry.borderImage.url)
     const media = node.audio || node.video
     if (media) {
       const target = element as HTMLMediaElement
@@ -589,7 +600,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       element.dataset.quiEmbedSrc = embed.src
     else
       delete element.dataset.quiEmbedSrc
-    const contentBounds = nativeQssContentBounds(entry.paintBounds, node.style)
+    const { contentBounds } = entry
     const context: DomEmbedMountContext = {
       node,
       provenance,
@@ -668,7 +679,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
   }
 
-  function bindAsset(entry: Entry, name: 'source' | 'background', asset: Node['image'], provenance: Node['provenance'], lazy = false) {
+  function bindAsset(entry: Entry, name: 'source' | 'background' | 'borderImage', asset: Node['image'], provenance: Node['provenance'], lazy = false) {
     const key = asset ? JSON.stringify([asset, provenance, revision]) : ''
     const previous = entry[name]
     if (key === previous.key) {
@@ -732,6 +743,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (entry.source.lease) release(() => entry.source.lease!.dispose(), errors)
     if (entry.background.lease) release(() => entry.background.lease!.dispose(), errors)
+    if (entry.borderImage.lease) release(() => entry.borderImage.lease!.dispose(), errors)
     entry.element.remove()
     if (!sharedErrors) reportCleanup(errors)
   }

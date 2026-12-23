@@ -240,8 +240,8 @@ export const nativeQssProperties = [
     value('linear-gradient(90deg, #10141f, #202838 50%, #080a10)', 'Render an analytic linear gradient with 2 to 8 ordered color stops.'),
     value('radial-gradient(circle at center, transparent 46%, #030407)', 'Render an analytic circle or ellipse gradient with 2 to 8 ordered color stops.'),
   ]),
-  property('background-size', 'p1', true, 'Background image fitting mode for native surface image backgrounds.', imageFitValues),
-  property('background-position', 'p1', true, 'Background image origin for native surface image backgrounds.', backgroundPositionValues),
+  property('background-size', 'p1', true, 'Background image size. Defaults to the natural size of the image.', imageFitValues),
+  property('background-position', 'p1', true, 'Background image position. Defaults to the top left.', backgroundPositionValues),
   property('background-repeat', 'p1', true, 'Background image repeat mode for native surface image backgrounds.', [
     value('no-repeat', 'Paint the background image once without tiling (default).'),
     value('repeat', 'Tile the background image on both axes.'),
@@ -282,11 +282,11 @@ export const nativeQssProperties = [
     value('stretch', 'Scale the nine-slice regions to fill (default).'),
     value('repeat', 'Tile the nine-slice regions.'),
   ]),
-  property('filter', 'p1', true, 'Linear-space image brightness and saturation adjustment.', [
-    value('none', 'Disable image color filtering.'),
-    value('brightness(0.5)', 'Scale image brightness.'),
-    value('saturate(0.8)', 'Scale image color saturation.'),
-    value('brightness(0.5) saturate(0.8)', 'Combine brightness and saturation.'),
+  property('filter', 'p1', true, 'Up to eight filter functions, applied to the node and its descendants in the order written.', [
+    value('none', 'Disable filtering.'),
+    value('brightness(0.5)', 'Halve the brightness.'),
+    value('saturate(0.8)', 'Reduce color saturation.'),
+    value('grayscale(1) sepia(1)', 'Remove color, then tint the result.'),
   ]),
   property('font-style', 'p1', true, 'Text style for native text and button label draw params.', [
     value('normal', 'Use an upright font face.'),
@@ -324,13 +324,13 @@ export const nativeQssProperties = [
     value('0 2px 10px rgba(0,0,0,0.72)', 'Render one offset blurred text shadow.'),
     value('none', 'Disable the text shadow.'),
   ]),
-  property('transform', 'p1', true, 'Compiler-resolved translate and scale applied to final logical bounds.', [
+  property('transform', 'p1', true, 'Translation, scale and rotation of the box with its text and descendants.', [
     value('translate(12px, 0) scale(1.05)', 'Translate and scale around the resolved transform origin.'),
     value('none', 'Use identity transform bounds.'),
   ]),
-  property('transform-origin', 'p1', true, 'Origin used when compiler-resolving scale into logical bounds.', backgroundPositionValues),
+  property('transform-origin', 'p1', true, 'The point scale and rotation apply about.', backgroundPositionValues),
   property('translate', 'p1', true, 'Logical x/y translation compiled into final native surface bounds.'),
-  property('scale', 'p1', true, 'Bounded x/y scale compiled into final native surface bounds.'),
+  property('scale', 'p1', true, 'Scale of the box together with its text and descendants.'),
   property('transition', 'p1', true, 'Renderer-local interpolation for native pseudo-state paint and transform changes.', [
     value('all 180ms ease-out', 'Interpolate every supported state property.'),
     value('transform 180ms ease-out', 'Interpolate resolved logical bounds.'),
@@ -342,7 +342,7 @@ export const nativeQssProperties = [
   property('transition-duration', 'p1', true, 'Comma-separated transition durations (0ms..5s).'),
   property('transition-timing-function', 'p1', true, 'Comma-separated transition timing functions.'),
   property('transition-delay', 'p1', true, 'Comma-separated transition delays (0ms..5s).'),
-  property('rotate', 'p1', true, 'Standalone CSS rotation angle applied around the center.', [
+  property('rotate', 'p1', true, 'Standalone CSS rotation about the transform origin.', [
     value('45deg', 'Rotate 45 degrees clockwise.'),
     value('none', 'No rotation.'),
   ]),

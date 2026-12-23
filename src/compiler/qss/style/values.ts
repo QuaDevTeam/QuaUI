@@ -7,6 +7,7 @@ import type {
   NativeQssBoxSizingValue,
   NativeQssDisplayValue,
   NativeQssEdgeInsetsValue,
+  NativeQssFilterFunction,
   NativeQssFilterValue,
   NativeQssFlexDirectionValue,
   NativeQssFontStyleValue,
@@ -22,7 +23,6 @@ import type {
   NativeQssTextDecorationValue,
   NativeQssTextOverflowValue,
   NativeQssTextTransformValue,
-  NativeQssTransformValue,
   NativeQssTransitionEasing,
   NativeQssTransitionProperty,
   NativeQssTransitionValue,
@@ -45,6 +45,7 @@ import {
   parseNativeQssLogicalNumber,
   parsePercentUnitInterval,
 } from './primitives.js'
+import type { NativeQssTransformFunction, NativeQssTransformParts, NativeQssTranslateAxis } from './transform.js'
 
 export {
   parseNativeQssColor,
@@ -148,61 +149,38 @@ export function parseNativeQssBackgroundGradient(value: string): NativeQssGradie
   return undefined
 }
 
+/** Native hosts evaluate a bounded list per pixel. */
+export const MAX_FILTER_FUNCTIONS = 8
+
+/** Parse `filter`, keeping the order and any repetition of its functions. */
 export function parseNativeQssFilter(value: string): NativeQssFilterValue | undefined {
   const source = value.trim()
   if (source.toLowerCase() === 'none')
-    return { brightness: 1, saturate: 1 }
+    return []
 
-  const result: NativeQssFilterValue = { brightness: 1, saturate: 1 }
-  const seen = new Set<string>()
+  const functions: NativeQssFilterFunction[] = []
   let cursor = 0
-  // Extend pattern to include all supported CSS filter functions.
   // Signs and angle units are parsed per function; only hue-rotate accepts negatives.
   const pattern = /(brightness|saturate|blur|contrast|grayscale|sepia|hue-rotate|invert)\(\s*(-?\d+(?:\.\d+)?(?:deg|rad|turn|px|%)?)\s*\)/gi
   for (const match of source.matchAll(pattern)) {
-    if (source.slice(cursor, match.index).trim() || seen.has(match[1].toLowerCase()))
+    if (source.slice(cursor, match.index).trim())
       return undefined
     cursor = match.index + match[0].length
-    const name = match[1].toLowerCase()
-    const raw = match[2]
+    const name = match[1].toLowerCase() as NativeQssFilterFunction['name']
     const amount = name === 'hue-rotate'
-      ? parseHueRotateDeg(raw)
+      ? parseHueRotateDeg(match[2])
       : name === 'blur'
-        ? parseBlurPx(raw)
-        : parseFilterAmount(raw)
+        ? parseBlurPx(match[2])
+        : parseFilterAmount(match[2])
     if (amount === undefined)
       return undefined
-    switch (name) {
-      case 'brightness':
-        result.brightness = amount
-        break
-      case 'saturate':
-        result.saturate = amount
-        break
-      case 'blur':
-        result.blur = amount
-        break
-      case 'contrast':
-        result.contrast = amount
-        break
-      case 'grayscale':
-        result.grayscale = amount
-        break
-      case 'sepia':
-        result.sepia = amount
-        break
-      case 'hue-rotate':
-        result.hueRotate = amount
-        break
-      case 'invert':
-        result.invert = amount
-        break
-    }
-    seen.add(name)
+    // CSS clamps these to a full effect.
+    const full = name === 'grayscale' || name === 'sepia' || name === 'invert'
+    functions.push({ name, value: full ? Math.min(1, amount) : amount })
   }
-  if (seen.size === 0 || source.slice(cursor).trim())
+  if (!functions.length || functions.length > MAX_FILTER_FUNCTIONS || source.slice(cursor).trim())
     return undefined
-  return result
+  return functions
 }
 
 // ─── Flex child properties ────────────────────────────────────────────────────
@@ -422,12 +400,7 @@ export function parseTransitionDuration(value: string): number | undefined {
     : undefined
 }
 
-export interface ParsedTranslateAxis {
-  px: number
-  percent?: number
-}
-
-function parseTranslateAxis(token: string, context?: NativeQssUnitContext): ParsedTranslateAxis | undefined {
+function parseTranslateAxis(token: string, context?: NativeQssUnitContext): NativeQssTranslateAxis | undefined {
   const parsed = parseQssLengthOrPercent(token, { allowNegative: true, allowPercent: true, context })
   if (!parsed)
     return undefined
@@ -445,80 +418,44 @@ function parseTranslateAxis(token: string, context?: NativeQssUnitContext): Pars
   return { px: at0, ...(pct !== 0 ? { percent: pct } : {}) }
 }
 
-export function parseNativeQssTransform(value: string, context?: NativeQssUnitContext): NativeQssTransformValue | undefined {
+/** The functions of a `transform` in the order written, empty for `none`. */
+export function parseNativeQssTransform(value: string, context?: NativeQssUnitContext): NativeQssTransformFunction[] | undefined {
   const source = value.trim()
-  const result = defaultNativeQssTransform()
   if (source.toLowerCase() === 'none')
-    return result
+    return []
+  const functions = matchTransformFunctions(source)?.map(({ name, args }) => parseTransformFunction(name.toLowerCase(), args, context))
+  return functions?.every(fn => fn !== undefined) ? functions : undefined
+}
 
-  let cursor = 0
-  let matched = false
-  const fns = matchTransformFunctions(source)
-  if (!fns)
-    return undefined
-  for (const { name, args } of fns) {
-    matched = true
-    const fn_ = name.toLowerCase()
-    if (fn_ === 'translate') {
-      const translate = parseNativeQssTranslate(args, context)
-      if (!translate)
-        return undefined
-      result.translateX = translate.x
-      result.translateY = translate.y
-      result.translatePercentX = translate.percentX
-      result.translatePercentY = translate.percentY
+function parseTransformFunction(name: string, args: string, context?: NativeQssUnitContext): NativeQssTransformFunction | undefined {
+  switch (name) {
+    case 'translate':
+      return parseNativeQssTranslate(args, context)
+    case 'translatex': {
+      const x = parseTranslateAxis(args, context)
+      return x && { kind: 'translate', x, y: { px: 0 } }
     }
-    else if (fn_ === 'translatex') {
-      const tx = parseTranslateAxis(args, context)
-      if (!tx)
-        return undefined
-      result.translateX = tx.px
-      result.translatePercentX = tx.percent
+    case 'translatey': {
+      const y = parseTranslateAxis(args, context)
+      return y && { kind: 'translate', x: { px: 0 }, y }
     }
-    else if (fn_ === 'translatey') {
-      const ty = parseTranslateAxis(args, context)
-      if (!ty)
-        return undefined
-      result.translateY = ty.px
-      result.translatePercentY = ty.percent
+    case 'scale':
+      return parseNativeQssScale(args)
+    case 'scalex': {
+      const x = parseBoundedScale(args)
+      return x === undefined ? undefined : { kind: 'scale', x, y: 1 }
     }
-    else if (fn_ === 'scale') {
-      const scale = parseNativeQssScale(args)
-      if (!scale)
-        return undefined
-      result.scaleX = scale.x
-      result.scaleY = scale.y
+    case 'scaley': {
+      const y = parseBoundedScale(args)
+      return y === undefined ? undefined : { kind: 'scale', x: 1, y }
     }
-    else if (fn_ === 'scalex') {
-      const sx = parseBoundedScale(args.trim())
-      if (sx === undefined)
-        return undefined
-      result.scaleX = sx
+    case 'rotate': {
+      const degrees = parseNativeQssRotate(args)
+      return degrees === undefined ? undefined : { kind: 'rotate', degrees }
     }
-    else if (fn_ === 'scaley') {
-      const sy = parseBoundedScale(args.trim())
-      if (sy === undefined)
-        return undefined
-      result.scaleY = sy
-    }
-    else if (fn_ === 'rotate') {
-      const rotateDeg = parseNativeQssRotate(args)
-      if (rotateDeg === undefined)
-        return undefined
-      result.rotateDeg = rotateDeg
-    }
-    else {
+    default:
       return undefined
-    }
-    cursor += 1
   }
-  if (!matched || cursor === 0)
-    return undefined
-  if (result.translatePercentX === undefined)
-    delete result.translatePercentX
-  if (result.translatePercentY === undefined)
-    delete result.translatePercentY
-  return result
 }
 
 function matchTransformFunctions(source: string): Array<{ name: string, args: string }> | undefined {
@@ -549,53 +486,32 @@ function matchTransformFunctions(source: string): Array<{ name: string, args: st
   return out.length > 0 ? out : undefined
 }
 
-export function parseNativeQssTranslate(
-  value: string,
-  context?: NativeQssUnitContext,
-): { x: number, y: number, percentX?: number, percentY?: number } | undefined {
+export function parseNativeQssTranslate(value: string, context?: NativeQssUnitContext): NonNullable<NativeQssTransformParts['translate']> | undefined {
   const trimmed = value.trim()
   if (trimmed.toLowerCase() === 'none')
-    return { x: 0, y: 0 }
+    return { kind: 'translate', x: { px: 0 }, y: { px: 0 } }
   const parts = trimmed.includes(',') ? splitQssCommaComponents(trimmed) : splitQssValueComponents(trimmed)
   if (parts.length < 1 || parts.length > 2)
     return undefined
   const x = parseTranslateAxis(parts[0], context)
   const y = parts[1] === undefined ? { px: 0 } : parseTranslateAxis(parts[1], context)
-  if (!x || !y)
-    return undefined
-  return {
-    x: x.px,
-    y: y.px,
-    ...(x.percent !== undefined ? { percentX: x.percent } : {}),
-    ...(y.percent !== undefined ? { percentY: y.percent } : {}),
-  }
+  return x && y && { kind: 'translate', x, y }
 }
 
-export function parseNativeQssScale(value: string): { x: number, y: number } | undefined {
+export function parseNativeQssScale(value: string): NonNullable<NativeQssTransformParts['scale']> | undefined {
   const trimmed = value.trim()
   if (trimmed.toLowerCase() === 'none')
-    return { x: 1, y: 1 }
+    return { kind: 'scale', x: 1, y: 1 }
   const parts = trimmed.includes(',') ? splitQssCommaComponents(trimmed) : splitQssValueComponents(trimmed)
   if (parts.length < 1 || parts.length > 2)
     return undefined
   const x = parseBoundedScale(parts[0])
   const y = parts[1] === undefined ? x : parseBoundedScale(parts[1])
-  return x === undefined || y === undefined ? undefined : { x, y }
+  return x === undefined || y === undefined ? undefined : { kind: 'scale', x, y }
 }
 
 export function parseNativeQssTransformOrigin(value: string): { x: number, y: number } | undefined {
   return parseNativeQssBackgroundPosition(value)
-}
-
-export function defaultNativeQssTransform(): NativeQssTransformValue {
-  return {
-    originX: 0.5,
-    originY: 0.5,
-    scaleX: 1,
-    scaleY: 1,
-    translateX: 0,
-    translateY: 0,
-  }
 }
 
 /**

@@ -6,9 +6,10 @@ use quaui::{ScrollAlign, Surface};
 use serde_json::{json, Value};
 
 /// JSON with every number as a float, so `40` from TypeScript equals `40.0`.
+/// Parsing the fixture can be off in the last digit.
 fn n(value: Value) -> Value {
     match value {
-        Value::Number(x) => json!(x.as_f64().unwrap()),
+        Value::Number(x) => json!((x.as_f64().unwrap() * 1e9).round() / 1e9),
         Value::Array(items) => Value::Array(items.into_iter().map(n).collect()),
         Value::Object(map) => Value::Object(map.into_iter().map(|(k, v)| (k, n(v))).collect()),
         other => other,

@@ -1,12 +1,14 @@
 use crate::{
     UiSurfaceBackgroundPositionProjection, UiSurfaceBackgroundRepeatProjection,
-    UiSurfaceBorderStyleProjection, UiSurfaceControlProjection as Control,
+    UiSurfaceBorderStyleProjection, UiSurfaceControlProjection as Control, UiSurfaceFilterFunction,
     UiSurfaceNodeProjection, UiSurfaceNodeRect as Rect, UiSurfaceObjectFitProjection,
     UiSurfaceResolvedStyle,
 };
 
-/// The mark a base control paints over its box, in stage coordinates. Every
-/// backend draws the same geometry in the node's `color`, so a checkbox or
+/// The mark a base control paints over its box, in the coordinates of its
+/// children's `bounds`. With stage bounds and a
+/// [`magnified`](UiSurfaceResolvedStyle::magnified) style, it is in stage
+/// coordinates. Every backend draws the same geometry in the node's `color`, so a checkbox or
 /// radio is styled like any other box and padding sizes its mark. Mirrors
 /// `nativeUiSurfaceIndicator` in TypeScript.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,7 +46,10 @@ pub fn indicator(
         }
     };
     let padding = style.padding.unwrap_or_default();
+    // Marks are laid out before `scale`, so a scaled box gets a scaled mark.
+    let scale = style.painted_scale();
     let content = bounds
+        .unscaled(scale)
         .inset(
             border(style.border_left_width),
             border(style.border_top_width),
@@ -96,23 +101,108 @@ pub fn indicator(
 }
 
 /// Resolved placement for a foreground or background image inside a node's
-/// local coordinates (`0, 0` at the node's border-box top-left). Mirrors
-/// `sceneMediaBox` in TypeScript so raster and SVG hosts agree on `object-fit`
-/// and `object-position`.
+/// local coordinates (`0, 0` at the node's border-box top-left, before its
+/// `scale`). Mirrors `sceneMediaBox` in TypeScript so raster and SVG hosts
+/// agree on `object-fit` and `object-position`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MediaBox {
     /// Clip rectangle in node-local logical pixels (`padding_box` for
     /// backgrounds, `content_box` for foreground media).
     pub clip: Rect,
-    /// Destination rectangle in node-local logical pixels.
+    /// The image, or the tile the others are placed from, in node-local
+    /// logical pixels.
     pub rect: Rect,
-    /// Whether a background image should tile across `clip`.
-    pub tiled: bool,
+    /// Whether a background needs more tiles beside `rect` to cover `clip`.
+    pub repeat_x: bool,
+    pub repeat_y: bool,
+}
+
+impl MediaBox {
+    /// Place an image of a known natural size in `clip`. [`media_box`] reads
+    /// the arguments from a node, with CSS defaults.
+    ///
+    /// `repeat` is `None` for foreground media, which is never tiled.
+    fn place(
+        clip: Rect,
+        intrinsic_width: f64,
+        intrinsic_height: f64,
+        fit: UiSurfaceObjectFitProjection,
+        position: UiSurfaceBackgroundPositionProjection,
+        repeat: Option<UiSurfaceBackgroundRepeatProjection>,
+    ) -> Self {
+        if fit == UiSurfaceObjectFitProjection::Fill
+            || !intrinsic_width.is_finite()
+            || !intrinsic_height.is_finite()
+            || intrinsic_width <= 0.0
+            || intrinsic_height <= 0.0
+        {
+            return MediaBox {
+                clip,
+                rect: clip,
+                repeat_x: false,
+                repeat_y: false,
+            };
+        }
+        let contain = (clip.width / intrinsic_width).min(clip.height / intrinsic_height);
+        let scale = match fit {
+            UiSurfaceObjectFitProjection::Cover => {
+                (clip.width / intrinsic_width).max(clip.height / intrinsic_height)
+            }
+            UiSurfaceObjectFitProjection::None => 1.0,
+            UiSurfaceObjectFitProjection::ScaleDown => contain.min(1.0),
+            UiSurfaceObjectFitProjection::Contain | UiSurfaceObjectFitProjection::Fill => contain,
+        };
+        let drawn_w = intrinsic_width * scale;
+        let drawn_h = intrinsic_height * scale;
+        let rect = Rect {
+            x: clip.x + (clip.width - drawn_w) * position.x,
+            y: clip.y + (clip.height - drawn_h) * position.y,
+            width: drawn_w,
+            height: drawn_h,
+        };
+        use UiSurfaceBackgroundRepeatProjection as Repeat;
+        let uncovered = |start: f64, size: f64, clip: f64, clip_size: f64| {
+            size > 0.0
+                && (start > clip + TILE_SLACK || start + size < clip + clip_size - TILE_SLACK)
+        };
+        MediaBox {
+            clip,
+            rect,
+            repeat_x: matches!(repeat, Some(Repeat::Repeat | Repeat::RepeatX))
+                && uncovered(rect.x, rect.width, clip.x, clip.width),
+            repeat_y: matches!(repeat, Some(Repeat::Repeat | Repeat::RepeatY))
+                && uncovered(rect.y, rect.height, clip.y, clip.height),
+        }
+    }
+
+    /// The whole tiles that cover `clip`, starting at a tile's corner. It is
+    /// `rect` for an image that does not repeat.
+    pub fn tiled_rect(&self) -> Rect {
+        let axis = |repeats: bool, start: f64, size: f64, edge: f64, extent: f64| {
+            if !repeats {
+                return (start, size);
+            }
+            let first = start - ((start - edge) / size).ceil() * size;
+            (first, ((edge + extent - first) / size).ceil() * size)
+        };
+        let (rect, clip) = (self.rect, self.clip);
+        let (x, width) = axis(self.repeat_x, rect.x, rect.width, clip.x, clip.width);
+        let (y, height) = axis(self.repeat_y, rect.y, rect.height, clip.y, clip.height);
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
 }
 
 /// Compute the clip and destination rectangles for an image or SVG rendered
 /// inside `node`, matching CSS `object-fit` / `background-size` and
 /// `object-position` / `background-position`.
+///
+/// Foreground media fills its box by default. A background keeps its natural
+/// size at the top left and repeats, as in CSS.
 pub fn media_box(
     node: &UiSurfaceNodeProjection,
     intrinsic_width: f64,
@@ -134,7 +224,7 @@ pub fn media_box(
     let fit = if background {
         style
             .background_size
-            .unwrap_or(UiSurfaceObjectFitProjection::Fill)
+            .unwrap_or(UiSurfaceObjectFitProjection::None)
     } else {
         style
             .object_fit
@@ -142,47 +232,104 @@ pub fn media_box(
             .unwrap_or(UiSurfaceObjectFitProjection::Fill)
     };
     let position = if background {
-        style.background_position
+        style
+            .background_position
+            .unwrap_or(UiSurfaceBackgroundPositionProjection { x: 0.0, y: 0.0 })
     } else {
-        style.object_position
-    }
-    .unwrap_or(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 });
-    let tiled = background
-        && match style.background_repeat {
-            Some(repeat) => repeat != UiSurfaceBackgroundRepeatProjection::NoRepeat,
-            None => fit == UiSurfaceObjectFitProjection::None,
+        style
+            .object_position
+            .unwrap_or(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 })
+    };
+    let repeat = background.then(|| {
+        style
+            .background_repeat
+            .unwrap_or(UiSurfaceBackgroundRepeatProjection::Repeat)
+    });
+    MediaBox::place(clip, intrinsic_width, intrinsic_height, fit, position, repeat)
+}
+
+/// Rounding in `cover` and `contain` must not add a hairline tile.
+const TILE_SLACK: f64 = 1e-6;
+
+/// CSS1 color keywords, which the QSS compiler passes through unchanged. It
+/// rewrites every other CSS color to hex or `rgba()`.
+const COLOR_KEYWORDS: [(&str, u32); 19] = [
+    ("aqua", 0x00ffff),
+    ("black", 0x000000),
+    ("blue", 0x0000ff),
+    ("cyan", 0x00ffff),
+    ("fuchsia", 0xff00ff),
+    ("gray", 0x808080),
+    ("green", 0x008000),
+    ("lime", 0x00ff00),
+    ("maroon", 0x800000),
+    ("navy", 0x000080),
+    ("olive", 0x808000),
+    ("orange", 0xffa500),
+    ("purple", 0x800080),
+    ("red", 0xff0000),
+    ("silver", 0xc0c0c0),
+    ("teal", 0x008080),
+    ("white", 0xffffff),
+    ("yellow", 0xffff00),
+    ("magenta", 0xff00ff),
+];
+
+/// Parse a resolved surface color to straight-alpha sRGB in `0..=1`. Accepts
+/// every form a compiled surface carries: hex, `rgb()` / `rgba()`,
+/// `transparent` and the CSS1 keywords. `currentColor` returns `None`, because
+/// it depends on the node.
+pub fn parse_color(css: &str) -> Option<[f64; 4]> {
+    let css = css.trim();
+    if let Some(hex) = css.strip_prefix('#') {
+        let nibbles: Vec<u32> = hex.chars().map(|c| c.to_digit(16)).collect::<Option<_>>()?;
+        let channel = |i: usize| match nibbles.len() {
+            3 | 4 => nibbles.get(i).map(|n| n * 17),
+            _ => nibbles.get(2 * i).map(|high| high * 16 + nibbles[2 * i + 1]),
         };
-    if fit == UiSurfaceObjectFitProjection::Fill
-        || tiled
-        || !intrinsic_width.is_finite()
-        || !intrinsic_height.is_finite()
-        || intrinsic_width <= 0.0
-        || intrinsic_height <= 0.0
+        return matches!(nibbles.len(), 3 | 4 | 6 | 8).then(|| {
+            std::array::from_fn(|i| channel(i).map_or(1.0, |value| f64::from(value) / 255.0))
+        });
+    }
+    let lower = css.to_ascii_lowercase();
+    if lower == "transparent" {
+        return Some([0.0; 4]);
+    }
+    if let Some((_, rgb)) = COLOR_KEYWORDS.iter().find(|(name, _)| *name == lower) {
+        let channel = |shift: u32| f64::from((rgb >> shift) & 0xff) / 255.0;
+        return Some([channel(16), channel(8), channel(0), 1.0]);
+    }
+    let body = lower
+        .strip_prefix("rgba(")
+        .or_else(|| lower.strip_prefix("rgb("))?
+        .strip_suffix(')')?;
+    let mut rgba = [0.0, 0.0, 0.0, 1.0];
+    let mut count = 0;
+    for part in body
+        .split(|c: char| c == ',' || c == '/' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
     {
-        return MediaBox {
-            clip,
-            rect: clip,
-            tiled,
+        let (number, unit) = match part.strip_suffix('%') {
+            Some(percent) => (percent, 100.0),
+            None => (part, if count < 3 { 255.0 } else { 1.0 }),
         };
+        let value: f64 = number.parse().ok().filter(|v: &f64| v.is_finite())?;
+        *rgba.get_mut(count)? = (value / unit).clamp(0.0, 1.0);
+        count += 1;
     }
-    let contain = (clip.width / intrinsic_width).min(clip.height / intrinsic_height);
-    let scale = match fit {
-        UiSurfaceObjectFitProjection::Cover => {
-            (clip.width / intrinsic_width).max(clip.height / intrinsic_height)
-        }
-        UiSurfaceObjectFitProjection::None => 1.0,
-        UiSurfaceObjectFitProjection::ScaleDown => contain.min(1.0),
-        UiSurfaceObjectFitProjection::Contain | UiSurfaceObjectFitProjection::Fill => contain,
-    };
-    let drawn_w = intrinsic_width * scale;
-    let drawn_h = intrinsic_height * scale;
-    let rect = Rect {
-        x: clip.x + (clip.width - drawn_w) * position.x,
-        y: clip.y + (clip.height - drawn_h) * position.y,
-        width: drawn_w,
-        height: drawn_h,
-    };
-    MediaBox { clip, rect, tiled }
+    (count >= 3).then_some(rgba)
+}
+
+/// Write straight-alpha sRGB as `#rrggbb`, or `rgba()` when translucent. Mirrors
+/// `formatSrgbColor` in TypeScript.
+pub fn format_color(rgba: [f64; 4]) -> String {
+    let [r, g, b] = [rgba[0], rgba[1], rgba[2]].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let alpha = (rgba[3].clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
+    if alpha >= 1.0 {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("rgba({r}, {g}, {b}, {alpha})")
+    }
 }
 
 pub const MAX_NATIVE_UI_STYLE_LOGICAL_VALUE: f64 = 1_000_000.0;
@@ -191,23 +338,129 @@ pub fn is_safe_native_ui_style_logical_value(value: f64) -> bool {
     value.is_finite() && (0.0..=MAX_NATIVE_UI_STYLE_LOGICAL_VALUE).contains(&value)
 }
 
-/// Returns `(brightness, saturation, contrast, grayscale, sepia, hue_rotate_radians, invert)`.
-/// All values are clamped to sensible CSS ranges.
-pub fn resolve_image_filter(style: &UiSurfaceResolvedStyle) -> (f64, f64, f64, f64, f64, f64, f64) {
+/// One step of a CSS `filter`, applied to the result of the step before it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FilterStep {
+    /// Gaussian standard deviation in logical pixels, on premultiplied color.
+    Blur(f64),
+    /// `[red, green, blue]` rows of `[r, g, b, offset]` for straight-alpha
+    /// sRGB. Clamp each result to `0..=1` before the next step.
+    Color([[f64; 4]; 3]),
+}
+
+/// Hosts evaluate a bounded number of filter functions.
+pub const MAX_FILTER_FUNCTIONS: usize = 8;
+
+/// The steps of a style's `filter` in order, without the ones that change
+/// nothing. Mirrors `nativeUiFilterSteps` in TypeScript.
+pub fn resolve_filter(style: &UiSurfaceResolvedStyle) -> Vec<FilterStep> {
     style
         .filter
-        .map(|filter| {
-            (
-                filter.brightness.clamp(0.0, 8.0),
-                filter.saturate.clamp(0.0, 8.0),
-                filter.contrast.clamp(0.0, 8.0),
-                filter.grayscale.clamp(0.0, 1.0),
-                filter.sepia.clamp(0.0, 1.0),
-                filter.hue_rotate.to_radians(),
-                filter.invert.clamp(0.0, 1.0),
-            )
-        })
-        .unwrap_or((1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0))
+        .iter()
+        .flatten()
+        .take(MAX_FILTER_FUNCTIONS)
+        .filter_map(|function| filter_step(*function))
+        .collect()
+}
+
+/// The [Filter Effects](https://www.w3.org/TR/filter-effects-1/#ShorthandEquivalents)
+/// definition of one function, or `None` when it changes nothing.
+fn filter_step(function: UiSurfaceFilterFunction) -> Option<FilterStep> {
+    use UiSurfaceFilterFunction as F;
+    let amount = |v: f64, neutral: f64| {
+        let v = if v.is_finite() { v.clamp(0.0, 8.0) } else { neutral };
+        (v != neutral).then_some(v)
+    };
+    let per_channel = |gain: f64, offset: f64| {
+        [
+            [gain, 0.0, 0.0, offset],
+            [0.0, gain, 0.0, offset],
+            [0.0, 0.0, gain, offset],
+        ]
+    };
+    let matrix = match function {
+        F::Blur(radius) => {
+            return (radius.is_finite() && radius > 0.0)
+                .then(|| FilterStep::Blur(radius.min(256.0)));
+        }
+        F::Brightness(v) => per_channel(amount(v, 1.0)?, 0.0),
+        F::Contrast(v) => {
+            let gain = amount(v, 1.0)?;
+            per_channel(gain, 0.5 - 0.5 * gain)
+        }
+        F::Invert(v) => {
+            let v = amount(v, 0.0)?.min(1.0);
+            per_channel(1.0 - 2.0 * v, v)
+        }
+        F::Grayscale(v) => {
+            let keep = 1.0 - amount(v, 0.0)?.min(1.0);
+            let (r, g, b) = (0.2126, 0.7152, 0.0722);
+            [
+                [r + (1.0 - r) * keep, g - g * keep, b - b * keep, 0.0],
+                [r - r * keep, g + (1.0 - g) * keep, b - b * keep, 0.0],
+                [r - r * keep, g - g * keep, b + (1.0 - b) * keep, 0.0],
+            ]
+        }
+        F::Saturate(v) => {
+            let v = amount(v, 1.0)?;
+            let (r, g, b) = (0.213, 0.715, 0.072);
+            [
+                [r + (1.0 - r) * v, g - g * v, b - b * v, 0.0],
+                [r - r * v, g + (1.0 - g) * v, b - b * v, 0.0],
+                [r - r * v, g - g * v, b + (1.0 - b) * v, 0.0],
+            ]
+        }
+        F::Sepia(v) => {
+            let keep = 1.0 - amount(v, 0.0)?.min(1.0);
+            [
+                [
+                    0.393 + 0.607 * keep,
+                    0.769 - 0.769 * keep,
+                    0.189 - 0.189 * keep,
+                    0.0,
+                ],
+                [
+                    0.349 - 0.349 * keep,
+                    0.686 + 0.314 * keep,
+                    0.168 - 0.168 * keep,
+                    0.0,
+                ],
+                [
+                    0.272 - 0.272 * keep,
+                    0.534 - 0.534 * keep,
+                    0.131 + 0.869 * keep,
+                    0.0,
+                ],
+            ]
+        }
+        F::HueRotate(degrees) => {
+            if !degrees.is_finite() || degrees % 360.0 == 0.0 {
+                return None;
+            }
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            [
+                [
+                    0.213 + cos * 0.787 - sin * 0.213,
+                    0.715 - cos * 0.715 - sin * 0.715,
+                    0.072 - cos * 0.072 + sin * 0.928,
+                    0.0,
+                ],
+                [
+                    0.213 - cos * 0.213 + sin * 0.143,
+                    0.715 + cos * 0.285 + sin * 0.140,
+                    0.072 - cos * 0.072 - sin * 0.283,
+                    0.0,
+                ],
+                [
+                    0.213 - cos * 0.213 - sin * 0.787,
+                    0.715 - cos * 0.715 + sin * 0.715,
+                    0.072 + cos * 0.928 + sin * 0.072,
+                    0.0,
+                ],
+            ]
+        }
+    };
+    Some(FilterStep::Color(matrix))
 }
 
 /// Collapses the four corners to the single radius the GPU params currently
@@ -411,7 +664,7 @@ mod corner_and_rotation_tests {
                 height: 80.0
             }
         );
-        assert!(!box_contain.tiled);
+        assert!(!box_contain.repeat_x && !box_contain.repeat_y);
 
         node.style.object_fit = Some(UiSurfaceObjectFitProjection::Cover);
         node.style.object_position = Some(UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 });
@@ -437,5 +690,98 @@ mod corner_and_rotation_tests {
                 height: 32.0
             }
         );
+    }
+
+    #[test]
+    fn a_background_keeps_its_size_and_repeats_by_default() {
+        use crate::prelude::*;
+        let place = |e: Element| {
+            let node = e.compile().unwrap().root.unwrap();
+            media_box(&node, 40.0, 30.0, true)
+        };
+        let rect = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let framed = || div().size(100, 60).border(2).border_solid();
+        let default = place(framed());
+        assert_eq!(default.clip, rect(2.0, 2.0, 100.0, 60.0));
+        assert_eq!(default.rect, rect(2.0, 2.0, 40.0, 30.0));
+        assert!(default.repeat_x && default.repeat_y);
+        assert_eq!(default.tiled_rect(), rect(2.0, 2.0, 120.0, 60.0));
+
+        // The other tiles start from the positioned one.
+        let centered = place(
+            framed()
+                .bg_position(0.5, 0.5)
+                .bg_repeat(BackgroundRepeat::RepeatX),
+        );
+        assert_eq!(centered.rect, rect(32.0, 17.0, 40.0, 30.0));
+        assert_eq!(centered.tiled_rect(), rect(-8.0, 17.0, 120.0, 30.0));
+
+        // One tile already covers the box.
+        let filled = place(framed().bg_size(ObjectFit::Fill));
+        assert_eq!(filled.rect, filled.clip);
+        assert!(!filled.repeat_x && !filled.repeat_y);
+        let contained = place(framed().bg_size(ObjectFit::Contain));
+        assert_eq!(contained.rect, rect(2.0, 2.0, 80.0, 60.0));
+        assert!(contained.repeat_x && !contained.repeat_y);
+    }
+
+    #[test]
+    fn scale_magnifies_marks_and_media() {
+        use crate::prelude::*;
+        let unscaled = checkbox(true).size(40, 40).compile().unwrap().root.unwrap();
+        let node = checkbox(true)
+            .size(40, 40)
+            .origin(0, 0)
+            .scale(2)
+            .compile()
+            .unwrap()
+            .root
+            .unwrap();
+        assert_eq!(node.bounds.width, 80.0);
+        assert_eq!(node.content_box().width, 40.0);
+        let mark = |node: &UiSurfaceNodeProjection, bounds, style| indicator(node, bounds, style);
+        // Before scaling it is the unscaled mark; with a magnified style it is
+        // the mark at its size on the stage.
+        assert_eq!(
+            mark(&node, node.bounds, &node.style),
+            mark(&unscaled, unscaled.bounds, &unscaled.style)
+        );
+        let stage = node.style.magnified(node.style.painted_scale());
+        assert_eq!(stage.scale, None);
+        let Some(Indicator::Check { stroke_width, .. }) = mark(&node, node.bounds, &stage) else {
+            panic!("a checked checkbox has a mark");
+        };
+        assert_eq!(stroke_width, 80.0 * MARK_STROKE);
+    }
+
+    #[test]
+    fn filters_apply_in_their_written_order() {
+        use crate::prelude::*;
+        let apply = |paint: &Paint, mut rgb: [f64; 3]| {
+            for step in resolve_filter(paint) {
+                let FilterStep::Color(rows) = step else {
+                    continue;
+                };
+                rgb = rows.map(|[r, g, b, offset]| {
+                    (r * rgb[0] + g * rgb[1] + b * rgb[2] + offset).clamp(0.0, 1.0)
+                });
+            }
+            rgb.map(|v| (v * 255.0).round())
+        };
+        let red = [1.0, 0.0, 0.0];
+        let gray_first = Paint::default().grayscale(1).sepia(1);
+        let sepia_first = Paint::default().sepia(1).grayscale(1);
+        assert_eq!(apply(&gray_first, red), [73.0, 65.0, 51.0]);
+        assert_eq!(apply(&sepia_first, red), [90.0, 90.0, 90.0]);
+        // Neutral functions are dropped, and a repeated one applies twice.
+        let twice = Paint::default().blur(0).brightness(0.5).brightness(0.5);
+        assert_eq!(resolve_filter(&twice).len(), 2);
+        assert_eq!(apply(&twice, red), [64.0, 0.0, 0.0]);
+        assert!(resolve_filter(&Paint::default().invert(1).filter_none()).is_empty());
     }
 }

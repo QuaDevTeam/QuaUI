@@ -10,7 +10,7 @@ import type {
   NativeUiSurfaceNodeProjection as Node,
   NativeUiSurfaceRect as Rect,
 } from '../model/surface.js'
-import { nativeQssContentBounds } from '../projection/layout.js'
+import { contentBox, contentSpace, descend, pointIn, turnedSpace, UPRIGHT } from './space.js'
 
 export type CanvasMatrix = readonly [number, number, number, number, number, number]
 
@@ -929,19 +929,6 @@ export function nativeUiSurfaceCanvasHitTest(
   const ancestors: Node[] = []
   const node = findWithAncestors(root, id, ancestors)
   if (!node || node.kind !== 'Canvas' || !node.canvas) return undefined
-  let dx = 0
-  let dy = 0
-  for (const ancestor of ancestors) {
-    if (ancestor.kind === 'Scroll') {
-      dx += ancestor.scrollOffsetX ?? 0
-      dy += ancestor.scrollOffsetY ?? 0
-    }
-  }
-  const content = nativeQssContentBounds(node.bounds, node.style)
-  return nativeUiCanvasHitTest(
-    node.canvas,
-    { x: content.x - dx, y: content.y - dy, width: content.width, height: content.height },
-    stageX,
-    stageY,
-  )
+  const [x, y] = pointIn(contentSpace(turnedSpace(ancestors.reduce(descend, UPRIGHT), node), node), stageX, stageY)
+  return nativeUiCanvasHitTest(node.canvas, contentBox(node.bounds, node.style), x, y)
 }

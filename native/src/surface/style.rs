@@ -1,9 +1,11 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::common::{FontFamilyProjection, FontWeightProjection};
-use crate::{default_one_f64, is_one_f64_ref, is_zero_f64};
+use crate::is_zero_f64;
 
-use super::UiSurfaceImageProjection;
+use super::{UiSurfaceImageProjection, UiSurfaceNodeRect};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -176,31 +178,79 @@ pub struct UiSurfaceBackdropFilterProjection {
     pub blur_radius: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UiSurfaceFilterProjection {
-    #[serde(default)]
-    pub brightness: f64,
-    #[serde(default)]
-    pub saturate: f64,
-    /// CSS `blur(Npx)` — Gaussian blur radius in logical pixels.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub blur: f64,
-    /// CSS `contrast(N)` — multiplicative contrast factor; 1.0 = unchanged.
-    #[serde(default = "default_one_f64", skip_serializing_if = "is_one_f64_ref")]
-    pub contrast: f64,
-    /// CSS `grayscale(N)` — 0.0 = full color, 1.0 = fully grayscale.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub grayscale: f64,
-    /// CSS `sepia(N)` — 0.0 = unchanged, 1.0 = fully sepia.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub sepia: f64,
-    /// CSS `hue-rotate(Ndeg)` — degrees to shift the hue wheel.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub hue_rotate: f64,
-    /// CSS `invert(N)` — 0.0 = unchanged, 1.0 = fully inverted.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub invert: f64,
+/// One function of a CSS `filter`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(tag = "name", content = "value", rename_all = "kebab-case")]
+pub enum UiSurfaceFilterFunction {
+    /// Gaussian standard deviation in logical pixels.
+    Blur(f64),
+    /// Multiplies each channel; 1.0 is unchanged.
+    Brightness(f64),
+    /// Distance from middle gray; 1.0 is unchanged.
+    Contrast(f64),
+    /// 0.0 is unchanged, 1.0 fully gray.
+    Grayscale(f64),
+    /// Degrees around the hue wheel.
+    HueRotate(f64),
+    /// 0.0 is unchanged, 1.0 fully inverted.
+    Invert(f64),
+    /// 1.0 is unchanged, 0.0 fully gray.
+    Saturate(f64),
+    /// 0.0 is unchanged, 1.0 fully sepia.
+    Sepia(f64),
+}
+
+/// The functions of a CSS `filter` in the order they apply. Empty is `none`.
+pub type UiSurfaceFilterProjection = Vec<UiSurfaceFilterFunction>;
+
+/// CSS `scale` on each axis. `bounds` is the box after scaling. The node's
+/// border, padding, radii, shadows, text and descendants are in unscaled units
+/// and are magnified about the box's top-left corner.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct UiSurfaceScaleProjection {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The smallest painted scale. It keeps the layout box recoverable from a node
+/// scaled to nothing.
+const MIN_SCALE: f64 = 1.0 / 1_048_576.0;
+
+impl Default for UiSurfaceScaleProjection {
+    fn default() -> Self {
+        Self { x: 1.0, y: 1.0 }
+    }
+}
+
+impl UiSurfaceScaleProjection {
+    pub fn new(x: f64, y: f64) -> Self {
+        let axis = |v: f64| if v.is_finite() { v.max(MIN_SCALE) } else { 1.0 };
+        Self {
+            x: axis(x),
+            y: axis(y),
+        }
+    }
+
+    pub fn is_identity(self) -> bool {
+        self.x == 1.0 && self.y == 1.0
+    }
+
+    /// This scale inside another one.
+    pub fn within(self, outer: Self) -> Self {
+        Self {
+            x: self.x * outer.x,
+            y: self.y * outer.y,
+        }
+    }
+
+    /// One factor for lengths without a direction, such as a corner radius.
+    pub fn mean(self) -> f64 {
+        if self.x == self.y {
+            self.x
+        } else {
+            (self.x * self.y).sqrt()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -316,11 +366,12 @@ pub struct UiSurfaceTransitionProjection {
 // Each paint property is optional on the wire. During Rust authoring the same
 // fields also describe a sparse pseudo-state override of the final base paint.
 macro_rules! paint_properties {
-    ($($field:ident: $ty:ty),+ $(,)?) => {
+    ($($(#[$doc:meta])* $field:ident: $ty:ty),+ $(,)?) => {
         #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
         #[serde(rename_all = "camelCase")]
         pub struct UiSurfaceResolvedStyle {
             $(
+                $(#[$doc])*
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 pub $field: Option<$ty>,
             )+
@@ -381,7 +432,124 @@ paint_properties! {
     opacity: f32,
     padding: UiSurfaceEdgeInsetsProjection,
     rotate_deg: f64,
+    scale: UiSurfaceScaleProjection,
+    /// The point `scale` and `rotate_deg` apply about, as fractions of the box,
+    /// when it is not the center. `bounds` already accounts for it, so a host
+    /// turns the painted box about its own center.
+    transform_origin: UiSurfaceBackgroundPositionProjection,
 }
+
+impl UiSurfaceResolvedStyle {
+    /// The scale to paint with, `1` on both axes when the node is not scaled.
+    pub fn painted_scale(&self) -> UiSurfaceScaleProjection {
+        self.scale
+            .map_or_else(Default::default, |s| UiSurfaceScaleProjection::new(s.x, s.y))
+    }
+
+    /// The padding edge inside a border box. For stage coordinates, pass
+    /// [`PaintNode::bounds`](crate::renderer::PaintNode::bounds) to the
+    /// [`magnified`](Self::magnified) paint.
+    pub fn padding_box(&self, border_box: UiSurfaceNodeRect) -> UiSurfaceNodeRect {
+        let edge = |side: Option<f64>| {
+            if self.border_style == Some(UiSurfaceBorderStyleProjection::None) {
+                0.0
+            } else {
+                side.or(self.border_width).unwrap_or(0.0)
+            }
+        };
+        border_box.inset(
+            edge(self.border_left_width),
+            edge(self.border_top_width),
+            edge(self.border_right_width),
+            edge(self.border_bottom_width),
+        )
+    }
+
+    /// Where text and media go inside a border box, like [`padding_box`](Self::padding_box).
+    pub fn content_box(&self, border_box: UiSurfaceNodeRect) -> UiSurfaceNodeRect {
+        let padding = self.padding.unwrap_or_default();
+        self.padding_box(border_box)
+            .inset(padding.left, padding.top, padding.right, padding.bottom)
+    }
+
+    /// This paint with every length multiplied by `scale`, for hosts that draw
+    /// scaled nodes at stage size rather than through a transform. Pair it with
+    /// a stage rectangle and
+    /// [`PaintNode::magnification`](crate::renderer::PaintNode::magnification).
+    /// With unequal axes, text takes the vertical scale; stretch its glyphs
+    /// horizontally by `scale.x / scale.y`.
+    pub fn magnified(&self, scale: UiSurfaceScaleProjection) -> Cow<'_, Self> {
+        if scale.is_identity() {
+            return Cow::Borrowed(self);
+        }
+        let mut style = self.clone();
+        style.scale = None;
+        let by = |value: &mut Option<f64>, factor: f64| {
+            if let Some(value) = value {
+                *value *= factor;
+            }
+        };
+        let (x, y, mean) = (scale.x, scale.y, scale.mean());
+        for radius in [
+            &mut style.border_radius,
+            &mut style.border_top_left_radius,
+            &mut style.border_top_right_radius,
+            &mut style.border_bottom_right_radius,
+            &mut style.border_bottom_left_radius,
+        ] {
+            by(radius, mean);
+        }
+        if x != y {
+            if let Some(width) = style.border_width {
+                style.border_top_width.get_or_insert(width);
+                style.border_right_width.get_or_insert(width);
+                style.border_bottom_width.get_or_insert(width);
+                style.border_left_width.get_or_insert(width);
+            }
+        }
+        by(&mut style.border_width, mean);
+        by(&mut style.border_top_width, y);
+        by(&mut style.border_right_width, x);
+        by(&mut style.border_bottom_width, y);
+        by(&mut style.border_left_width, x);
+        style.font_size = Some(style.font_size.unwrap_or(DEFAULT_FONT_SIZE) * y);
+        by(&mut style.line_height, y);
+        by(&mut style.letter_spacing, y);
+        for insets in [
+            style.padding.as_mut(),
+            style.border_image.as_mut().and_then(|i| i.width.as_mut()),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            insets.top *= y;
+            insets.right *= x;
+            insets.bottom *= y;
+            insets.left *= x;
+        }
+        for shadow in [&mut style.box_shadow, &mut style.text_shadow]
+            .into_iter()
+            .flatten()
+        {
+            shadow.offset_x *= x;
+            shadow.offset_y *= y;
+            shadow.blur_radius *= mean;
+            shadow.spread_radius *= mean;
+        }
+        for function in style.filter.iter_mut().flatten() {
+            if let UiSurfaceFilterFunction::Blur(radius) = function {
+                *radius *= mean;
+            }
+        }
+        if let Some(backdrop) = &mut style.backdrop_filter {
+            backdrop.blur_radius *= mean;
+        }
+        Cow::Owned(style)
+    }
+}
+
+/// CSS `font-size: medium`.
+const DEFAULT_FONT_SIZE: f64 = 16.0;
 
 #[cfg(test)]
 mod easing_tests {

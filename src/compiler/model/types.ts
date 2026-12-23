@@ -162,6 +162,7 @@ export type {
   NativeQssDisplayValue,
   NativeQssDocument,
   NativeQssEdgeInsetsValue,
+  NativeQssFilterFunction,
   NativeQssFilterValue,
   NativeQssFlexDirectionValue,
   NativeQssFlexWrapValue,

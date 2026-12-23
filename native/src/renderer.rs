@@ -1,25 +1,16 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
+use crate::paint::FilterStep;
+use crate::space::pivot;
 use crate::stacking::{PaintSpan, Preorder};
 use crate::{
     ImageLoading, LayerShader, PackageProvenance, Surface, UiSurfaceCanvasProjection,
     UiSurfaceImageProjection, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
-    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style, UiSurfaceWhiteSpaceProjection,
+    UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Style, UiSurfaceScaleProjection as Scale,
+    UiSurfaceWhiteSpaceProjection,
 };
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Offset {
-    pub x: f64,
-    pub y: f64,
-}
-
-impl Offset {
-    pub fn rect(self, mut rect: Rect) -> Rect {
-        rect.x += self.x;
-        rect.y += self.y;
-        rect
-    }
-}
+pub use crate::space::{Offset, PaintedBox};
 
 /// A node's position in the native paint stream. Use the span's rank for paint and hit testing.
 pub struct PaintNode<'a, C> {
@@ -27,13 +18,35 @@ pub struct PaintNode<'a, C> {
     /// Foreground asset eligible for resolution on this paint. Keep acquired
     /// textures in the host cache when a lazy image scrolls out of range.
     pub image: Option<&'a UiSurfaceImageProjection>,
+    /// Maps `node.bounds` and `painted.bounds` to the stage.
     pub offset: Offset,
+    /// What [`NativePaintHost::painted_box`] returned for this node.
+    pub painted: PaintedBox,
     pub span: PaintSpan,
     pub clips: &'a [C],
     pub provenance: &'a PackageProvenance,
 }
 
 impl<C> PaintNode<'_, C> {
+    /// The border box to paint, in stage coordinates.
+    pub fn bounds(&self) -> Rect {
+        self.offset.rect(self.painted.bounds)
+    }
+
+    /// How much this node's borders, radii, text and media are magnified on the
+    /// stage, by its own `scale` and those around it. Pass it to
+    /// [`UiSurfaceResolvedStyle::magnified`](crate::UiSurfaceResolvedStyle::magnified).
+    pub fn magnification(&self) -> Scale {
+        self.painted.scale.within(self.offset.scale)
+    }
+
+    /// Maps [`padding_box`](crate::UiSurfaceNodeProjection::padding_box),
+    /// `content_box` and the children's `bounds` to the stage, before this
+    /// node's own scrolling.
+    pub fn content_offset(&self) -> Offset {
+        self.offset.inside(self.node, self.painted)
+    }
+
     pub fn paints_box(&self) -> bool {
         match self.node.kind {
             Kind::Spacer => false,
@@ -63,6 +76,13 @@ pub trait NativePaintHost {
         true
     }
     fn clip(&self, bounds: Rect) -> Self::Clip;
+    /// The node's border box and scale as painted now, such as an interaction
+    /// state's or [`Frame::painted_box`](crate::motion::Frame::painted_box).
+    /// Descendants and the node's own clip follow its top-left corner and
+    /// scale, as they do in the DOM.
+    fn painted_box(&self, node: &Node) -> PaintedBox {
+        PaintedBox::of(node)
+    }
     /// Return a marker for compositing the subtree when it closes.
     fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) -> Self::Mark;
     fn finish(&mut self, _entry: &PaintNode<'_, Self::Clip>, _mark: Self::Mark) {}
@@ -77,8 +97,8 @@ pub fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut
     PaintPlan::new(root, None::<fn(&Node) -> Ink>).walk(root, offset, None, host);
 }
 
-/// The area a node or subtree may paint, in surface coordinates before any
-/// scroll offset. Infinite edges mean the extent is unknown on that side.
+/// The area a node or subtree may paint, in the coordinates of `node.bounds`
+/// before any scroll offset. Infinite edges mean the extent is unknown on that side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ink {
     pub left: f64,
@@ -143,8 +163,26 @@ impl Ink {
         }
     }
 
-    fn translate(self, offset: Offset) -> Ink {
-        self.outset(-offset.x, -offset.y, offset.x, offset.y)
+    fn on_stage(self, offset: Offset) -> Ink {
+        let Offset { x, y, scale } = offset;
+        Ink {
+            left: self.left * scale.x + x,
+            top: self.top * scale.y + y,
+            right: self.right * scale.x + x,
+            bottom: self.bottom * scale.y + y,
+        }
+    }
+
+    /// The inverse of [`on_stage`](Self::on_stage).
+    fn local(self, offset: Offset) -> Ink {
+        let (left, top) = offset.local(self.left, self.top);
+        let (right, bottom) = offset.local(self.right, self.bottom);
+        Ink {
+            left,
+            top,
+            right,
+            bottom,
+        }
     }
 }
 
@@ -171,10 +209,7 @@ fn image_request(node: &Node, offset: Offset, area: Ink) -> Option<&UiSurfaceIma
         .fold(Ink::rect(node.bounds), |bounds, state| {
             bounds.union(Ink::rect(state.bounds))
         });
-    let intersection = transformed(node, bounds)
-        .1
-        .translate(offset)
-        .intersect(area);
+    let intersection = filtered(node, bounds).1.on_stage(offset).intersect(area);
     (intersection.left <= intersection.right && intersection.top <= intersection.bottom)
         .then_some(image)
 }
@@ -213,11 +248,28 @@ fn own_ink(style: &Style, bounds: Rect) -> Ink {
     {
         if !shadow.inset {
             let reach = shadow.blur_radius.max(0.0) + shadow.spread_radius.max(0.0);
-            let shadow_ink = Ink::rect(bounds).translate(Offset {
-                x: shadow.offset_x,
-                y: shadow.offset_y,
-            });
-            ink = ink.union(shadow_ink.outset(reach, reach, reach, reach));
+            let scale = style.painted_scale();
+            let shadow_ink = Ink::rect(bounds)
+                .on_stage(Offset::new(shadow.offset_x * scale.x, shadow.offset_y * scale.y));
+            let (x, y) = (reach * scale.x, reach * scale.y);
+            ink = ink.union(shadow_ink.outset(x, y, x, y));
+        }
+    }
+    ink
+}
+
+/// What a node and its descendants may paint in any interaction state, from the
+/// node's `own` ink and the `content` ink in its children's coordinates.
+fn placed(node: &Node, own: Ink, content: Ink) -> Ink {
+    let at = |painted| Offset::default().inside(node, painted);
+    let base = at(PaintedBox::of(node));
+    let mut ink = own.union(content.on_stage(base));
+    // Descendants follow the box and scale of whichever state is painted.
+    for state in node.state_styles.values() {
+        let state = at(PaintedBox::new(state.bounds, &state.style));
+        if state != base {
+            let local = own.local(base).union(content);
+            ink = ink.union(local.on_stage(state));
         }
     }
     ink
@@ -225,37 +277,53 @@ fn own_ink(style: &Style, bounds: Rect) -> Ink {
 
 /// Filters and rotation apply to a node together with its descendants.
 /// Returns whether they move descendants, and the subtree's ink afterwards.
-fn transformed(node: &Node, mut ink: Ink) -> (bool, Ink) {
-    let styles = std::iter::once(&node.style).chain(node.state_styles.values().map(|s| &s.style));
+fn filtered(node: &Node, mut ink: Ink) -> (bool, Ink) {
+    let states = node.state_styles.values().map(|s| (&s.style, s.bounds));
+    let painted = std::iter::once((&node.style, node.bounds)).chain(states);
     let mut blur: f64 = 0.0;
-    let mut rotated = false;
-    for style in styles {
-        blur = blur.max(style.filter.map_or(0.0, |f| f.blur.max(0.0)));
-        rotated |= has_rotation(style);
+    for (style, _) in painted.clone() {
+        // Repeated blurs add their variances, which never exceeds this sum.
+        let radius: f64 = crate::paint::resolve_filter(style)
+            .iter()
+            .map(|step| match step {
+                FilterStep::Blur(radius) => *radius,
+                FilterStep::Color(_) => 0.0,
+            })
+            .sum();
+        let scale = style.painted_scale();
+        blur = blur.max(radius * scale.x.max(scale.y));
     }
     // A Gaussian blur's visible tail ends within three standard deviations.
     ink = ink.outset(3.0 * blur, 3.0 * blur, 3.0 * blur, 3.0 * blur);
-    if rotated && ink.left <= ink.right {
-        // Rotation about the border box center stays within the circle
-        // through the farthest corner of the unrotated ink.
-        let b = node.bounds;
-        let (cx, cy) = (b.x + b.width / 2.0, b.y + b.height / 2.0);
-        let r = (cx - ink.left)
-            .abs()
-            .max((ink.right - cx).abs())
-            .hypot((cy - ink.top).abs().max((ink.bottom - cy).abs()));
-        ink = Ink {
-            left: cx - r,
-            top: cy - r,
-            right: cx + r,
-            bottom: cy + r,
-        };
+    let unturned = ink;
+    let mut rotated = false;
+    for (style, b) in painted.filter(|(style, _)| has_rotation(style)) {
+        rotated = true;
+        if unturned.left <= unturned.right {
+            // The node turns about its origin, and in a transition passes every
+            // angle. It stays within the circle around the origin through the
+            // farthest corner of the unrotated ink.
+            let (cx, cy) = (b.x + b.width / 2.0, b.y + b.height / 2.0);
+            let (ox, oy) = pivot(b, style);
+            let reach = (cx - unturned.left)
+                .abs()
+                .max((unturned.right - cx).abs())
+                .hypot((cy - unturned.top).abs().max((unturned.bottom - cy).abs()));
+            let r = reach + (cx - ox).hypot(cy - oy);
+            ink = ink.union(Ink {
+                left: ox - r,
+                top: oy - r,
+                right: ox + r,
+                bottom: oy + r,
+            });
+        }
     }
     (blur > 0.0 || rotated, ink)
 }
 
+/// A full turn also counts, because a transition can pass through it.
 fn has_rotation(style: &Style) -> bool {
-    style.rotate_deg.is_some_and(|deg| deg % 360.0 != 0.0)
+    style.rotate_deg.is_some_and(|deg| deg != 0.0)
 }
 
 fn text_ink(node: &Node, text: &str) -> Ink {
@@ -276,6 +344,7 @@ fn text_ink(node: &Node, text: &str) -> Ink {
         right: f64::INFINITY,
         bottom: content.y + lines as f64 * line + font,
     }
+    .on_stage(Offset::default().inside(node, PaintedBox::of(node)))
 }
 
 /// Paint order, duplicate suppression and subtree ink for one surface tree,
@@ -328,20 +397,23 @@ impl PaintPlan {
                 return;
             }
             skip[index] = false;
-            let mut subtree = ink_of.as_mut().map(|own| own(node));
+            let own = ink_of.as_mut().map(|own| own(node));
+            let mut content = own.map(|_| Ink::EMPTY);
             if node.kind != Kind::Spacer {
                 for child in tree.children(index) {
                     mark(tree, child, seen, skip, ink, ink_of);
                     // Clipped descendants stay inside this box's own ink.
-                    if let Some(bounds) = &mut subtree {
+                    if let Some(bounds) = &mut content {
                         if !skip[child] && !clips_children(node) {
                             *bounds = bounds.union(ink[child]);
                         }
                     }
                 }
             }
-            let Some(subtree) = subtree else { return };
-            let (moved, subtree) = transformed(node, subtree);
+            let (Some(own), Some(content)) = (own, content) else {
+                return;
+            };
+            let (moved, subtree) = filtered(node, placed(node, own, content));
             ink[index] = subtree;
             if moved {
                 // Descendants no longer paint at their layout boxes. Their
@@ -432,7 +504,7 @@ impl PaintPlan {
             ) {
                 let plan = self.plan;
                 if plan.skip[index]
-                    || (self.cull && !plan.ink[index].translate(offset).overlaps(areas.paint))
+                    || (self.cull && !plan.ink[index].on_stage(offset).overlaps(areas.paint))
                     || !host.accepts(node, offset)
                 {
                     return;
@@ -444,15 +516,18 @@ impl PaintPlan {
                 };
                 let span = plan.spans[index];
                 let image = image_request(node, offset, areas.images);
+                let painted = host.painted_box(node);
                 let mark = host.paint(&PaintNode {
                     node,
                     image,
                     offset,
+                    painted,
                     span,
                     clips: &self.clips,
                     provenance,
                 });
                 let clipped = clips_children(node);
+                let inside = offset.inside(node, painted);
                 // A transformed ancestor can bring a descendant into view
                 // outside its layout coordinates. Keep its local clips.
                 if !node.children.is_empty()
@@ -465,7 +540,13 @@ impl PaintPlan {
                     areas.images = Ink::UNBOUNDED;
                 }
                 if clipped {
-                    let padding = offset.rect(node.padding_box());
+                    let (padding, layout) = (node.padding_box(), node.layout_box());
+                    let now = painted.bounds.unscaled(painted.scale);
+                    let padding = inside.rect(Rect {
+                        width: (padding.width + now.width - layout.width).max(0.0),
+                        height: (padding.height + now.height - layout.height).max(0.0),
+                        ..padding
+                    });
                     self.clips.push(host.clip(padding));
                     areas.paint = areas.paint.intersect(Ink::rect(padding));
                     let margin = if node.kind == Kind::Scroll {
@@ -475,14 +556,7 @@ impl PaintPlan {
                     };
                     areas.images = areas.images.intersect(image_area(padding, margin));
                 }
-                let child_offset = if node.kind == Kind::Scroll {
-                    Offset {
-                        x: offset.x - node.scroll_offset_x,
-                        y: offset.y - node.scroll_offset_y,
-                    }
-                } else {
-                    offset
-                };
+                let child_offset = inside.scrolled(node);
                 if node.kind != Kind::Spacer {
                     let groups = if self.cull && node.children.len() >= 2 * GROUP_SIZE {
                         plan.child_groups.get(&index)
@@ -497,7 +571,7 @@ impl PaintPlan {
                     };
                     if let Some(groups) = groups {
                         for (chunk, group) in node.children.chunks(GROUP_SIZE).zip(groups) {
-                            if group.ink.translate(child_offset).overlaps(areas.paint) {
+                            if group.ink.on_stage(child_offset).overlaps(areas.paint) {
                                 visit_children(chunk, group.first);
                             }
                         }
@@ -513,6 +587,7 @@ impl PaintPlan {
                         node,
                         image,
                         offset,
+                        painted,
                         span,
                         clips: &self.clips,
                         provenance,
@@ -822,7 +897,9 @@ impl PreparedSurface {
     /// coordinates) and their clipping ancestors. Ranks are the same as in a
     /// full paint. Nodes scrolled or clipped out of view are not reported, so
     /// a host that collects focus order or accessibility nodes during paint
-    /// should use [`paint`](Self::paint) for that.
+    /// should use [`paint`](Self::paint) for that. Do the same while
+    /// [`Motion::is_active`](crate::motion::Motion::is_active): a box can still
+    /// be on its way out of a place this surface no longer gives it.
     pub fn paint_visible(&self, viewport: Rect, host: &mut impl NativePaintHost) {
         if let (Some(root), Some(plan)) = (&self.surface.root, &self.plan) {
             plan.walk(root, Offset::default(), Some(Ink::rect(viewport)), host);

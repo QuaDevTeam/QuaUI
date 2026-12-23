@@ -29,7 +29,7 @@ pub use kinds::{
 };
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;
-pub use transform::{StateStyle, Transform, Transformable, Translate};
+pub use transform::{StateStyle, Transform, TransformList, Transformable, Translate};
 pub use unit::{
     auto, black, fr, max_content, min_content, minmax, px, relative, rgb, rgba, transparent,
     white, Auto, Color, DefiniteLength, GridTrack, Length, Margin, MaxContent, MinContent,
@@ -569,7 +569,6 @@ fn resolve(
         height: layout.size.height.into(),
     };
     let base = placement.map(|p| p.transform).unwrap_or_default();
-    let bounds = base.apply(layout_box);
     let p = layout.padding;
     if p.left != 0.0 || p.right != 0.0 || p.top != 0.0 || p.bottom != 0.0 {
         node.style.padding = Some(Insets {
@@ -591,18 +590,52 @@ fn resolve(
         node.style.border_bottom_width = Some(b.bottom.into());
     }
     fit_gradient(&mut node.style, layout_box);
+    use crate::UiSurfacePseudoStateProjection as State;
+    let authored = |state: &State| {
+        placement
+            .and_then(|p| p.states.get(state))
+            .copied()
+            .unwrap_or_default()
+    };
+    // A pressed node is also hovered, and visible focus is focus.
+    for (state, implied) in [
+        (State::Active, State::Hover),
+        (State::FocusVisible, State::Focus),
+    ] {
+        if let Some(implied) = node.state_styles.get(&implied).map(|s| s.style.clone()) {
+            if let Some(variant) = node.state_styles.get_mut(&state) {
+                variant.style.inherit_missing(&implied);
+            }
+        }
+    }
     for (name, state) in node.state_styles.iter_mut() {
         state.style.inherit_missing(&node.style);
         // A state keeps the transform parts it does not set itself.
-        let transform = placement
-            .and_then(|p| p.states.get(name))
-            .copied()
-            .unwrap_or_default()
-            .over(base);
-        state.bounds = transform.apply(layout_box);
-        fit_gradient(&mut state.style, state.bounds);
+        let transform = authored(name);
+        let transform = match name {
+            State::Active => transform.over(authored(&State::Hover)),
+            State::FocusVisible => transform.over(authored(&State::Focus)),
+            _ => transform,
+        }
+        .over(base);
+        state.bounds = transform.resolve(layout_box, &mut state.style);
+        fit_gradient(&mut state.style, layout_box);
     }
+    let bounds = base.resolve(layout_box, &mut node.style);
     node.bounds = bounds;
+    // A state's paint is laid over the base, so undo a transform it does not have.
+    for state in node.state_styles.values_mut() {
+        if node.style.scale.is_some() {
+            state.style.scale.get_or_insert_with(Default::default);
+        }
+        if node.style.transform_origin.is_some() {
+            let center = crate::UiSurfaceBackgroundPositionProjection { x: 0.5, y: 0.5 };
+            state.style.transform_origin.get_or_insert(center);
+        }
+        if node.style.rotate_deg.is_some_and(|degrees| degrees != 0.0) {
+            state.style.rotate_deg.get_or_insert(0.0);
+        }
+    }
     // Children follow the painted box's position, as in TSX.
     node.children.reserve_exact(inserted.children.len());
     for child in &inserted.children {

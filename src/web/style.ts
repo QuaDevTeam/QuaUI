@@ -1,4 +1,23 @@
-import type { NativeQssResolvedStyle as Style } from '../compiler/model/types.js'
+import type { NativeQssBorderImageValue, NativeQssResolvedStyle as Style, NativeQssTransitionValue } from '../compiler/model/types.js'
+import { cssTransformOrigin } from '../compiler/shared/space.js'
+
+// Translation is resolved into the box, so it moves its CSS geometry.
+const MOVED = { translate: ['left', 'top'], rotate: ['rotate'], transform: ['left', 'top', 'scale', 'rotate'] } as const
+
+/** The CSS `transition` for a node, limited to the properties its author named. */
+export function transitionList(transitions: readonly NativeQssTransitionValue[] | undefined): string {
+  return transitions?.flatMap(({ property, durationMs, easing, delayMs = 0 }) =>
+    (property in MOVED ? MOVED[property as keyof typeof MOVED] : [property])
+      .map(name => `${name} ${durationMs}ms ${easing} ${delayMs}ms`)).join(',') || 'none'
+}
+
+/** Slices are source pixels. Without a width, each edge is drawn at its slice size. */
+export function borderImageCss({ slice, width = slice, repeat = 'stretch', fill }: NativeQssBorderImageValue, url: string): string {
+  const edges = (unit: string, e: typeof slice) => [e.top, e.right, e.bottom, e.left].map(v => `${v}${unit}`).join(' ')
+  return `url(${JSON.stringify(url)}) ${edges('', slice)}${fill ? ' fill' : ''} / ${edges('px', width)} ${repeat}`
+}
+
+const FILTER_UNITS: Partial<Record<string, string>> = { 'blur': 'px', 'hue-rotate': 'deg' }
 
 /** Only resolved paint is translated here. Layout was already resolved in logical units. */
 export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
@@ -10,6 +29,8 @@ export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
     if (style[key] !== undefined)
       css[key] = `${style[key]}px`
   }
+  if (style.borderStyle && style.borderStyle !== 'none')
+    css.borderColor = style.borderColor ?? 'currentcolor'
   for (const key of ['borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor'] as const) {
     if (style[key] !== undefined)
       css[key] = style[key]!
@@ -21,7 +42,12 @@ export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
   if (style.opacity !== undefined)
     css.opacity = String(style.opacity)
   if (style.rotateDeg)
-    css.transform = `rotate(${style.rotateDeg}deg)`
+    css.rotate = `${style.rotateDeg}deg`
+  if (style.scale)
+    css.scale = `${style.scale.x} ${style.scale.y}`
+  const origin = cssTransformOrigin(style)
+  if (origin)
+    css.transformOrigin = origin
   if (style.padding)
     css.padding = `${style.padding.top}px ${style.padding.right}px ${style.padding.bottom}px ${style.padding.left}px`
   if (style.boxShadow) {
@@ -34,10 +60,8 @@ export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
   }
   if (style.backdropFilter)
     css.backdropFilter = `blur(${style.backdropFilter.blurRadius}px)`
-  if (style.filter) {
-    const f = style.filter
-    css.filter = `brightness(${f.brightness}) saturate(${f.saturate}) blur(${f.blur || 0}px) contrast(${f.contrast ?? 1}) grayscale(${f.grayscale || 0}) sepia(${f.sepia || 0}) hue-rotate(${f.hueRotate || 0}deg) invert(${f.invert || 0})`
-  }
+  if (style.filter)
+    css.filter = style.filter.map(({ name, value }) => `${name}(${value}${FILTER_UNITS[name] ?? ''})`).join(' ') || 'none'
   if (style.backgroundGradient) {
     const g = style.backgroundGradient
     const stops = g.stops.map(stop => `${stop.color} ${stop.position * 100}%`).join(',')
@@ -49,7 +73,8 @@ export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
     css.backgroundPosition = `${style.backgroundPosition.x * 100}% ${style.backgroundPosition.y * 100}%`
   if (style.backgroundSize)
     css.backgroundSize = style.backgroundSize === 'fill' ? '100% 100%' : style.backgroundSize === 'none' ? 'auto' : style.backgroundSize
-  css.backgroundRepeat = style.backgroundRepeat || 'no-repeat'
+  if (style.backgroundRepeat)
+    css.backgroundRepeat = style.backgroundRepeat
   css.objectFit = style.objectFit || 'fill'
   if (style.objectPosition)
     css.objectPosition = `${style.objectPosition.x * 100}% ${style.objectPosition.y * 100}%`

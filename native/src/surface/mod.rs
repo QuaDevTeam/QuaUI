@@ -23,10 +23,11 @@ pub use node::{
 pub use style::{
     UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection,
     UiSurfaceBackgroundRepeatProjection, UiSurfaceBorderImageProjection,
-    UiSurfaceBorderStyleProjection, UiSurfaceEdgeInsetsProjection, UiSurfaceFilterProjection,
+    UiSurfaceBorderStyleProjection, UiSurfaceEdgeInsetsProjection, UiSurfaceFilterFunction, UiSurfaceFilterProjection,
     UiSurfaceFontStyleProjection, UiSurfaceGradientKindProjection, UiSurfaceGradientProjection,
     UiSurfaceGradientStopProjection, UiSurfaceObjectFitProjection,
-    UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceShadowProjection,
+    UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceScaleProjection,
+    UiSurfaceShadowProjection,
     UiSurfaceTextAlignProjection, UiSurfaceTextDecorationProjection,
     UiSurfaceTextOverflowProjection, UiSurfaceTextTransformProjection,
     UiSurfaceTransitionEasingProjection, UiSurfaceTransitionProjection,

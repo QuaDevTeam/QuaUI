@@ -51,25 +51,25 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   'border-top': {
     validDeclarations: ['border-top: 1px solid #5ac8fa'],
     invalidDeclaration: 'border-top: 1px groove #5ac8fa',
-    expected: { style: { borderStyle: 'solid', borderTopColor: '#5ac8fa', borderTopWidth: 1, borderWidth: 3 } },
+    expected: { style: { borderStyle: 'solid', borderTopColor: '#5ac8fa', borderTopWidth: 1, borderWidth: 0 } },
   },
   'border-right': {
     validDeclarations: ['border-right: 1px solid #5ac8fa'],
     invalidDeclaration: 'border-right: 1px groove #5ac8fa',
-    expected: { style: { borderRightColor: '#5ac8fa', borderRightWidth: 1, borderStyle: 'solid', borderWidth: 3 } },
+    expected: { style: { borderRightColor: '#5ac8fa', borderRightWidth: 1, borderStyle: 'solid', borderWidth: 0 } },
   },
   'border-bottom': {
     validDeclarations: ['border-bottom: 2px dashed #5ac8fa'],
     invalidDeclaration: 'border-bottom: 2px ridge #5ac8fa',
-    expected: { style: { borderBottomColor: '#5ac8fa', borderBottomWidth: 2, borderStyle: 'dashed', borderWidth: 3 } },
+    expected: { style: { borderBottomColor: '#5ac8fa', borderBottomWidth: 2, borderStyle: 'dashed', borderWidth: 0 } },
   },
   'border-left': {
     validDeclarations: ['border-left: 1px solid #5ac8fa'],
     invalidDeclaration: 'border-left: 1px groove #5ac8fa',
-    expected: { style: { borderLeftColor: '#5ac8fa', borderLeftWidth: 1, borderStyle: 'solid', borderWidth: 3 } },
+    expected: { style: { borderLeftColor: '#5ac8fa', borderLeftWidth: 1, borderStyle: 'solid', borderWidth: 0 } },
   },
   'border-image': {
-    validDeclarations: ['border-image: asset("ui/panel.png") 8 fill / 12px repeat'],
+    validDeclarations: ['border-image: none', 'border-image: asset("ui/panel.png") 8 fill / 12px repeat'],
     invalidDeclaration: 'border-image: panel.png 8',
     expected: {
       style: {
@@ -317,7 +317,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     expected: { style: { backdropFilter: { blurRadius: 32 } } },
   },
   'border-image-source': {
-    validDeclarations: ['border-image-source: asset("ui/panel.png")'],
+    validDeclarations: ['border-image-source: asset("ui/panel.png")', 'border-image-source: none'],
     invalidDeclaration: 'border-image-source: panel.png', // missing asset() wrapper
     expected: { style: {} }, // source alone doesn't populate borderImage (slice required)
   },
@@ -460,7 +460,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
       'filter: brightness(46%) saturate(0.88)',
     ],
     invalidDeclaration: 'filter: drop-shadow(2px 2px 4px black)',
-    expected: { style: { filter: { brightness: 0.46, saturate: 0.88 } } },
+    expected: { style: { filter: [{ name: 'brightness', value: 0.46 }, { name: 'saturate', value: 0.88 }] } },
   },
   'font-family': {
     validDeclarations: ['font-family: "Inter", system-ui'],
@@ -700,10 +700,8 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'transform': {
     validDeclarations: [
-      // Single declaration with rotate + translate + scale so the resolver
-      // produces a single combined output (rotate goes to both style.rotateDeg
-      // and layout.transform.rotateDeg per the resolver contract).
-      'transform: rotate(30deg) translate(12px, -4px) scale(1.5, 0.5)',
+      // The turned translation moves the box along its own axes.
+      'transform: rotate(90deg) translate(12px, -4px) scale(1.5, 0.5)',
     ],
     invalidDeclaration: 'transform: skew(10deg)',
     expected: {
@@ -711,14 +709,14 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
         transform: {
           originX: 0.5,
           originY: 0.5,
-          rotateDeg: 30,
+          rotateDeg: 90,
           scaleX: 1.5,
           scaleY: 0.5,
-          translateX: 12,
-          translateY: -4,
+          translateX: 4,
+          translateY: 12,
         },
       },
-      style: { rotateDeg: 30 },
+      style: { rotateDeg: 90, scale: { x: 1.5, y: 0.5 } },
     },
   },
   'transform-origin': {
@@ -735,7 +733,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
           translateY: 0,
         },
       },
-      style: {},
+      style: { transformOrigin: { x: 1, y: 1 } },
     },
   },
   'transition': {
@@ -785,7 +783,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
           translateY: 0,
         },
       },
-      style: {},
+      style: { scale: { x: 1.25, y: 0.75 } },
     },
   },
   'top': {
@@ -816,6 +814,16 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
 }
 
 describe('@quajs/quaui/compiler QSS acceptance matrix', () => {
+  it('warns about a transform that would skew the box, and paints it without the skew', () => {
+    const { diagnostics, rules } = analyzeQssSource('#a { transform: scale(2, 1) rotate(45deg); } #b { transform: scale(2, 1) rotate(90deg) scale(3) rotate(45deg) } #c { transform: rotate(45deg) scale(2, 1) }')
+    expect(diagnostics).toMatchObject([{ code: 'QSS_APPROXIMATE_VALUE', severity: 'warning' }, { code: 'QSS_APPROXIMATE_VALUE', severity: 'warning' }])
+    expect(rules.map(rule => resolveNativeQssDeclarations(rule.declarations).style)).toEqual([
+      { rotateDeg: 45, scale: { x: 1.5, y: 1.5 } },
+      { rotateDeg: 135, scale: { x: 4.5, y: 4.5 } },
+      { rotateDeg: 45, scale: { x: 2, y: 1 } },
+    ])
+  })
+
   it('keeps native-wgpu registry features covered by acceptance fixtures', () => {
     const nativeWgpuProperties = nativeQssProperties
       .filter(property => property.nativeWgpu)

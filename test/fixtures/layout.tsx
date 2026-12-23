@@ -77,7 +77,25 @@ export const trees = {
   transforms: (
     <Row style={{ width: 100, height: 20 }}>
       {b({ width: 10, height: 10, transform: 'scale(2)', transformOrigin: 'left top', ':hover': { translate: '3px 4px' } } as never)}
+      <Box style={{ width: 40, height: 20, padding: 4, scale: 0.5 }}>{b({ width: '50%', height: 6 })}</Box>
       {b({ width: 10, height: 10 })}
+    </Row>
+  ),
+  // `bounds` turns about its own center, wherever the origin puts that.
+  transformOrigins: (
+    <Row style={{ width: 200, height: 40 }}>
+      <Box style={{ 'width': 40, 'height': 20, 'rotate': '90deg', 'transformOrigin': 'left top', ':hover': { rotate: '180deg' }, ':active': { transformOrigin: 'center' } } as never}>{b({ width: 10, height: 6 })}</Box>
+      {b({ width: 40, height: 20, transform: 'translate(50%, 5px) scale(2, 0.5) rotate(-90deg)', transformOrigin: '100% 25%' } as never)}
+      {b({ width: 40, height: 20, rotate: '450deg', transform: 'scale(0.5)', transformOrigin: 'right' } as never)}
+    </Row>
+  ),
+  // CSS applies `translate`, `rotate` and `scale`, then each function of `transform` in turn.
+  transformOrder: (
+    <Row style={{ width: 200, height: 40 }}>
+      {b({ width: 40, height: 20, transform: 'rotate(90deg) translate(10px, 25%) translateX(-50%)' } as never)}
+      {b({ width: 40, height: 20, transform: 'scale(2, 0.5) translate(10px, 4px) rotate(90deg) scaleX(3) translateY(50%)', transformOrigin: 'left top' } as never)}
+      {b({ width: 40, height: 20, translate: '5px', rotate: '-90deg', scale: '2 3', transform: 'translate(4px, 1px) rotate(30deg) scale(0.5)' } as never)}
+      {b({ 'width': 40, 'height': 20, 'transform': 'rotate(30deg) translate(8px, 6px)', ':hover': { transform: 'none' }, ':active': { translate: '1px 2px' } } as never)}
     </Row>
   ),
   rotateKeepsStackingContext: b({ width: 10, height: 10, transform: 'rotate(45deg)', zIndex: 2 }),

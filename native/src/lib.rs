@@ -44,8 +44,10 @@ pub mod canvas;
 mod common;
 mod intent;
 pub mod lifecycle;
+pub mod motion;
 pub mod paint;
 pub mod renderer;
+mod space;
 #[cfg(feature = "wgpu")]
 pub mod shader_pipeline;
 pub mod window;
@@ -151,8 +153,4 @@ fn is_zero_f64(value: &f64) -> bool {
 
 fn default_one_f64() -> f64 {
     1.0
-}
-
-fn is_one_f64_ref(value: &f64) -> bool {
-    *value == 1.0
 }

@@ -1,9 +1,10 @@
 import type { NativeQssResolvedStyle } from '../model/qss.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../model/surface.js'
-import { nativeQssContentBounds } from '../projection/layout.js'
+import { contentBox } from './space.js'
 
 /**
- * The mark a base control paints over its box, in stage coordinates. Every
+ * The mark a base control paints over its box, in the coordinates of its
+ * children's `bounds`. Every
  * backend draws the same geometry in the node's `color`, so a checkbox or
  * radio is styled like any other box: size, padding, border and radius come
  * from its style and padding sizes the mark.
@@ -25,7 +26,8 @@ export function nativeUiSurfaceIndicator(node: Node, bounds: Rect = node.bounds,
   const control = node.control
   if (control?.kind !== 'checkbox' && control?.kind !== 'radio' && control?.kind !== 'progress')
     return undefined
-  const content = nativeQssContentBounds(bounds, style)
+  // Marks are laid out before `scale`, so a scaled box gets a scaled mark.
+  const content = contentBox(bounds, style)
   const side = Math.min(content.width, content.height)
   const square = {
     x: content.x + (content.width - side) / 2,

@@ -1,19 +1,37 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
-import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
+import { applyColorMatrices, mergeColorMatrices, nativeUiFilterSteps, type NativeUiColorMatrix } from '../compiler/shared/filter.js'
 import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
 
+import type { NativeUiMotionFrame, SurfaceMotion } from '../compiler/shared/motion.js'
+import { contentBox, insideNode, layoutBox, onStage, paddingBox, paintedRotation, paintedScale, rotatePoint, scrolledBy, STAGE, type Space } from '../compiler/shared/space.js'
+
+export type { NativeUiColorMatrix } from '../compiler/shared/filter.js'
 export type { NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 
 type Point = Pick<Rect, 'x' | 'y'>
 type ImageSize = Partial<Pick<Rect, 'width' | 'height'>>
 export type ScenePaintState = 'hover' | 'active' | 'focus-visible'
 
-/** Drawing operations used by the scene backend. Coordinates are logical units. */
+/**
+ * Drawing operations used by the scene backend. Coordinates are logical units.
+ * Colors already include the CSS `filter` of the node and its ancestors.
+ */
 export interface ScenePaintHost<Handle> {
-  setNodeTransform: (handle: Handle, transform: Partial<Rect> & { zIndex?: number, opacity?: number, clip?: Rect }) => void
+  /**
+   * `x` and `y` place the node's top-left corner. `scaleX`, `scaleY` and the
+   * clockwise `rotation` in degrees then scale and turn it about that corner
+   * together with its contents and children, so `width`, `height`, `clip` and
+   * everything set on the node are before scaling. They are 1 and 0 for a node
+   * without a CSS transform.
+   *
+   * `blur` is the standard deviation, in the node's units, of a Gaussian blur of
+   * the node drawn together with its children. A host that cannot draw them
+   * into a texture first can ignore it.
+   */
+  setNodeTransform: (handle: Handle, transform: Partial<Rect> & { scaleX?: number, scaleY?: number, rotation?: number, zIndex?: number, opacity?: number, blur?: number, clip?: Rect }) => void
   setNodeBoxStyle?: (handle: Handle, style: Style & { shape?: 'chevron-down' }) => void
   setNodeColor?: (handle: Handle, color?: string) => void
   /**
@@ -40,7 +58,12 @@ export interface ScenePaintHost<Handle> {
 
 export interface SceneSurfaceHost<Handle, Image extends ImageSize> extends ScenePaintHost<Handle> {
   createNode: (kind: string, options: { parent: Handle, name?: string }) => Handle
-  setNodeSprite: (handle: Handle, image: Image, options: { mode: 'sprite' | 'tiled', filter?: { blur: number } }) => void
+  /**
+   * A tiled sprite repeats from the node's top-left corner at the size in
+   * `tile`. Apply the at most 8 matrices in `filter.color` in order to the
+   * image's straight-alpha sRGB colors.
+   */
+  setNodeSprite: (handle: Handle, image: Image, options: { mode: 'sprite' | 'tiled', tile?: { width: number, height: number }, filter?: { blur?: number, color?: readonly NativeUiColorMatrix[] } }) => void
 }
 
 function sceneVariant(node: Node, state?: ScenePaintState) {
@@ -48,17 +71,73 @@ function sceneVariant(node: Node, state?: ScenePaintState) {
   return state === 'focus-visible' ? variants?.['focus-visible'] || variants?.focus || variants?.hover : state ? variants?.[state] : undefined
 }
 
+const NO_FILTER: readonly NativeUiColorMatrix[] = []
+
+/**
+ * The color matrices to paint a node and its children with, in order: those of
+ * its own `filter`, then the `outer` ones of its parent. A color matrix gives
+ * the same result on each color as on the finished group, unless translucent
+ * layers overlap and one of them clips.
+ */
+export function sceneColorFilter(style: Style | undefined, outer: readonly NativeUiColorMatrix[] = NO_FILTER): readonly NativeUiColorMatrix[] {
+  const own = nativeUiFilterSteps(style).flatMap(step => step.kind === 'color' ? [step.matrix] : [])
+  return own.length ? mergeColorMatrices([...own, ...outer]) : outer
+}
+
+/** Everything in a style or a draw list that is a color. */
+function mapColors<T>(value: T, tint: (color: string) => string): T {
+  if (Array.isArray(value)) return value.map(item => mapColors(item, tint)) as T
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+    [key, typeof item === 'string' && /color$/i.test(key) ? tint(item) : mapColors(item, tint)])) as T
+}
+
+function authoredStyle(node: Node, state?: ScenePaintState, frame?: NativeUiMotionFrame): Style {
+  return frame?.style ?? { ...node.style, ...sceneVariant(node, state)?.style }
+}
+
+/**
+ * The placement `paintSceneNode` gives a node with this painted box: its corner
+ * relative to `origin`, then its scale and clockwise rotation about that corner.
+ */
+export function sceneNodePlacement(bounds: Rect, style: Style | undefined, origin: Point) {
+  const { width, height } = layoutBox(bounds, style)
+  const scale = paintedScale(style)
+  // Turning about the center moves the corner that hosts turn about.
+  const radians = paintedRotation(style)
+  let { x, y } = bounds
+  if (radians) {
+    const [cornerX, cornerY] = rotatePoint(-bounds.width / 2, -bounds.height / 2, radians)
+    x += bounds.width / 2 + cornerX
+    y += bounds.height / 2 + cornerY
+  }
+  return { x: x - origin.x, y: y - origin.y, width, height, scaleX: scale.x, scaleY: scale.y, rotation: radians && style!.rotateDeg! % 360 }
+}
+
+const spriteFilter = (color: readonly NativeUiColorMatrix[]) => color.length ? { filter: { color } } : {}
+
+/** Paint one node. Returns the style it was painted with, whose colors include the filters. */
 export function paintSceneNode<Handle>(
   nodes: ScenePaintHost<Handle>, node: Node, handle: Handle, origin: Point, state?: ScenePaintState, paintZ = node.zIndex ?? 0,
+  /** From `SurfaceMotion.frame`, in place of the resting state. */
+  frame?: NativeUiMotionFrame,
+  /** The {@link sceneColorFilter} of the parent. */
+  outerFilter: readonly NativeUiColorMatrix[] = NO_FILTER,
 ): Style {
   const variant = sceneVariant(node, state)
-  const style = { ...node.style, ...variant?.style }
+  const { filter, ...authored } = authoredStyle(node, state, frame)
   if (state === 'focus-visible' && !variant) {
-    style.borderColor = style.color || '#ffffff'
-    style.borderWidth = Math.max(2, style.borderWidth || 0)
+    authored.borderColor = authored.color || '#ffffff'
+    authored.borderWidth = Math.max(2, authored.borderWidth || 0)
   }
-  const bounds = variant?.bounds || node.bounds
-  nodes.setNodeTransform(handle, { x: bounds.x - origin.x, y: bounds.y - origin.y, width: bounds.width, height: bounds.height, zIndex: paintZ, opacity: (node.opacity ?? 1) * (style.opacity ?? 1) })
+  const color = sceneColorFilter({ filter }, outerFilter)
+  const tint = (value: string) => applyColorMatrices(value, color)
+  const style: Style = color.length ? mapColors(authored, tint) : authored
+  // Consecutive blurs add their variances.
+  const blur = filter?.length ? Math.hypot(...nativeUiFilterSteps({ filter }).map(step => step.kind === 'blur' ? step.radius : 0)) : 0
+  const bounds = frame?.bounds ?? variant?.bounds ?? node.bounds
+  const placement = sceneNodePlacement(bounds, style, origin)
+  nodes.setNodeTransform(handle, { ...placement, zIndex: paintZ, opacity: frame?.opacity ?? (node.opacity ?? 1) * (style.opacity ?? 1), blur })
   if (nodes.setNodeBoxStyle)
     nodes.setNodeBoxStyle(handle, { ...style, ...(node.role === 'ui-select-chevron-down' ? { shape: 'chevron-down' as const } : {}) })
   else
@@ -70,13 +149,13 @@ export function paintSceneNode<Handle>(
     nodes.setNodeText(handle, text, {
       fontSize: style.fontSize ?? 24,
       fontFamily: style.fontFamily?.join(',') ?? 'Noto Sans',
-      color: style.color ?? '#ffffff',
+      color: style.color ?? tint('#ffffff'),
       lineHeight: style.lineHeight ?? (style.fontSize ?? 24) * 1.2,
       align: style.textAlign ?? 'left',
       letterSpacing: style.letterSpacing,
       fontWeight: style.fontWeight,
       padding: style.padding,
-      verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (bounds.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
+      verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (placement.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
       ...(field && !field.value ? { placeholder: true } : {}),
     })
   }
@@ -85,11 +164,11 @@ export function paintSceneNode<Handle>(
     const local = (rect: Rect) => ({ ...rect, x: rect.x - bounds.x, y: rect.y - bounds.y })
     nodes.setNodeIndicator(handle, mark && (mark.kind === 'check'
       ? { ...mark, points: mark.points.map(([x, y]) => [x - bounds.x, y - bounds.y] as [number, number]) }
-      : { ...mark, rect: local(mark.rect) }), style.color ?? '#ffffff')
+      : { ...mark, rect: local(mark.rect) }), style.color ?? tint('#ffffff'))
   }
   if (nodes.setNodeCanvas && node.kind === 'Canvas') {
-    const content = nativeQssContentBounds(bounds, style)
-    nodes.setNodeCanvas(handle, node.canvas, { ...content, x: content.x - bounds.x, y: content.y - bounds.y })
+    const content = contentBox(bounds, style)
+    nodes.setNodeCanvas(handle, color.length ? mapColors(node.canvas, tint) : node.canvas, { ...content, x: content.x - bounds.x, y: content.y - bounds.y })
   }
   return style
 }
@@ -101,15 +180,21 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
    * and move handles without another traversal can omit this for eager loading. */
   viewport?: Rect
   resolveImage?: (image: NonNullable<Node['image']>, node: Node, provenance: Node['provenance']) => Promise<Image | undefined>
-  /** Bind the host's player to this node. The host reconciles playback by stable node ID. */
-  presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
+  /** Bind the host's player to this node. The host reconciles playback by stable node ID and applies `filter` to its frames. */
+  presentMedia?: (kind: 'audio' | 'video', media: NonNullable<Node['audio']>, node: Node, handle: Handle, provenance: Node['provenance'], filter: readonly NativeUiColorMatrix[]) => void | Promise<void>
   /** Mount or update an embedded presenter or external visual target inside `<Embed />`. */
   presentEmbed?: (embed: NonNullable<Node['embed']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
   /** Persistent per target. Commit an empty tree on removal, dispose on host teardown. */
   lifecycle?: import('../compiler/shared/lifecycle.js').SurfaceLifecycle
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
-  onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style, placement: { z: number, lifted: boolean, logicalOrigin: Point }) => void
+  /** Paint running transitions at `now`, on the clock passed to `motion.update`. */
+  motion?: SurfaceMotion
+  now?: number
+  /** `placement.filter` is what the node's contents were painted with, see {@link sceneColorFilter}. */
+  onNode?: (node: Node, handle: Handle, parent: Handle, origin: Point, style: Style, placement: { z: number, lifted: boolean, logicalOrigin: Point, filter: readonly NativeUiColorMatrix[] }) => void
+  /** An image drawn for a node. Call `repaint` when its {@link sceneColorFilter} changes between surfaces. */
+  onSprite?: (node: Node, handle: Handle, repaint: (filter: readonly NativeUiColorMatrix[]) => void) => void
   scrollOffset?: (node: Node, extent: Point) => Point
 }
 
@@ -119,16 +204,16 @@ function createsContext(node: Node) {
 
 type ImageArea = { left: number, top: number, right: number, bottom: number }
 
-function clipImageArea(rect: Rect, dx: number, dy: number, margin: number, parent?: ImageArea): ImageArea {
+function clipImageArea(rect: Rect, margin: number, parent?: ImageArea): ImageArea {
   return {
-    left: Math.max(parent?.left ?? -Infinity, rect.x + dx - margin),
-    top: Math.max(parent?.top ?? -Infinity, rect.y + dy - margin),
-    right: Math.min(parent?.right ?? Infinity, rect.x + dx + rect.width + margin),
-    bottom: Math.min(parent?.bottom ?? Infinity, rect.y + dy + rect.height + margin),
+    left: Math.max(parent?.left ?? -Infinity, rect.x - margin),
+    top: Math.max(parent?.top ?? -Infinity, rect.y - margin),
+    right: Math.min(parent?.right ?? Infinity, rect.x + rect.width + margin),
+    bottom: Math.min(parent?.bottom ?? Infinity, rect.y + rect.height + margin),
   }
 }
 
-function imageInRange(bounds: Rect, scroll: Point, region: ImageArea, rotateDeg = 0) {
+function imageInRange(bounds: Rect, region: ImageArea, rotateDeg = 0) {
   if (rotateDeg % 360 !== 0) {
     const radians = rotateDeg * Math.PI / 180
     const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians))
@@ -136,25 +221,54 @@ function imageInRange(bounds: Rect, scroll: Point, region: ImageArea, rotateDeg 
     const height = bounds.width * sin + bounds.height * cos
     bounds = { x: bounds.x + (bounds.width - width) / 2, y: bounds.y + (bounds.height - height) / 2, width, height }
   }
-  const area = clipImageArea(bounds, -scroll.x, -scroll.y, 0, region)
+  const area = clipImageArea(bounds, 0, region)
   return area.left <= area.right && area.top <= area.bottom
 }
 
+/**
+ * Where an image goes inside `node`, in its unscaled border-box coordinates,
+ * matching CSS `object-fit` / `background-size` and `object-position` /
+ * `background-position`. Foreground media fills its box by default. A
+ * background keeps its natural size at the top left and repeats, as in CSS.
+ *
+ * `rect` is the image, or the tile the others are placed from. `repeatX` and
+ * `repeatY` are set when more tiles beside it are needed to cover `clip`.
+ */
 export function sceneMediaBox(node: Node, resource: ImageSize, background = false) {
   const style = node.style
-  const bounds = background ? nativeQssPaddingBounds(node.bounds, style) : nativeQssContentBounds(node.bounds, style)
+  const bounds = background ? paddingBox(node.bounds, style) : contentBox(node.bounds, style)
   const clip = { ...bounds, x: bounds.x - node.bounds.x, y: bounds.y - node.bounds.y }
-  const fit = background ? style?.backgroundSize ?? 'fill' : style?.objectFit ?? node.video?.objectFit ?? 'fill'
-  const position = (background ? style?.backgroundPosition : style?.objectPosition) ?? { x: 0.5, y: 0.5 }
-  const tiled = background && (style?.backgroundRepeat ? style.backgroundRepeat !== 'no-repeat' : fit === 'none')
+  const fit = background ? style?.backgroundSize ?? 'none' : style?.objectFit ?? node.video?.objectFit ?? 'fill'
   const width = resource.width ?? 0, height = resource.height ?? 0
-  if (fit === 'fill' || tiled || width <= 0 || height <= 0) return { clip, rect: clip, tiled }
+  if (fit === 'fill' || !(width > 0) || !(height > 0)) return { clip, rect: clip, repeatX: false, repeatY: false }
+  const position = background ? style?.backgroundPosition ?? { x: 0, y: 0 } : style?.objectPosition ?? { x: 0.5, y: 0.5 }
   const contain = Math.min(clip.width / width, clip.height / height)
   const scale = fit === 'cover' ? Math.max(clip.width / width, clip.height / height)
     : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, contain) : contain
   const rect = { x: clip.x + (clip.width - width * scale) * position.x, y: clip.y + (clip.height - height * scale) * position.y,
     width: width * scale, height: height * scale }
-  return { clip, rect, tiled }
+  const repeat = style?.backgroundRepeat ?? 'repeat'
+  // Rounding in `cover` and `contain` must not add a hairline tile.
+  const uncovered = (start: number, size: number, edge: number, extent: number) =>
+    background && size > 0 && (start > edge + 1e-6 || start + size < edge + extent - 1e-6)
+  return {
+    clip,
+    rect,
+    repeatX: (repeat === 'repeat' || repeat === 'repeat-x') && uncovered(rect.x, rect.width, clip.x, clip.width),
+    repeatY: (repeat === 'repeat' || repeat === 'repeat-y') && uncovered(rect.y, rect.height, clip.y, clip.height),
+  }
+}
+
+/** The whole tiles that cover the clip of a {@link sceneMediaBox}, starting at a tile's corner. */
+export function sceneTiledRect({ clip, rect, repeatX, repeatY }: ReturnType<typeof sceneMediaBox>): Rect {
+  const axis = (repeats: boolean, start: number, size: number, edge: number, extent: number) => {
+    if (!repeats) return [start, size]
+    const first = start - Math.ceil((start - edge) / size) * size
+    return [first, Math.ceil((edge + extent - first) / size) * size]
+  }
+  const [x, width] = axis(repeatX, rect.x, rect.width, clip.x, clip.width)
+  const [y, height] = axis(repeatY, rect.y, rect.height, clip.y, clip.height)
+  return { x, y, width, height }
 }
 
 /** Draw one resolved tree into a host-owned parent. The host owns the created handles and leases. */
@@ -167,7 +281,10 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
   type Level = { handle: Handle, screen: Point, rank: number, imageArea?: ImageArea }
   // A neutral ancestor cannot trap an explicitly stacked descendant. Move its
   // paint handle to the owning context and carry over ancestor overflow clips.
-  async function visit(node: Node, parent: Level, context: Level, scroll: Point, clips: Rect[], inherited?: Node['provenance']) {
+  // Handles, screens, scroll and clips are in the coordinates of the parent's
+  // children. A scaled node owns its context, so they never cross a scale.
+  // `space` maps them to the root for `imageArea`.
+  async function visit(node: Node, parent: Level, context: Level, space: Space, scroll: Point, clips: Rect[], outerFilter: readonly NativeUiColorMatrix[], inherited?: Node['provenance']) {
     if (!node.visible)
       return
     const provenance = node.provenance ?? inherited
@@ -190,48 +307,61 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     const handle = nodes.createNode(node.kind, { parent: physicalParent, name: node.id })
     const z = rank - parentRank
     const state = options.stateFor?.(node)
-    const style = paintSceneNode(nodes, node, handle, origin, state, z)
-    const bounds = sceneVariant(node, state)?.bounds ?? node.bounds
-    options.onNode?.(node, handle, parent.handle, origin, style, { z, lifted, logicalOrigin: { x: parent.screen.x + scroll.x, y: parent.screen.y + scroll.y } })
+    const frame = options.motion?.frame(node, options.now ?? 0)
+    const style = paintSceneNode(nodes, node, handle, origin, state, z, frame, outerFilter)
+    const bounds = frame?.bounds ?? sceneVariant(node, state)?.bounds ?? node.bounds
+    const filter = sceneColorFilter(authoredStyle(node, state, frame), outerFilter)
+    const box = layoutBox(bounds, style)
+    options.onNode?.(node, handle, parent.handle, origin, style, { z, lifted, logicalOrigin: { x: parent.screen.x + scroll.x, y: parent.screen.y + scroll.y }, filter })
 
+    const drawSprite = (draw: (filter: readonly NativeUiColorMatrix[]) => void) => {
+      draw(filter)
+      options.onSprite?.(node, handle, draw)
+    }
     if (node.style?.backdropFilter?.blurRadius && options.captureBackdrop) {
-      nodes.setNodeBoxStyle?.(handle, { ...node.style, backgroundColor: 'transparent' })
+      nodes.setNodeBoxStyle?.(handle, { ...style, backgroundColor: 'transparent' })
       const backdrop = await options.captureBackdrop()
       const image = nodes.createNode('backdrop-image', { parent: handle })
-      nodes.setNodeTransform(image, { width: node.bounds.width, height: node.bounds.height })
-      nodes.setNodeSprite(image, backdrop, { mode: 'sprite', filter: { blur: node.style.backdropFilter.blurRadius } })
+      nodes.setNodeTransform(image, { width: box.width, height: box.height })
+      const { blurRadius } = node.style.backdropFilter
+      drawSprite(filter => nodes.setNodeSprite(image, backdrop, { mode: 'sprite', filter: { blur: blurRadius, ...spriteFilter(filter).filter } }))
       const tint = nodes.createNode('backdrop-tint', { parent: handle })
-      nodes.setNodeTransform(tint, { width: node.bounds.width, height: node.bounds.height })
-      nodes.setNodeColor?.(tint, node.style.backgroundColor)
+      nodes.setNodeTransform(tint, { width: box.width, height: box.height })
+      nodes.setNodeColor?.(tint, style.backgroundColor)
     }
-    const clip = { x: 0, y: 0, width: node.bounds.width, height: node.bounds.height }
     const overflow = node.clipChildren || node.kind === 'Scroll' || node.kind === 'SafeArea'
-    const padding = nativeQssPaddingBounds(node.bounds, style)
+    const padding = paddingBox(bounds, style)
+    const local = { ...padding, x: padding.x - bounds.x, y: padding.y - bounds.y }
     if (overflow)
-      nodes.setNodeTransform(handle, { clip: { ...padding, x: padding.x - node.bounds.x, y: padding.y - node.bounds.y } })
+      nodes.setNodeTransform(handle, { clip: local })
     async function paintImage(image: Node['image'], background: boolean) {
       if (!image || !options.resolveImage) return
       const resource = await options.resolveImage(image, node, provenance)
       if (!resource) return
-      const box = sceneMediaBox(node, resource, background)
-      if (!node.image && box.rect === box.clip && box.rect.x === 0 && box.rect.y === 0
-        && box.rect.width === clip.width && box.rect.height === clip.height && !box.tiled) {
-        nodes.setNodeSprite(handle, resource, { mode: 'sprite' })
+      const media = sceneMediaBox(node, resource, background)
+      if (!node.image && media.rect === media.clip && media.rect.x === 0 && media.rect.y === 0
+        && media.rect.width === box.width && media.rect.height === box.height) {
+        drawSprite(filter => nodes.setNodeSprite(handle, resource, { mode: 'sprite', ...spriteFilter(filter) }))
         return
       }
       const mask = nodes.createNode('clip', { parent: handle })
-      nodes.setNodeTransform(mask, { ...box.clip, clip: { ...box.clip, x: 0, y: 0 } })
+      nodes.setNodeTransform(mask, { ...media.clip, clip: { ...media.clip, x: 0, y: 0 } })
       const imageNode = nodes.createNode('image', { parent: mask, name: `${node.id}:${background ? 'background' : 'image'}` })
-      nodes.setNodeTransform(imageNode, { ...box.rect, x: box.rect.x - box.clip.x, y: box.rect.y - box.clip.y })
-      nodes.setNodeSprite(imageNode, resource, { mode: box.tiled ? 'tiled' : 'sprite' })
+      const tiled = media.repeatX || media.repeatY
+      const rect = tiled ? sceneTiledRect(media) : media.rect
+      nodes.setNodeTransform(imageNode, { ...rect, x: rect.x - media.clip.x, y: rect.y - media.clip.y })
+      drawSprite(filter => nodes.setNodeSprite(imageNode, resource, {
+        ...(tiled ? { mode: 'tiled', tile: { width: media.rect.width, height: media.rect.height } } : { mode: 'sprite' }),
+        ...spriteFilter(filter),
+      }))
     }
     await paintImage(node.style?.backgroundImage, true)
-    if (node.image && (node.imageLoading !== 'lazy' || !parent.imageArea || imageInRange(bounds, scroll, parent.imageArea, style.rotateDeg)))
+    if (node.image && (node.imageLoading !== 'lazy' || !parent.imageArea || imageInRange(onStage(space, bounds), parent.imageArea, style.rotateDeg)))
       await paintImage(node.image, false)
     const media = node.video || node.audio
     if (media) {
       if (!options.presentMedia) throw new Error(`Missing media host for ${node.id}`)
-      await options.presentMedia(node.video ? 'video' : 'audio', media, node, handle, provenance)
+      await options.presentMedia(node.video ? 'video' : 'audio', media, node, handle, provenance, filter)
     }
     if (node.kind === 'Embed') {
       await options.presentEmbed?.(node.embed ?? {}, node, handle, provenance)
@@ -245,21 +375,22 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     }
     // Logical clips also apply across stacking contexts and lifted handles.
     // A host may move the entire subtree in an interaction state.
-    const moved = (style.rotateDeg ?? 0) % 360 !== 0 || bounds.x !== node.bounds.x || bounds.y !== node.bounds.y
+    const moved = (style.rotateDeg ?? 0) % 360 !== 0 || (['x', 'y', 'width', 'height'] as const).some(key => bounds[key] !== node.bounds[key])
+    const inside = insideNode(space, node, bounds, style)
     let imageArea = moved ? undefined : parent.imageArea
     if (overflow && options.viewport)
-      imageArea = clipImageArea(padding, -scroll.x, -scroll.y, node.kind === 'Scroll' ? LAZY_IMAGE_MARGIN : 0, imageArea)
+      imageArea = clipImageArea(onStage(insideNode(space, { ...node, bounds }, bounds, style), padding), node.kind === 'Scroll' ? LAZY_IMAGE_MARGIN : 0, imageArea)
     const level = { handle, screen: { x: node.bounds.x - scroll.x, y: node.bounds.y - scroll.y }, rank, imageArea }
     const childContext = node === root || createsContext(node) ? level : context
     let childClips = childContext === level ? [] : clips
     if (overflow)
-      childClips = [...childClips, { ...padding, x: padding.x - scroll.x, y: padding.y - scroll.y }]
+      childClips = [...childClips, { ...local, x: local.x + node.bounds.x - scroll.x, y: local.y + node.bounds.y - scroll.y }]
     const childScroll = { x: scroll.x + offset.x, y: scroll.y + offset.y }
     for (const child of node.children || [])
-      await visit(child, level, childContext, childScroll, childClips, provenance)
+      await visit(child, level, childContext, scrolledBy(inside, offset.x, offset.y), childScroll, childClips, filter, provenance)
   }
-  const imageArea = options.viewport && clipImageArea(options.viewport, origin.x, origin.y, LAZY_IMAGE_MARGIN)
+  const imageArea = options.viewport && clipImageArea({ ...options.viewport, x: options.viewport.x + origin.x, y: options.viewport.y + origin.y }, LAZY_IMAGE_MARGIN)
   const stage = { handle: parent, screen: origin, rank: 0, imageArea }
-  await visit(root, stage, stage, { x: 0, y: 0 }, [])
+  await visit(root, stage, stage, STAGE, { x: 0, y: 0 }, [], NO_FILTER)
   commit?.(root)
 }

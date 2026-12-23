@@ -128,6 +128,10 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .hue_rotate(450)
                 .invert(1),
         ),
+        (
+            "filterRepeats",
+            boxed().grayscale(1).brightness(2).grayscale(0.5),
+        ),
         ("filterNone", boxed().filter_none()),
         ("backdropBlur", boxed().backdrop_blur(8)),
         ("backdropNone", boxed().backdrop_blur(0)),
@@ -177,8 +181,38 @@ fn trees() -> Vec<(&'static str, Element)> {
         ),
         // Transforms
         ("rotate", boxed().rotate(45)),
+        ("scale", boxed().scale(1.5).p(2)),
+        ("scaleAxes", boxed().scale_xy(2, 0.5).origin(0, 0)),
+        ("scaleToNothing", boxed().scale(0)),
+        (
+            "hoverUndoesTransforms",
+            boxed()
+                .transform(|t| t.scale(2).rotate(20))
+                .hover(|s| s.transform(|t| t))
+                .active(|s| s.scale(3)),
+        ),
+        (
+            "rotateAboutCorner",
+            boxed()
+                .rotate(30)
+                .origin(1, 1)
+                .hover(|s| s.origin(0.5, 0.5)),
+        ),
         ("standaloneRotate", boxed().rotate(30).hover(|s| s.rotate(0))),
         ("hoverRotate", boxed().hover(|s| s.rotate(10))),
+        (
+            "activeKeepsHover",
+            boxed()
+                .opacity(0.9)
+                .hover(|s| s.opacity(0.5).translate(2, 0))
+                .active(|s| s.bg("#112233")),
+        ),
+        (
+            "focusVisibleKeepsFocus",
+            boxed()
+                .focus(|s| s.rounded(3))
+                .focus_visible(|s| s.bg("#112233")),
+        ),
         ("bgRepeat", boxed().bg_repeat(BackgroundRepeat::Repeat)),
         (
             "borderShorthand",

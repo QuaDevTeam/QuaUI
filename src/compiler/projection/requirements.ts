@@ -53,6 +53,8 @@ const QSS_FEATURE_BY_STYLE_FIELD: Record<keyof NativeQssResolvedStyle, string> =
   opacity: 'opacity',
   padding: 'padding',
   rotateDeg: 'transform',
+  scale: 'transform',
+  transformOrigin: 'transform-origin',
   textAlign: 'text-align',
   textDecoration: 'text-decoration',
   textOverflow: 'text-overflow',

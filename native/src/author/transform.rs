@@ -1,7 +1,10 @@
 //! Stage placement and CSS transforms. Layout uses the untransformed box;
 //! transforms move and scale the painted box afterwards, as in CSS and TSX.
 use super::{DefiniteLength, Element, Pixels, Styled};
-use crate::{UiSurfaceNodeRect as Rect, UiSurfaceResolvedStyle as Paint};
+use crate::{
+    UiSurfaceBackgroundPositionProjection as Position, UiSurfaceNodeRect as Rect,
+    UiSurfaceResolvedStyle as Paint, UiSurfaceScaleProjection as Scale,
+};
 
 /// A translation offset on one axis: logical pixels or a fraction of the element's own box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,60 +52,161 @@ impl From<DefiniteLength> for Translate {
     }
 }
 
-/// The parts of a CSS transform set on an element or one of its states. A
-/// state keeps the element's parts it does not set, as CSS cascades them.
+impl Translate {
+    /// Pixels, then a fraction of the element's own size on this axis.
+    fn parts(self) -> (f64, f64) {
+        match self {
+            Self::Px(px) => (px, 0.0),
+            Self::Fraction(fraction) => (0.0, fraction),
+        }
+    }
+}
+
+/// The functions of a CSS `transform`, applied in the order they are called.
+/// They are combined at once into a move, then a rotation, then a scale.
+///
+/// A rotation by other than a right angle after a [`scale_xy`](Self::scale_xy)
+/// with unequal axes also skews the box in CSS, which a surface cannot
+/// express. It is painted with the closest scale, without the skew.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformList {
+    /// Pixels, then fractions of the box's width and height, for x and y.
+    offset: [[f64; 3]; 2],
+    rotate_deg: Option<f64>,
+    scale: (f64, f64),
+}
+
+impl Default for TransformList {
+    fn default() -> Self {
+        Self {
+            offset: [[0.0; 3]; 2],
+            rotate_deg: None,
+            scale: (1.0, 1.0),
+        }
+    }
+}
+
+impl TransformList {
+    /// CSS `translate(x, y)`, along the axes as turned and scaled so far.
+    pub fn translate(self, x: impl Into<Translate>, y: impl Into<Translate>) -> Self {
+        let ((px_x, width), (px_y, height)) = (x.into().parts(), y.into().parts());
+        self.moved([[px_x, width, 0.0], [px_y, 0.0, height]])
+    }
+
+    /// CSS `rotate(Ndeg)`, clockwise.
+    pub fn rotate(mut self, degrees: impl Into<f64>) -> Self {
+        let degrees = degrees.into();
+        let (sin, cos) = turn(degrees);
+        let mix = |a: f64, b: f64| {
+            if a == b {
+                return a;
+            }
+            ((a * cos * cos + b * sin * sin) * 1e9 + 0.5).floor() / 1e9
+        };
+        let (x, y) = self.scale;
+        self.scale = (mix(x, y), mix(y, x));
+        self.rotate_deg = Some(self.rotate_deg.unwrap_or(0.0) + degrees);
+        self
+    }
+
+    /// CSS `scale(s)`.
+    pub fn scale(self, scale: impl Into<f64>) -> Self {
+        let scale = scale.into();
+        self.scale_xy(scale, scale)
+    }
+
+    /// CSS `scale(x, y)`.
+    pub fn scale_xy(mut self, x: impl Into<f64>, y: impl Into<f64>) -> Self {
+        self.scale.0 *= x.into();
+        self.scale.1 *= y.into();
+        self
+    }
+
+    fn moved(mut self, by: [[f64; 3]; 2]) -> Self {
+        let (sin, cos) = turn(self.rotate_deg.unwrap_or(0.0));
+        let (x, y) = self.scale;
+        for (offset, [by_x, by_y]) in self
+            .offset
+            .iter_mut()
+            .zip([[cos * x, -sin * y], [sin * x, cos * y]])
+        {
+            for (i, value) in offset.iter_mut().enumerate() {
+                *value += by_x * by[0][i] + by_y * by[1][i];
+            }
+        }
+        self
+    }
+
+    fn then(self, next: Self) -> Self {
+        let moved = self.moved(next.offset);
+        let turned = match next.rotate_deg {
+            Some(degrees) => moved.rotate(degrees),
+            None => moved,
+        };
+        turned.scale_xy(next.scale.0, next.scale.1)
+    }
+}
+
+fn turn(degrees: f64) -> (f64, f64) {
+    crate::space::direction((degrees % 360.0).to_radians())
+}
+
+/// The CSS transform properties set on an element or one of its states. A
+/// state keeps the element's properties it does not set, as CSS cascades them.
+/// `rotate` is paint: see [`Styled::rotate`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
-    pub translate: Option<(f64, f64)>,
-    pub translate_percent: Option<(f64, f64)>,
+    pub translate: Option<(Translate, Translate)>,
     pub scale: Option<(f64, f64)>,
+    pub list: Option<TransformList>,
     /// `transform-origin` as fractions of the box: (0.5, 0.5) is the center.
     pub origin: Option<(f64, f64)>,
 }
 
 impl Transform {
     pub fn is_set(&self) -> bool {
-        self.translate.is_some()
-            || self.translate_percent.is_some()
-            || self.scale.is_some()
-            || self.origin.is_some()
+        *self != Self::default()
     }
 
-    /// This transform's parts, falling back to `base` for those it leaves unset.
+    /// This transform's properties, falling back to `base` for those it leaves unset.
     pub fn over(self, base: Transform) -> Transform {
-        let has_translate = self.translate.is_some() || self.translate_percent.is_some();
         Transform {
-            translate: if has_translate {
-                self.translate
-            } else {
-                base.translate
-            },
-            translate_percent: if has_translate {
-                self.translate_percent
-            } else {
-                base.translate_percent
-            },
+            translate: self.translate.or(base.translate),
             scale: self.scale.or(base.scale),
+            list: self.list.or(base.list),
             origin: self.origin.or(base.origin),
         }
     }
 
-    /// The painted box: scale about the origin, then translate.
-    pub fn apply(&self, rect: Rect) -> Rect {
-        let (px_x, px_y) = self.translate.unwrap_or((0.0, 0.0));
-        let (pct_x, pct_y) = self.translate_percent.unwrap_or((0.0, 0.0));
-        let tx = px_x + pct_x * rect.width;
-        let ty = px_y + pct_y * rect.height;
-        let (sx, sy) = self.scale.unwrap_or((1.0, 1.0));
-        let (ox, oy) = self.origin.unwrap_or((0.5, 0.5));
-        let width = rect.width * sx;
-        let height = rect.height * sy;
-        Rect {
-            x: rect.x + tx + (rect.width - width) * ox,
-            y: rect.y + ty + (rect.height - height) * oy,
-            width,
-            height,
+    /// Set how `style` is painted, and return its painted box: moved, then
+    /// scaled and rotated about the origin. Hosts turn it about its center.
+    /// `style.rotate_deg` is the CSS `rotate` property when this is called.
+    pub(crate) fn resolve(&self, rect: Rect, style: &mut Paint) -> Rect {
+        // CSS applies `translate`, `rotate` and `scale`, then `transform`.
+        let mut combined = TransformList::default();
+        if let Some((x, y)) = self.translate {
+            combined = combined.translate(x, y);
         }
+        if let Some(degrees) = style.rotate_deg {
+            combined = combined.rotate(degrees);
+        }
+        let (x, y) = self.scale.unwrap_or((1.0, 1.0));
+        combined = combined.scale_xy(x, y).then(self.list.unwrap_or_default());
+
+        style.rotate_deg = combined.rotate_deg;
+        style.scale = Some(Scale::new(combined.scale.0, combined.scale.1))
+            .filter(|scale| !scale.is_identity());
+        style.transform_origin = self
+            .origin
+            .filter(|origin| *origin != (0.5, 0.5))
+            .map(|(x, y)| Position { x, y });
+        let along = |[px, width, height]: [f64; 3]| px + width * rect.width + height * rect.height;
+        let moved = Rect {
+            x: rect.x + along(combined.offset[0]),
+            y: rect.y + along(combined.offset[1]),
+            ..rect
+        };
+        crate::space::placed_box(moved, style)
     }
 }
 
@@ -120,31 +224,17 @@ impl Styled for StateStyle {
     }
 }
 
-/// `translate`, `scale` and `origin`, on elements and their states.
+/// `translate`, `scale`, `transform` and `origin`, on elements and their states.
 pub trait Transformable: Sized {
     fn transform_mut(&mut self) -> &mut Transform;
 
     /// CSS `translate: x y` in logical pixels or `relative(f)` fractions of the element's own box.
     fn translate(mut self, x: impl Into<Translate>, y: impl Into<Translate>) -> Self {
-        let (px_x, pct_x) = match x.into() {
-            Translate::Px(v) => (v, 0.0),
-            Translate::Fraction(f) => (0.0, f),
-        };
-        let (px_y, pct_y) = match y.into() {
-            Translate::Px(v) => (v, 0.0),
-            Translate::Fraction(f) => (0.0, f),
-        };
-        let t = self.transform_mut();
-        t.translate = Some((px_x, px_y));
-        t.translate_percent = if pct_x != 0.0 || pct_y != 0.0 {
-            Some((pct_x, pct_y))
-        } else {
-            None
-        };
+        self.transform_mut().translate = Some((x.into(), y.into()));
         self
     }
 
-    /// CSS `scale: s`.
+    /// CSS `scale: s`. It magnifies the box together with its text and descendants.
     fn scale(self, scale: impl Into<f64>) -> Self {
         let scale = scale.into();
         self.scale_xy(scale, scale)
@@ -153,6 +243,14 @@ pub trait Transformable: Sized {
     /// CSS `scale: x y`.
     fn scale_xy(mut self, x: impl Into<f64>, y: impl Into<f64>) -> Self {
         self.transform_mut().scale = Some((x.into(), y.into()));
+        self
+    }
+
+    /// CSS `transform`: functions applied in the order called, after
+    /// `translate`, `rotate` and `scale`. `.transform(|t| t.rotate(90).translate(10, 0))`
+    /// moves the element down. A state that returns `t` unchanged has `transform: none`.
+    fn transform(mut self, build: impl FnOnce(TransformList) -> TransformList) -> Self {
+        self.transform_mut().list = Some(build(TransformList::default()));
         self
     }
 

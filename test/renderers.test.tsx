@@ -2,8 +2,8 @@
 /** @jsxImportSource @quajs/quaui */
 import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, makeIntent, Panel, Row, Select, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
-import { analyzeQssSource, compileQuiTsxProjection } from '@quajs/quaui/runtime'
-import { renderSceneSurface } from '@quajs/quaui/scene'
+import { analyzeQssSource, compileQuiTsxProjection, SurfaceMotion } from '@quajs/quaui/runtime'
+import { type NativeUiColorMatrix, renderSceneSurface } from '@quajs/quaui/scene'
 import { createDomSurface } from '@quajs/quaui/web'
 import { expect, it, vi } from 'vitest'
 
@@ -64,7 +64,7 @@ it('carries stacked descendants, clips and media provenance through scene hosts'
   const groupZ = placement.get('group')!.z
   const maskZ = nodes.setNodeTransform.mock.calls.find(([id]) => id === mask)![1].zIndex
   expect(maskZ).toBeGreaterThan(groupZ)
-  expect(presentMedia).toHaveBeenCalledWith('video', expect.anything(), expect.objectContaining({ bounds: expect.objectContaining({ width: 48 }) }), 'player', root.provenance)
+  expect(presentMedia).toHaveBeenCalledWith('video', expect.anything(), expect.objectContaining({ bounds: expect.objectContaining({ width: 48 }) }), 'player', root.provenance, [])
 })
 
 it('lays out a simple flex row without extra declarations', () => {
@@ -365,4 +365,135 @@ it('hot-swaps multiple bindings dynamically on the same Embed slot via setEmbed 
   dom.clearEmbeds()
   expect(sideDispose).toHaveBeenCalledOnce()
   dom.dispose()
+})
+
+it('paints running transitions through scene hosts on the host clock', async () => {
+  const view = (borderWidth: number, borderLeftWidth: number, x: number) => compileQuiTsxProjection(<Box id="card" style={{
+    width: 100, height: 60, borderWidth, borderStyle: 'solid', borderColor: '#336699', borderLeftWidth, translate: `${x}px 0`, transition: 'all 100ms linear',
+  }}><Box id="child" style={{ width: 10, height: 10 }} /></Box>).root!
+  const motion = new SurfaceMotion()
+  const paint = async (root: ReturnType<typeof view>, now: number) => {
+    const nodes = {
+      createNode: (_kind: string, { name }: { name?: string }) => name!,
+      setNodeTransform: vi.fn(), setNodeBoxStyle: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+    }
+    await renderSceneSurface(root, 'stage', { nodes, motion, now })
+    return { x: nodes.setNodeTransform.mock.calls[0]![1].x, box: nodes.setNodeBoxStyle.mock.calls[0]![1] }
+  }
+  motion.update(view(2, 2, 0), 0)
+  const target = view(4, 12, 40)
+  motion.update(target, 1000)
+  // Four equal sides collapse to one width. The target's own side must not show through.
+  const first = await paint(target, 1000)
+  expect(first.x).toBe(0)
+  expect([first.box.borderWidth, first.box.borderLeftWidth]).toEqual([2, undefined])
+  const half = await paint(target, 1050)
+  expect(half.x).toBe(20)
+  expect(half.box.borderLeftWidth).toBe(7)
+  expect(motion.isActive(1050)).toBe(true)
+  const last = await paint(target, 1100)
+  expect([last.x, last.box.borderLeftWidth, motion.isActive(1100)]).toEqual([40, 12, false])
+})
+
+it('scales a scene node with its contents and tiles a background from its natural size', async () => {
+  const child = { width: 20, height: 10, translate: '30px 10px' }
+  const root = compileQuiTsxProjection(<Box id="root" style={{ width: 400, height: 300 }}>
+    <Box id="card" style={{ width: 100, height: 60, padding: 5, scale: '2 0.5', transformOrigin: 'left top', overflow: 'hidden', backgroundImage: 'asset("dots.png")' }}>
+      <Box id="child" style={{ ...child, scale: 0.5, transformOrigin: 'left top' }} />
+    </Box>
+    <Box id="hovered" style={{ 'width': 40, 'height': 40, ':hover': { scale: 1.5 } }}><Box id="inner" style={{ width: 10, height: 10 }} /></Box>
+  </Box>).root!
+  const transforms = new Map<string, Record<string, unknown>>()
+  const nodes = {
+    createNode: (kind: string, { parent, name }: { parent: string, name?: string }) => name ?? `${parent}/${kind}`,
+    setNodeTransform: (id: string, transform: object) => transforms.set(id, { ...transforms.get(id), ...transform }),
+    setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+  }
+  await renderSceneSurface(root, 'stage', {
+    nodes, stateFor: node => node.id === 'hovered' ? 'hover' : undefined,
+    resolveImage: async () => ({ width: 32, height: 48 }),
+  })
+  // Everything inside a scaled node is in its unscaled units.
+  expect(transforms.get('card')).toMatchObject({ x: 0, y: 0, width: 110, height: 70, scaleX: 2, scaleY: 0.5, clip: { x: 0, y: 0, width: 110, height: 70 } })
+  expect(transforms.get('child')).toMatchObject({ x: 35, y: 15, width: 20, height: 10, scaleX: 0.5, scaleY: 0.5 })
+  expect(transforms.get('card:background')).toMatchObject({ x: 0, y: 0, width: 128, height: 96 })
+  expect(nodes.setNodeSprite).toHaveBeenCalledWith('card:background', expect.anything(), { mode: 'tiled', tile: { width: 32, height: 48 } })
+  // A state that scales about its center moves the corner, and children follow it.
+  expect(transforms.get('hovered')).toMatchObject({ x: -10, y: 60, width: 40, height: 40, scaleX: 1.5, scaleY: 1.5 })
+  expect(transforms.get('inner')).toMatchObject({ x: 0, y: 0, width: 10, height: 10, scaleX: 1, scaleY: 1 })
+})
+
+it('turns a scene node about its origin and filters its subtree color by color', async () => {
+  const root = compileQuiTsxProjection(<Box id="root" style={{ width: 400, height: 300 }}>
+    <Box id="hinge" style={{ position: 'absolute', left: 100, top: 50, width: 60, height: 20, rotate: '90deg', transformOrigin: 'left top' }}><Box id="leaf" style={{ width: 10, height: 10, rotate: '-30deg' }} /></Box>
+    <Box id="gray" style={{ width: 100, height: 60, filter: 'brightness(3) grayscale(1) blur(3px) blur(4px)', backgroundColor: '#ff0000', border: '1px solid rgba(0, 0, 255, 0.5)' }}>
+      <Text id="flipped" style={{ width: 20, height: 20, filter: 'invert(1)', color: '#00ff00', boxShadow: '1px 2px 3px #ffffff', background: 'linear-gradient(90deg, #ff0000, #00ff00)' }}>Hi</Text>
+      <Box id="picture" style={{ width: 20, height: 20, filter: 'invert(1)', backgroundImage: 'asset("dot.png")' }} />
+    </Box>
+    <Box id="plain" style={{ width: 10, height: 10, backgroundColor: '#ff0000' }} />
+  </Box>).root!
+  const calls = { setNodeTransform: new Map<string, any>(), setNodeBoxStyle: new Map<string, any>(), setNodeText: new Map<string, any>(), setNodeSprite: new Map<string, any>() }
+  const repaints: ((filter: readonly NativeUiColorMatrix[]) => void)[] = []
+  const filters = new Map<string, number>()
+  await renderSceneSurface(root, 'stage', {
+    nodes: {
+      createNode: (kind: string, { parent, name }: { parent: string, name?: string }) => name ?? `${parent}/${kind}`,
+      setNodeTransform: (id, value) => calls.setNodeTransform.set(id, { ...calls.setNodeTransform.get(id), ...value }),
+      setNodeBoxStyle: (id, value) => calls.setNodeBoxStyle.set(id, value),
+      setNodeText: (id, _text, value) => calls.setNodeText.set(id, value),
+      setNodeSprite: (id, _image, value) => calls.setNodeSprite.set(id, value),
+    },
+    resolveImage: async () => ({ width: 20, height: 20 }),
+    onNode: (node, _handle, _parent, _origin, _style, { filter }) => filters.set(node.id, filter.length),
+    onSprite: (_node, _handle, repaint) => repaints.push(repaint),
+  })
+  // The corner stays put while the box swings down from it, and children are placed in the turned node.
+  expect(calls.setNodeTransform.get('hinge')).toMatchObject({ x: 100, y: 50, width: 60, height: 20, rotation: 90, blur: 0 })
+  const leaf = calls.setNodeTransform.get('leaf')
+  expect([leaf.rotation, leaf.x, leaf.y].map(v => Math.round(v * 100) / 100)).toEqual([-30, -1.83, 3.17])
+  expect(calls.setNodeTransform.get('gray')).toMatchObject({ rotation: 0, blur: 5 })
+  // Red saturates before it turns gray. The child inverts first, then its parent brightens and turns it gray.
+  const gray = '#363636'
+  expect(calls.setNodeBoxStyle.get('gray')).toMatchObject({ backgroundColor: gray, borderColor: 'rgba(18, 18, 18, 0.5)' })
+  expect(calls.setNodeBoxStyle.get('gray')).not.toHaveProperty('filter')
+  expect(calls.setNodeText.get('flipped').color).toBe('#494949')
+  expect(calls.setNodeBoxStyle.get('flipped')).toMatchObject({ boxShadow: { color: '#000000' }, backgroundGradient: { stops: [{ color: '#c9c9c9' }, { color: '#494949' }] } })
+  expect(calls.setNodeBoxStyle.get('plain').backgroundColor).toBe('#ff0000')
+  expect(Object.fromEntries(filters)).toEqual({ root: 0, hinge: 0, leaf: 0, gray: 2, flipped: 2, picture: 2, plain: 0 })
+  const sprite = () => calls.setNodeSprite.get('picture:background')
+  expect(sprite().filter.color).toHaveLength(2)
+  repaints[0]!([])
+  expect(sprite()).toEqual({ mode: 'sprite' })
+})
+
+it('leases a border image and releases it when the style drops it', () => {
+  const dispose = vi.fn()
+  const acquireAsset = vi.fn((_image: unknown, _provenance: unknown, _revision: number, ready: (url: string) => void) => (ready('/frame.png'), { dispose }))
+  const surface = createDomSurface({ container: document.createElement('div'), acquireAsset })
+  const framed = (borderImage: string) => compileQuiTsxProjection(<Box id="frame" style={{ width: 90, height: 90, borderWidth: 6, borderStyle: 'solid', borderImage }} />).root!
+  surface.update(framed('asset("frame.png") 4 8 fill / 6 repeat'))
+  surface.update(framed('asset("frame.png") 4 8 fill / 6 repeat'))
+  expect(acquireAsset).toHaveBeenCalledTimes(1)
+  expect(acquireAsset.mock.calls[0]![0]).toMatchObject({ assetName: 'frame.png' })
+  surface.update(framed('none'))
+  expect(dispose).toHaveBeenCalledTimes(1)
+  surface.dispose()
+  expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+it('uses the text color for a border without one', () => {
+  const container = document.createElement('div')
+  const surface = createDomSurface({ container })
+  surface.update(compileQuiTsxProjection(<Box id="box" style={{ width: 90, height: 90, borderWidth: 6, borderStyle: 'solid', color: '#123456' }} />).root!)
+  expect((container.firstElementChild as HTMLElement).style.borderColor.toLowerCase()).toContain('currentcolor')
+  surface.dispose()
+})
+
+it('keeps hover styles while pressed and focus styles while focus is visible', () => {
+  const qss = analyzeQssSource('#b:hover { color: #111111; opacity: 0.5; } #b:active { color: #222222; } #b:focus { opacity: 0.7; } #b:focus-visible { color: #333333; }')
+  const { stateStyles } = compileQuiTsxProjection(<Button id="b">Go</Button>, { qss }).root!
+  expect(stateStyles!.active!.style).toMatchObject({ color: '#222222', opacity: 0.5 })
+  expect(stateStyles!['focus-visible']!.style).toMatchObject({ color: '#333333', opacity: 0.7 })
+  const inline = compileQuiTsxProjection(<Button id="b" style={{ ':hover': { opacity: 0.5 }, ':active': { color: '#222222' } }}>Go</Button>).root!
+  expect(inline.stateStyles!.active!.style).toMatchObject({ color: '#222222', opacity: 0.5 })
 })

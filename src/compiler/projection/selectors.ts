@@ -140,18 +140,27 @@ export function resolveStyleForNodeWithCascade(
     ?? DEFAULT_QSS_ROOT_FONT_SIZE
 
   for (const state of context.disabled ? [] : interactiveStates) {
-    const stateMatched = matches[state]
-    const overrides = inline?.states[state]
-    if (!stateMatched && !overrides?.length)
+    if (!matches[state] && !inline?.states[state]?.length)
       continue
+    // A pressed node is also hovered, and visible focus is focus.
+    const implied = state === 'active' ? 'hover' : state === 'focus-visible' ? 'focus' : undefined
+    const stateMatched = [...(implied && matches[implied]) ?? [], ...matches[state] ?? []]
+    const overrides = [...(implied && inline?.states[implied]) ?? [], ...inline?.states[state] ?? []]
     const inlineBase = inline ? inline.base.concat(context.checked ? inline.states.checked ?? [] : []) : []
-    const stateRules = stateMatched ? [...baseMatched, ...stateMatched].sort(compareMatchedRules) : baseMatched
+    const stateRules = stateMatched.length ? [...baseMatched, ...stateMatched].sort(compareMatchedRules) : baseMatched
     const rawStateDecls = stateRules
       .flatMap(item => item.rule.declarations)
-      .concat(inlineBase, overrides ?? [])
+      .concat(inlineBase, overrides)
     const { declarations: subStateDecls } = resolveCustomProperties(rawStateDecls, inheritedVars)
     const stateResolved = resolveNativeQssDeclarations(subStateDecls, unitOptions)
     resolved.stateStyles ||= {}
+    // A state's style is laid over the base, so undo a transform it does not have.
+    if (resolved.style.scale)
+      stateResolved.style.scale ??= { x: 1, y: 1 }
+    if (resolved.style.transformOrigin)
+      stateResolved.style.transformOrigin ??= { x: 0.5, y: 0.5 }
+    if (resolved.style.rotateDeg)
+      stateResolved.style.rotateDeg ??= 0
     resolved.stateStyles[state] = {
       style: stateResolved.style,
       ...(stateResolved.layout?.transform

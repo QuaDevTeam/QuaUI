@@ -234,21 +234,23 @@ export interface NativeQssGradientValue {
   stops: NativeQssGradientStop[]
 }
 
-export interface NativeQssFilterValue {
-  brightness: number
-  saturate: number
-  /** CSS `blur(Npx)` — 0 when absent. */
-  blur?: number
-  /** CSS `contrast(N)` — 1 when absent. */
-  contrast?: number
-  /** CSS `grayscale(N)` — 0 when absent. */
-  grayscale?: number
-  /** CSS `sepia(N)` — 0 when absent. */
-  sepia?: number
-  /** CSS `hue-rotate(Ndeg)` — 0 when absent. */
-  hueRotate?: number
-  /** CSS `invert(N)` — 0 when absent. */
-  invert?: number
+export interface NativeQssFilterFunction {
+  name: 'blur' | 'brightness' | 'contrast' | 'grayscale' | 'hue-rotate' | 'invert' | 'saturate' | 'sepia'
+  /** Logical pixels for `blur`, degrees for `hue-rotate`, a factor for the rest. */
+  value: number
+}
+
+/** The functions of a CSS `filter` in the order they apply. Empty is `none`. */
+export type NativeQssFilterValue = readonly NativeQssFilterFunction[]
+
+/**
+ * CSS `scale` on each axis. `bounds` is the box after scaling. The node's
+ * border, padding, radii, shadows, text and descendants are in unscaled units
+ * and are magnified about the box's top-left corner.
+ */
+export interface NativeQssScaleValue {
+  x: number
+  y: number
 }
 
 export interface NativeQssTransformValue {
@@ -257,10 +259,16 @@ export interface NativeQssTransformValue {
   rotateDeg?: number
   scaleX: number
   scaleY: number
+  /** Fraction of the box's width that moves it along x. */
   translatePercentX?: number
+  /** Fraction of the box's height that moves it along y. */
   translatePercentY?: number
   translateX: number
+  /** Fraction of the box's height that moves it along x, from a `%` translation after a rotation. */
+  translateXByHeight?: number
   translateY: number
+  /** Fraction of the box's width that moves it along y, from a `%` translation after a rotation. */
+  translateYByWidth?: number
 }
 
 export type NativeQssInteractivePseudoState
@@ -472,6 +480,14 @@ export interface NativeQssResolvedStyle {
   opacity?: number
   padding?: NativeQssEdgeInsetsValue
   rotateDeg?: number
+  /** Absent when the node is not scaled. */
+  scale?: NativeQssScaleValue
+  /**
+   * The point `scale` and `rotateDeg` apply about, as fractions of the box,
+   * when it is not the center. `bounds` already accounts for it, so a host
+   * turns the painted box about its own center.
+   */
+  transformOrigin?: NativeQssBackgroundPositionValue
   textAlign?: NativeQssTextAlignValue
   textDecoration?: NativeQssTextDecorationValue
   textOverflow?: NativeQssTextOverflowValue

@@ -3,6 +3,7 @@
 //! surface compiles, so these answers are exact and synchronous, like GPUI's
 //! element bounds from the previous frame. `src/compiler/shared/query.ts`
 //! implements the same functions for TSX surfaces.
+use crate::space::Affine;
 use crate::stacking::Preorder;
 use crate::{
     Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect,
@@ -16,8 +17,9 @@ use std::collections::HashMap;
 pub struct ScrollMetrics {
     pub scroll_x: f64,
     pub scroll_y: f64,
-    /// The padding box that shows content, in stage coordinates before
-    /// any enclosing viewport scrolls.
+    /// The padding box that shows content, before any enclosing viewport
+    /// scrolls and before this node's `scale`. All lengths here are in the
+    /// units its content is laid out in, like the DOM's `clientWidth`.
     pub viewport: Rect,
     /// The scrollable area measured from the viewport's top-left corner.
     pub content_width: f64,
@@ -94,12 +96,11 @@ fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
         .find_map(|child| find_mut(child, id))
 }
 
-fn shifted(rect: Rect, dx: f64, dy: f64) -> Rect {
-    Rect {
-        x: rect.x - dx,
-        y: rect.y - dy,
-        ..rect
-    }
+/// The space of the last ancestor's children.
+fn within<'a>(space: Affine, ancestors: impl IntoIterator<Item = &'a &'a Node>) -> Affine {
+    ancestors
+        .into_iter()
+        .fold(space, |space, node| space.descend(node))
 }
 
 fn clips_children(node: &Node) -> bool {
@@ -109,12 +110,13 @@ fn clips_children(node: &Node) -> bool {
 /// The right and bottom edges of a viewport's scrollable content: every
 /// visible descendant's border box, without the contents of descendants that
 /// clip their own children.
-fn content_extent(node: &Node, right: &mut f64, bottom: &mut f64) {
+fn content_extent(node: &Node, space: Affine, right: &mut f64, bottom: &mut f64) {
     for child in node.children.iter().filter(|child| child.visible) {
-        *right = right.max(child.bounds.x + child.bounds.width);
-        *bottom = bottom.max(child.bounds.y + child.bounds.height);
+        let bounds = space.turned(child).box_around(child.bounds);
+        *right = right.max(bounds.x + bounds.width);
+        *bottom = bottom.max(bounds.y + bounds.height);
         if !clips_children(child) && child.kind != Kind::Spacer {
-            content_extent(child, right, bottom);
+            content_extent(child, space.descend(child), right, bottom);
         }
     }
 }
@@ -122,7 +124,7 @@ fn content_extent(node: &Node, right: &mut f64, bottom: &mut f64) {
 fn metrics(node: &Node) -> ScrollMetrics {
     let viewport = node.padding_box();
     let (mut right, mut bottom) = (viewport.x + viewport.width, viewport.y + viewport.height);
-    content_extent(node, &mut right, &mut bottom);
+    content_extent(node, Affine::UPRIGHT, &mut right, &mut bottom);
     let content_width = right - viewport.x;
     let content_height = bottom - viewport.y;
     ScrollMetrics {
@@ -162,25 +164,21 @@ impl Surface {
         find(self.root.as_ref()?, id, &mut Vec::new())
     }
 
-    /// The node's border box from layout, in stage coordinates. Scroll
-    /// offsets do not move it.
+    /// The node's border box from layout, in its parent's layout coordinates.
+    /// They are stage coordinates unless an ancestor is scaled or rotated.
+    /// Scroll offsets do not move it.
     pub fn rect(&self, id: &str) -> Option<Rect> {
         self.node(id).map(|node| node.bounds)
     }
 
-    /// Where the node's border box appears on the stage after enclosing
-    /// viewports scroll, like the DOM's `getBoundingClientRect`. Clipping does
-    /// not shrink it.
+    /// The upright box around the node on the stage, after enclosing viewports
+    /// scroll and it and its ancestors are transformed, like the DOM's
+    /// `getBoundingClientRect`. Clipping does not shrink it.
     pub fn client_rect(&self, id: &str) -> Option<Rect> {
         let mut ancestors = Vec::new();
         let node = find(self.root.as_ref()?, id, &mut ancestors)?;
-        let (dx, dy) = ancestors
-            .iter()
-            .filter(|a| a.kind == Kind::Scroll)
-            .fold((0.0, 0.0), |(x, y), a| {
-                (x + a.scroll_offset_x, y + a.scroll_offset_y)
-            });
-        Some(shifted(node.bounds, dx, dy))
+        let space = within(Affine::UPRIGHT, &ancestors);
+        Some(space.turned(node).box_around(node.bounds))
     }
 
     /// Record a scroll position, for example one a scroll intent reported,
@@ -220,14 +218,9 @@ impl Surface {
             return None;
         }
         // Viewports nested inside `scroll` move the target too.
-        let (dx, dy) = ancestors[1..]
-            .iter()
-            .filter(|a| a.kind == Kind::Scroll)
-            .fold((0.0, 0.0), |(x, y), a| {
-                (x + a.scroll_offset_x, y + a.scroll_offset_y)
-            });
         let m = metrics(viewport);
-        let at = shifted(node.bounds, dx + m.scroll_x, dy + m.scroll_y);
+        let space = within(Affine::UPRIGHT.scrolled(viewport), &ancestors[1..]);
+        let at = space.turned(node).box_around(node.bounds);
         let view = m.viewport;
         let x = align(m.scroll_x, at.x, at.width, view.x, view.width, how);
         let y = align(m.scroll_y, at.y, at.height, view.y, view.height, how);
@@ -241,30 +234,30 @@ impl Surface {
         let root = self.root.as_ref()?;
         let tree = Preorder::new(root);
         let spans = tree.spans();
-        let inside = |r: Rect| x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
+        let hit = |space: Affine, r: Rect| {
+            let (x, y) = space.local(x, y);
+            x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
+        };
         let mut best: Option<(usize, &Node)> = None;
-        let mut stack = vec![(0usize, 0.0, 0.0)];
-        while let Some((index, dx, dy)) = stack.pop() {
+        let mut stack = vec![(0usize, Affine::UPRIGHT)];
+        while let Some((index, space)) = stack.pop() {
             let node = tree.nodes[index];
             if !node.visible {
                 continue;
             }
-            let bounds = shifted(node.bounds, dx, dy);
-            if inside(bounds) && best.is_none_or(|(rank, _)| spans[index].start > rank) {
+            let turned = space.turned(node);
+            if hit(turned, node.bounds) && best.is_none_or(|(rank, _)| spans[index].start > rank) {
                 best = Some((spans[index].start, node));
             }
             // A clipping box hides descendants outside its padding box.
+            let content = turned.content(node);
             if node.kind == Kind::Spacer
-                || (clips_children(node) && !inside(shifted(node.padding_box(), dx, dy)))
+                || (clips_children(node) && !hit(content, node.padding_box()))
             {
                 continue;
             }
-            let (cx, cy) = if node.kind == Kind::Scroll {
-                (dx + node.scroll_offset_x, dy + node.scroll_offset_y)
-            } else {
-                (dx, dy)
-            };
-            stack.extend(tree.children(index).map(|child| (child, cx, cy)));
+            let content = content.scrolled(node);
+            stack.extend(tree.children(index).map(|child| (child, content)));
         }
         best.map(|(_, node)| node)
     }
@@ -279,14 +272,9 @@ impl Surface {
             return None;
         }
         let canvas = node.canvas.as_ref()?;
-        let (dx, dy) = ancestors
-            .iter()
-            .filter(|a| a.kind == Kind::Scroll)
-            .fold((0.0, 0.0), |(x, y), a| {
-                (x + a.scroll_offset_x, y + a.scroll_offset_y)
-            });
-        let content = shifted(node.content_box(), dx, dy);
-        crate::canvas::hit_test(canvas, content, stage_x, stage_y)
+        let space = within(Affine::UPRIGHT, &ancestors);
+        let (x, y) = space.turned(node).content(node).local(stage_x, stage_y);
+        crate::canvas::hit_test(canvas, node.content_box(), x, y)
     }
 
     /// What moved, resized, appeared or disappeared since `previous`, by id,
