@@ -315,6 +315,8 @@ impl Todos {
         self.sort.apply(&mut visible);
         let inner = content - 2.0;
         let body = if visible.is_empty() {
+            // Say how to get back when the filter is what hides the tasks.
+            let filtered = self.filter != Filter::All && !self.items.is_empty();
             let message = match (self.filter, self.items.is_empty()) {
                 (Filter::Done, _) => "No completed tasks yet.",
                 (Filter::Active, false) => "All caught up.",
@@ -322,6 +324,17 @@ impl Todos {
                 _ => "Nothing to do yet. Add a task above.",
             };
             text(message)
+                .when(filtered, |e| {
+                    e.span(" ").span(
+                        span("Show all")
+                            .id("show-all")
+                            .on_click(action("filter").param("filter", "all"))
+                            .font_semibold()
+                            .underline()
+                            .text_color(rgb(ACCENT))
+                            .hover(|s| s.text_color(rgb(ACCENT_HOVER))),
+                    )
+                })
                 .id("empty")
                 .absolute()
                 .left(0)
@@ -376,10 +389,9 @@ impl Todos {
             .justify_between()
             .items_center()
             .child(
-                text(format!(
-                    "{remaining} {} left",
-                    if remaining == 1 { "item" } else { "items" }
-                ))
+                text("")
+                .span(span(remaining.to_string()).font_bold().text_color(rgb(INK)))
+                .span(if remaining == 1 { " item left" } else { " items left" })
                 .id("remaining")
                 .size(content - clear_width, FOOTER)
                 .class(type_face)

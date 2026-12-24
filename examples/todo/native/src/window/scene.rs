@@ -2,14 +2,15 @@
 //! traversal. The same pass records the pointer targets, so painting and hit
 //! testing agree on geometry, clips and stacking order.
 use glyphon::Buffer;
-use quaui::motion::{interaction_state, Frame, Interaction as Pointing};
+use quaui::motion::{interaction_state, run_interaction_state, Frame, Interaction as Pointing};
 use quaui::paint::{indicator, resolve_border_radius, resolve_border_width, Indicator};
 use quaui::renderer::{NativePaintHost, PaintNode, PaintedBox};
 use quaui::{
     Surface, UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceControlProjection as Control,
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect,
-    UiSurfaceResolvedStyle as Style, UiSurfaceScaleProjection as Scale,
-    UiSurfaceTextDecorationProjection as Decoration, UiSurfaceTextOverflowProjection as Overflow,
+    UiSurfaceResolvedStyle as Style,
+    UiSurfaceScaleProjection as Scale, UiSurfaceTextDecorationProjection as Decoration,
+    UiSurfaceTextOverflowProjection as Overflow, UiSurfaceTextRunProjection as Run,
     UiSurfaceWhiteSpaceProjection as WhiteSpace,
 };
 
@@ -155,7 +156,8 @@ pub enum Item {
     Text(TextRun),
 }
 
-/// A node that takes the pointer: a button, a node with an intent or a text field.
+/// What takes the pointer: a button, a node with an intent, a text field or a
+/// link. A link that wraps has a target for each line.
 pub struct Target {
     pub id: String,
     pub rect: Rect,
@@ -308,7 +310,9 @@ impl NativePaintHost for Builder<'_> {
             }
             self.paint_mark(rank, node, bounds, style, opacity, clip);
             let zoom = Zoom::new(rect, magnification);
-            self.paint_text(rank, node, zoom, &authored, opacity, clip);
+            if node.runs.is_empty() {
+                self.paint_text(rank, node, zoom, &authored, opacity, clip);
+            }
             if self.focus_ring(node) {
                 let color = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
                 let radius = resolve_border_radius(style, 0.0) as f32;
@@ -348,6 +352,11 @@ impl NativePaintHost for Builder<'_> {
                 button: !field && !label,
                 scroller: self.scrollers.last().cloned(),
             });
+        }
+        // Links lie over the node they are in.
+        if !node.runs.is_empty() && opacity > 0.0 && !clip.is_empty() {
+            let zoom = Zoom::new(rect, magnification);
+            self.paint_runs(rank, node, bounds, zoom, &authored, opacity, clip);
         }
         if node.kind == Kind::Scroll {
             self.scene.scrollers.push(Scroller {
@@ -507,6 +516,84 @@ impl Builder<'_> {
         ));
     }
 
+    /// Mixed text, in the lines QuaUI breaks it into with this host's fonts.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_runs(
+        &mut self,
+        rank: usize,
+        node: &Node,
+        bounds: UiSurfaceNodeRect,
+        zoom: Zoom,
+        style: &Style,
+        opacity: f32,
+        clip: Rect,
+    ) {
+        let Some(layout) = node.text_layout_in(style, bounds, self.text) else {
+            return;
+        };
+        for fragment in layout.fragments {
+            let run = &node.runs[fragment.run];
+            let on = run_pointing(self.state, run);
+            let state = run_interaction_state(run, on);
+            let style = run.painted_style(style, state);
+            let area = Rect::new(
+                fragment.x as f32,
+                fragment.top as f32,
+                fragment.width as f32,
+                fragment.height as f32,
+            );
+            let rect = zoom.rect(area);
+            let ink = color(style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            let ink = with_alpha(ink, opacity);
+            if let Some(fill) = color(style.background_color.as_deref()) {
+                let fill = Quad::solid(rect, with_alpha(fill, opacity), clip);
+                self.items.push((rank, Item::Quad(fill)));
+            }
+            let mut font = self.text.font(&style);
+            font.line_height = area.h;
+            self.items.push((
+                rank,
+                Item::Text(TextRun {
+                    buffer: self.text.layout(&fragment.text, &font, Line::SINGLE),
+                    x: rect.x,
+                    y: rect.y,
+                    scale: zoom.y,
+                    color: ink,
+                    clip,
+                }),
+            ));
+            if let Some(shift) = decoration_shift(&style) {
+                let thickness = (font.size / 16.0).max(1.0);
+                let y = fragment.baseline as f32 + shift * font.size - thickness / 2.0;
+                let line = zoom.rect(Rect::new(area.x, y, area.w, thickness));
+                self.items
+                    .push((rank, Item::Quad(Quad::solid(line, ink, clip))));
+            }
+            if on.focus_visible && state.is_none() {
+                let ring = Quad {
+                    border: 2.0,
+                    fill: [0.0; 4],
+                    stroke: ink,
+                    ..Quad::rounded(rect.inflate(2.0), 2.0, ink, clip)
+                };
+                self.items.push((rank, Item::Quad(ring)));
+            }
+            let disabled = run.accessibility.as_ref().is_some_and(|a| a.disabled);
+            if let Some(id) = run.id.clone().filter(|_| run.intent.is_some() || disabled) {
+                self.scene.targets.push(Target {
+                    id,
+                    rect,
+                    clip,
+                    rank,
+                    disabled,
+                    field: false,
+                    button: true,
+                    scroller: self.scrollers.last().cloned(),
+                });
+            }
+        }
+    }
+
     fn paint_text(
         &mut self,
         rank: usize,
@@ -617,11 +704,7 @@ impl Builder<'_> {
         };
 
         let mut decorations = Vec::new();
-        let line_style = match style.text_decoration {
-            Some(Decoration::LineThrough) => Some(-0.3),
-            Some(Decoration::Underline) => Some(0.12),
-            _ => None,
-        };
+        let line_style = decoration_shift(style);
         let thickness = (font.size / 16.0).max(1.0);
         if let (Some(shift), Some((start, end)), Some((baseline, _))) = (
             line_style,
@@ -720,6 +803,28 @@ fn pointing(state: &Interaction, node: &Node) -> Pointing {
         pressed: hovered && is(state.pressed.as_deref()),
         focused,
         focus_visible: focused && state.focus.focus_visible(),
+    }
+}
+
+/// What the pointer and keyboard are doing to a link.
+fn run_pointing(state: &Interaction, run: &Run) -> Pointing {
+    let is = |id: Option<&str>| id.is_some() && id == run.id.as_deref();
+    let hovered = is(state.hover.as_deref());
+    let focused = is(state.focus.current());
+    Pointing {
+        hovered,
+        pressed: hovered && is(state.pressed.as_deref()),
+        focused,
+        focus_visible: focused && state.focus.focus_visible(),
+    }
+}
+
+/// Where a line through or under text is, in ems below the baseline.
+fn decoration_shift(style: &Style) -> Option<f32> {
+    match style.text_decoration {
+        Some(Decoration::LineThrough) => Some(-0.3),
+        Some(Decoration::Underline) => Some(0.12),
+        _ => None,
     }
 }
 

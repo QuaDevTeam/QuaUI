@@ -1,4 +1,4 @@
-import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Select, Text, TextField, type UiStyle } from '@quajs/quaui'
+import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Select, Span, Text, TextField, type UiStyle } from '@quajs/quaui'
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { allDone, filters, listed, MAX_TITLE, remaining, sorts, type Sort, type Todo, type Todos } from './model.js'
 
@@ -103,12 +103,15 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
           }}>{visible.map(todo => item(todo, inner - 2 * ITEM_INSET))}</Column>
         : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
             {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : content < 264 ? 'Nothing to do yet.' : 'Nothing to do yet. Add a task above.'}
+            {/* Say how to get back when the filter is what hides the tasks. */}
+            {todos.filter !== 'all' && todos.items.length > 0 && <>{' '}<Span id="show-all" onClick={action('filter', { filter: 'all' })}
+              style={{ fontWeight: 600, textDecoration: 'underline', color: ACCENT, ':hover': { color: ACCENT_HOVER } }}>Show all</Span></>}
           </Text>}
     </Scroll>
 
     <Row id="footer" style={{ width: content, height: FOOTER, justifyContent: 'space-between', alignItems: 'center' }}>
       <Text id="remaining" style={{ ...typeFace, width: content - clearWidth, height: FOOTER, fontSize: 14, lineHeight: FOOTER, color: MUTED }}>
-        {`${left} ${left === 1 ? 'item' : 'items'} left`}
+        <Span style={{ fontWeight: 700, color: INK }}>{left}</Span>{left === 1 ? ' item left' : ' items left'}
       </Text>
       <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
     </Row>

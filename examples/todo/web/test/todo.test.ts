@@ -56,7 +56,8 @@ describe('todo app', () => {
     sort.value = '2'
     sort.dispatchEvent(new Event('input'))
     byId('filter-active')!.click()
-    expect(byId('empty')?.textContent).toBe('All caught up.')
+    expect(byId('empty')?.textContent).toBe('All caught up. Show all')
+    expect(byId('show-all')?.getAttribute('role')).toBe('link')
     app.dispose()
 
     // A new mount restores the saved list and filter.

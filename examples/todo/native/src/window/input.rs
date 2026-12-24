@@ -483,6 +483,8 @@ impl<A: App> Host<A> {
             (Key::Left | Key::Up | Key::Right | Key::Down, Some(focus)) => {
                 self.step_radio(&focus, matches!(key, Key::Right | Key::Down))
             }
+            // As in browsers, Space does not follow a link.
+            (Key::Space, Some(focus)) if self.is_link(&focus) => false,
             (Key::Enter | Key::Space, Some(focus)) => {
                 self.activate(&focus);
                 true
@@ -612,7 +614,19 @@ impl<A: App> Host<A> {
         }
     }
 
+    fn is_link(&self, id: &str) -> bool {
+        self.surface
+            .run(id)
+            .is_some_and(|(_, run)| run.role.as_deref() != Some("button"))
+    }
+
     fn activate(&mut self, id: &str) {
+        if let Some((_, run)) = self.surface.run(id) {
+            return match run.intent.clone() {
+                Some(intent) => self.dispatch(&intent),
+                None => self.rebuild(),
+            };
+        }
         let Some(node) = self.node(id).filter(|node| !disabled(node)) else {
             return self.rebuild();
         };
@@ -890,6 +904,39 @@ mod tests {
         let rect = host.scene.target("toggle-1").unwrap().rect;
         host.pointer_moved(rect.x + 1.0, rect.y + rect.h / 2.0);
         assert_eq!(host.cursor(), Cursor::Pointer);
+    }
+
+    #[test]
+    fn a_link_in_a_sentence_takes_clicks_and_keys_where_it_is_drawn() {
+        let mut host = host();
+        host.keyboard_focus("draft");
+        host.insert("Milk");
+        host.key(Key::Enter);
+        let show_done = |host: &mut Host| {
+            click(host, "filter-done");
+            assert_eq!(host.app.filter, quaui_todo::Filter::Done);
+        };
+        show_done(&mut host);
+        let sentence = Rect::from(host.node("empty").unwrap().bounds);
+        let link = host.scene.target("show-all").expect("the link is drawn").rect;
+        // It ends the centered line, no taller than its own text.
+        assert!(link.x > sentence.x + sentence.w / 2.0 && link.right() < sentence.right());
+        assert!(link.h < 30.0 && (link.y + link.h / 2.0 - sentence.h / 2.0 - sentence.y).abs() < 4.0);
+        host.pointer_moved(link.x - 20.0, link.y + 5.0);
+        assert_eq!(host.cursor(), Cursor::Default);
+        host.pointer_moved(link.x + 5.0, link.y + 5.0);
+        assert_eq!(host.cursor(), Cursor::Pointer);
+        click(&mut host, "show-all");
+        assert_eq!(host.app.filter, quaui_todo::Filter::All);
+
+        show_done(&mut host);
+        host.keyboard_focus("list");
+        host.key(Key::Tab { back: false });
+        assert_eq!(host.state.focus.current(), Some("show-all"));
+        assert!(!host.key(Key::Space));
+        assert_eq!(host.app.filter, quaui_todo::Filter::Done);
+        host.key(Key::Enter);
+        assert_eq!(host.app.filter, quaui_todo::Filter::All);
     }
 
     #[test]

@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 
 use glyphon::cosmic_text::{Align, Ellipsize, EllipsizeHeightLimit};
-use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight, Wrap};
+use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style as Slant, Weight, Wrap};
 use quaui::paint::{resolve_font_size, resolve_line_height};
+use quaui::text::{TextMeasure, TextSize};
 use quaui::{
-    FontWeightProjection, UiSurfaceResolvedStyle as Style,
+    FontWeightProjection, UiSurfaceFontStyleProjection as FontStyle, UiSurfaceResolvedStyle as Style,
     UiSurfaceTextAlignProjection as TextAlign,
 };
 
@@ -21,6 +22,7 @@ pub struct Font {
     pub size: f32,
     pub line_height: f32,
     weight: u16,
+    italic: bool,
     /// An installed family from the style's stack, or the system sans-serif.
     family: Option<String>,
 }
@@ -61,6 +63,7 @@ impl Text {
             size,
             line_height,
             weight,
+            italic: style.font_style == Some(FontStyle::Italic),
             family,
         }
     }
@@ -109,10 +112,43 @@ impl Text {
                     .as_deref()
                     .map_or(Family::SansSerif, Family::Name),
             )
-            .weight(Weight(font.weight));
+            .weight(Weight(font.weight))
+            .style(if font.italic {
+                Slant::Italic
+            } else {
+                Slant::Normal
+            });
         buffer.set_text(text, &attrs, Shaping::Advanced, Some(line.align));
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
+    }
+}
+
+/// Lets QuaUI break mixed text into the lines this host draws.
+impl TextMeasure for Text {
+    fn measure(&mut self, text: &str, style: &Style, max_width: Option<f64>) -> TextSize {
+        let font = self.font(style);
+        let line = Line {
+            width: max_width.map(|width| width as f32),
+            align: Align::Left,
+            wrap: max_width.is_some(),
+            ellipsis: false,
+        };
+        let buffer = self.layout(text, &font, line);
+        let lines = buffer.layout_runs().count().max(1) as f32;
+        TextSize {
+            width: width(&buffer).into(),
+            height: (lines * font.line_height).into(),
+        }
+    }
+
+    fn baseline(&mut self, style: &Style, line_height: f64) -> f64 {
+        let font = Font {
+            line_height: line_height as f32,
+            ..self.font(style)
+        };
+        let buffer = self.layout("x", &font, Line::SINGLE);
+        first_line(&buffer).map_or(line_height, |(baseline, _)| baseline.into())
     }
 }
 
@@ -123,6 +159,16 @@ pub struct Line {
     pub align: Align,
     pub wrap: bool,
     pub ellipsis: bool,
+}
+
+impl Line {
+    /// Text at its natural width, such as a part of a line that is already broken.
+    pub const SINGLE: Self = Self {
+        width: None,
+        align: Align::Left,
+        wrap: false,
+        ellipsis: false,
+    };
 }
 
 pub fn align(style: &Style) -> Align {
