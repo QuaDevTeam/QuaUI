@@ -1,6 +1,6 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
 use crate::paint::FilterStep;
-use crate::space::pivot;
+use crate::space::{pivot, scrolled_view, shifted_view, sticky_shift};
 use crate::stacking::{PaintSpan, Preorder};
 use crate::{
     ImageLoading, LayerShader, PackageProvenance, Surface, UiSurfaceCanvasProjection,
@@ -47,8 +47,11 @@ impl<C> PaintNode<'_, C> {
         self.offset.inside(self.node, self.painted)
     }
 
+    /// Whether the node has a box of its own. A container that is neither
+    /// painted, pressed nor sticky only places its children.
     pub fn paints_box(&self) -> bool {
-        match self.node.kind {
+        let node = self.node;
+        match node.kind {
             Kind::Spacer => false,
             Kind::Fragment
             | Kind::Column
@@ -57,7 +60,11 @@ impl<C> PaintNode<'_, C> {
             | Kind::Stack
             | Kind::Layer
             | Kind::SafeArea => {
-                self.node.style != Default::default() || !self.node.state_styles.is_empty()
+                node.style != Default::default()
+                    || !node.state_styles.is_empty()
+                    || node.intent.is_some()
+                    || !node.events.is_empty()
+                    || node.sticky.is_some()
             }
             _ => true,
         }
@@ -275,6 +282,21 @@ fn placed(node: &Node, own: Ink, content: Ink) -> Ink {
     ink
 }
 
+/// The ink of a sticky node wherever scrolling may put it.
+fn stuck(node: &Node, ink: Ink) -> Ink {
+    let Some(sticky) = &node.sticky else {
+        return ink;
+    };
+    let (b, w) = (node.bounds, sticky.within);
+    let room = |set: bool, room: f64| if set { room.max(0.0) } else { 0.0 };
+    ink.outset(
+        room(sticky.right.is_some(), b.x - w.x),
+        room(sticky.bottom.is_some(), b.y - w.y),
+        room(sticky.left.is_some(), w.x + w.width - b.x - b.width),
+        room(sticky.top.is_some(), w.y + w.height - b.y - b.height),
+    )
+}
+
 /// Filters and rotation apply to a node together with its descendants.
 /// Returns whether they move descendants, and the subtree's ink afterwards.
 fn filtered(node: &Node, mut ink: Ink) -> (bool, Ink) {
@@ -420,7 +442,7 @@ impl PaintPlan {
                 return;
             };
             let (moved, subtree) = filtered(node, placed(node, own, content));
-            ink[index] = subtree;
+            ink[index] = stuck(node, subtree);
             if moved {
                 // Descendants no longer paint at their layout boxes. Their
                 // ancestor's bound above decides whether any of them show.
@@ -504,6 +526,7 @@ impl PaintPlan {
                 node: &'a Node,
                 index: usize,
                 offset: Offset,
+                view: Option<Rect>,
                 inherited: &'a PackageProvenance,
                 mut areas: Areas,
                 host: &mut H,
@@ -511,8 +534,13 @@ impl PaintPlan {
                 let plan = self.plan;
                 if plan.skip[index]
                     || (self.cull && !plan.ink[index].on_stage(offset).overlaps(areas.paint))
-                    || !host.accepts(node, offset)
                 {
+                    return;
+                }
+                // A sticky subtree moves as if its viewport had scrolled less.
+                let shift = sticky_shift(node, view);
+                let (offset, view) = (offset.shifted(shift), shifted_view(view, shift));
+                if !host.accepts(node, offset) {
                     return;
                 }
                 let provenance = if node.provenance.is_empty() {
@@ -563,6 +591,11 @@ impl PaintPlan {
                     areas.images = areas.images.intersect(image_area(padding, margin));
                 }
                 let child_offset = inside.scrolled(node);
+                let child_view = if node.kind == Kind::Scroll {
+                    Some(scrolled_view(node))
+                } else {
+                    view
+                };
                 if node.kind != Kind::Spacer {
                     let groups = if self.cull && node.children.len() >= 2 * GROUP_SIZE {
                         plan.child_groups.get(&index)
@@ -571,7 +604,15 @@ impl PaintPlan {
                     };
                     let mut visit_children = |nodes: &[Node], mut child: usize| {
                         for child_node in nodes {
-                            self.visit(child_node, child, child_offset, provenance, areas, host);
+                            self.visit(
+                                child_node,
+                                child,
+                                child_offset,
+                                child_view,
+                                provenance,
+                                areas,
+                                host,
+                            );
                             child += plan.size[child] as usize;
                         }
                     };
@@ -615,6 +656,7 @@ impl PaintPlan {
             root,
             0,
             offset,
+            None,
             &root.provenance,
             Areas {
                 paint: visible.unwrap_or(Ink::UNBOUNDED),

@@ -48,6 +48,10 @@ export interface FlowItem {
   /** A block child's collapsed margins that escape through its own edges. */
   escaped?: { top: number, bottom: number }
   scrollContainer?: boolean
+  /** The authored insets of a `position: sticky` box, for the size of its viewport. */
+  sticky?: (viewport: { width: number, height: number }) => { top?: number, right?: number, bottom?: number, left?: number }
+  /** A `TableRow`, whose cells the grid of its table places. */
+  tableRow?: boolean
   /** Placed at stage coordinates by the `x` / `y` props; ancestors do not move it. */
   stage?: boolean
   /** Sizes a parent imposed on this layout; later resizes keep them. */
@@ -169,7 +173,7 @@ export function placeNode(node: Node, rect: Rect): Node {
   }
 }
 
-function shift(node: Node, dx: number, dy: number): Node {
+export function shift(node: Node, dx: number, dy: number): Node {
   if ((dx === 0 && dy === 0) || item(node)?.stage)
     return node
   const flow = item(node)

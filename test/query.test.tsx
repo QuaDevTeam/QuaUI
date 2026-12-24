@@ -4,7 +4,7 @@
 // Regenerate with UPDATE_QUERY_FIXTURE=1 after an intentional change.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Box, Button, Column, Row, Scroll } from '@quajs/quaui'
-import { compileQuiTsxProjection, nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from '@quajs/quaui/runtime'
+import { compileQuiTsxProjection, nativeUiClientRect, nativeUiLayoutChanges, nativeUiLocalPoint, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollAt, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode } from '@quajs/quaui/runtime'
 import { expect, it } from 'vitest'
 
 function scene(version: 1 | 2) {
@@ -78,6 +78,10 @@ it('answers layout queries the same way as the Rust surface API', () => {
     nodeAt: [[15, 15], [205, 15], [20, 82], [20, 64], [215, 165], [215, 140], [60, 230], [120, 245], [220, 230], [390, 290], [-5, 5], [305, 232], [310, 238], [368, 260], [306, 240],
       [322, 281], [340, 281], [322, 301], [325, 250], [316, 264], [337, 266]]
       .map(([x, y]) => ({ x, y, id: nativeUiNodeAt(surface, x!, y!)?.id ?? null })),
+    scrollAt: [[15, 15], [20, 82], [215, 165], [215, 230], [305, 232], [294, 236], [310, 238]]
+      .map(([x, y]) => ({ x, y, id: nativeUiScrollAt(surface, x!, y!)?.id ?? null })),
+    localPoint: ([['a', 15, 15], ['cell-5', 20, 182], ['deep', 230, 180], ['zoomed-row', 310, 238], ['turned', 325, 250], ['tilted', 325, 250], ['missing', 0, 0]] as const)
+      .map(([id, x, y]) => ({ id, x, y, point: nativeUiLocalPoint(surface, id, x, y) ?? null })),
     paintRanks: Object.fromEntries(['root', 'list', 'inner', 'deep', 'overlay', 'under', 'over', 'faded'].map(id => [id, rank(id)])),
     layoutChanges: nativeUiLayoutChanges(next, surface),
   }

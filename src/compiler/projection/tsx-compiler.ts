@@ -33,6 +33,8 @@ import { isSafeEmbedSrc, isSafeEmbedType, sanitizeEmbedProps } from './node-valu
 import { prepareStylesheet, resolveStyleForNodeWithCascade, type NativeQuiPartOwner, type ProjectionStylesheet } from './selectors.js'
 import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
 import { placeNode, transformRect } from './flow.js'
+import { resolveSticky } from './sticky.js'
+import { gridArea, nestCells, rowBox, tableFromNode, type TableRowPlace } from './table.js'
 import { DEFAULT_FONT_SIZE, estimateTextSize, type NativeUiTextMeasure } from './text-measure.js'
 
 // Custom JSX factories may also supply a component kind for fallback projection.
@@ -229,8 +231,12 @@ function provenanceFromOptions(options: CompileQuiTsxProjectionOptions): NativeP
   }
 }
 
-// Composite widgets lower to painted parts and a semantic control descriptor.
-function projectedSurfaceKind(kind: string): NativeUiSurfaceNodeKind {
+// Composite widgets lower to painted parts and a semantic control descriptor,
+// and tables to boxes with roles.
+function projectedSurfaceKind(kind: string, text?: unknown): NativeUiSurfaceNodeKind {
+  if (kind === 'Table') return 'Grid'
+  if (kind === 'TableRow') return 'Row'
+  if (kind === 'TableCell') return text ? 'Text' : 'Box'
   if (kind === 'Slider' || kind === 'Switch' || kind === 'Select')
     return 'Box'
   return kind as NativeUiSurfaceNodeKind
@@ -373,7 +379,7 @@ function bindingNames<K extends string>(names: readonly K[]) {
 }
 
 const eventProps = bindingNames(nativeUiSurfaceEvents)
-const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'disabled'] as const
+const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'ariaSort', 'ariaRowCount', 'ariaRowIndex', 'disabled'] as const
 const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
 
 function bindingsFromProps<K extends string>(
@@ -484,6 +490,19 @@ function resolveGradientGeometry(
   return { ...style, backgroundGradient: { ...gradient, radius: Math.sqrt(h * h + v * v) } }
 }
 
+/** The gradients of a row for the size its table gave it. */
+function paintRow(row: NativeUiCompilerSurfaceNodeProjection): NativeUiCompilerSurfaceNodeProjection {
+  const { box } = row.intrinsic!
+  return {
+    ...row,
+    ...(row.style ? { style: resolveGradientGeometry(row.style, box) } : {}),
+    ...(row.stateStyles
+      ? { stateStyles: Object.fromEntries(Object.entries(row.stateStyles).map(([state, variant]) =>
+          [state, variant && { ...variant, ...(variant.style ? { style: resolveGradientGeometry(variant.style, box) } : {}) }])) }
+      : {}),
+  }
+}
+
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 export interface CompileQuiTsxProjectionOptions {
@@ -546,6 +565,7 @@ export function compileQuiTsxProjection(
   // Roots have no parent to place them, so apply their offsets and transforms here.
   const nodes = surfaceNodesFromQuiChildren([root], [], sheet, provenance, state, stage, rootConstraint, initialCascade)
     .map(node => node.intrinsic ? placeNode(node, node.intrinsic.box) : node)
+  for (const node of nodes) resolveSticky(node)
 
   if (nodes.length === 0)
     return {}
@@ -675,6 +695,8 @@ function surfaceNodeFromQuiNode(
     throw new TypeError(`Span${node.id ? ` "${node.id}"` : ''} must be inside a Text, Label or Button`)
   if (node.kind === 'Fragment')
     return surfaceNodesFromQuiChildren(node.children, ancestors, sheet, provenance, state, parentBounds, constraint, cascade)
+  if ((node.kind === 'TableRow' && !constraint.tableRow) || (node.kind === 'TableCell' && constraint.header === undefined))
+    throw new TypeError(`${node.kind}${node.id ? ` "${node.id}"` : ''} must be inside a ${node.kind === 'TableRow' ? 'Table' : 'TableRow'}`)
   // Fallback ids of this subtree start here; a relayout replays them.
   const counterStart = state.fallbackCounter
 
@@ -713,12 +735,42 @@ function surfaceNodeFromQuiNode(
     : undefined
   // CSS layout gives the untransformed box; the parent places it and applies
   // the relative offset and transforms (see flow.ts placeNode).
+  const surfaceKind = projectedSurfaceKind(node.kind, node.props.text)
+  const table = node.kind === 'Table' ? tableFromNode(node, resolvedStyle.layout) : undefined
+  const row = constraint.tableRow && rowBox(resolvedStyle.bounds, resolvedStyle.layout, node.props.height)
+  const visible = (typeof node.props.show === 'boolean' ? node.props.show : undefined) ?? resolvedStyle.visible ?? true
+  const compileChildren = (paddingBox: NativeUiSurfaceRect, childConstraint: TsxLayoutConstraint) => {
+    const compile = (children: readonly QuiNode[], constraint: TsxLayoutConstraint, box = paddingBox) =>
+      surfaceNodesFromQuiChildren(children, childAncestors, sheet, provenance, state, box, constraint, childCascade)
+    if (constraint.tableRow) {
+      const { cells, constraint: cellConstraint, line, paddingBox: box, row } = constraint.tableRow
+      const header = node.props.header === true
+      for (const { node: cell, column, span } of row.cells)
+        cells.push(...compile([cell], { ...cellConstraint, header, gridArea: gridArea(line, column, span) }, box))
+      // A row that is not displayed takes its cells with it.
+      if (!visible && resolvedStyle.layout?.displayNone) {
+        for (const cell of cells) {
+          cell.visible = false
+          cell.compilerLayout = { ...cell.compilerLayout, displayNone: true }
+        }
+      }
+      return []
+    }
+    if (!table) return compile(node.children, childConstraint)
+    let line = 1
+    return table.rows.flatMap((row) => {
+      const tableRow: TableRowPlace = { row, line, paddingBox, constraint: childConstraint, cells: [] }
+      const [item] = compile([row.node], { ...childConstraint, tableRow, gridArea: gridArea(line, 1, table.columns) })
+      if (item.visible || !item.compilerLayout?.displayNone) line++
+      return [item, ...tableRow.cells]
+    })
+  }
   const laid = layoutTsxNode({
     kind: node.kind,
-    projectedKind: projectedSurfaceKind(node.kind),
-    props: node.props,
-    resolved: resolvedStyle.bounds,
-    layout: resolvedStyle.layout,
+    projectedKind: surfaceKind,
+    props: row ? {} : node.props,
+    resolved: row ? row.resolved : resolvedStyle.bounds,
+    layout: row?.layout ?? table?.layout ?? resolvedStyle.layout,
     style: resolvedStyle.style,
     parentBounds,
     constraint,
@@ -728,15 +780,13 @@ function surfaceNodeFromQuiNode(
     transform,
     stateTransforms: resolvedStyle.stateStyles
       && Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([name, ss]) => [name, ss?.layout?.transform])),
-    children: (paddingBox, childConstraint) =>
-      surfaceNodesFromQuiChildren(node.children, childAncestors, sheet, provenance, state, paddingBox, childConstraint, childCascade),
+    children: compileChildren,
   })
   const untransformedBounds = laid.bounds
   const bounds = untransformedBounds
-  const children = laid.children
+  const children = table ? nestCells(laid.children).map(paintRow) : laid.children
 
   const props = node.props
-  const show = typeof props.show === 'boolean' ? props.show : undefined
   const opacity = typeof props.opacity === 'number' ? props.opacity : undefined
   // scrollX/scrollY replaced the legacy 'scroll-x'/'scroll-y' kebab props
   const scrollOffsetX = typeof props.scrollX === 'number' ? (props.scrollX as number) : undefined
@@ -809,15 +859,20 @@ function surfaceNodeFromQuiNode(
       }]
     }),
   )
+  const role = typeof props.role === 'string' ? props.role
+    : node.kind === 'Table' ? 'table'
+      : node.kind === 'TableRow' ? 'row'
+        : node.kind === 'TableCell' ? constraint.header ? 'columnheader' : 'cell' : undefined
+  const columnSpan = node.kind === 'TableCell' && Number.isInteger(props.colSpan) && Number(props.colSpan) > 1 ? Number(props.colSpan) : undefined
   const surfaceNode: NativeUiCompilerSurfaceNodeProjection = {
     id,
-    kind: projectedSurfaceKind(node.kind),
+    kind: surfaceKind,
     ...(node.kind === 'Label' && typeof props.labelFor === 'string' && props.labelFor ? { labelFor: props.labelFor } : {}),
     ...(props.shaders !== undefined ? { shaders: layerShaders(props.shaders) } : {}),
-    ...(typeof props.role === 'string' ? { role: props.role } : {}),
+    ...(role !== undefined ? { role } : {}),
     ...(props.autoFocus === true ? { autoFocus: true as const } : {}),
     ...(props.modal === true ? { modal: true as const } : {}),
-    ...(accessibilityProps.some(name => props[name] !== undefined)
+    ...(columnSpan || accessibilityProps.some(name => props[name] !== undefined)
       ? { accessibility: {
           ...(typeof props.alt === 'string' ? { label: props.alt } : {}),
           ...(typeof props.ariaLabel === 'string' ? { label: props.ariaLabel } : {}),
@@ -825,11 +880,15 @@ function surfaceNodeFromQuiNode(
           ...(typeof props.ariaExpanded === 'boolean' ? { expanded: props.ariaExpanded } : {}),
           ...(typeof props.ariaSelected === 'boolean' ? { selected: props.ariaSelected } : {}),
           ...(Number.isInteger(props.ariaLevel) && Number(props.ariaLevel) > 0 ? { level: Number(props.ariaLevel) } : {}),
+          ...(props.ariaSort === 'ascending' || props.ariaSort === 'descending' || props.ariaSort === 'other' ? { sort: props.ariaSort } : {}),
+          ...(Number.isInteger(props.ariaRowCount) && Number(props.ariaRowCount) >= 0 ? { rowCount: Number(props.ariaRowCount) } : {}),
+          ...(Number.isInteger(props.ariaRowIndex) && Number(props.ariaRowIndex) > 0 ? { rowIndex: Number(props.ariaRowIndex) } : {}),
+          ...(columnSpan ? { colSpan: columnSpan } : {}),
           ...(typeof props.disabled === 'boolean' ? { disabled: props.disabled } : {}),
         } }
       : {}),
     bounds,
-    visible: show ?? resolvedStyle.visible ?? true,
+    visible,
     ...(resolvedStyle.clipChildren !== undefined ? { clipChildren: resolvedStyle.clipChildren } : {}),
     ...(resolvedStyle.zIndex !== undefined ? { zIndex: resolvedStyle.zIndex } : {}),
     ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform || resolvedStyle.style?.rotateDeg !== undefined ? { stackingContext: true } : {}),
@@ -856,6 +915,11 @@ function surfaceNodeFromQuiNode(
     ...(children.length ? { children } : {}),
   }
 
+  if (row) {
+    // The cells are items of their own, so an imposed size only changes the box.
+    surfaceNode.intrinsic = { ...laid.intrinsic, tableRow: true }
+    return [surfaceNode]
+  }
   surfaceNode.intrinsic = {
     ...laid.intrinsic,
     relayout: memoizeRelayout(({ width, height, parentBounds: box }) => {

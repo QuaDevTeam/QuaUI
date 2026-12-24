@@ -3,7 +3,7 @@
 // implements the same functions for Rust surfaces; the shared fixture in
 // `test/fixtures/query.json` keeps them equal.
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceProjection as Surface, NativeUiSurfaceRect as Rect, NativeUiSurfaceTextRunProjection as Run } from '../model/surface.js'
-import { type Affine, boxAround, contentSpace, descend, paddingBox, pointIn, scrolledSpace, turnedSpace, UPRIGHT } from './space.js'
+import { type Affine, boxAround, childFrame, contentSpace, descend, type Frame, paddingBox, pointIn, ROOT_FRAME, scrolledSpace, stuckFrame, turnedSpace, UPRIGHT } from './space.js'
 
 /** A scroll viewport's position and extent, in logical pixels. */
 export interface NativeUiScrollMetrics {
@@ -75,16 +75,18 @@ export function nativeUiSurfaceRun(surface: Surface, id: string): { node: Node, 
 
 /**
  * The upright box around the node on the stage, after enclosing viewports
- * scroll and it and its ancestors are transformed, like `getBoundingClientRect`.
+ * scroll, sticky boxes stick and it and its ancestors are transformed, like
+ * `getBoundingClientRect`.
  */
 export function nativeUiClientRect(surface: Surface, id: string): Rect | undefined {
   const ancestors: Node[] = []
   const node = surface.root && find(surface.root, id, ancestors)
   if (!node)
     return undefined
-  return boxAround(turnedSpace(ancestors.reduce(descend, UPRIGHT), node), node.bounds)
+  return boxAround(turnedSpace(stuckFrame(ancestors.reduce(childFrame, ROOT_FRAME), node).space, node), node.bounds)
 }
 
+// Sticking never makes the content larger, so this uses places in the layout.
 function contentExtent(node: Node, space: Affine, extent: { right: number, bottom: number }) {
   for (const child of node.children ?? []) {
     if (!visible(child))
@@ -137,7 +139,8 @@ function align(current: number, start: number, size: number, viewStart: number, 
 
 /**
  * The `{ x, y }` offset that brings `target`, a descendant of the viewport
- * `scroll`, into view. Pass it as `scrollX`/`scrollY` on the next surface.
+ * `scroll`, into view. A sticky target counts at its place in the layout. Pass
+ * it as `scrollX`/`scrollY` on the next surface.
  */
 export function nativeUiScrollIntoView(surface: Surface, scroll: string, target: string, how: NativeUiScrollAlign = 'nearest'): { x: number, y: number } | undefined {
   const viewport = nativeUiSurfaceNode(surface, scroll)
@@ -239,6 +242,32 @@ export function nativeUiPaintOrder(root: Node): Map<Node, NativeUiPaintSpan> {
  * scrolling and inside every clipping ancestor, like `elementFromPoint`.
  */
 export function nativeUiNodeAt(surface: Surface, x: number, y: number): Node | undefined {
+  return topmost(surface, x, y)
+}
+
+/**
+ * The viewport that a wheel or a drag at the stage point moves: the topmost
+ * `Scroll` there. Boxes painted over it do not hide it.
+ */
+export function nativeUiScrollAt(surface: Surface, x: number, y: number): Node | undefined {
+  return topmost(surface, x, y, node => node.kind === 'Scroll')
+}
+
+/**
+ * Where a stage point falls in a node: logical pixels from its top left
+ * corner, before its own and its ancestors' transforms.
+ */
+export function nativeUiLocalPoint(surface: Surface, id: string, x: number, y: number): { x: number, y: number } | undefined {
+  const ancestors: Node[] = []
+  const node = surface.root && find(surface.root, id, ancestors)
+  if (!node)
+    return undefined
+  const space = turnedSpace(stuckFrame(ancestors.reduce(childFrame, ROOT_FRAME), node).space, node)
+  const [left, top] = pointIn(contentSpace(space, node), x, y)
+  return { x: left - node.bounds.x, y: top - node.bounds.y }
+}
+
+function topmost(surface: Surface, x: number, y: number, accepts?: (node: Node) => boolean): Node | undefined {
   const root = surface.root
   if (!root)
     return undefined
@@ -248,19 +277,19 @@ export function nativeUiNodeAt(surface: Surface, x: number, y: number): Node | u
     return left >= r.x && top >= r.y && left < r.x + r.width && top < r.y + r.height
   }
   let best: { rank: number, node: Node } | undefined
-  const stack: [Node, Affine][] = [[root, UPRIGHT]]
+  const stack: [Node, Frame][] = [[root, ROOT_FRAME]]
   while (stack.length) {
-    const [node, space] = stack.pop()!
+    const [node, frame] = stack.pop()!
     if (!visible(node))
       continue
     const rank = spans.get(node)?.start ?? 0
-    const turned = turnedSpace(space, node)
-    if (hit(turned, node.bounds) && (!best || rank > best.rank))
+    const turned = turnedSpace(stuckFrame(frame, node).space, node)
+    if ((!best || rank > best.rank) && (!accepts || accepts(node)) && hit(turned, node.bounds))
       best = { rank, node }
     const content = contentSpace(turned, node)
     if (node.kind === 'Spacer' || (clipsChildren(node) && !hit(content, paddingBox(node.bounds, node.style))))
       continue
-    const inner = scrolledSpace(content, node)
+    const inner = childFrame(frame, node)
     for (const child of node.children ?? []) stack.push([child, inner])
   }
   return best?.node

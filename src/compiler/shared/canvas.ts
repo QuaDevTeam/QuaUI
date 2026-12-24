@@ -10,7 +10,7 @@ import type {
   NativeUiSurfaceNodeProjection as Node,
   NativeUiSurfaceRect as Rect,
 } from '../model/surface.js'
-import { contentBox, contentSpace, descend, pointIn, turnedSpace, UPRIGHT } from './space.js'
+import { childFrame, contentBox, contentSpace, pointIn, ROOT_FRAME, stuckFrame, turnedSpace } from './space.js'
 
 export type CanvasMatrix = readonly [number, number, number, number, number, number]
 
@@ -929,6 +929,6 @@ export function nativeUiSurfaceCanvasHitTest(
   const ancestors: Node[] = []
   const node = findWithAncestors(root, id, ancestors)
   if (!node || node.kind !== 'Canvas' || !node.canvas) return undefined
-  const [x, y] = pointIn(contentSpace(turnedSpace(ancestors.reduce(descend, UPRIGHT), node), node), stageX, stageY)
+  const [x, y] = pointIn(contentSpace(turnedSpace(stuckFrame(ancestors.reduce(childFrame, ROOT_FRAME), node).space, node), node), stageX, stageY)
   return nativeUiCanvasHitTest(node.canvas, contentBox(node.bounds, node.style), x, y)
 }

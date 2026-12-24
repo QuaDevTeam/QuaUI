@@ -105,6 +105,7 @@ export type NativeQssPositionValue
   = | 'absolute'
     | 'fixed'
     | 'relative'
+    | 'sticky'
 
 export type NativeQssPointerEventsValue
   = | 'auto'

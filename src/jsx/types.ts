@@ -30,6 +30,9 @@ export type QuiNodeKind
     | 'Span'
     | 'Stack'
     | 'Switch'
+    | 'Table'
+    | 'TableCell'
+    | 'TableRow'
     | 'Text'
     | 'TextArea'
     | 'TextField'
@@ -141,6 +144,12 @@ export interface QuiBaseProps {
   ariaSelected?: boolean
   /** The level of a `heading` role, from 1. Defaults to 2. */
   ariaLevel?: number
+  /** How the rows are sorted by this column header. */
+  ariaSort?: 'ascending' | 'descending' | 'other'
+  /** The number of rows of a table that shows only some of them, header rows included. */
+  ariaRowCount?: number
+  /** The place of a row among all rows of such a table, from 1. */
+  ariaRowIndex?: number
   /** Take focus when this node is first shown. */
   autoFocus?: boolean
   /**
@@ -198,6 +207,34 @@ export interface GridProps extends QuiBaseProps {
   columnGap?: number
   rowGap?: number
   children?: QuiChildren
+}
+
+/** A grid of `TableRow`s, whose columns are as wide as their widest cell. */
+export interface TableProps extends QuiBaseProps {
+  /** Tracks as in `grid-template-columns`, or a number of equal ones. Defaults to an `auto` one per cell. */
+  columns?: string | number
+  gap?: number
+  columnGap?: number
+  rowGap?: number
+  children?: QuiChildren
+}
+
+/** A row of `TableCell`s. It covers its row of the table; a height is a minimum. */
+export interface TableRowProps extends QuiBaseProps {
+  /** Its cells are column headers. */
+  header?: boolean
+  onClick?: ActionBinding
+  disabled?: boolean
+  children?: QuiChildren
+}
+
+/** A cell with text and `Span`s, or with other elements as in a `Box`. */
+export interface TableCellProps extends QuiBaseProps {
+  /** Columns it covers. Defaults to 1. */
+  colSpan?: number
+  onClick?: ActionBinding
+  disabled?: boolean
+  children?: TextChildren
 }
 
 export interface SafeAreaProps extends QuiBaseProps {

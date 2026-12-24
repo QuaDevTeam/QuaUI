@@ -237,6 +237,7 @@ export type {
   NativeUiSurfaceRangeScaleProjection,
   NativeUiSurfaceRect,
   NativeUiSurfaceSelectControlProjection,
+  NativeUiSurfaceStickyProjection,
   NativeUiSurfaceSwitchControlProjection,
   NativeUiSurfaceTextFieldControlProjection,
   NativeUiSurfaceTextFieldType,

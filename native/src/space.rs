@@ -67,12 +67,82 @@ impl Offset {
         if node.kind != Kind::Scroll {
             return self;
         }
+        self.shifted((-node.scroll_offset_x, -node.scroll_offset_y))
+    }
+
+    pub(crate) fn shifted(self, (x, y): (f64, f64)) -> Self {
         Self {
-            x: self.x - node.scroll_offset_x * self.scale.x,
-            y: self.y - node.scroll_offset_y * self.scale.y,
+            x: self.x + x * self.scale.x,
+            y: self.y + y * self.scale.y,
             ..self
         }
     }
+}
+
+/// The part of a `Scroll`'s content that shows inside its padding, in the
+/// coordinates of its children's `bounds`.
+pub fn scrolled_view(node: &Node) -> Rect {
+    let content = node.content_box();
+    Rect {
+        x: content.x + node.scroll_offset_x,
+        y: content.y + node.scroll_offset_y,
+        ..content
+    }
+}
+
+/// How far `position: sticky` moves a node from its `bounds` on each axis.
+/// `view` is the [`scrolled_view`] of its viewport. As in CSS, the left and
+/// top edges win over the right and bottom ones.
+pub fn sticky_shift(node: &Node, view: Option<Rect>) -> (f64, f64) {
+    let (Some(sticky), Some(view)) = (&node.sticky, view) else {
+        return (0.0, 0.0);
+    };
+    #[derive(Clone, Copy)]
+    struct Span(f64, f64);
+    let axis = |Span(start, size): Span,
+                Span(view, view_size): Span,
+                Span(first, room): Span,
+                before: Option<f64>,
+                after: Option<f64>| {
+        let mut moved = 0.0;
+        if let Some(after) = after {
+            moved = (view + view_size - after - start - size)
+                .min(0.0)
+                .max((first - start).min(0.0));
+        }
+        if let Some(before) = before {
+            moved += (view + before - start - moved)
+                .max(0.0)
+                .min((first + room - start - size - moved).max(0.0));
+        }
+        moved
+    };
+    let (bounds, within) = (node.bounds, sticky.within);
+    (
+        axis(
+            Span(bounds.x, bounds.width),
+            Span(view.x, view.width),
+            Span(within.x, within.width),
+            sticky.left,
+            sticky.right,
+        ),
+        axis(
+            Span(bounds.y, bounds.height),
+            Span(view.y, view.height),
+            Span(within.y, within.height),
+            sticky.top,
+            sticky.bottom,
+        ),
+    )
+}
+
+/// The view of a subtree that moved with a sticky node.
+pub(crate) fn shifted_view(view: Option<Rect>, (x, y): (f64, f64)) -> Option<Rect> {
+    view.map(|view| Rect {
+        x: view.x - x,
+        y: view.y - y,
+        ..view
+    })
 }
 
 /// A layout space that may also be turned: `[a, b, c, d, e, f]` as in CSS
@@ -147,6 +217,45 @@ impl Affine {
             (d * (x - e) - c * (y - f)) / determinant,
             (a * (y - f) - b * (x - e)) / determinant,
         )
+    }
+}
+
+/// A layout space and what its viewport shows of it, as far as sticky nodes need.
+#[derive(Clone, Copy)]
+pub(crate) struct Frame {
+    pub space: Affine,
+    view: Option<Rect>,
+}
+
+impl Frame {
+    pub const ROOT: Self = Self {
+        space: Affine::UPRIGHT,
+        view: None,
+    };
+
+    /// The frame `node.bounds` is painted in, after it sticks to its viewport.
+    pub fn stuck(self, node: &Node) -> Self {
+        let shift = sticky_shift(node, self.view);
+        if shift == (0.0, 0.0) {
+            return self;
+        }
+        Self {
+            space: self.space.shift(shift.0, shift.1),
+            view: shifted_view(self.view, shift),
+        }
+    }
+
+    /// The frame of the children of a node in this frame.
+    pub fn descend(self, node: &Node) -> Self {
+        let Self { space, view } = self.stuck(node);
+        Self {
+            space: space.descend(node),
+            view: if node.kind == Kind::Scroll {
+                Some(scrolled_view(node))
+            } else {
+                view
+            },
+        }
     }
 }
 

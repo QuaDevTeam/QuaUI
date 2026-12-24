@@ -61,6 +61,24 @@ fn layout_queries_match_the_typescript_answers() {
             "node_at({x}, {y})"
         );
     }
+    for case in answers["scrollAt"].as_array().unwrap() {
+        let (x, y) = (case["x"].as_f64().unwrap(), case["y"].as_f64().unwrap());
+        assert_eq!(
+            n(json!(surface.scroll_at(x, y).map(|n| &n.id))),
+            n(case["id"].clone()),
+            "scroll_at({x}, {y})"
+        );
+    }
+    for case in answers["localPoint"].as_array().unwrap() {
+        let (x, y) = (case["x"].as_f64().unwrap(), case["y"].as_f64().unwrap());
+        let id = case["id"].as_str().unwrap();
+        let point = surface.local_point(id, x, y);
+        assert_eq!(
+            n(json!(point.map(|(x, y)| json!({ "x": x, "y": y })))),
+            n(case["point"].clone()),
+            "local_point({id}, {x}, {y})"
+        );
+    }
     let order = PaintOrder::new(surface.root.as_ref().unwrap());
     for (id, expected) in answers["paintRanks"].as_object().unwrap() {
         assert_eq!(

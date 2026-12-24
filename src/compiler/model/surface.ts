@@ -251,6 +251,14 @@ export interface NativeUiSurfaceAccessibilityProjection {
   selected?: boolean
   /** A heading's level. Headings without one are level 2. */
   level?: number
+  /** How a table is sorted by this column header. */
+  sort?: 'ascending' | 'descending' | 'other'
+  /** All rows of a table that shows only some of them, counted from 1 with its header. */
+  rowCount?: number
+  /** The place of a row among them, from 1. */
+  rowIndex?: number
+  /** The columns a table cell covers, when more than one. */
+  colSpan?: number
   disabled?: boolean
 }
 
@@ -313,6 +321,8 @@ export interface NativeUiSurfaceNodeProjection {
   runs?: readonly NativeUiSurfaceTextRunProjection[]
   scrollOffsetX?: number
   scrollOffsetY?: number
+  /** Set when the node stays in view while its `Scroll` moves. */
+  sticky?: NativeUiSurfaceStickyProjection
   style?: NativeQssResolvedStyle
   stateStyles?: Partial<Record<NativeQssInteractivePseudoState, NativeUiSurfaceNodeStateProjection>>
   text?: string
@@ -320,6 +330,21 @@ export interface NativeUiSurfaceNodeProjection {
   video?: NativeUiSurfaceVideoProjection
   visible: boolean
   zIndex?: number
+}
+
+/**
+ * How a node of `position: sticky` keeps to the edges of the nearest `Scroll`.
+ * `bounds` is its place in the layout; `nativeUiStickyShift` gives the distance
+ * it is painted away from there. Mirrors Rust `UiSurfaceStickyProjection`.
+ */
+export interface NativeUiSurfaceStickyProjection {
+  /** Pixels between an edge of the box and that edge of the `Scroll`'s content box. */
+  top?: number
+  right?: number
+  bottom?: number
+  left?: number
+  /** The area the box stays in, in the coordinates of its `bounds`. */
+  within: NativeUiSurfaceRect
 }
 
 export interface NativeUiSurfaceNodeStateProjection {

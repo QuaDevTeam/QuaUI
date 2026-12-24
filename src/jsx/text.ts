@@ -10,6 +10,14 @@ export function hasText(children: unknown): boolean {
   return Array.isArray(children) ? children.some(hasText) : typeof children === 'string' || typeof children === 'number'
 }
 
+/** Whether children hold text or a `Span`, rather than only other elements. */
+export function isInline(children: TextChildren): boolean {
+  if (Array.isArray(children)) return children.some(isInline)
+  if (typeof children !== 'object' || children === null) return typeof children === 'number' || (typeof children === 'string' && children !== '')
+  const node = children as QuiNode
+  return node.kind === 'Span' || (node.kind === 'Fragment' && isInline((node.props[INLINE_CHILDREN] as TextChildren | undefined) ?? node.children))
+}
+
 function collect(children: TextChildren, owner: string, spans: boolean, parts: TextPart[]) {
   if (children === undefined || children === null || children === false) return
   if (Array.isArray(children)) {

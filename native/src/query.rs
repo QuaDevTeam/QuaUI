@@ -3,7 +3,7 @@
 //! surface compiles, so these answers are exact and synchronous, like GPUI's
 //! element bounds from the previous frame. `src/compiler/shared/query.ts`
 //! implements the same functions for TSX surfaces.
-use crate::space::Affine;
+use crate::space::{Affine, Frame};
 use crate::stacking::Preorder;
 use crate::{
     Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect,
@@ -110,13 +110,21 @@ fn within<'a>(space: Affine, ancestors: impl IntoIterator<Item = &'a &'a Node>) 
         .fold(space, |space, node| space.descend(node))
 }
 
+/// The frame of the last ancestor's children, after sticky ancestors moved.
+fn frame_of(ancestors: &[&Node]) -> Frame {
+    ancestors
+        .iter()
+        .fold(Frame::ROOT, |frame, node| frame.descend(node))
+}
+
 fn clips_children(node: &Node) -> bool {
     node.clip_children || matches!(node.kind, Kind::SafeArea | Kind::Scroll)
 }
 
 /// The right and bottom edges of a viewport's scrollable content: every
 /// visible descendant's border box, without the contents of descendants that
-/// clip their own children.
+/// clip their own children. Sticking never makes the content larger, so this
+/// uses places in the layout.
 fn content_extent(node: &Node, space: Affine, right: &mut f64, bottom: &mut f64) {
     for child in node.children.iter().filter(|child| child.visible) {
         let bounds = space.turned(child).box_around(child.bounds);
@@ -185,13 +193,18 @@ impl Surface {
     }
 
     /// The upright box around the node on the stage, after enclosing viewports
-    /// scroll and it and its ancestors are transformed, like the DOM's
+    /// scroll, sticky nodes stick and it and its ancestors are transformed, like the DOM's
     /// `getBoundingClientRect`. Clipping does not shrink it.
     pub fn client_rect(&self, id: &str) -> Option<Rect> {
         let mut ancestors = Vec::new();
         let node = find(self.root.as_ref()?, id, &mut ancestors)?;
-        let space = within(Affine::UPRIGHT, &ancestors);
-        Some(space.turned(node).box_around(node.bounds))
+        Some(
+            frame_of(&ancestors)
+                .stuck(node)
+                .space
+                .turned(node)
+                .box_around(node.bounds),
+        )
     }
 
     /// Record a scroll position, for example one a scroll intent reported,
@@ -218,6 +231,7 @@ impl Surface {
     /// The `(x, y)` offset that brings `target`, a descendant of the viewport
     /// `scroll`, into view. Set it with `scroll_x`/`scroll_y` (`scrollX`/`scrollY`
     /// in TSX) on the next surface. The result stays within the scroll range.
+    /// A sticky target counts at its place in the layout.
     pub fn scroll_into_view(
         &self,
         scroll: &str,
@@ -244,6 +258,27 @@ impl Surface {
     /// scrolling and inside every clipping ancestor, like the DOM's
     /// `elementFromPoint`. Paint order decides between overlapping nodes.
     pub fn node_at(&self, x: f64, y: f64) -> Option<&Node> {
+        self.topmost(x, y, |_| true)
+    }
+
+    /// The viewport that a wheel or a drag at the stage point moves: the
+    /// topmost [`scroll`](crate::author::scroll) there. Boxes painted over it
+    /// do not hide it.
+    pub fn scroll_at(&self, x: f64, y: f64) -> Option<&Node> {
+        self.topmost(x, y, |node| node.kind == Kind::Scroll)
+    }
+
+    /// Where a stage point falls in a node: logical pixels from its top left
+    /// corner, before its own and its ancestors' transforms.
+    pub fn local_point(&self, id: &str, x: f64, y: f64) -> Option<(f64, f64)> {
+        let mut ancestors = Vec::new();
+        let node = find(self.root.as_ref()?, id, &mut ancestors)?;
+        let space = frame_of(&ancestors).stuck(node).space.turned(node);
+        let (x, y) = space.content(node).local(x, y);
+        Some((x - node.bounds.x, y - node.bounds.y))
+    }
+
+    fn topmost(&self, x: f64, y: f64, accepts: impl Fn(&Node) -> bool) -> Option<&Node> {
         let root = self.root.as_ref()?;
         let tree = Preorder::new(root);
         let spans = tree.spans();
@@ -252,14 +287,17 @@ impl Surface {
             x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
         };
         let mut best: Option<(usize, &Node)> = None;
-        let mut stack = vec![(0usize, Affine::UPRIGHT)];
-        while let Some((index, space)) = stack.pop() {
+        let mut stack = vec![(0usize, Frame::ROOT)];
+        while let Some((index, frame)) = stack.pop() {
             let node = tree.nodes[index];
             if !node.visible {
                 continue;
             }
-            let turned = space.turned(node);
-            if hit(turned, node.bounds) && best.is_none_or(|(rank, _)| spans[index].start > rank) {
+            let turned = frame.stuck(node).space.turned(node);
+            if best.is_none_or(|(rank, _)| spans[index].start > rank)
+                && accepts(node)
+                && hit(turned, node.bounds)
+            {
                 best = Some((spans[index].start, node));
             }
             // A clipping box hides descendants outside its padding box.
@@ -269,8 +307,8 @@ impl Surface {
             {
                 continue;
             }
-            let content = content.scrolled(node);
-            stack.extend(tree.children(index).map(|child| (child, content)));
+            let inner = frame.descend(node);
+            stack.extend(tree.children(index).map(|child| (child, inner)));
         }
         best.map(|(_, node)| node)
     }
@@ -285,7 +323,7 @@ impl Surface {
             return None;
         }
         let canvas = node.canvas.as_ref()?;
-        let space = within(Affine::UPRIGHT, &ancestors);
+        let space = frame_of(&ancestors).stuck(node).space;
         let (x, y) = space.turned(node).content(node).local(stage_x, stage_y);
         crate::canvas::hit_test(canvas, node.content_box(), x, y)
     }

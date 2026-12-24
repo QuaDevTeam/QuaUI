@@ -191,7 +191,7 @@ Row {
   it('diagnoses invalid position declarations before projection', () => {
     const document = analyzeQssSource(`
 Button {
-  position: sticky;
+  position: floating;
 }
 `)
 

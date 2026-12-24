@@ -141,6 +141,7 @@ export const nativeQssProperties = [
     value('relative', 'Participate in Row / Column / Grid structural flow.'),
     value('absolute', 'Use resolved bounds relative to the structural parent without advancing flow.'),
     value('fixed', 'Place at stage coordinates with left / top, out of flow, as the x / y props do.'),
+    value('sticky', 'Stay in flow, and at the insets from the edges of the nearest Scroll while it scrolls.'),
   ]),
   property('inset', 'p1', true, 'Static logical inset shorthand used to derive native surface bounds when parent bounds are known.'),
   property('left', 'p1', true, 'Resolved logical x coordinate for static native surface bounds.'),

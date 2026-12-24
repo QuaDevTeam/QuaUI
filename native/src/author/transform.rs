@@ -279,7 +279,7 @@ impl Element {
     pub fn fixed(mut self) -> Self {
         self.placement_mut().fixed = true;
         self.layout.position = taffy::style::Position::Absolute;
-        self
+        self.unstick()
     }
 
     /// CSS `pointer-events: none`: input passes through this element, so it

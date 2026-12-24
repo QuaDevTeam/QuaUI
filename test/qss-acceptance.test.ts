@@ -649,7 +649,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'position': {
     validDeclarations: ['position: absolute'],
-    invalidDeclaration: 'position: sticky',
+    invalidDeclaration: 'position: floating',
     expected: { layout: { position: 'absolute' }, style: {} },
   },
   'right': {

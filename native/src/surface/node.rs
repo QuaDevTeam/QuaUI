@@ -227,6 +227,35 @@ impl UiSurfaceEmbedProjection {
     }
 }
 
+/// How the rows of a table are sorted by a column.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UiSurfaceSortProjection {
+    Ascending,
+    Descending,
+    Other,
+}
+
+/// How a `position: sticky` node follows its viewport, the nearest `Scroll`
+/// around it. `bounds` stays its place in the layout. See
+/// [`sticky_shift`](crate::sticky_shift).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiSurfaceStickyProjection {
+    /// The least distance of `bounds` from this edge of the viewport's content
+    /// box, in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<f64>,
+    /// Where the box may move, in the coordinates of `bounds`.
+    pub within: UiSurfaceNodeRect,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiSurfaceAccessibilityProjection {
@@ -242,6 +271,18 @@ pub struct UiSurfaceAccessibilityProjection {
     /// A heading's level. Headings without one are level 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u32>,
+    /// How a table is sorted by this column header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<UiSurfaceSortProjection>,
+    /// All rows of a table that shows only some of them, header rows included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_count: Option<u32>,
+    /// The place of a row among them, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_index: Option<u32>,
+    /// The columns a table cell covers, when more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub col_span: Option<u16>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub disabled: bool,
 }
@@ -260,6 +301,8 @@ pub struct UiSurfaceNodeProjection {
     pub clip_children: bool,
     #[serde(default)]
     pub bounds: UiSurfaceNodeRect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sticky: Option<Box<UiSurfaceStickyProjection>>,
     #[serde(default, skip_serializing_if = "is_zero_index")]
     pub z_index: i32,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -396,6 +439,7 @@ impl UiSurfaceNodeProjection {
             visible: true,
             clip_children: false,
             bounds,
+            sticky: None,
             z_index: 0,
             stacking_context: false,
             shaders: Vec::new(),

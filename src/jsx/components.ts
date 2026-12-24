@@ -27,13 +27,16 @@ import type {
   SpanProps,
   StackProps,
   SwitchProps,
+  TableCellProps,
+  TableProps,
+  TableRowProps,
   TextAreaProps,
   TextFieldProps,
   TextProps,
   VideoProps,
 } from './types.js'
 import { createNode } from './jsx-runtime.js'
-import { textProps } from './text.js'
+import { isInline, textProps } from './text.js'
 
 // ─── Container components ───────────────────────────────────────────────────
 
@@ -71,6 +74,19 @@ export function SafeArea({ class: c, id, children, show, opacity, scrollX, scrol
 
 export function Scroll({ class: c, id, children, show, opacity, scrollX, scrollY, direction, ...rest }: ScrollProps): QuiNode {
   return createNode('Scroll', { class: c, id, show, opacity, scrollX, scrollY, direction, ...rest }, children)
+}
+
+export function Table({ class: c, id, children, ...rest }: TableProps): QuiNode {
+  return createNode('Table', { class: c, id, ...rest }, children)
+}
+
+export function TableRow({ class: c, id, children, ...rest }: TableRowProps): QuiNode {
+  return createNode('TableRow', { class: c, id, ...rest }, children)
+}
+
+export function TableCell({ class: c, id, children, ...rest }: TableCellProps): QuiNode {
+  const inline = isInline(children)
+  return createNode('TableCell', { class: c, id, ...(inline ? textProps('TableCell', id, children) : {}), ...rest }, inline ? undefined : children)
 }
 
 // ─── Void / leaf components ─────────────────────────────────────────────────
@@ -139,6 +155,9 @@ const EMBED_CONTAINER_PROP_KEYS = new Set([
   'ariaExpanded',
   'ariaSelected',
   'ariaLevel',
+  'ariaSort',
+  'ariaRowCount',
+  'ariaRowIndex',
   'autoFocus',
   'modal',
   'show',

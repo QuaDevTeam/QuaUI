@@ -9,7 +9,7 @@ import { applyColorMatrices, mergeColorMatrices, nativeUiFilterSteps, type Nativ
 import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
 
 import type { NativeUiMotionFrame, SurfaceMotion } from '../compiler/shared/motion.js'
-import { contentBox, insideNode, layoutBox, onStage, paddingBox, paintedRotation, paintedScale, rotatePoint, scrolledBy, STAGE, type Space } from '../compiler/shared/space.js'
+import { contentBox, insideNode, layoutBox, nativeUiScrolledView, nativeUiStickyShift, onStage, paddingBox, paintedRotation, paintedScale, rotatePoint, scrolledBy, STAGE, type Space } from '../compiler/shared/space.js'
 
 export type { NativeUiColorMatrix } from '../compiler/shared/filter.js'
 export type { NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
@@ -370,9 +370,16 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
   // Handles, screens, scroll and clips are in the coordinates of the parent's
   // children. A scaled node owns its context, so they never cross a scale.
   // `space` maps them to the root for `imageArea`.
-  async function visit(node: Node, parent: Level, context: Level, space: Space, scroll: Point, clips: Rect[], outerFilter: readonly NativeUiColorMatrix[], inherited?: Node['provenance']) {
+  async function visit(node: Node, parent: Level, context: Level, space: Space, scroll: Point, clips: Rect[], view: Rect | undefined, outerFilter: readonly NativeUiColorMatrix[], inherited?: Node['provenance']) {
     if (!node.visible)
       return
+    // A sticky subtree moves as if its viewport had scrolled less.
+    const [stuckX, stuckY] = nativeUiStickyShift(node, view)
+    if (stuckX || stuckY) {
+      scroll = { x: scroll.x - stuckX, y: scroll.y - stuckY }
+      space = scrolledBy(space, -stuckX, -stuckY)
+      view = { ...view!, x: view!.x - stuckX, y: view!.y - stuckY }
+    }
     const provenance = node.provenance ?? inherited
     const rank = ranks.get(node)!.start
     const lifted = !!node.zIndex && parent !== context
@@ -477,11 +484,12 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     if (overflow)
       childClips = [...childClips, { ...local, x: local.x + node.bounds.x - scroll.x, y: local.y + node.bounds.y - scroll.y }]
     const childScroll = { x: scroll.x + offset.x, y: scroll.y + offset.y }
+    const childView = node.kind === 'Scroll' ? nativeUiScrolledView(node, offset.x, offset.y) : view
     for (const child of node.children || [])
-      await visit(child, level, childContext, scrolledBy(inside, offset.x, offset.y), childScroll, childClips, filter, provenance)
+      await visit(child, level, childContext, scrolledBy(inside, offset.x, offset.y), childScroll, childClips, childView, filter, provenance)
   }
   const imageArea = options.viewport && clipImageArea({ ...options.viewport, x: options.viewport.x + origin.x, y: options.viewport.y + origin.y }, LAZY_IMAGE_MARGIN)
   const stage = { handle: parent, screen: origin, rank: 0, imageArea }
-  await visit(root, stage, stage, STAGE, { x: 0, y: 0 }, [], NO_FILTER)
+  await visit(root, stage, stage, STAGE, { x: 0, y: 0 }, [], undefined, NO_FILTER)
   commit?.(root)
 }

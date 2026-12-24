@@ -83,6 +83,55 @@ export function scrolledSpace(content: Affine, node: Node): Affine {
 /** The space the children of a node in `space` are laid out in. */
 export const descend = (space: Affine, node: Node) => scrolledSpace(contentSpace(turnedSpace(space, node), node), node)
 
+/**
+ * The part of its content that a `Scroll` shows inside its padding, in the
+ * coordinates of its children's `bounds`. Pass it to {@link nativeUiStickyShift}.
+ */
+export function nativeUiScrolledView(node: Node, x = node.scrollOffsetX ?? 0, y = node.scrollOffsetY ?? 0): Rect {
+  const box = contentBox(node.bounds, node.style)
+  return { ...box, x: box.x + x, y: box.y + y }
+}
+
+/**
+ * How far `position: sticky` moves a node from its `bounds` on each axis.
+ * `view` is the {@link nativeUiScrolledView} of its viewport. As in CSS, the left and
+ * top edges win over the right and bottom ones.
+ */
+export function nativeUiStickyShift({ bounds, sticky }: Node, view: Rect | undefined): [number, number] {
+  if (!sticky || !view) return [0, 0]
+  const { bottom, left, right, top, within } = sticky
+  const axis = (start: number, size: number, viewStart: number, viewSize: number, first: number, room: number, before?: number, after?: number) => {
+    let moved = 0
+    if (after !== undefined)
+      moved = Math.max(Math.min(0, viewStart + viewSize - after - start - size), Math.min(0, first - start))
+    if (before !== undefined)
+      moved += Math.min(Math.max(0, viewStart + before - start - moved), Math.max(0, first + room - start - size - moved))
+    return moved
+  }
+  return [
+    axis(bounds.x, bounds.width, view.x, view.width, within.x, within.width, left, right),
+    axis(bounds.y, bounds.height, view.y, view.height, within.y, within.height, top, bottom),
+  ]
+}
+
+/** A layout space and what its viewport shows of it, as far as sticky boxes need. */
+export interface Frame { space: Affine, view?: Rect }
+
+export const ROOT_FRAME: Frame = { space: UPRIGHT }
+
+/** The frame `bounds` of a node is painted in, after it sticks to its viewport. */
+export function stuckFrame(frame: Frame, node: Node): Frame {
+  const [x, y] = nativeUiStickyShift(node, frame.view)
+  if (!frame.view || (!x && !y)) return frame
+  return { space: shift(frame.space, x, y), view: { ...frame.view, x: frame.view.x - x, y: frame.view.y - y } }
+}
+
+/** The frame of a node's children. */
+export function childFrame(frame: Frame, node: Node): Frame {
+  const { space, view } = stuckFrame(frame, node)
+  return { space: descend(space, node), view: node.kind === 'Scroll' ? nativeUiScrolledView(node) : view }
+}
+
 /** The upright box around a rectangle of a space. */
 export function boxAround([a, b, c, d, e, f]: Affine, { x, y, width, height }: Rect): Rect {
   return {

@@ -928,14 +928,14 @@ impl Element {
 
     pub fn relative(mut self) -> Self {
         self.layout.position = Position::Relative;
-        self
+        self.unstick()
     }
 
     /// Remove from flow and place with `top`, `right`, `bottom` and `left`
     /// against the containing padding box.
     pub fn absolute(mut self) -> Self {
         self.layout.position = Position::Absolute;
-        self
+        self.unstick()
     }
 
     pub fn top(mut self, offset: impl Into<Length>) -> Self {

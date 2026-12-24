@@ -15,8 +15,10 @@ export { isSafeNativeAssetType, isSafePackageAssetName, isSvgAssetReference, lit
 export { CHECK_MARK_POINTS, MARK_STROKE, nativeUiSurfaceIndicator } from './shared/indicator.js'
 export type { NativeUiSurfaceIndicator } from './shared/indicator.js'
 /** Read layout, scroll metrics, hit tests and layout changes from a compiled surface. */
-export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode, nativeUiSurfaceRun } from './shared/query.js'
+export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiLocalPoint, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollAt, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode, nativeUiSurfaceRun } from './shared/query.js'
 export type { NativeUiLayoutChange, NativeUiPaintSpan, NativeUiScrollAlign, NativeUiScrollMetrics } from './shared/query.js'
+/** How far a `position: sticky` node is from its `bounds` for the part of its viewport in view. */
+export { nativeUiScrolledView, nativeUiStickyShift } from './shared/space.js'
 /** Lines and fragments of texts with several styles, for hosts that draw text themselves. */
 export { nativeUiNodeTextLayout, nativeUiRunAt, nativeUiRunStyle, nativeUiTextLayout } from './shared/text-layout.js'
 export type { NativeUiTextFragment, NativeUiTextLayout } from './shared/text-layout.js'

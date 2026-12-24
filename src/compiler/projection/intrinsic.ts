@@ -7,7 +7,9 @@ import type {
   NativeQssTransformValue,
 } from '../model/qss.js'
 import type { NativeUiSurfaceNodeKind, NativeUiSurfaceRect, NativeUiSurfaceTextRunProjection } from '../model/surface.js'
+import { parseGridTrackList } from '../qss/style/shorthands.js'
 import { evaluateCalcLength } from '../qss/style/units.js'
+import type { TableRowPlace } from './table.js'
 import { clampSize, layoutFlowContainer, placeNode, type FlowItem, type FlowMode, type SizeLimits } from './flow.js'
 import {
   nativeQssBoxInsets,
@@ -28,6 +30,12 @@ export interface TsxLayoutConstraint extends NativeUiLayoutConstraint {
   fillWidth?: number
   /** A block-level child of a block container, whose margins may collapse. */
   inBlock?: boolean
+  /** The place a `Table` gives a row or cell in its grid. */
+  gridArea?: Pick<NativeQssResolvedLayout, 'gridColumn' | 'gridRow'>
+  /** Set on a `TableRow`. */
+  tableRow?: TableRowPlace
+  /** Set on a `TableCell`: whether its row is a header. */
+  header?: boolean
 }
 
 export interface TsxNodeLayoutInput {
@@ -122,7 +130,9 @@ function resolveInsetCalcMap(
  */
 export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   const { constraint, props } = input
-  let layout = gridLayout(input)
+  let layout = input.kind === 'Grid' ? gridLayout(props, input.layout) : input.layout
+  if (constraint.gridArea)
+    layout = { ...layout, ...constraint.gridArea }
   const absolute = layout?.position === 'absolute'
   const base = absolute
     ? { width: input.parentBounds?.width, height: input.parentBounds?.height }
@@ -189,6 +199,7 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   const top = (absolute || stage ? stageY : undefined) ?? input.resolved?.y ?? resolveRelative(percent?.top, calc?.top, base.height)
   const right = input.resolved?.right ?? resolveRelative(percent?.right, calc?.right, base.width)
   const bottom = input.resolved?.bottom ?? resolveRelative(percent?.bottom, calc?.bottom, base.height)
+  const sticky = layout?.position === 'sticky' && !stage
   const margin = layout?.margin
   const insets = nativeQssBoxInsets(style)
   const insetX = insets.left + insets.right
@@ -204,6 +215,10 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   }
   else if (stage) {
     box = { x: left ?? 0, y: top ?? 0, width: width ?? 0, height: height ?? 0 }
+  }
+  else if (sticky) {
+    // Its insets apply while its viewport scrolls, not to the layout.
+    box = { x: 0, y: 0, width: width ?? 0, height: height ?? 0 }
   }
   else {
     // Relative offsets move the box after layout without moving its siblings.
@@ -263,11 +278,21 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
     basisPercent: percent?.flexBasis,
     basisCalc: calc?.flexBasis,
     stage,
+    ...(sticky
+      ? {
+          sticky: (viewport: { width: number, height: number }) => ({
+            top: input.resolved?.y ?? resolveRelative(percent?.top, calc?.top, viewport.height),
+            right: input.resolved?.right ?? resolveRelative(percent?.right, calc?.right, viewport.width),
+            bottom: input.resolved?.bottom ?? resolveRelative(percent?.bottom, calc?.bottom, viewport.height),
+            left: input.resolved?.x ?? resolveRelative(percent?.left, calc?.left, viewport.width),
+          }),
+        }
+      : {}),
     transform: input.transform,
     stateTransforms: input.stateTransforms,
   }
 
-  if (isMeasuredTextKind(input.kind) && input.text && children.length === 0) {
+  if ((isMeasuredTextKind(input.kind) || input.kind === 'TableCell') && input.text && children.length === 0) {
     const text = input.text
     const measure = (maxWidth?: number) => measureNodeText(input.measure, input.kind, text, style ?? {}, maxWidth, input.runs)
     if (autoWidth || autoHeight) {
@@ -365,20 +390,18 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   }
 }
 
-/** Grid track and gap props on a TSX `Grid` override its QSS. */
-function gridLayout(input: TsxNodeLayoutInput): NativeQssResolvedLayout | undefined {
-  const { props, layout } = input
-  if (input.kind !== 'Grid')
-    return layout
+/** Grid track and gap props on a TSX `Grid` or `Table` override its QSS. */
+export function gridLayout(props: Readonly<Record<string, unknown>>, layout: NativeQssResolvedLayout | undefined): NativeQssResolvedLayout {
   const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined
   const length = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
   const gap = length(props.gap)
   const propCols = count(props.columns)
+  const tracks = typeof props.columns === 'string' ? parseGridTrackList(props.columns)?.tracks : undefined
   const propRows = count(props.rows)
   return {
     ...layout,
     gridColumns: propCols ?? layout?.gridColumns,
-    gridTemplateColumns: propCols !== undefined ? undefined : layout?.gridTemplateColumns,
+    gridTemplateColumns: propCols !== undefined ? undefined : tracks ?? layout?.gridTemplateColumns,
     gridRows: propRows ?? layout?.gridRows,
     gridTemplateRows: propRows !== undefined ? undefined : layout?.gridTemplateRows,
     columnGap: length(props.columnGap) ?? gap ?? layout?.columnGap,

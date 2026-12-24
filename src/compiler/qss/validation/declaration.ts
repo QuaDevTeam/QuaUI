@@ -451,7 +451,7 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
     case 'position':
       return parseNativeQssPosition(value) !== undefined
         ? undefined
-        : 'position supports relative, absolute, or fixed (stage coordinates).'
+        : 'position supports relative, absolute, fixed (stage coordinates), or sticky.'
     case 'padding-bottom':
     case 'padding-left':
     case 'padding-right':

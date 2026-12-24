@@ -165,6 +165,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       requestedScrollY: undefined as number | undefined,
       provenance: undefined as Node['provenance'],
       runs: undefined as ReturnType<typeof createDomRuns> | undefined,
+      /** The element around a sticky one, which is as large as the area it may move in. */
+      stickyArea: undefined as HTMLElement | undefined,
+      stickyLayout: '',
       canvasMount: undefined as {
         element: HTMLCanvasElement
         canvas?: NativeUiSurfaceCanvasProjection
@@ -379,8 +382,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.intent || node.control)
       properties.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
     properties.transition = transitionList(node.transitions)
-    const left = bounds.x - entry.parentX - borderInset(element.parentElement, 'Left')
-    const top = bounds.y - entry.parentY - borderInset(element.parentElement, 'Top')
+    const host = outerElement(entry).parentElement
+    const insetX = borderInset(host, 'Left'), insetY = borderInset(host, 'Top')
+    const left = bounds.x - entry.parentX - insetX
+    const top = bounds.y - entry.parentY - insetY
+    if (entry.stickyArea)
+      Object.assign(properties, stickyStyle(entry), { pointerEvents: 'auto' })
+    layoutStickyArea(entry, insetX, insetY)
     boxes.paint(element, properties, left, top, bounds.width, bounds.height)
     if (button) {
       button.disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
@@ -568,13 +576,68 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const insetLeft = borderInset(element, 'Left')
     const insetTop = borderInset(element, 'Top')
     for (let childElement: Element | null = element.firstElementChild; childElement; childElement = childElement.nextElementSibling) {
-      const child = entries.get(childElement.getAttribute('data-qui-id') || '')
+      const child = entries.get(childElement.getAttribute('data-qui-id') || childElement.getAttribute('data-qui-sticky') || '')
       if (!child)
         continue
+      if (child.stickyArea) {
+        layoutStickyArea(child, insetLeft, insetTop)
+        continue
+      }
       const left = `${child.paintBounds.x - child.parentX - insetLeft}px`
       const top = `${child.paintBounds.y - child.parentY - insetTop}px`
       if (child.element.style.left !== left) child.element.style.left = left
       if (child.element.style.top !== top) child.element.style.top = top
+    }
+  }
+  /** What stands for a node among the children of its parent's element. */
+  function outerElement(entry: Entry): HTMLElement {
+    return entry.stickyArea ?? entry.element
+  }
+  /** `position: sticky` needs a box in the flow, so give the element a parent of its own to stick in. */
+  function syncSticky(entry: Entry, parent: HTMLElement) {
+    const { element, node } = entry
+    if (!!entry.stickyArea === !!node.sticky) return
+    if (entry.stickyArea) {
+      placeElement(parent, element, entry.stickyArea.parentElement === parent ? entry.stickyArea : null)
+      entry.stickyArea.remove()
+      entry.stickyArea = undefined
+      entry.stickyLayout = ''
+      return
+    }
+    const area = options.container.ownerDocument.createElement('div')
+    area.dataset.quiSticky = node.id
+    if (element.parentElement === parent) placeElement(parent, area, element)
+    placeElement(area, element, null)
+    entry.stickyArea = area
+  }
+  /** Surface insets are for `bounds`; CSS ones are for the element's box. */
+  function stickyStyle({ node: { bounds, sticky }, paintBounds: box }: Entry): Partial<CSSStyleDeclaration> {
+    const length = (inset: number | undefined, change: number) => inset === undefined ? 'auto' : `${inset + change}px`
+    return {
+      position: 'sticky',
+      gridArea: '2 / 2',
+      justifySelf: 'start',
+      alignSelf: 'start',
+      top: length(sticky!.top, box.y - bounds.y),
+      right: length(sticky!.right, bounds.x + bounds.width - box.x - box.width),
+      bottom: length(sticky!.bottom, bounds.y + bounds.height - box.y - box.height),
+      left: length(sticky!.left, box.x - bounds.x),
+    }
+  }
+  function layoutStickyArea(entry: Entry, insetX: number, insetY: number) {
+    const { node: { bounds, sticky }, paintBounds: box, stickyArea } = entry
+    if (!stickyArea || !sticky) return
+    const { within } = sticky
+    const x = Math.min(box.x, within.x + box.x - bounds.x)
+    const y = Math.min(box.y, within.y + box.y - bounds.y)
+    const right = Math.max(0, within.x + within.width - bounds.x - bounds.width) + box.x + box.width
+    const bottom = Math.max(0, within.y + within.height - bounds.y - bounds.height) + box.y + box.height
+    const css = `all:initial;position:absolute;pointer-events:none;display:${entry.effectiveVisible ? 'grid' : 'none'};`
+      + `left:${x - entry.parentX - insetX}px;top:${y - entry.parentY - insetY}px;width:${right - x}px;height:${bottom - y}px;`
+      + `grid-template:${box.y - y}px minmax(0,1fr) / ${box.x - x}px minmax(0,1fr);`
+    if (entry.stickyLayout !== css) {
+      stickyArea.style.cssText = css
+      entry.stickyLayout = css
     }
   }
   interface AssetSlot { key: string, url?: string, lease?: { dispose: () => void }, resume?: () => void }
@@ -860,7 +923,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (entry.source.lease) release(() => entry.source.lease!.dispose(), errors)
     if (entry.background.lease) release(() => entry.background.lease!.dispose(), errors)
     if (entry.borderImage.lease) release(() => entry.borderImage.lease!.dispose(), errors)
-    entry.element.remove()
+    outerElement(entry).remove()
     if (!sharedErrors) reportCleanup(errors)
   }
   function update(root: Node | undefined) {
@@ -902,11 +965,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.parentY = parentY
       const element = entry.element
       if (reused) {
-        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'tabindex'])
+        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'aria-sort', 'aria-rowcount', 'aria-rowindex', 'aria-colspan', 'tabindex'])
           element.removeAttribute(name)
       }
-      if (element.parentElement !== parent)
-        placeElement(parent, element, null)
+      syncSticky(entry, parent)
+      if (outerElement(entry).parentElement !== parent)
+        placeElement(parent, outerElement(entry), null)
       // Preserve DOM identities and focus across projection updates.
       if (element.getAttribute('data-qui-kind') !== node.kind)
         element.dataset.quiKind = node.kind
@@ -924,6 +988,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
         element.setAttribute('aria-expanded', String(node.accessibility.expanded))
       if (node.accessibility?.selected !== undefined)
         element.setAttribute('aria-selected', String(node.accessibility.selected))
+      for (const [name, value] of [['sort', node.accessibility?.sort], ['rowcount', node.accessibility?.rowCount], ['rowindex', node.accessibility?.rowIndex], ['colspan', node.accessibility?.colSpan]] as const) {
+        if (value !== undefined) element.setAttribute(`aria-${name}`, String(value))
+      }
       // What a controller can activate or adjust, whatever its role.
       element.toggleAttribute('data-qui-control', !node.accessibility?.disabled && !node.modal && node.kind !== 'Backdrop'
         && (node.control ? node.control.kind !== 'progress' : !!node.intent || (node.kind === 'Button' && !!node.events)))
@@ -966,7 +1033,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       syncCanvas(entry)
       syncEmbed(entry, provenance)
       const siblings = order.get(parent) || []
-      siblings.push(element)
+      siblings.push(outerElement(entry))
       order.set(parent, siblings)
       if (entry.canvasMount) {
         const owned = order.get(element) || []

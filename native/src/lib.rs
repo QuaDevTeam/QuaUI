@@ -19,7 +19,8 @@ pub mod prelude {
     pub use crate::author::{
         audio, auto, black, button, canvas, checkbox, class, column, div, embed, fr, grid, image,
         label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
-        row, scroll, span, text, text_area, text_field, transparent, video, white, CanvasBuilder,
+        row, scroll, span, table, table_cell, table_row, text, text_area, text_field, transparent,
+        video, white, CanvasBuilder,
         CanvasText, Class, Color, Element, GridTrack, IntoElement, LayoutError, PathBuilder,
         StateStyle, Styled, Transformable,
     };
@@ -37,6 +38,7 @@ pub mod prelude {
         UiSurfaceEvent as Event, UiSurfaceFillRule as FillRule, UiSurfaceLineCap as LineCap,
         UiSurfaceLineJoin as LineJoin, UiSurfaceObjectFitProjection as ObjectFit,
         UiSurfacePathCommand as PathCommand, UiSurfaceResolvedStyle as Paint,
+        UiSurfaceSortProjection as Sort,
         UiSurfaceTextFieldType as InputType, UiSurfaceTransitionEasingProjection as Easing,
         UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };
@@ -129,6 +131,7 @@ pub use common::{
     is_safe_native_package_id, FontFamilyProjection, FontWeightProjection, PackageProvenance,
 };
 pub use intent::{action, Actions, UiIntentProjection};
+pub use space::{scrolled_view, sticky_shift};
 pub use query::{LayoutChange, LayoutChangeKind, ScrollAlign, ScrollMetrics};
 pub use surface::*;
 

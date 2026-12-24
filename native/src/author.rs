@@ -17,7 +17,9 @@ mod kinds;
 mod misc;
 mod spans;
 mod style;
+mod sticky;
 mod styled;
+mod table;
 mod transform;
 mod unit;
 pub use builders::{
@@ -30,6 +32,7 @@ pub use kinds::{
 };
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;
+pub use table::{table, table_cell, table_row, IntoCell};
 pub use transform::{StateStyle, Transform, TransformList, Transformable, Translate};
 pub use unit::{
     auto, black, fr, max_content, min_content, minmax, px, relative, rgb, rgba, transparent,
@@ -68,6 +71,11 @@ pub(crate) struct Placement {
     pub states: std::collections::BTreeMap<crate::UiSurfacePseudoStateProjection, Transform>,
     /// The TSX component name of a composite, such as `Slider`.
     pub kind_name: Option<&'static str>,
+    /// `position: sticky` from [`Element::sticky`], and what it needs after layout.
+    pub is_sticky: bool,
+    pub sticky: Option<sticky::StickyStyle>,
+    /// Which part of a table this is.
+    pub table: Option<table::TablePart>,
     /// CSS `pointer-events: none`: input passes through, so no intents are sent.
     pub pointer_events_none: bool,
 }
@@ -234,7 +242,9 @@ impl Element {
             let node = index.and_then(|index| nodes[*index].as_ref());
             measure_leaf(text, known, space, node)
         })?;
-        Ok(resolve(&tree, &mut nodes, &placements, &root, 0.0, 0.0)?.into())
+        Ok(resolve(&tree, &mut nodes, &placements, &root, (0.0, 0.0), None)?
+            .0
+            .into())
     }
 
     fn count(&self) -> usize {
@@ -330,7 +340,21 @@ impl Element {
         let parent_align_items = self.layout.align_items;
         let mut child_ids = Vec::with_capacity(self.children.len());
         let mut children = Vec::with_capacity(self.children.len());
-        for mut child in std::mem::take(&mut self.children) {
+        let mut authored = std::mem::take(&mut self.children);
+        if self.table_part() == Some(table::TablePart::Table) {
+            let rows = std::mem::take(&mut authored);
+            (child_ids, children) = table::insert_rows(&mut self.layout, rows, |item| {
+                item.insert(tree, nodes, placements, unnamed, own_content_width, false)
+            })?;
+        }
+        for mut child in authored {
+            // Rows and cells need the grid of their table.
+            if matches!(
+                child.table_part(),
+                Some(table::TablePart::Row { .. } | table::TablePart::Cell)
+            ) {
+                continue;
+            }
             if overlay && child.layout.position != Position::Absolute {
                 let cell = taffy::Line {
                     start: line(1),
@@ -400,6 +424,7 @@ impl Element {
             };
             placement.at = Some((px(self.layout.inset.left), px(self.layout.inset.top)));
         }
+        self.take_sticky();
         // Any transform creates a stacking context, as in CSS and TSX.
         if self.node.style.rotate_deg.is_some()
             || self
@@ -561,9 +586,10 @@ fn resolve(
     nodes: &mut [Option<Node>],
     placements: &[Option<Box<Placement>>],
     inserted: &InsertedNode,
-    x: f64,
-    y: f64,
-) -> Result<Node, taffy::TaffyError> {
+    (from_x, from_y): (f64, f64),
+    // The content box of the viewport around it, for sticky nodes.
+    view: Option<Rect>,
+) -> Result<(Node, Rect), taffy::TaffyError> {
     let layout = *tree.layout(inserted.id)?;
     let mut node = nodes[inserted.index]
         .take()
@@ -571,8 +597,8 @@ fn resolve(
     let placement = placements[inserted.index].as_deref();
     // The layout box; a stage position replaces where the parent put it.
     let (x, y) = placement.and_then(|p| p.at).unwrap_or((
-        x + f64::from(layout.location.x),
-        y + f64::from(layout.location.y),
+        from_x + f64::from(layout.location.x),
+        from_y + f64::from(layout.location.y),
     ));
     let layout_box = Rect {
         x,
@@ -649,12 +675,32 @@ fn resolve(
         }
     }
     // Children follow the painted box's position, as in TSX.
+    let is_row = placement.is_some_and(Placement::is_table_row);
+    let origin = if is_row {
+        // Cells were laid out by the table, and follow their row.
+        (from_x + bounds.x - layout_box.x, from_y + bounds.y - layout_box.y)
+    } else {
+        (bounds.x, bounds.y)
+    };
+    let view = sticky::viewport_of(&node, view);
+    let mut stuck = Vec::new();
     node.children.reserve_exact(inserted.children.len());
-    for child in &inserted.children {
-        node.children
-            .push(resolve(tree, nodes, placements, child, bounds.x, bounds.y)?);
+    for (index, child) in inserted.children.iter().enumerate() {
+        let (child_node, child_box) = resolve(tree, nodes, placements, child, origin, view)?;
+        node.children.push(child_node);
+        if let Some(style) = placements[child.index].as_ref().and_then(|p| p.sticky.as_ref()) {
+            stuck.push(sticky::StickyChild {
+                index,
+                style,
+                layout_box: child_box,
+                margin: tree.layout(child.id)?.margin,
+            });
+        }
     }
-    Ok(node)
+    if let Some(view) = view.filter(|_| !stuck.is_empty()) {
+        sticky::resolve_sticky(&mut node, view, is_row, &stuck);
+    }
+    Ok((node, layout_box))
 }
 
 /// A circular radial gradient reaches the farthest corner of its box, so its
