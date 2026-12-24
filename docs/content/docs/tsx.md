@@ -247,6 +247,41 @@ const volume = (
 
 浏览器使用自带箭头和列表的 `<select>`，收起时的外观取自部件 ID 为 `value`（`select-value`）的子元素的样式和左边缘。其他宿主绘制全部子元素，并弹出自己的列表。
 
+## 粘性表头与表格
+
+`Table` 让各行单元格按列对齐，列宽取所有行中最宽的单元格。`columns` 设置列宽：
+
+```tsx
+<Scroll id="files" height={320}>
+  <Table columns="minmax(160px, 1fr) 90px" ariaLabel="Files">
+    <TableRow header style={{ position: 'sticky', top: 0, backgroundColor: '#fffaf2' }}>
+      <TableCell ariaSort="ascending" onClick="sort-name">Name</TableCell>
+      <TableCell>Size</TableCell>
+    </TableRow>
+    {files.map(file => (
+      <TableRow id={`file-${file.id}`} class="file" onClick={action('open-file', { id: file.id })}>
+        <TableCell>{file.name}</TableCell>
+        <TableCell>{file.size}</TableCell>
+      </TableRow>
+    ))}
+  </Table>
+</Scroll>
+```
+
+- 行覆盖表格的一整行，背景、边框与点击区域也是如此。行高是最小高度，行的内边距与边框不会让单元格内缩，内边距应设在单元格上。
+- 单元格容纳文本与 `Span`，或像 `Box` 一样容纳其他元素。`colSpan` 让它跨越多列。
+- 表格或行中出现其他内容，或行出现在表格之外，都是编译错误。单元格不能跨行。
+- 屏幕阅读器会得到 `table`、`row`、`cell` 角色，设置了 `header` 的行中则为 `columnheader`。显式设置的 `role` 会取代它们。
+
+`position: 'sticky'` 配合 `top: 0` 等偏移，可用于 `Scroll` 内的任何元素。规则与 CSS 相同：
+
+- 元素保留布局中的位置，并停在距 `Scroll` 内边距边缘指定距离处。给一列的单元格设置 `left: 0`，该列就始终可见。
+- 元素不会离开父元素，因此分组末尾会把该组的标题推出去。
+- 若它与 `Scroll` 之间有裁剪内容的盒子（如 `overflow: hidden`），它就不会粘住。
+- 未设置 `zIndex` 时，它绘制在兄弟元素之上，并接收被它遮住区域的点击。请设置背景，否则下方的行会透出来。
+
+只编译可见行的表格见[虚拟列表模式](/docs/layout-state#虚拟列表模式)。
+
 ## 舞台视口与浏览器文字测量
 
 未显式指定宽或高的 `Text`、`Button` 和 `Label` 会在编译期按内容测量尺寸：`Column` 会将文字拉伸至列宽并自动换行，`Row` 先按自然宽度排布子项并在空间不足时收缩（不窄于最长单词）。传入 `viewport: { width, height }` 可让根元素在舞台视口内布局（等价 Rust `compile_in`），`x`、`y` 属性直接按舞台坐标定位并脱离文档流。

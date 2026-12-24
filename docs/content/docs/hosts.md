@@ -161,6 +161,14 @@ prepared.paint_visible(viewport, &mut gpu_host);
 prepared.paint(&mut a11y_collector);
 ```
 
+### 粘性元素
+
+以上绘制函数以及 `node_at`、`client_rect` 都会移动 `position: sticky` 的盒子。自行放置节点或做命中测试的宿主，需要把 `quaui::sticky_shift(node, view)`（或 `@quajs/quaui/runtime` 的 `nativeUiStickyShift(node, view)`）加到节点及其子树的位置上：
+
+- `view` 是对最近的 `Scroll` 调用 `quaui::scrolled_view(scroll)` 或 `nativeUiScrolledView(scroll)` 的结果。
+- 在已移动的节点内部，要从 `view` 中减去它的位移。
+- 粘性盒子即使没有动作也会接收指针，因此点击表头不会触发下方的行。
+
 ### 混排文本
 
 带有 `runs` 的节点包含多段不同样式的文字。`text` 仍保存完整的句子，忽略 `runs` 的宿主会以单一样式显示它。要绘制各个片段，可让 QuaUI 按宿主字体断行，再逐个绘制：

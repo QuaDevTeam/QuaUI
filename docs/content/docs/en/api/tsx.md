@@ -32,6 +32,9 @@ export interface QuiBaseProps {
   ariaExpanded?: boolean
   ariaSelected?: boolean
   ariaLevel?: number
+  ariaSort?: 'ascending' | 'descending' | 'other'
+  ariaRowCount?: number
+  ariaRowIndex?: number
   autoFocus?: boolean
   modal?: boolean
   show?: boolean
@@ -60,6 +63,9 @@ export interface QuiBaseProps {
 | `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | Flex row/column, overlay stack, stacking context, safe area |
 | `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | Equal-track grid container |
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | Clipping scroll viewport |
+| `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | A grid of rows. Columns are as wide as their widest cell |
+| `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | A row and its background, border and action. A height is a minimum |
+| `TableCell` | `colSpan?: number`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | Text and `Span`s, or other elements as in a `Box` |
 | `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | Overlay backdrop; fires `onDismiss` when tapped |
 | `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
@@ -162,6 +168,10 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | Stage border box shifted by enclosing `Scroll` offsets |
 | `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | Returns viewport, content extent, and max scroll range |
 | `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | Clamped target offset (`how` defaults to `'nearest'`) |
+| `nativeUiScrollAt` | `(surface, x, y) => Node \| undefined` | The topmost `Scroll` at a stage point, for a wheel or a drag. Boxes painted over it do not hide it |
+| `nativeUiLocalPoint` | `(surface, id, x, y) => { x: number, y: number } \| undefined` | Where a stage point falls in a node, in logical pixels before every transform |
+| `nativeUiScrolledView` | `(node) => Rect` | The part of its content that a `Scroll` shows inside its padding, which is the `view` of a sticky node |
+| `nativeUiStickyShift` | `(node, view) => [x: number, y: number]` | How far a sticky node moves from its `bounds`. `view` is the `nativeUiScrolledView` of its viewport |
 | `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | Computes CSS paint ranks and subtree spans |
 | `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | Hit test respecting clips, scroll offsets, and paint order |
 | `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | Returns `added`, `removed`, `resized`, and `moved` diffs |

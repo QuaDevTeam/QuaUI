@@ -17,6 +17,7 @@ pub use quaui::author::{
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
+    table, table_cell, table_row,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
@@ -26,6 +27,7 @@ pub use quaui::{
     UiSurfaceEvent as Event,
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
+    UiSurfaceSortProjection as Sort,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
 };
@@ -44,6 +46,9 @@ pub use quaui::{
 | `grid()` | `Grid` | `Display::Grid`; pair with `grid_cols` / `grid_template_cols` |
 | `stack()` | `Stack` | `Display::Grid`; overlays in-flow children in one grid cell |
 | `scroll()` | `Scroll` | `Display::Block` + `Overflow::Scroll`; clips to padding box |
+| `table()` | `Grid` | A grid of rows. Set columns with `grid_template_cols` or `grid_cols` |
+| `table_row()` | `Row` | A row; `.header()` makes its cells column headers. A height is a minimum |
+| `table_cell(content)` | `Text` / `Box` | Text, or an element as in a `div()` |
 | `layer()` | `Layer` | `Display::Block`; always establishes a stacking context |
 | `safe_area()` | `SafeArea` | `Display::Block`; clips descendants to padding box |
 | `spacer()` | `Spacer` | Unpainted spacing; skips subtree paint and hit testing |
@@ -168,13 +173,13 @@ impl Element {
 
 | Group | Methods | Notes |
 | --- | --- | --- |
-| Positioning & insets | `.relative()` / `.absolute()` / `.fixed()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` is shorthand for `.fixed().left(x).top(y)` |
+| Positioning & insets | `.relative()` / `.absolute()` / `.fixed()` / `.sticky()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` is shorthand for `.fixed().left(x).top(y)`. `.sticky()` sticks at its insets inside a `scroll()` |
 | Visibility & clipping | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` sets `display: none`; `.z_index(0)` creates a stacking context |
 | Pseudo-states | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`; sparse paint/transform overrides. `active` keeps `hover` styles and `focus_visible` keeps `focus` styles |
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
 | Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
 | Shaders | `.shader(LayerShader)` | Attaches a WGSL layer pass and sets `stacking_context = true` |
-| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
+| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
 
 ### Controls and event bindings
 
@@ -284,6 +289,10 @@ pub enum UiSurfaceEvent {
 | `Surface::scroll_metrics` | `fn scroll_metrics(&self, id: &str) -> Option<ScrollMetrics>` | Returns `scroll_x`, `scroll_y`, `viewport`, `content_width`, `content_height`, `max_scroll_x`, `max_scroll_y` |
 | `ScrollMetrics::of` | `fn of(node: &UiSurfaceNodeProjection) -> Option<Self>` | Computes metrics from a `Scroll` node already in hand |
 | `Surface::scroll_into_view` | `fn scroll_into_view(&self, scroll: &str, target: &str, how: ScrollAlign) -> Option<(f64, f64)>` | Clamped target offset; `ScrollAlign`: `Nearest`, `Start`, `Center`, `End` |
+| `Surface::scroll_at` | `fn scroll_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | The topmost `scroll()` at a stage point, for a wheel or a drag. Boxes painted over it do not hide it |
+| `Surface::local_point` | `fn local_point(&self, id: &str, x: f64, y: f64) -> Option<(f64, f64)>` | Where a stage point falls in a node, in logical pixels before every transform |
+| `scrolled_view` | `fn scrolled_view(node: &UiSurfaceNodeProjection) -> UiSurfaceNodeRect` | The part of its content that a `Scroll` shows inside its padding, which is the `view` of a sticky node |
+| `sticky_shift` | `fn sticky_shift(node: &UiSurfaceNodeProjection, view: Option<UiSurfaceNodeRect>) -> (f64, f64)` | How far a sticky node moves from its `bounds`. `view` is the `scrolled_view` of its viewport |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | Topmost visible node at `(x, y)` respecting clips and paint order |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | Lists `Added`, `Removed`, `Resized`, and `Moved` diffs against `previous` |
 

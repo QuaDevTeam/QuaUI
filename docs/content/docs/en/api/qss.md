@@ -49,7 +49,7 @@ Length properties accept logical `px`, `%`, font-relative units (`rem`, `em`), v
 | `min-width` / `min-height` | `minWidth` / `minHeight` | — | Non-negative length, percentage, `calc(...)`, `auto` |
 | `max-width` / `max-height` | `maxWidth` / `maxHeight` | — | Non-negative length, percentage, `calc(...)`, `none` |
 | `display` | `display` | — | `block`, `flex`, `grid`, `none` |
-| `position` | `position` | — | `relative` (default), `absolute`, `fixed` |
+| `position` | `position` | — | `relative` (default), `absolute`, `fixed`, `sticky` ([rules](/docs/en/tsx#sticky-headers-and-tables)) |
 | `inset` | `inset` | — | 1–4 edge inset shorthand (signed length, percentage, or `auto`) |
 | `top` / `right` / `bottom` / `left` | `top` / `right` / `bottom` / `left` | — | Signed length, percentage, `calc(...)`, `auto` |
 | `padding` | `padding` | — | 1–4 edge non-negative length or percentage shorthand (resolved against containing inline width) |

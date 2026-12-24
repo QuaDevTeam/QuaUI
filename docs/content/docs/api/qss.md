@@ -52,7 +52,7 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `min-width` / `min-height` | `minWidth` / `minHeight` | — | 非负长度、百分比、`calc(...)`、`auto` |
 | `max-width` / `max-height` | `maxWidth` / `maxHeight` | — | 非负长度、百分比、`calc(...)`、`none` |
 | `display` | `display` | — | `block`、`flex`、`grid`、`none` |
-| `position` | `position` | — | `relative`（默认）、`absolute`、`fixed` |
+| `position` | `position` | — | `relative`（默认）、`absolute`、`fixed`、`sticky`（[规则](/docs/tsx#粘性表头与表格)） |
 | `inset` | `inset` | — | 1–4 边偏移简写（有符号长度、百分比或 `auto`） |
 | `top` / `right` / `bottom` / `left` | `top` / `right` / `bottom` / `left` | — | 有符号长度、百分比、`calc(...)`、`auto` |
 | `padding` | `padding` | — | 1–4 边非负长度或百分比简写（百分比相对包含块内联宽度） |

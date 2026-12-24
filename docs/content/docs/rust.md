@@ -318,6 +318,48 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+## 粘性表头与表格
+
+`table` 让各行单元格按列对齐，列宽取所有行中最宽的单元格。`.grid_template_cols` 设置列宽：
+
+```rust
+scroll().id("files").h(320).child(
+    table()
+        .label("Files")
+        .grid_template_cols([minmax(160, fr(1)), px(90.0).into()])
+        .child(
+            table_row()
+                .header()
+                .sticky()
+                .top(0)
+                .bg(rgb(0xfffaf2))
+                .child(table_cell("Name").sort(Sort::Ascending).on_click("sort-name"))
+                .child(table_cell("Size")),
+        )
+        .children(files.iter().map(|file| {
+            table_row()
+                .id(format!("file-{}", file.id))
+                .on_click(action("open-file").param("id", file.id))
+                .child(table_cell(&file.name))
+                .child(table_cell(&file.size))
+        })),
+)
+```
+
+- 行覆盖表格的一整行，背景、边框与点击区域也是如此。行高是最小高度，行的内边距与边框不会让单元格内缩，内边距应设在单元格上。
+- 单元格容纳文本或一个元素，元素的布局与 `div()` 中相同。`.col_span(n)` 让它跨越多列。
+- 表格或行中的其他内容会被丢弃，表格之外的行也是如此。单元格不能跨行。
+- 屏幕阅读器会得到 `table`、`row`、`cell` 角色，设置了 `.header()` 的行中则为 `columnheader`。显式设置的 `role` 会取代它们。
+
+`.sticky()` 配合 `.top(0)` 等偏移，可用于 `scroll()` 内的任何元素。规则与 CSS 相同：
+
+- 元素保留布局中的位置，并停在距 `scroll()` 内边距边缘指定距离处。给一列的单元格设置 `.left(0)`，该列就始终可见。
+- 元素不会离开父元素，因此分组末尾会把该组的标题推出去。
+- 若它与 `scroll()` 之间有裁剪内容的盒子（如 `overflow: hidden`），它就不会粘住。
+- 未设置 `z_index` 时，它绘制在兄弟元素之上，并接收被它遮住区域的点击。请设置背景，否则下方的行会透出来。
+
+只编译可见行的表格见[虚拟列表模式](/docs/layout-state#虚拟列表模式)。
+
 ## 文字测量与自定义字体
 
 未显式指定宽或高的 `text`、`button` 与 `label` 会在编译期按内容测量尺寸。在 `column` 中，文字默认拉伸到列宽并换行，高度随行数增加；在 `row` 中，弹性项先按自然宽度排列，空间不足时收缩，但不窄于最长不可断行单词；`button` 默认保持单行测量，除非显式修改 `white_space`。

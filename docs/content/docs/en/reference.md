@@ -21,6 +21,9 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Overlay stack | `stack()` | `<Stack>` |
 | Grid container | `grid()` | `<Grid>` |
 | Scroll container | `scroll()` | `<Scroll>` |
+| Table with aligned columns | `table()` | `<Table>` |
+| Table row, header row | `table_row()` / `table_row().header()` | `<TableRow>` / `<TableRow header>` |
+| Table cell | `table_cell("Size")` / `table_cell(element)` | `<TableCell>Size</TableCell>` |
 | Flexible spacer | `spacer()` | `<Spacer>` |
 | Text | `text("Body")` | `<Text>Body</Text>` |
 | Mixed styles in a sentence | `text("Saved ").span(span("3 files").font_bold())` | `<Text>Saved <Span style={{ fontWeight: 700 }}>3 files</Span></Text>` |
@@ -91,6 +94,8 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Span count | `.col_span(n)` / `.row_span(n)` | `gridColumn: 'span 2'` / `gridRow: 'span 2'` |
 | Explicit track lines | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
 | Shorthand range | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
+| Table columns | `table().grid_template_cols(tracks)` / `.grid_cols(n)` | `<Table columns="minmax(160px, 1fr) 90px">` / `columns={n}` |
+| Cell over several columns | `table_cell(...).col_span(n)` | `<TableCell colSpan={n}>` |
 
 ### Positioning, z-index, and clipping
 
@@ -98,6 +103,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | --- | --- | --- |
 | Stage coordinates | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
 | Relative offsets | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
+| Sticky position | `.sticky().top(0)` | `position: 'sticky'` / `top` |
 | Stacking priority | `.z_index(n)` | `zIndex` |
 | Overflow and clip | `.overflow_hidden()` / `scroll()` | `overflow: 'hidden' \| 'clip'` / `<Scroll>` |
 
@@ -131,12 +137,14 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
 | Identity and scroll | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
 | Accessibility state | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
+| Table semantics | `.sort(Sort::Ascending)` / `.row_count(n)` / `.row_index(n)` | `ariaSort="ascending"` / `ariaRowCount` / `ariaRowIndex` |
 | Focus session for native and scene hosts | `quaui::focus::Focus` | `SurfaceFocus` (`@quajs/quaui/runtime`) |
 | Lines and links of mixed text | `node.text_layout(&mut measure)` / `layout.run_at(x, y)` / `surface.run(id)` | `nativeUiNodeTextLayout(node, measure)` / `nativeUiRunAt(layout, x, y)` / `nativeUiSurfaceRun(surface, id)` |
-| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `scroll_at(x, y)` / `local_point(id, x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiScrollAt` / `nativeUiLocalPoint` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| Sticky offset for custom hosts | `quaui::sticky_shift(node, Some(scrolled_view(scroll)))` | `nativeUiStickyShift(node, nativeUiScrolledView(scroll))` |
 | Retained local updates | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface` (`@quajs/quaui/runtime`) and DOM `setCanvas` / `setShaders` / `updateShader` |
 
-Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` alongside their Rust twins under `native/tests/`. Both languages also replay the line breaks in `test/fixtures/text-layout.json`.
+Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus,sticky}.tsx` alongside their Rust twins under `native/tests/`. Both languages also replay the line breaks in `test/fixtures/text-layout.json`.
 
 ## Desktop window configuration
 

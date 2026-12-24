@@ -32,6 +32,9 @@ export interface QuiBaseProps {
   ariaExpanded?: boolean
   ariaSelected?: boolean
   ariaLevel?: number
+  ariaSort?: 'ascending' | 'descending' | 'other'
+  ariaRowCount?: number
+  ariaRowIndex?: number
   autoFocus?: boolean
   modal?: boolean
   show?: boolean
@@ -60,6 +63,9 @@ export interface QuiBaseProps {
 | `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | 弹性行/列、叠放容器、层叠上下文、安全区 |
 | `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 等宽/等高网格容器 |
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | 裁剪并托管滚动偏移的视口 |
+| `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 由行组成的网格，列宽取最宽的单元格 |
+| `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | 一行及其背景、边框与动作；高度为最小高度 |
+| `TableCell` | `colSpan?: number`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | 文本与 `Span`，或像 `Box` 一样容纳其他元素 |
 | `Spacer` / `Divider` | 无额外 Props | 空白占位与视觉分割线 |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | 遮罩层，点击触发 `onDismiss` |
 | `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
@@ -162,6 +168,10 @@ export function compileQuiTsxProjection(
 | `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | 扣除祖先 `Scroll` 偏移后的舞台坐标盒 |
 | `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | 返回视口、内容宽高与最大滚动范围 |
 | `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | 计算让目标可见的钳制偏移（`how` 默认 `'nearest'`） |
+| `nativeUiScrollAt` | `(surface, x, y) => Node \| undefined` | 舞台坐标处最上层的 `Scroll`，用于滚轮与拖动；绘制在它上方的盒子不会遮住它 |
+| `nativeUiLocalPoint` | `(surface, id, x, y) => { x: number, y: number } \| undefined` | 舞台坐标落在节点内的位置，为应用所有变换之前的逻辑像素 |
+| `nativeUiScrolledView` | `(node) => Rect` | `Scroll` 在内边距以内显示的那部分内容，即粘性节点的 `view` |
+| `nativeUiStickyShift` | `(node, view) => [x: number, y: number]` | 粘性节点相对 `bounds` 的位移。`view` 为视口的 `nativeUiScrolledView` |
 | `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | 计算全树 CSS 层叠序号与子树区间 |
 | `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | 考虑裁剪、滚动与层叠顺序的命中测试 |
 | `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | 返回 `added`、`removed`、`resized`、`moved` 布局差异 |

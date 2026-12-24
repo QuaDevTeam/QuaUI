@@ -64,6 +64,7 @@ Because layout resolves synchronously, an app can adjust scroll positions and re
 `node_at` (`nativeUiNodeAt`) searches the painted order in reverse to return the topmost interactive target under `(x, y)`:
 
 - Accumulates active scroll offsets across nested scroll containers.
+- Finds sticky boxes where they are painted now, above the rows they cover.
 - Skips hidden nodes, regions clipped by ancestor overflow boxes, and `Spacer` nodes.
 - Resolves overlapping elements or stacking contexts strictly by compiled `PaintOrder`.
 
@@ -102,6 +103,69 @@ function VirtualList({ items, scrollY, viewHeight }: Props) {
       </Column>
     </Scroll>
   );
+}
+```
+
+### Tables
+
+An empty `TableRow` with a height stands in for the rows above the window, and another for the rows below. Give the columns fixed or `fr` widths, because `auto` ones would change with the rows on screen.
+
+```tsx
+function FileTable({ files, scrollY, viewHeight }: Props) {
+  const start = Math.min(files.length, Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN));
+  const end = Math.min(files.length, start + Math.ceil(viewHeight / ROW) + OVERSCAN * 2);
+
+  return (
+    <Scroll id="files" height={viewHeight} onScroll="files-scroll">
+      <Table columns="1fr 90px" ariaRowCount={files.length + 1}>
+        <TableRow header ariaRowIndex={1} height={ROW} style={{ position: "sticky", top: 0 }}>
+          <TableCell>Name</TableCell>
+          <TableCell>Size</TableCell>
+        </TableRow>
+        <TableRow id="rows-above" role="presentation" height={start * ROW} />
+        {files.slice(start, end).map((file, i) => (
+          <TableRow id={`file-${file.id}`} key={file.id} height={ROW} ariaRowIndex={start + i + 2}>
+            <TableCell>{file.name}</TableCell>
+            <TableCell>{file.size}</TableCell>
+          </TableRow>
+        ))}
+        <TableRow id="rows-below" role="presentation" height={(files.length - end) * ROW} />
+      </Table>
+    </Scroll>
+  );
+}
+```
+
+```rust
+fn file_table(files: &[File], scroll_y: f64, view_height: f64) -> Element {
+    let start = ((scroll_y / ROW) as usize).saturating_sub(OVERSCAN).min(files.len());
+    let end = (start + (view_height / ROW).ceil() as usize + OVERSCAN * 2).min(files.len());
+    let blank = |id: &str, rows: usize| table_row().id(id).role("presentation").h(rows as f64 * ROW);
+    let header = table_row()
+        .header()
+        .row_index(1)
+        .h(ROW)
+        .sticky()
+        .top(0)
+        .child(table_cell("Name"))
+        .child(table_cell("Size"));
+    let rows = files[start..end].iter().enumerate().map(|(i, file)| {
+        table_row()
+            .id(format!("file-{}", file.id))
+            .h(ROW)
+            .row_index((start + i + 2) as u32)
+            .child(table_cell(&file.name))
+            .child(table_cell(&file.size))
+    });
+    scroll().id("files").h(view_height).on_scroll("files-scroll").child(
+        table()
+            .grid_template_cols([fr(1), px(90.0).into()])
+            .row_count(files.len() as u32 + 1)
+            .child(header)
+            .child(blank("rows-above", start))
+            .children(rows)
+            .child(blank("rows-below", files.len() - end)),
+    )
 }
 ```
 

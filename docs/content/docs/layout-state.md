@@ -64,6 +64,7 @@ if (changes.some(({ id, kind }) => id === "active-row" && kind !== "removed")) {
 `node_at`（TS 为 `nativeUiNodeAt`）按渲染层序反向检索指针命中的最顶层有效节点，遵循以下约定：
 
 - 递归叠加沿途嵌套滚动容器的当前滚动偏移。
+- 粘性元素按当前绘制位置命中，并遮住其下方的行。
 - 自动跳过隐藏节点、被祖先容器裁剪到视口之外的区域以及 `Spacer`。
 - 多个兄弟或层叠上下文重叠时，严格依据编译期计算出的 `PaintOrder` 决出最上层节点。
 
@@ -102,6 +103,69 @@ function VirtualList({ items, scrollY, viewHeight }: Props) {
       </Column>
     </Scroll>
   );
+}
+```
+
+### 表格
+
+用一个设置了高度的空 `TableRow` 代替窗口上方的行，再用一个代替下方的行。列宽应为固定值或 `fr`，因为 `auto` 会随屏幕上的行变化。
+
+```tsx
+function FileTable({ files, scrollY, viewHeight }: Props) {
+  const start = Math.min(files.length, Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN));
+  const end = Math.min(files.length, start + Math.ceil(viewHeight / ROW) + OVERSCAN * 2);
+
+  return (
+    <Scroll id="files" height={viewHeight} onScroll="files-scroll">
+      <Table columns="1fr 90px" ariaRowCount={files.length + 1}>
+        <TableRow header ariaRowIndex={1} height={ROW} style={{ position: "sticky", top: 0 }}>
+          <TableCell>Name</TableCell>
+          <TableCell>Size</TableCell>
+        </TableRow>
+        <TableRow id="rows-above" role="presentation" height={start * ROW} />
+        {files.slice(start, end).map((file, i) => (
+          <TableRow id={`file-${file.id}`} key={file.id} height={ROW} ariaRowIndex={start + i + 2}>
+            <TableCell>{file.name}</TableCell>
+            <TableCell>{file.size}</TableCell>
+          </TableRow>
+        ))}
+        <TableRow id="rows-below" role="presentation" height={(files.length - end) * ROW} />
+      </Table>
+    </Scroll>
+  );
+}
+```
+
+```rust
+fn file_table(files: &[File], scroll_y: f64, view_height: f64) -> Element {
+    let start = ((scroll_y / ROW) as usize).saturating_sub(OVERSCAN).min(files.len());
+    let end = (start + (view_height / ROW).ceil() as usize + OVERSCAN * 2).min(files.len());
+    let blank = |id: &str, rows: usize| table_row().id(id).role("presentation").h(rows as f64 * ROW);
+    let header = table_row()
+        .header()
+        .row_index(1)
+        .h(ROW)
+        .sticky()
+        .top(0)
+        .child(table_cell("Name"))
+        .child(table_cell("Size"));
+    let rows = files[start..end].iter().enumerate().map(|(i, file)| {
+        table_row()
+            .id(format!("file-{}", file.id))
+            .h(ROW)
+            .row_index((start + i + 2) as u32)
+            .child(table_cell(&file.name))
+            .child(table_cell(&file.size))
+    });
+    scroll().id("files").h(view_height).on_scroll("files-scroll").child(
+        table()
+            .grid_template_cols([fr(1), px(90.0).into()])
+            .row_count(files.len() as u32 + 1)
+            .child(header)
+            .child(blank("rows-above", start))
+            .children(rows)
+            .child(blank("rows-below", files.len() - end)),
+    )
 }
 ```
 

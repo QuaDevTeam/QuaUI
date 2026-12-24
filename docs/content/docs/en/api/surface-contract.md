@@ -35,7 +35,8 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `visible` | `visible` | `boolean` | Defaults to `true` |
 | `clipChildren` | `clip_children` | `boolean` | Defaults to `false`; `Scroll` and `SafeArea` always clip |
 | `bounds` | `bounds` | `{ x, y, width, height }` | Painted border box, after `scale` and before rotation, in the parent's layout units. These are stage logical pixels unless an ancestor is scaled or turned |
-| `zIndex` | `z_index` | `number` (`i32`) | Defaults to `0` |
+| `sticky` | `sticky` | `{ top?, right?, bottom?, left?, within }?` | Set by `position: sticky`: distances from the edges of the nearest `Scroll`, and the area the box may move in, in the coordinates of `bounds`. `bounds` is its place in the layout |
+| `zIndex` | `z_index` | `number` (`i32`) | Defaults to `0`. A sticky node without one gets `1` |
 | `stackingContext` | `stacking_context` | `boolean` | Defaults to `false`; `true` for explicit `z-index: 0` or transforms |
 | `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | Optional intent bindings, omitted on older surfaces. |
 | `opacity` | `opacity` | `number` (`f32`) | Defaults to `1.0`; effective opacity is `node.opacity * style.opacity` |
@@ -55,7 +56,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | 2D vector draw list, `viewBox`, and cache `revision` for `Canvas` nodes |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | External target and props payload for `Embed` nodes |
 | `role` | `role` | `string?` | ARIA role, or a `ui-*` hint for the host. The DOM backend outputs only known ARIA roles |
-| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, disabled? }?` | Accessibility properties |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, colSpan?, disabled? }?` | Accessibility properties. `sort`, `rowCount`, `rowIndex` and `colSpan` describe tables |
 | `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | State transition definitions |

@@ -17,6 +17,7 @@ pub use quaui::author::{
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
+    table, table_cell, table_row,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
@@ -26,6 +27,7 @@ pub use quaui::{
     UiSurfaceEvent as Event,
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
+    UiSurfaceSortProjection as Sort,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
 };
@@ -44,6 +46,9 @@ pub use quaui::{
 | `grid()` | `Grid` | `Display::Grid`，配合 `grid_cols` / `grid_template_cols` 使用 |
 | `stack()` | `Stack` | `Display::Grid`，非绝对定位子元素叠放在同一网格单元 |
 | `scroll()` | `Scroll` | `Display::Block` + `Overflow::Scroll`，自动裁剪至内边距盒 |
+| `table()` | `Grid` | 由行组成的网格，用 `grid_template_cols` 或 `grid_cols` 设置列 |
+| `table_row()` | `Row` | 一行；`.header()` 使其单元格成为列标题。高度为最小高度 |
+| `table_cell(content)` | `Text` / `Box` | 文本，或像 `div()` 一样容纳元素 |
 | `layer()` | `Layer` | `Display::Block`，始终建立层叠上下文 |
 | `safe_area()` | `SafeArea` | `Display::Block`，自动裁剪至内边距盒 |
 | `spacer()` | `Spacer` | 无绘制空白占位，跳过子树绘制与命中 |
@@ -168,13 +173,13 @@ impl Element {
 
 | 类别 | 方法签名 | 说明 |
 | --- | --- | --- |
-| 定位与偏移 | `.relative()` / `.absolute()` / `.fixed()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` 为 `.fixed().left(x).top(y)` 的简写 |
+| 定位与偏移 | `.relative()` / `.absolute()` / `.fixed()` / `.sticky()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` 为 `.fixed().left(x).top(y)` 的简写；`.sticky()` 按偏移粘在 `scroll()` 边缘 |
 | 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文 |
 | 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换。`active` 保留 `hover` 样式，`focus_visible` 保留 `focus` 样式 |
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
 | 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
 | 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
-| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
+| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
 
 ### 表单属性与事件绑定
 
@@ -284,6 +289,10 @@ pub enum UiSurfaceEvent {
 | `Surface::scroll_metrics` | `fn scroll_metrics(&self, id: &str) -> Option<ScrollMetrics>` | 返回 `scroll_x`、`scroll_y`、`viewport`、`content_width`、`content_height`、`max_scroll_x`、`max_scroll_y` |
 | `ScrollMetrics::of` | `fn of(node: &UiSurfaceNodeProjection) -> Option<Self>` | 直接从已有 `Scroll` 节点计算滚动指标 |
 | `Surface::scroll_into_view` | `fn scroll_into_view(&self, scroll: &str, target: &str, how: ScrollAlign) -> Option<(f64, f64)>` | 计算钳制后的目标偏移；`ScrollAlign` 支持 `Nearest`、`Start`、`Center`、`End` |
+| `Surface::scroll_at` | `fn scroll_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | 舞台坐标处最上层的 `scroll()`，用于滚轮与拖动；绘制在它上方的盒子不会遮住它 |
+| `Surface::local_point` | `fn local_point(&self, id: &str, x: f64, y: f64) -> Option<(f64, f64)>` | 舞台坐标落在节点内的位置，为应用所有变换之前的逻辑像素 |
+| `scrolled_view` | `fn scrolled_view(node: &UiSurfaceNodeProjection) -> UiSurfaceNodeRect` | `Scroll` 在内边距以内显示的那部分内容，即粘性节点的 `view` |
+| `sticky_shift` | `fn sticky_shift(node: &UiSurfaceNodeProjection, view: Option<UiSurfaceNodeRect>) -> (f64, f64)` | 粘性节点相对 `bounds` 的位移。`view` 为视口的 `scrolled_view` |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | 按层叠顺序与裁剪规则返回点 `(x, y)` 命中的最顶层可见节点 |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | 返回 `Added`、`Removed`、`Resized`、`Moved` 变化列表 |
 

@@ -35,7 +35,8 @@ order: 4
 | `visible` | `visible` | `boolean` | 默认 `true` |
 | `clipChildren` | `clip_children` | `boolean` | 默认 `false`；`Scroll` 与 `SafeArea` 总是裁剪后代 |
 | `bounds` | `bounds` | `{ x, y, width, height }` | 应用 `scale` 后、旋转前绘制的边框盒，使用父节点的布局单位；祖先均未缩放或旋转时即舞台逻辑像素 |
-| `zIndex` | `z_index` | `number`（`i32`） | 默认 `0` |
+| `sticky` | `sticky` | `{ top?, right?, bottom?, left?, within }?` | 由 `position: sticky` 生成：到最近 `Scroll` 各边的距离，以及盒子可移动的范围（与 `bounds` 同一坐标）。`bounds` 仍是布局位置 |
+| `zIndex` | `z_index` | `number`（`i32`） | 默认 `0`；未设置时粘性节点为 `1` |
 | `stackingContext` | `stacking_context` | `boolean` | 默认 `false`；显式 `z-index: 0` 或任意变换设为 `true` |
 | `lifecycle` | `lifecycle` | `{ mount?, update?, unmount? }` | 可选，每项为独立的意图，旧界面默认无绑定。 |
 | `opacity` | `opacity` | `number`（`f32`） | 默认 `1.0`；有效不透明度为 `node.opacity * style.opacity` |
@@ -55,7 +56,7 @@ order: 4
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | `Canvas` 节点的 2D 矢量绘制指令、`viewBox` 与缓存版本号 `revision` |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | `Embed` 节点的外部目标与属性载荷 |
 | `role` | `role` | `string?` | ARIA 角色，或供宿主读取的 `ui-*` 提示；DOM 后端只输出已知的 ARIA 角色 |
-| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, disabled? }?` | 无障碍属性 |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, colSpan?, disabled? }?` | 无障碍属性；`sort`、`rowCount`、`rowIndex` 与 `colSpan` 描述表格 |
 | `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | 交互伪态继承基础字段后的样式与变换边界 |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | 状态过渡列表 |

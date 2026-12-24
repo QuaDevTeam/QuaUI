@@ -161,6 +161,14 @@ prepared.paint_visible(viewport, &mut gpu_host);
 prepared.paint(&mut a11y_collector);
 ```
 
+### Sticky boxes
+
+The painters above move `position: sticky` boxes, and so do `node_at` and `client_rect`. A host that places or hit-tests nodes itself adds `quaui::sticky_shift(node, view)`, or `nativeUiStickyShift(node, view)` from `@quajs/quaui/runtime`, to the position of the node and its subtree:
+
+- `view` is `quaui::scrolled_view(scroll)`, or `nativeUiScrolledView(scroll)`, of the nearest `Scroll`.
+- Inside a node that moved, subtract its shift from `view`.
+- A sticky box takes the pointer even without an action, so that a click on a header doesn't reach the row under it.
+
 ### Mixed text
 
 A node with `runs` has parts that differ in style. `text` still holds the whole sentence, so a host that ignores `runs` shows it in one style. To draw the parts, let QuaUI break the lines with your fonts and paint each fragment:

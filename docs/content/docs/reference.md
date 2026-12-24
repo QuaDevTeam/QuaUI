@@ -21,6 +21,9 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 叠放层容器 | `stack()` | `<Stack>` |
 | 网格容器 | `grid()` | `<Grid>` |
 | 滚动容器 | `scroll()` | `<Scroll>` |
+| 列对齐的表格 | `table()` | `<Table>` |
+| 表格行、表头行 | `table_row()` / `table_row().header()` | `<TableRow>` / `<TableRow header>` |
+| 单元格 | `table_cell("Size")` / `table_cell(element)` | `<TableCell>Size</TableCell>` |
 | 伸缩占位 | `spacer()` | `<Spacer>` |
 | 文本 | `text("内容")` | `<Text>内容</Text>` |
 | 句内混排样式 | `text("已保存 ").span(span("3 个文件").font_bold())` | `<Text>已保存 <Span style={{ fontWeight: 700 }}>3 个文件</Span></Text>` |
@@ -91,6 +94,8 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 跨格数量 | `.col_span(n)` / `.row_span(n)` | `gridColumn: 'span 2'` / `gridRow: 'span 2'` |
 | 显式起止网格线 | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
 | 简写网格区间 | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
+| 表格列 | `table().grid_template_cols(tracks)` / `.grid_cols(n)` | `<Table columns="minmax(160px, 1fr) 90px">` / `columns={n}` |
+| 跨列单元格 | `table_cell(...).col_span(n)` | `<TableCell colSpan={n}>` |
 
 ### 坐标定位、层级与裁剪
 
@@ -98,6 +103,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | --- | --- | --- |
 | 舞台绝对定位 | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
 | 相对定位与偏移 | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
+| 粘性定位 | `.sticky().top(0)` | `position: 'sticky'` / `top` |
 | 层叠优先级 | `.z_index(n)` | `zIndex` |
 | 溢出与裁剪 | `.overflow_hidden()` / `scroll()` | `overflow: 'hidden' \| 'clip'` / `<Scroll>` |
 
@@ -131,12 +137,14 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
 | 标识与初始滚动 | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
 | 无障碍状态 | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
+| 表格语义 | `.sort(Sort::Ascending)` / `.row_count(n)` / `.row_index(n)` | `ariaSort="ascending"` / `ariaRowCount` / `ariaRowIndex` |
 | 原生与场景图宿主的焦点会话 | `quaui::focus::Focus` | `SurfaceFocus`（`@quajs/quaui/runtime`） |
 | 混排文本的分行与链接 | `node.text_layout(&mut measure)` / `layout.run_at(x, y)` / `surface.run(id)` | `nativeUiNodeTextLayout(node, measure)` / `nativeUiRunAt(layout, x, y)` / `nativeUiSurfaceRun(surface, id)` |
-| 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `scroll_at(x, y)` / `local_point(id, x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiScrollAt` / `nativeUiLocalPoint` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| 自定义宿主的粘性偏移 | `quaui::sticky_shift(node, Some(scrolled_view(scroll)))` | `nativeUiStickyShift(node, nativeUiScrolledView(scroll))` |
 | 保留表面原地更新 | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface`（`@quajs/quaui/runtime`）与 DOM `setCanvas` / `setShaders` / `updateShader` |
 
-每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` 与对应 `native/tests/` 测试套件。两种语言还会重放 `test/fixtures/text-layout.json` 中的分行用例。
+每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events,focus,sticky}.tsx` 与对应 `native/tests/` 测试套件。两种语言还会重放 `test/fixtures/text-layout.json` 中的分行用例。
 
 ## 桌面窗口配置
 

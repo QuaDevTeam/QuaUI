@@ -247,6 +247,41 @@ A `Slider` with `selectedIndex` and `options` moves between labelled steps inste
 
 Browsers show a `<select>` with their own arrow and list. The closed control uses the paint and left edge of the child with the `value` part ID (`select-value`). Other hosts draw every child and open their own list.
 
+## Sticky headers and tables
+
+`Table` lines up its cells in columns that fit the widest cell of any row. `columns` sets their widths:
+
+```tsx
+<Scroll id="files" height={320}>
+  <Table columns="minmax(160px, 1fr) 90px" ariaLabel="Files">
+    <TableRow header style={{ position: 'sticky', top: 0, backgroundColor: '#fffaf2' }}>
+      <TableCell ariaSort="ascending" onClick="sort-name">Name</TableCell>
+      <TableCell>Size</TableCell>
+    </TableRow>
+    {files.map(file => (
+      <TableRow id={`file-${file.id}`} class="file" onClick={action('open-file', { id: file.id })}>
+        <TableCell>{file.name}</TableCell>
+        <TableCell>{file.size}</TableCell>
+      </TableRow>
+    ))}
+  </Table>
+</Scroll>
+```
+
+- A row covers its whole line of the table, so its background, border and click do too. Its height is a minimum, and its padding and border do not inset the cells. Put padding on the cells.
+- A cell holds text and `Span`s, or other elements laid out as in a `Box`. `colSpan` makes it cover several columns.
+- Anything else in a table or row is a compile error, and so is a row outside a table. A cell cannot cover several rows.
+- Screen readers get the roles `table`, `row`, `cell` and, in a `header` row, `columnheader`. An authored `role` replaces them.
+
+`position: 'sticky'` with an inset such as `top: 0` works on any element inside a `Scroll`. As in CSS:
+
+- It keeps its place in the layout and stops at that distance from the `Scroll`'s padding. `left: 0` on the cells of a column keeps the column in view.
+- It never leaves its parent, so the end of a section pushes the section's header out.
+- A box between it and the `Scroll` that clips its content, such as one with `overflow: hidden`, stops it from sticking.
+- Without a `zIndex` it is painted above its siblings, and it takes clicks meant for what it covers. Give it a background, or the rows show through.
+
+[Virtual list patterns](/docs/en/layout-state#virtual-list-patterns) shows a table that compiles only its visible rows.
+
 ## Stage viewport and browser text measurement
 
 Unsized `Text`, `Button`, and `Label` nodes are measured at compile time. A `Column` stretches text to its width and wraps lines vertically, whereas a `Row` lays out items at their natural width and shrinks them no narrower than their longest unbreakable word. Passing `viewport: { width, height }` lays out inside a stage (matching Rust `compile_in`), while `x` and `y` place an element directly at stage coordinates out of flow (`position: 'fixed'`).

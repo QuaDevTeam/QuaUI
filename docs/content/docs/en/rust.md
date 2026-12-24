@@ -318,6 +318,48 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+## Sticky headers and tables
+
+`table` lines up its cells in columns that fit the widest cell of any row. `.grid_template_cols` sets their widths:
+
+```rust
+scroll().id("files").h(320).child(
+    table()
+        .label("Files")
+        .grid_template_cols([minmax(160, fr(1)), px(90.0).into()])
+        .child(
+            table_row()
+                .header()
+                .sticky()
+                .top(0)
+                .bg(rgb(0xfffaf2))
+                .child(table_cell("Name").sort(Sort::Ascending).on_click("sort-name"))
+                .child(table_cell("Size")),
+        )
+        .children(files.iter().map(|file| {
+            table_row()
+                .id(format!("file-{}", file.id))
+                .on_click(action("open-file").param("id", file.id))
+                .child(table_cell(&file.name))
+                .child(table_cell(&file.size))
+        })),
+)
+```
+
+- A row covers its whole line of the table, so its background, border and click do too. Its height is a minimum, and its padding and border do not inset the cells. Put padding on the cells.
+- A cell holds text or one element, which is laid out as in a `div()`. `.col_span(n)` makes it cover several columns.
+- Anything else in a table or row is dropped, and so is a row outside a table. A cell cannot cover several rows.
+- Screen readers get the roles `table`, `row`, `cell` and, in a `.header()` row, `columnheader`. An authored `role` replaces them.
+
+`.sticky()` with an inset such as `.top(0)` works on any element inside a `scroll()`. As in CSS:
+
+- It keeps its place in the layout and stops at that distance from the `scroll()`'s padding. `.left(0)` on the cells of a column keeps the column in view.
+- It never leaves its parent, so the end of a section pushes the section's header out.
+- A box between it and the `scroll()` that clips its content, such as one with `overflow: hidden`, stops it from sticking.
+- Without a `z_index` it is painted above its siblings, and it takes clicks meant for what it covers. Give it a background, or the rows show through.
+
+[Virtual list patterns](/docs/en/layout-state#virtual-list-patterns) shows a table that compiles only its visible rows.
+
 ## Text measurement and custom fonts
 
 `text`, `button`, and `label` elements without an explicit width or height are measured during compilation. Inside a `column`, text stretches to the column width and wraps vertically; inside a `row`, flex items start at their natural width and shrink no narrower than their longest unbreakable word; `button` stays on a single line unless `white_space` overrides it.
