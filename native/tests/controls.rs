@@ -37,9 +37,11 @@ fn form() -> Surface {
             .text_color(rgb(0xa34161))
     });
 
+    let line = class(|e| e.size(224, 24).text_sm());
+
     column()
         .id("form")
-        .size(240, 220)
+        .size(240, 420)
         .border_box()
         .p(8)
         .gap(8)
@@ -112,6 +114,71 @@ fn form() -> Surface {
                 .p(6)
                 .text_sm(),
         )
+        .child(
+            text_field("hunter2")
+                .id("secret")
+                .password()
+                .placeholder("Password")
+                .on_change("secret")
+                .on_submit("sign-in")
+                .class(&line),
+        )
+        .child(
+            text_field("1.5")
+                .id("amount")
+                .number()
+                .min(0)
+                .max(10)
+                .step(0.5)
+                .on_change("amount")
+                .class(&line),
+        )
+        .child(
+            text_field("QUA-1")
+                .id("serial")
+                .read_only(true)
+                .on_change("serial")
+                .on_submit("copy")
+                .class(&line),
+        )
+        .child(
+            text_field("")
+                .id("email")
+                .input_type(InputType::Email)
+                .max_length(64)
+                .class(&line),
+        )
+        .child(
+            range(40, 0..=200)
+                .id("volume")
+                .step(5)
+                .on_change(action("volume").param("bus", "music"))
+                .on_commit("volume-save")
+                .part("thumb", "volume-thumb")
+                .part("progress", "volume-fill")
+                .size(200, 20)
+                .child(
+                    div()
+                        .id("volume-fill")
+                        .absolute()
+                        .left(0)
+                        .top(8)
+                        .w(relative(0.2))
+                        .h(4)
+                        .bg(fill),
+                )
+                .child(
+                    div()
+                        .id("volume-thumb")
+                        .absolute()
+                        .left(relative(0.2))
+                        .top(2)
+                        .size(16, 16)
+                        .ml(-8)
+                        .bg(rgb(0x3b2a33)),
+                ),
+        )
+        .child(range(-0.25, -1..=1).id("balance").step(0).size(200, 20))
         .compile()
         .unwrap()
 }

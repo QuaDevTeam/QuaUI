@@ -226,13 +226,37 @@ export interface QuiControlOption {
   intent: ActionBinding
 }
 
-export interface SliderProps extends QuiBaseProps {
+interface SliderBaseProps extends QuiBaseProps {
   children?: QuiChildren
   disabled?: boolean
-  selectedIndex: number
-  options: readonly QuiControlOption[]
   parts?: { progress?: string, thumb?: string, thumbHalo?: string, value?: string }
 }
+
+/** A slider over labelled options. */
+export interface OptionSliderProps extends SliderBaseProps {
+  selectedIndex: number
+  options: readonly QuiControlOption[]
+}
+
+/**
+ * A slider over numbers, like `<input type="range">`. `onChange` reports each
+ * value while it moves and `onCommit` the one it rests at, both as a number in
+ * `metadata.value`.
+ */
+export interface NumberSliderProps extends SliderBaseProps {
+  value: number
+  /** Defaults to 0. */
+  min?: number
+  /** Defaults to 100. */
+  max?: number
+  /** Distance between allowed values, counted from `min`. Defaults to 1; 0 allows every value. */
+  step?: number
+  onChange?: ActionBinding
+  onCommit?: ActionBinding
+}
+
+/** Draw the track, thumb and value as children, and place them from the current value. */
+export type SliderProps = OptionSliderProps | NumberSliderProps
 
 export interface SwitchProps extends QuiBaseProps {
   children?: QuiChildren
@@ -257,6 +281,19 @@ export interface SelectProps extends QuiBaseProps {
  */
 export interface TextFieldProps extends QuiBaseProps {
   value: string
+  /**
+   * `password` hides its text. `number` accepts only the characters of a
+   * number and steps with the arrow keys; `metadata.value` is still the text,
+   * such as `-` while typing. The others choose a touch keyboard. Defaults to `text`.
+   */
+  type?: import('../compiler/model/surface.js').NativeUiSurfaceTextFieldType
+  /** Keep the text focusable and selectable but not editable. */
+  readOnly?: boolean
+  /** Limits and step of the arrow keys in a `number` field. Check typed values yourself. */
+  min?: number
+  max?: number
+  /** Defaults to 1; 0 steps by 1 from any value. */
+  step?: number
   placeholder?: string
   /** Maximum length in Unicode scalar values. */
   maxLength?: number
@@ -266,7 +303,7 @@ export interface TextFieldProps extends QuiBaseProps {
 }
 
 /** A controlled multi-line text entry. Enter inserts a line break; `onChange` reports each edit. */
-export type TextAreaProps = Omit<TextFieldProps, 'onSubmit'>
+export type TextAreaProps = Omit<TextFieldProps, 'onSubmit' | 'type' | 'min' | 'max' | 'step'>
 
 /**
  * A controlled checkbox, like `<input type="checkbox">`. Style it as any box;

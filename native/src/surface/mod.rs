@@ -11,8 +11,9 @@ pub use canvas::{
 };
 pub use control::{
     UiSurfaceControlOptionProjection, UiSurfaceControlProjection,
-    UiSurfaceRangeControlPartsProjection, UiSurfaceSelectControlPartsProjection,
-    UiSurfaceSwitchControlPartsProjection,
+    UiSurfaceRangeControlPartsProjection, UiSurfaceRangeScaleProjection,
+    UiSurfaceSelectControlPartsProjection, UiSurfaceSwitchControlPartsProjection,
+    UiSurfaceTextFieldType,
 };
 pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
 pub use node::{

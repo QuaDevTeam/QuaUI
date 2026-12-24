@@ -1,5 +1,5 @@
 /** @jsxImportSource @quajs/quaui */
-import { action, Checkbox, Column, Label, Progress, Radio, Row, TextArea, type UiStyle } from '../../src/jsx/index.js'
+import { action, Box, Checkbox, Column, Label, Progress, Radio, Row, Slider, TextArea, TextField, type UiStyle } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 // Mirrored by `native/tests/controls.rs`. Base form tags are ordinary boxes:
@@ -21,7 +21,9 @@ const dot = {
 
 const bar = { width: 224, height: 8, borderRadius: 4, backgroundColor: '#efe6ea', color: '#a34161' } satisfies UiStyle
 
-export const tree = <Column id="form" style={{ width: 240, height: 220, boxSizing: 'border-box', padding: 8, gap: 8 }}>
+const line = { width: 224, height: 24, fontSize: 14 } satisfies UiStyle
+
+export const tree = <Column id="form" style={{ width: 240, height: 420, boxSizing: 'border-box', padding: 8, gap: 8 }}>
   <Row id="agree-row" style={{ width: 224, height: 24, gap: 8, alignItems: 'center' }}>
     <Checkbox id="agree" checked onChange={action('agree', { form: 1 })} style={box} />
     <Label id="agree-label" for="agree" style={{ width: 120, height: 24, fontSize: 14, lineHeight: 24, color: '#3b2a33' }}>I agree</Label>
@@ -36,6 +38,15 @@ export const tree = <Column id="form" style={{ width: 240, height: 220, boxSizin
   <Progress id="pending" style={bar} />
   <TextArea id="notes" value={'Line one\nLine two'} placeholder="Notes" maxLength={500} onChange="notes"
     style={{ width: 224, height: 48, boxSizing: 'border-box', padding: 6, fontSize: 14 }} />
+  <TextField id="secret" type="password" value="hunter2" placeholder="Password" onChange="secret" onSubmit="sign-in" style={line} />
+  <TextField id="amount" type="number" value="1.5" min={0} max={10} step={0.5} onChange="amount" style={line} />
+  <TextField id="serial" value="QUA-1" readOnly onChange="serial" onSubmit="copy" style={line} />
+  <TextField id="email" type="email" value="" maxLength={64} style={line} />
+  <Slider id="volume" value={40} max={200} step={5} onChange={action('volume', { bus: 'music' })} onCommit="volume-save" parts={{ thumb: 'volume-thumb', progress: 'volume-fill' }} style={{ width: 200, height: 20 }}>
+    <Box id="volume-fill" style={{ position: 'absolute', left: 0, top: 8, width: '20%', height: 4, backgroundColor: '#a34161' }} />
+    <Box id="volume-thumb" style={{ position: 'absolute', left: '20%', top: 2, width: 16, height: 16, marginLeft: -8, backgroundColor: '#3b2a33' }} />
+  </Slider>
+  <Slider id="balance" value={-0.25} min={-1} max={1} step={0} style={{ width: 200, height: 20 }} />
 </Column>
 
 export const compiled = compileQuiTsxProjection(tree)

@@ -3,6 +3,7 @@ use super::{DefiniteLength, Element, GridTrack, IntoElement, Kind, Length, Pixel
 use crate::{
     Actions, ImageLoading, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
     UiSurfaceControlProjection, UiSurfaceEmbedProjection, UiSurfaceImageProjection, UiSurfaceMedia,
+    UiSurfaceTextFieldType,
 };
 use taffy::prelude::*;
 use taffy::style_helpers::evenly_sized_tracks;
@@ -67,6 +68,11 @@ fn text_entry(kind: Kind, value: String, multiline: bool) -> Element {
     element.node.control = Some(UiSurfaceControlProjection::TextField {
         value,
         placeholder: None,
+        input_type: UiSurfaceTextFieldType::Text,
+        read_only: false,
+        min: None,
+        max: None,
+        step: None,
         max_length: None,
         multiline,
         change: None,
@@ -972,6 +978,89 @@ impl Element {
         self
     }
 
+    /// What a [`text_field`] is for, as the TSX `type` prop: `InputType::Email`
+    /// selects a keyboard. A text area ignores it.
+    pub fn input_type(mut self, value: UiSurfaceTextFieldType) -> Self {
+        if let Some(UiSurfaceControlProjection::TextField {
+            input_type,
+            multiline: false,
+            ..
+        }) = self.field()
+        {
+            *input_type = value;
+        }
+        self
+    }
+
+    /// Hide the text of a [`text_field`].
+    pub fn password(self) -> Self {
+        self.input_type(UiSurfaceTextFieldType::Password)
+    }
+
+    /// Accept only the characters of a number, stepped with the arrow keys
+    /// between [`min`](Self::min) and [`max`](Self::max). The value is still
+    /// text, such as `-` while typing; read it with
+    /// [`Intent::number`](crate::UiIntentProjection::number).
+    pub fn number(self) -> Self {
+        self.input_type(UiSurfaceTextFieldType::Number)
+    }
+
+    /// Keep a field's text focusable and selectable but not editable.
+    pub fn read_only(mut self, value: bool) -> Self {
+        if let Some(UiSurfaceControlProjection::TextField { read_only, .. }) = self.field() {
+            *read_only = value;
+        }
+        self
+    }
+
+    /// The lowest value the arrow keys reach in a [`number`](Self::number)
+    /// field. Check typed values yourself. Call it after `number`.
+    pub fn min(mut self, value: impl Into<f64>) -> Self {
+        if let Some((min, ..)) = self.number_limits() {
+            *min = Some(value.into()).filter(|value| value.is_finite());
+        }
+        self
+    }
+
+    /// The highest value the arrow keys reach in a [`number`](Self::number) field.
+    pub fn max(mut self, value: impl Into<f64>) -> Self {
+        if let Some((_, max, _)) = self.number_limits() {
+            *max = Some(value.into()).filter(|value| value.is_finite());
+        }
+        self
+    }
+
+    /// The distance between the values of a [`range`](super::range) or a
+    /// [`number`](Self::number) field, counted from the lowest. Defaults to 1;
+    /// 0 allows every value.
+    pub fn step(mut self, value: impl Into<f64>) -> Self {
+        let value: f64 = value.into();
+        let valid = value.is_finite() && value >= 0.0;
+        if let Some(UiSurfaceControlProjection::Range {
+            scale: Some(scale), ..
+        }) = &mut self.node.control
+        {
+            scale.step = if valid { value } else { 1.0 };
+        } else if let Some((_, _, step)) = self.number_limits() {
+            *step = valid.then_some(value);
+        }
+        self
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn number_limits(&mut self) -> Option<(&mut Option<f64>, &mut Option<f64>, &mut Option<f64>)> {
+        match self.field() {
+            Some(UiSurfaceControlProjection::TextField {
+                input_type: UiSurfaceTextFieldType::Number,
+                min,
+                max,
+                step,
+                ..
+            }) => Some((min, max, step)),
+            _ => None,
+        }
+    }
+
     /// The longest accepted value, in Unicode scalar values.
     pub fn max_length(mut self, length: u32) -> Self {
         if let Some(UiSurfaceControlProjection::TextField { max_length, .. }) = self.field() {
@@ -981,17 +1070,55 @@ impl Element {
     }
 
     /// Emit an action after each edit. The host adds the edited text as `value`.
-    /// For a checkbox or radio, the host adds the requested state as `checked`.
+    /// For a checkbox or radio, the host adds the requested state as `checked`,
+    /// and for a [`range`](super::range) the number it moved to as `value`.
     pub fn on_change(mut self, intent: impl Into<UiIntentProjection>) -> Self {
         if let Some(
             UiSurfaceControlProjection::TextField { change, .. }
             | UiSurfaceControlProjection::Checkbox { change, .. }
-            | UiSurfaceControlProjection::Radio { change, .. },
+            | UiSurfaceControlProjection::Radio { change, .. }
+            | UiSurfaceControlProjection::Range {
+                change,
+                scale: Some(_),
+                ..
+            },
         ) = self.node.control.as_mut()
         {
             *change = Some(intent.into());
         }
         self
+    }
+
+    /// Emit an action when a [`range`](super::range) comes to rest: the pointer
+    /// is released or a key moved it. The host adds the number as `value`.
+    pub fn on_commit(mut self, intent: impl Into<UiIntentProjection>) -> Self {
+        if let Some(UiSurfaceControlProjection::Range {
+            commit,
+            scale: Some(_),
+            ..
+        }) = self.node.control.as_mut()
+        {
+            *commit = Some(intent.into());
+        }
+        self
+    }
+
+    /// Bind a local callback that receives each number a [`range`](super::range)
+    /// moves to, named `{id}:change`.
+    pub fn on_number_with<'a>(
+        mut self,
+        actions: &mut Actions<'a>,
+        mut handler: impl FnMut(f64) + 'a,
+    ) -> Self {
+        if self.node.id.is_empty() {
+            self.node.id = actions.next_name();
+        }
+        let intent = actions.bind(format!("{}:change", self.node.id), move |intent| {
+            if let Some(value) = intent.number() {
+                handler(value);
+            }
+        });
+        self.on_change(intent)
     }
 
     /// Emit an action when Enter is pressed. The host adds the text as `value`.

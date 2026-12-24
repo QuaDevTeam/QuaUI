@@ -1,6 +1,7 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
+import { nativeUiPaintedText } from '../compiler/shared/controls.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { applyColorMatrices, mergeColorMatrices, nativeUiFilterSteps, type NativeUiColorMatrix } from '../compiler/shared/filter.js'
 import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
@@ -144,8 +145,9 @@ export function paintSceneNode<Handle>(
     nodes.setNodeColor?.(handle, style.backgroundColor)
   // A text field paints its value, or its placeholder while empty. The host owns the caret.
   const field = node.control?.kind === 'textField' ? node.control : undefined
-  const text = field ? field.value || field.placeholder : node.text
-  if (text) {
+  const painted = nativeUiPaintedText(node)
+  if (painted) {
+    const { text, placeholder } = painted
     nodes.setNodeText(handle, text, {
       fontSize: style.fontSize ?? 24,
       fontFamily: style.fontFamily?.join(',') ?? 'Noto Sans',
@@ -156,7 +158,7 @@ export function paintSceneNode<Handle>(
       fontWeight: style.fontWeight,
       padding: style.padding,
       verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (placement.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
-      ...(field && !field.value ? { placeholder: true } : {}),
+      ...(placeholder ? { placeholder } : {}),
     })
   }
   if (nodes.setNodeIndicator && node.control && ['checkbox', 'radio', 'progress'].includes(node.control.kind)) {

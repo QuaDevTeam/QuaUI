@@ -35,6 +35,39 @@ pub struct UiSurfaceSwitchControlPartsProjection {
     pub value: String,
 }
 
+/// The values of a numeric slider, like `<input type="range">`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiSurfaceRangeScaleProjection {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    /// Allowed values are whole steps from `min`. Zero allows every value.
+    pub step: f64,
+}
+
+/// What a text field is for. `Password` hides its text and `Number` accepts
+/// only the characters of a number, which ArrowUp and ArrowDown step. The
+/// others select a keyboard.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UiSurfaceTextFieldType {
+    #[default]
+    Text,
+    Password,
+    Number,
+    Email,
+    Search,
+    Tel,
+    Url,
+}
+
+impl UiSurfaceTextFieldType {
+    fn is_text(&self) -> bool {
+        *self == Self::Text
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(
     tag = "kind",
@@ -42,11 +75,24 @@ pub struct UiSurfaceSwitchControlPartsProjection {
     rename_all_fields = "camelCase"
 )]
 pub enum UiSurfaceControlProjection {
+    /// A slider over labelled `options`, or over numbers when it has a `scale`.
+    /// A numeric slider has no options and sends `change` while it moves and
+    /// `commit` once it rests, both with the number in `metadata.value` (see
+    /// [`UiIntentProjection::number`]). The host can move the `parts` while
+    /// dragging: the thumb's center is at the value's share of the control's
+    /// width, and the progress part ends there.
     Range {
         #[serde(default)]
         options: Vec<UiSurfaceControlOptionProjection>,
         parts: UiSurfaceRangeControlPartsProjection,
+        #[serde(default)]
         selected_index: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale: Option<UiSurfaceRangeScaleProjection>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<UiIntentProjection>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commit: Option<UiIntentProjection>,
     },
     Select {
         #[serde(default)]
@@ -69,6 +115,23 @@ pub enum UiSurfaceControlProjection {
         value: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placeholder: Option<String>,
+        #[serde(
+            default,
+            rename = "type",
+            skip_serializing_if = "UiSurfaceTextFieldType::is_text"
+        )]
+        input_type: UiSurfaceTextFieldType,
+        /// Focusable and submittable, but not editable.
+        #[serde(default, skip_serializing_if = "is_false")]
+        read_only: bool,
+        /// Limits and step of the arrow keys in a `Number` field. Typed text
+        /// can be outside them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<f64>,
         /// Maximum length in Unicode scalar values.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_length: Option<u32>,
@@ -156,11 +219,20 @@ impl UiSurfaceControlProjection {
         )
     }
 
-    /// The intent a host sends when a checkbox or radio is activated, with
-    /// `metadata.checked` set to the requested state. As in browsers, an
-    /// indeterminate checkbox toggles its `checked` value. A checked radio sends nothing.
+    /// The intent a host sends when a checkbox, radio or switch is activated.
+    /// A checkbox and a radio set `metadata.checked` to the requested state. As
+    /// in browsers, an indeterminate checkbox toggles its `checked` value and a
+    /// checked radio sends nothing. A switch sends its other option.
     pub fn toggle_intent(&self) -> Option<UiIntentProjection> {
         let (change, checked) = match self {
+            Self::Switch {
+                options,
+                selected_index,
+                ..
+            } => {
+                let other = usize::from(*selected_index != 1);
+                return options.get(other).map(|option| option.intent.clone());
+            }
             Self::Checkbox {
                 checked, change, ..
             } => (change, !checked),

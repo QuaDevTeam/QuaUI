@@ -234,7 +234,7 @@ pub fn default_ink(node: &Node) -> Ink {
             || node.clip_children
             || node.style.text_overflow.is_some();
         if !clipped {
-            ink = ink.union(text_ink(node, text));
+            ink = ink.union(text_ink(node, &text));
         }
     }
     ink

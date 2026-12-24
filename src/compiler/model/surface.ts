@@ -70,6 +70,22 @@ export interface NativeUiSurfaceControlOptionProjection {
   label: string
 }
 
+/** The values of a numeric slider, like `<input type="range">`. */
+export interface NativeUiSurfaceRangeScaleProjection {
+  value: number
+  min: number
+  max: number
+  /** Allowed values are whole steps from `min`. Zero allows every value. */
+  step: number
+}
+
+/**
+ * A slider over labelled `options`, or over numbers when it has a `scale`. A
+ * numeric slider has no options and sends `change` while it moves and `commit`
+ * once it rests, both with the number in `metadata.value`. The host can move
+ * the `parts` while dragging: the thumb's center is at the value's share of
+ * the control's width, and the progress part ends there.
+ */
 export interface NativeUiSurfaceRangeControlProjection {
   kind: 'range'
   options: readonly NativeUiSurfaceControlOptionProjection[]
@@ -80,6 +96,9 @@ export interface NativeUiSurfaceRangeControlProjection {
     value: string
   }
   selectedIndex: number
+  scale?: NativeUiSurfaceRangeScaleProjection
+  change?: NativeUiSurfaceIntentProjection
+  commit?: NativeUiSurfaceIntentProjection
 }
 
 export interface NativeUiSurfaceSelectControlProjection {
@@ -103,6 +122,9 @@ export interface NativeUiSurfaceSwitchControlProjection {
   selectedIndex: number
 }
 
+/** What a text field is for. Anything but `text` is written on the wire. */
+export type NativeUiSurfaceTextFieldType = 'text' | 'password' | 'number' | 'email' | 'search' | 'tel' | 'url'
+
 /**
  * A single-line text entry. The application owns `value` and receives each
  * edit as the `change` intent and Enter as the `submit` intent, both with
@@ -113,6 +135,17 @@ export interface NativeUiSurfaceTextFieldControlProjection {
   kind: 'textField'
   value: string
   placeholder?: string
+  /**
+   * `password` hides its text and `number` accepts only the characters of a
+   * number, which ArrowUp and ArrowDown step. The others select a keyboard.
+   */
+  type?: Exclude<NativeUiSurfaceTextFieldType, 'text'>
+  /** Focusable and submittable, but not editable. */
+  readOnly?: true
+  /** Limits and step of the arrow keys in a `number` field. Typed text can be outside them. */
+  min?: number
+  max?: number
+  step?: number
   /** Maximum length in Unicode scalar values. */
   maxLength?: number
   /** A TextArea: Enter inserts a line break and text wraps from the top. */

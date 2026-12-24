@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Checkbox, Label, Progress, Radio, TextArea } from '@quajs/quaui'
+import { Checkbox, Label, Progress, Radio, Slider, TextArea, TextField } from '@quajs/quaui'
 import { compileQuiTsxProjection, nativeUiSurfaceIndicator, type NativeUiSurfaceNodeProjection as Node } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
 import { createDomSurface } from '@quajs/quaui/web'
@@ -94,6 +94,53 @@ describe('base form tags', () => {
     notes.value = 'Line one\nLine two\n'
     notes.dispatchEvent(new Event('input'))
     expect(intents).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'notes', metadata: { value: 'Line one\nLine two\n' } })
+    dom.dispose()
+    container.remove()
+  })
+
+  it('carries field types and a numeric slider', () => {
+    const root = compiled.root!
+    expect(find(root, 'secret')!.control).toMatchObject({ type: 'password', value: 'hunter2' })
+    expect(find(root, 'amount')!.control).toMatchObject({ type: 'number', min: 0, max: 10, step: 0.5 })
+    expect(find(root, 'serial')!.control).toMatchObject({ readOnly: true })
+    expect(find(root, 'volume')).toMatchObject({ kind: 'Box', control: {
+      kind: 'range', options: [], selectedIndex: 0, scale: { value: 40, min: 0, max: 200, step: 5 },
+      change: { action: 'volume', metadata: { bus: 'music' } }, commit: { action: 'volume-save' },
+      parts: { thumb: 'volume-thumb', progress: 'volume-fill', value: 'slider-value' },
+    } })
+    expect(find(root, 'balance')!.control).toMatchObject({ scale: { value: -0.25, min: -1, max: 1, step: 0 } })
+    const scale = (props: object) => (compileQuiTsxProjection(<Slider value={7} {...props} />).root!.control as { scale: unknown }).scale
+    expect(scale({})).toEqual({ value: 7, min: 0, max: 100, step: 1 })
+    expect(scale({ value: Number.NaN, min: 2, step: -1 })).toEqual({ value: 2, min: 2, max: 100, step: 1 })
+    // Limits belong to number fields and `text` is the default.
+    expect(compileQuiTsxProjection(<TextField value="" type="text" min={1} step={2} />).root!.control).toEqual({ kind: 'textField', value: '' })
+  })
+
+  it('renders field types as inputs that report text', () => {
+    const intents = vi.fn()
+    const container = document.body.appendChild(document.createElement('div'))
+    const dom = createDomSurface({ container, onIntent: intents })
+    dom.update(compiled.root)
+    const input = (id: string) => container.querySelector<HTMLInputElement>(`[data-qui-id="${id}"]`)!
+    expect([input('secret').type, input('secret').value]).toEqual(['password', 'hunter2'])
+    expect([input('email').inputMode, input('serial').readOnly, input('email').readOnly]).toEqual(['email', true, false])
+    const amount = input('amount')
+    expect([amount.type, amount.inputMode, amount.getAttribute('role'), amount.getAttribute('aria-valuenow'), amount.getAttribute('aria-valuemax')])
+      .toEqual(['text', 'decimal', 'spinbutton', '1.5', '10'])
+    amount.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))
+    expect(intents).toHaveBeenLastCalledWith({ event: 'ui/intent', action: 'amount', metadata: { value: '2' } })
+    amount.value = '2x5'
+    amount.dispatchEvent(new Event('input'))
+    expect([amount.value, intents.mock.lastCall![0].metadata]).toEqual(['25', { value: '25' }])
+    const volume = input('volume')
+    expect([volume.type, volume.min, volume.max, volume.step, volume.value]).toEqual(['range', '0', '200', '5', '40'])
+    volume.value = '45'
+    volume.dispatchEvent(new Event('input'))
+    volume.dispatchEvent(new Event('change'))
+    expect(intents.mock.calls.slice(-2).map(([intent]) => [intent.action, intent.metadata])).toEqual([['volume', { bus: 'music', value: 45 }], ['volume-save', { value: 45 }]])
+    // The same element becomes an ordinary field again.
+    dom.update(compileQuiTsxProjection(<TextField id="amount" value="a" />).root)
+    expect([input('amount').hasAttribute('role'), input('amount').hasAttribute('aria-valuenow'), input('amount').hasAttribute('inputmode')]).toEqual([false, false, false])
     dom.dispose()
     container.remove()
   })

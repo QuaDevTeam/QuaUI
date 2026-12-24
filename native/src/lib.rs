@@ -24,7 +24,8 @@ pub mod prelude {
         StateStyle, Styled, Transformable,
     };
     pub use crate::author::{
-        backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+        backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack,
+        switch,
     };
     pub use crate::text::{EstimatedText, TextMeasure, TextSize};
     pub use crate::{
@@ -36,12 +37,13 @@ pub mod prelude {
         UiSurfaceEvent as Event, UiSurfaceFillRule as FillRule, UiSurfaceLineCap as LineCap,
         UiSurfaceLineJoin as LineJoin, UiSurfaceObjectFitProjection as ObjectFit,
         UiSurfacePathCommand as PathCommand, UiSurfaceResolvedStyle as Paint,
-        UiSurfaceTransitionEasingProjection as Easing,
+        UiSurfaceTextFieldType as InputType, UiSurfaceTransitionEasingProjection as Easing,
         UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };
 }
 pub mod canvas;
 mod common;
+pub mod controls;
 pub mod focus;
 mod intent;
 pub mod lifecycle;

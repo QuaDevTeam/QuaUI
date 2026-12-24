@@ -144,6 +144,11 @@ function isResolvableAction(action: unknown): boolean {
     || typeof action === 'function'
 }
 
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+/** A Slider without options moves over numbers. */
+const isNumberSlider = (props: Readonly<Record<string, unknown>>) => props.options === undefined && typeof props.value === 'number'
+
 function hasValidControlOptions(raw: unknown): boolean {
   if (!Array.isArray(raw) || raw.length === 0)
     return false
@@ -157,13 +162,23 @@ function hasValidControlOptions(raw: unknown): boolean {
   return true
 }
 
+function sliderParts(props: Readonly<Record<string, unknown>>) {
+  const parts = (typeof props.parts === 'object' && props.parts !== null) ? props.parts as Record<string, string> : {}
+  return {
+    progress: parts.progress ?? 'slider-progress',
+    thumb: parts.thumb ?? 'slider-thumb',
+    ...(parts.thumbHalo ? { thumbHalo: parts.thumbHalo } : {}),
+    value: parts.value ?? 'slider-value',
+  }
+}
+
 function partOwnerForControlProps(
   kind: string,
   props: Readonly<Record<string, unknown>>,
 ): NativeQuiPartOwner | undefined {
   if (kind !== 'Slider' && kind !== 'Switch' && kind !== 'Select')
     return undefined
-  if (typeof props.selectedIndex !== 'number' || !hasValidControlOptions(props.options))
+  if (!(kind === 'Slider' && isNumberSlider(props)) && (typeof props.selectedIndex !== 'number' || !hasValidControlOptions(props.options)))
     return undefined
   const parts = (typeof props.parts === 'object' && props.parts !== null)
     ? props.parts as Record<string, string>
@@ -171,12 +186,7 @@ function partOwnerForControlProps(
   if (kind === 'Slider') {
     return {
       component: 'Slider',
-      parts: {
-        progress: parts.progress ?? 'slider-progress',
-        thumb: parts.thumb ?? 'slider-thumb',
-        ...(parts.thumbHalo ? { thumbHalo: parts.thumbHalo } : {}),
-        value: parts.value ?? 'slider-value',
-      },
+      parts: sliderParts(props),
     }
   }
   if (kind === 'Switch') {
@@ -298,6 +308,9 @@ function controlOptionsFromProps(
   return result
 }
 
+type TextFieldControl = Extract<NativeUiSurfaceControlProjection, { kind: 'textField' }>
+const nativeUiTextFieldTypes = ['password', 'number', 'email', 'search', 'tel', 'url'] as const satisfies readonly TextFieldControl['type'][]
+
 function textFieldFromQuiProps(
   props: Readonly<Record<string, unknown>>,
   multiline: boolean,
@@ -305,12 +318,22 @@ function textFieldFromQuiProps(
   actions?: QuiActionsBinder,
 ): NativeUiSurfaceControlProjection {
   const { placeholder, maxLength } = props
+  const type = !multiline && nativeUiTextFieldTypes.includes(props.type as never) ? props.type as NonNullable<TextFieldControl['type']> : undefined
   const change = intentFromAction(props.onChange, nodeId, 'change', actions)
   const submit = multiline ? undefined : intentFromAction(props.onSubmit, nodeId, 'submit', actions)
   return {
     kind: 'textField',
     value: typeof props.value === 'string' ? props.value : '',
     ...(typeof placeholder === 'string' && placeholder ? { placeholder } : {}),
+    ...(type ? { type } : {}),
+    ...(props.readOnly === true ? { readOnly: true as const } : {}),
+    ...(type === 'number'
+      ? {
+          ...(finite(props.min) ? { min: props.min } : {}),
+          ...(finite(props.max) ? { max: props.max } : {}),
+          ...(finite(props.step) && props.step >= 0 ? { step: props.step } : {}),
+        }
+      : {}),
     ...(typeof maxLength === 'number' && Number.isInteger(maxLength) && maxLength >= 0 ? { maxLength } : {}),
     ...(multiline ? { multiline: true as const } : {}),
     ...(change ? { change } : {}),
@@ -378,6 +401,25 @@ function controlFromQuiProps(
     return textFieldFromQuiProps(props, kind === 'TextArea', nodeId, actions)
   if (kind === 'Checkbox' || kind === 'Radio' || kind === 'Progress')
     return baseControlFromQuiProps(kind, props, nodeId, actions)
+  if (kind === 'Slider' && isNumberSlider(props)) {
+    const min = finite(props.min) ? props.min : 0
+    const change = intentFromAction(props.onChange, nodeId, 'change', actions)
+    const commit = intentFromAction(props.onCommit, nodeId, 'commit', actions)
+    return {
+      kind: 'range',
+      selectedIndex: 0,
+      options: [],
+      parts: sliderParts(props),
+      scale: {
+        value: finite(props.value) ? props.value : min,
+        min,
+        max: finite(props.max) ? props.max : 100,
+        step: finite(props.step) && props.step >= 0 ? props.step : 1,
+      },
+      ...(change ? { change } : {}),
+      ...(commit ? { commit } : {}),
+    }
+  }
   const selectedIndex = typeof props.selectedIndex === 'number' ? props.selectedIndex : undefined
   if (selectedIndex === undefined)
     return undefined
@@ -393,12 +435,7 @@ function controlFromQuiProps(
       kind: 'range',
       selectedIndex,
       options,
-      parts: {
-        progress: parts.progress ?? 'slider-progress',
-        thumb: parts.thumb ?? 'slider-thumb',
-        ...(parts.thumbHalo ? { thumbHalo: parts.thumbHalo } : {}),
-        value: parts.value ?? 'slider-value',
-      },
+      parts: sliderParts(props),
     }
   }
   if (kind === 'Switch') {

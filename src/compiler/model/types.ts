@@ -232,9 +232,11 @@ export type {
   NativeUiSurfaceProjection,
   NativeUiSurfaceRadioControlProjection,
   NativeUiSurfaceRangeControlProjection,
+  NativeUiSurfaceRangeScaleProjection,
   NativeUiSurfaceRect,
   NativeUiSurfaceSelectControlProjection,
   NativeUiSurfaceSwitchControlProjection,
   NativeUiSurfaceTextFieldControlProjection,
+  NativeUiSurfaceTextFieldType,
   NativeUiSurfaceVideoProjection,
 } from './surface.js'

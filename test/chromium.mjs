@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { checkCanvasRendering } from './chromium/canvas.mjs'
+import { checkControls } from './chromium/controls.mjs'
 import { checkFocus } from './chromium/focus.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
@@ -258,6 +259,7 @@ try {
   await checkSvgImages(page)
   await checkLazyImages(page)
   await checkComponentLifetime(page)
+  await checkControls(page)
   await checkFocus(page)
   const painted = await checkPaint(page)
   const filtered = await checkFilterSteps(page)

@@ -18,7 +18,7 @@ interface EventTarget {
 const handled = new WeakSet<Event>()
 
 /** A client position in the element's own border box, before it and everything around it is scaled and turned. */
-function positionIn(element: HTMLElement, { width, height }: Rect, clientX: number, clientY: number): [number, number] {
+export function positionIn(element: HTMLElement, { width, height }: Rect, clientX: number, clientY: number): [number, number] {
   const rect = element.getBoundingClientRect()
   // Where the element's right and down unit vectors point, up to a uniform
   // scale the page applies in some other way.

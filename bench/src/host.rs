@@ -4,6 +4,8 @@
 //! scrollers, then sorts by CSS paint rank. GPUI's measured frame likewise
 //! ends at a finished `Scene`. Neither side shapes glyphs: GPUI's test
 //! platform uses a no-op text system and this host records text runs unshaped.
+use std::borrow::Cow;
+
 use quaui::paint::{resolve_border_radius, resolve_border_width};
 use quaui::renderer::{NativePaintHost, PaintNode, PaintedBox, PreparedSurface};
 use quaui::{
@@ -64,16 +66,16 @@ pub struct Quad {
     pub clip: Rect,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct TextRun<'a> {
-    pub text: &'a str,
+    pub text: Cow<'a, str>,
     pub rect: Rect,
     pub size: f32,
     pub color: Rgba,
     pub clip: Rect,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Item<'a> {
     Quad(Quad),
     Text(TextRun<'a>),

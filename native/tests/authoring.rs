@@ -408,7 +408,10 @@ fn text_fields_carry_the_tsx_control_and_report_edited_text() {
             "submit": { "event": "ui/intent", "action": "add", "metadata": { "list": 1 } },
         })
     );
-    assert_eq!(field.painted_text(), Some(("What needs doing?", true)));
+    assert_eq!(
+        field.painted_text(),
+        Some(("What needs doing?".into(), true))
+    );
 
     let control = field.control.unwrap();
     let submit = control.text_field_intent(true, "Buy milk").unwrap();
@@ -418,7 +421,9 @@ fn text_fields_carry_the_tsx_control_and_report_edited_text() {
     );
     assert_eq!(submit.value(), Some("Buy milk"));
     assert_eq!(control.options().len(), 0);
-    assert!(button("Go").compile().unwrap().root.unwrap().painted_text() == Some(("Go", false)));
+    assert!(
+        button("Go").compile().unwrap().root.unwrap().painted_text() == Some(("Go".into(), false))
+    );
 }
 
 #[test]
@@ -434,7 +439,7 @@ fn text_field_callbacks_receive_the_value_by_element_id() {
         .unwrap()
         .root
         .unwrap();
-    assert_eq!(field.painted_text(), Some(("Bu", false)));
+    assert_eq!(field.painted_text(), Some(("Bu".into(), false)));
     let control = field.control.unwrap();
     let change = control.text_field_intent(false, "Buy").unwrap();
     assert_eq!(change.action.as_deref(), Some("draft:change"));

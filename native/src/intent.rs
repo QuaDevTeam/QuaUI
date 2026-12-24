@@ -50,6 +50,15 @@ impl UiIntentProjection {
         self.metadata.get("value").and_then(Value::as_str)
     }
 
+    /// The number of a numeric slider's `change` or `commit` intent, or the text
+    /// of a number field when it is one.
+    pub fn number(&self) -> Option<f64> {
+        let value = self.metadata.get("value")?;
+        value
+            .as_f64()
+            .or_else(|| crate::controls::field_number(value.as_str()?))
+    }
+
     pub fn with_metadata(mut self, key: impl Into<String>, value: Value) -> Self {
         self.metadata.insert(key.into(), value);
         self

@@ -5,6 +5,7 @@ import type {
 import type { NativeUiSurfaceCanvasProjection } from '../compiler/model/canvas.js'
 import type { LayerShader } from '../jsx/types.js'
 import { CanvasBuilder } from '../jsx/canvas.js'
+import { nativeUiAcceptedText, nativeUiFieldNumber, nativeUiRangeIntent, nativeUiRangePosition, nativeUiStepNumber, nativeUiTextIntent, nativeUiToggleIntent, RangeDrag } from '../compiler/shared/controls.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { nativeUiSurfaceCanvasHitTest, sanitizeCanvasProjection } from '../compiler/shared/canvas.js'
@@ -15,7 +16,7 @@ export { observeDomViewport, type DomViewport } from './viewport.js'
 import { nativeUiInteractionState } from '../compiler/shared/motion.js'
 import { contentBox, placementBox } from '../compiler/shared/space.js'
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
-import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
+import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
 import { paintDomCanvas } from './canvas.js'
 
@@ -212,7 +213,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         else target.element.click()
       }
       else if (entry.node.control?.kind === 'switch') {
-        dispatch(entry.node.control.options[entry.node.control.selectedIndex === 1 ? 0 : 1]?.intent)
+        dispatch(nativeUiToggleIntent(entry.node.control))
       }
       else if (!entry.node.control) {
         dispatch(entry.node.intent)
@@ -226,19 +227,84 @@ export function createDomSurface(options: DomSurfaceOptions) {
         }
       }
     }
+    let drag: { pointer: number, range: RangeDrag } | undefined
+    /** The browser's own `change` still to come belongs to a finished drag. */
+    let dragged = false
+    const enabled = () => entry.effectiveVisible && !entry.node.accessibility?.disabled
     // A text field reports its edited text with each intent. The application
     // decides the next value; the browser keeps the caret and IME composition.
-    const withValue = (intent: Intent | undefined) => intent && {
-      ...intent, metadata: { ...intent.metadata, value: (element as HTMLInputElement).value },
-    }
-    element.oninput = () => {
+    const edited = (submit = false) => {
       const control = entry.node.control
-      if (!entry.effectiveVisible || entry.node.accessibility?.disabled)
+      const input = element as HTMLInputElement
+      if (control?.kind !== 'textField' || !enabled())
         return
-      if (control?.kind === 'textField')
-        dispatch(withValue(control.change))
-      else if (control?.kind === 'range' || control?.kind === 'select')
+      if (!submit && control.type === 'number') {
+        const accepted = nativeUiAcceptedText(control, input.value)
+        if (accepted !== input.value) {
+          const caret = nativeUiAcceptedText(control, input.value.slice(0, input.selectionStart ?? undefined)).length
+          input.value = accepted
+          input.setSelectionRange(caret, caret)
+          if (accepted === control.value)
+            return
+        }
+      }
+      dispatch(nativeUiTextIntent(control, input.value, submit))
+    }
+    element.oninput = (event) => {
+      const control = entry.node.control
+      // Rejecting characters would break a composition in progress.
+      if (control?.kind === 'textField' && !(control.type === 'number' && (event as InputEvent).isComposing))
+        edited()
+      else if (control?.kind === 'range' && drag) {
+        // The browser also drags its own, inset thumb.
+        (element as HTMLInputElement).value = String(drag.range.position)
+      }
+      else if (control?.kind === 'range' && !drag && enabled()) {
+        dragged = false
+        dispatch(nativeUiRangeIntent(control, Number((element as HTMLInputElement).value)))
+      }
+      else if (control?.kind === 'select' && enabled())
         dispatch(control.options[Number((element as HTMLInputElement).value)]?.intent)
+    }
+    if (tag === 'input') {
+      const input: HTMLElement = element
+      input.addEventListener('compositionend', () => {
+        if (entry.node.control?.kind === 'textField' && entry.node.control.type === 'number')
+          edited()
+      })
+      // Browsers inset the range by their own thumb. The authored thumb covers
+      // the whole width, so find the value under the pointer here.
+      const dragTo = (event: PointerEvent) => {
+        const control = entry.node.control
+        if (!drag || drag.pointer !== event.pointerId || control?.kind !== 'range' || !enabled())
+          return
+        const width = entry.paintBounds.width
+        const [x] = positionIn(element, entry.paintBounds, event.clientX, event.clientY)
+        drag.range.move(control, width > 0 ? x / width : 0).forEach(dispatch)
+        ;(element as HTMLInputElement).value = String(drag.range.position)
+      }
+      const endDrag = (event: PointerEvent) => {
+        const control = entry.node.control
+        if (!drag || drag.pointer !== event.pointerId)
+          return
+        const { range } = drag
+        drag = undefined
+        dragged = true
+        ;(element as HTMLInputElement).value = String(range.position)
+        if (control?.kind === 'range' && enabled())
+          range.end(control).forEach(dispatch)
+      }
+      input.addEventListener('pointerdown', (event) => {
+        const control = entry.node.control
+        if (control?.kind !== 'range' || drag || event.button > 0 || !enabled())
+          return
+        drag = { pointer: event.pointerId, range: new RangeDrag(control) }
+        element.setPointerCapture?.(event.pointerId)
+        dragTo(event)
+      })
+      input.addEventListener('pointermove', dragTo)
+      input.addEventListener('pointerup', endDrag)
+      input.addEventListener('pointercancel', endDrag)
     }
     // The browser toggles the input first; report the requested state, then show the application's.
     element.onchange = () => {
@@ -248,16 +314,29 @@ export function createDomSurface(options: DomSurfaceOptions) {
         if (control.change && (control.kind === 'checkbox' || checked))
           dispatch({ ...control.change, metadata: { ...control.change.metadata, checked } })
       }
+      // A key moved the range. The pointer reports its own resting value.
+      if (control?.kind === 'range' && !drag && !dragged && enabled())
+        dispatch(nativeUiRangeIntent(control, Number((element as HTMLInputElement).value), true))
       syncChecked()
     }
     if (tag === 'input') {
       element.onkeydown = (event) => {
         const control = entry.node.control
-        if (control?.kind !== 'textField' || event.key !== 'Enter' || event.isComposing)
+        if (control?.kind !== 'textField' || event.isComposing)
           return
-        event.preventDefault()
-        if (entry.effectiveVisible && !entry.node.accessibility?.disabled)
-          dispatch(withValue(control.submit))
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          edited(true)
+        }
+        else if (control.type === 'number' && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && enabled()) {
+          event.preventDefault()
+          const input = element as HTMLInputElement
+          const next = nativeUiStepNumber(control, input.value, event.key === 'ArrowUp')
+          if (next !== undefined) {
+            input.value = next
+            edited()
+          }
+        }
       }
     }
     return entry
@@ -316,8 +395,24 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (node.control?.kind === 'textField') {
       const input = element as HTMLInputElement
-      if (element.tagName === 'INPUT') input.type = 'text'
+      const { type, readOnly = false, min } = node.control
+      if (element.tagName === 'INPUT') {
+        // A browser's own number input hides partial text such as `-` from the application.
+        const inputType = type === 'password' ? 'password' : 'text'
+        if (input.type !== inputType) input.type = inputType
+        // Decimal keyboards have no minus sign.
+        const mode = type === 'number' ? (min !== undefined && min >= 0 ? 'decimal' : 'text') : type === 'password' ? undefined : type
+        if (mode) input.inputMode = mode
+        else input.removeAttribute('inputmode')
+        if (type === 'number') element.setAttribute('role', 'spinbutton')
+        else if (type === 'search') element.setAttribute('role', 'searchbox')
+        for (const [name, value] of [['min', min], ['max', node.control.max], ['now', nativeUiFieldNumber(node.control.value)]] as const) {
+          if (type !== 'number' || value === undefined) element.removeAttribute(`aria-value${name}`)
+          else element.setAttribute(`aria-value${name}`, String(value))
+        }
+      }
       else element.style.resize = 'none'
+      input.readOnly = readOnly
       input.placeholder = node.control.placeholder ?? ''
       if (node.control.maxLength === undefined) input.removeAttribute('maxlength')
       else input.maxLength = node.control.maxLength
@@ -373,12 +468,14 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.control?.kind === 'range') {
       const input = element as HTMLInputElement
       input.type = 'range'
-      input.min = '0'
-      input.max = String(node.control.options.length - 1)
-      input.step = '1'
-      input.value = String(node.control.selectedIndex)
-      input.setAttribute('aria-valuetext', node.control.options[node.control.selectedIndex]?.label ?? input.value)
-      Object.assign(element.style, { opacity: '0', zIndex: '2', pointerEvents: 'auto' })
+      const { scale, options: choices, selectedIndex } = node.control
+      input.min = String(scale?.min ?? 0)
+      input.max = String(scale?.max ?? choices.length - 1)
+      input.step = scale ? (scale.step > 0 ? String(scale.step) : 'any') : '1'
+      input.value = String(nativeUiRangePosition(node.control))
+      if (scale) input.removeAttribute('aria-valuetext')
+      else input.setAttribute('aria-valuetext', choices[selectedIndex]?.label ?? input.value)
+      Object.assign(element.style, { opacity: '0', zIndex: '2', pointerEvents: 'auto', touchAction: 'pan-y' })
     }
     if (node.control?.kind === 'select') {
       const select = element as HTMLSelectElement
@@ -395,7 +492,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (labelStyle)
         applyQuiStyle(element.style, labelStyle)
       element.style.color = labelStyle?.color || style.color || 'inherit'
-      element.style.padding = '0 20px'
+      // The label starts where the author put it. The browser keeps room for
+      // its arrow, which it paints at the edge whatever the padding.
+      const inset = label ? Math.max(0, label.bounds.x - bounds.x - borderInset(element, 'Left')) : 0
+      element.style.padding = label ? `0 0 0 ${inset}px` : '0 20px'
+      // Browsers center the line this way, which the reset above clears.
+      element.style.alignItems = 'center'
+      element.style.whiteSpace = 'nowrap'
       element.style.appearance = 'auto'
       element.style.lineHeight = 'normal'
       element.style.fontSize = `${labelStyle?.fontSize || style.fontSize || 22}px`

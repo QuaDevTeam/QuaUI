@@ -1,11 +1,13 @@
 //! Constructors for the structural, text and composite control kinds that
 //! match the TSX components of the same name.
+use std::ops::RangeInclusive;
+
 use super::{Element, Kind};
 use crate::{
     UiIntentProjection, UiSurfaceControlOptionProjection as ControlOption,
     UiSurfaceControlProjection as Control, UiSurfaceImageProjection,
-    UiSurfaceRangeControlPartsProjection, UiSurfaceSelectControlPartsProjection,
-    UiSurfaceSwitchControlPartsProjection,
+    UiSurfaceRangeControlPartsProjection, UiSurfaceRangeScaleProjection,
+    UiSurfaceSelectControlPartsProjection, UiSurfaceSwitchControlPartsProjection,
 };
 
 /// A structural overlay group, as TSX `<Stack>`.
@@ -99,14 +101,47 @@ pub fn slider(
 ) -> Element {
     composite("Slider", options, |options| Control::Range {
         options,
-        parts: UiSurfaceRangeControlPartsProjection {
-            progress: "slider-progress".into(),
-            thumb: "slider-thumb".into(),
-            thumb_halo: None,
-            value: "slider-value".into(),
-        },
+        parts: slider_parts(),
         selected_index,
+        scale: None,
+        change: None,
+        commit: None,
     })
+}
+
+fn slider_parts() -> UiSurfaceRangeControlPartsProjection {
+    UiSurfaceRangeControlPartsProjection {
+        progress: "slider-progress".into(),
+        thumb: "slider-thumb".into(),
+        thumb_halo: None,
+        value: "slider-value".into(),
+    }
+}
+
+/// A slider over numbers, like `<input type="range">` and TSX
+/// `<Slider value min max>`: `range(volume, 0..=100).step(5).on_change("volume")`.
+/// [`on_change`](Element::on_change) reports each value while it moves and
+/// [`on_commit`](Element::on_commit) the one it rests at; read either with
+/// [`Intent::number`](UiIntentProjection::number). It moves by 1 unless given a
+/// [`step`](Element::step). Its parts are those of a [`slider`].
+pub fn range(value: impl Into<f64>, limits: RangeInclusive<impl Into<f64> + Copy>) -> Element {
+    let or = |value: f64, fallback| if value.is_finite() { value } else { fallback };
+    let min = or((*limits.start()).into(), 0.0);
+    let mut element = Element::new(Kind::Box).kind_named("Slider");
+    element.node.control = Some(Control::Range {
+        options: Vec::new(),
+        parts: slider_parts(),
+        selected_index: 0,
+        scale: Some(UiSurfaceRangeScaleProjection {
+            value: or(value.into(), min),
+            min,
+            max: or((*limits.end()).into(), 100.0),
+            step: 1.0,
+        }),
+        change: None,
+        commit: None,
+    });
+    element
 }
 
 /// A two-state switch, as TSX `<Switch selectedIndex options>`, where option

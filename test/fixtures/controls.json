@@ -6,7 +6,7 @@
       "x": 0,
       "y": 0,
       "width": 240,
-      "height": 220
+      "height": 420
     },
     "visible": true,
     "style": {
@@ -402,6 +402,202 @@
             "left": 6
           },
           "fontSize": 14
+        }
+      },
+      {
+        "id": "secret",
+        "kind": "TextField",
+        "bounds": {
+          "x": 8,
+          "y": 212,
+          "width": 224,
+          "height": 24
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "hunter2",
+          "placeholder": "Password",
+          "type": "password",
+          "change": {
+            "event": "ui/intent",
+            "action": "secret"
+          },
+          "submit": {
+            "event": "ui/intent",
+            "action": "sign-in"
+          }
+        },
+        "style": {
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "amount",
+        "kind": "TextField",
+        "bounds": {
+          "x": 8,
+          "y": 244,
+          "width": 224,
+          "height": 24
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "1.5",
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "step": 0.5,
+          "change": {
+            "event": "ui/intent",
+            "action": "amount"
+          }
+        },
+        "style": {
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "serial",
+        "kind": "TextField",
+        "bounds": {
+          "x": 8,
+          "y": 276,
+          "width": 224,
+          "height": 24
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "QUA-1",
+          "readOnly": true,
+          "change": {
+            "event": "ui/intent",
+            "action": "serial"
+          },
+          "submit": {
+            "event": "ui/intent",
+            "action": "copy"
+          }
+        },
+        "style": {
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "email",
+        "kind": "TextField",
+        "bounds": {
+          "x": 8,
+          "y": 308,
+          "width": 224,
+          "height": 24
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "",
+          "type": "email",
+          "maxLength": 64
+        },
+        "style": {
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "volume",
+        "kind": "Box",
+        "bounds": {
+          "x": 8,
+          "y": 340,
+          "width": 200,
+          "height": 20
+        },
+        "visible": true,
+        "control": {
+          "kind": "range",
+          "selectedIndex": 0,
+          "options": [],
+          "parts": {
+            "progress": "volume-fill",
+            "thumb": "volume-thumb",
+            "value": "slider-value"
+          },
+          "scale": {
+            "value": 40,
+            "min": 0,
+            "max": 200,
+            "step": 5
+          },
+          "change": {
+            "event": "ui/intent",
+            "action": "volume",
+            "metadata": {
+              "bus": "music"
+            }
+          },
+          "commit": {
+            "event": "ui/intent",
+            "action": "volume-save"
+          }
+        },
+        "children": [
+          {
+            "id": "volume-fill",
+            "kind": "Box",
+            "bounds": {
+              "x": 8,
+              "y": 348,
+              "width": 40,
+              "height": 4
+            },
+            "visible": true,
+            "style": {
+              "backgroundColor": "#a34161"
+            }
+          },
+          {
+            "id": "volume-thumb",
+            "kind": "Box",
+            "bounds": {
+              "x": 40,
+              "y": 342,
+              "width": 16,
+              "height": 16
+            },
+            "visible": true,
+            "style": {
+              "backgroundColor": "#3b2a33"
+            }
+          }
+        ]
+      },
+      {
+        "id": "balance",
+        "kind": "Box",
+        "bounds": {
+          "x": 8,
+          "y": 368,
+          "width": 200,
+          "height": 20
+        },
+        "visible": true,
+        "control": {
+          "kind": "range",
+          "selectedIndex": 0,
+          "options": [],
+          "parts": {
+            "progress": "slider-progress",
+            "thumb": "slider-thumb",
+            "value": "slider-value"
+          },
+          "scale": {
+            "value": -0.25,
+            "min": -1,
+            "max": 1,
+            "step": 0
+          }
         }
       }
     ]

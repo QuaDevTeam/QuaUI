@@ -25,7 +25,7 @@ pub use builders::{
 };
 pub use canvas::{canvas, CanvasBuilder, CanvasText, PathBuilder};
 pub use kinds::{
-    backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+    backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;

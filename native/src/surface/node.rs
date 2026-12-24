@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -394,14 +395,16 @@ impl UiSurfaceNodeProjection {
 
     /// The text a host paints for this node and whether it is a text field's
     /// placeholder, which hosts paint in a muted color. An empty field shows
-    /// its placeholder; the host draws the caret.
-    pub fn painted_text(&self) -> Option<(&str, bool)> {
+    /// its placeholder and a password hides its text; the host draws the caret.
+    pub fn painted_text(&self) -> Option<(Cow<'_, str>, bool)> {
         let text = match &self.control {
             Some(UiSurfaceControlProjection::TextField {
                 value, placeholder, ..
-            }) if value.is_empty() => return placeholder.as_deref().map(|p| (p, true)),
-            Some(UiSurfaceControlProjection::TextField { value, .. }) => value.as_str(),
-            _ => self.text.as_deref()?,
+            }) if value.is_empty() => return placeholder.as_deref().map(|p| (p.into(), true)),
+            Some(field @ UiSurfaceControlProjection::TextField { value, .. }) => {
+                field.field_text(value)
+            }
+            _ => self.text.as_deref()?.into(),
         };
         (!text.is_empty()).then_some((text, false))
     }

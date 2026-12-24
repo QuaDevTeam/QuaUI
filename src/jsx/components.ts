@@ -192,8 +192,8 @@ export function defineQuiEmbed<P extends object = Record<string, unknown>>(
 
 // ─── Control components ─────────────────────────────────────────────────────
 
-export function Slider({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SliderProps): QuiNode {
-  return createNode('Slider', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
+export function Slider({ class: c, id, children, show, opacity, parts, ...rest }: SliderProps): QuiNode {
+  return createNode('Slider', { class: c, id, show, opacity, parts, ...rest }, children)
 }
 
 export function Switch({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SwitchProps): QuiNode {

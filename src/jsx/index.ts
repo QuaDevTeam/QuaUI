@@ -98,6 +98,8 @@ export type {
   ScrollProps,
   SelectProps,
   SliderProps,
+  NumberSliderProps,
+  OptionSliderProps,
   SpacerProps,
   StackProps,
   SwitchProps,

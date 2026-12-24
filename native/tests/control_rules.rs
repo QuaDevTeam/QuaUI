@@ -1,0 +1,246 @@
+//! The control rules shared with TypeScript. `test/control-rules.test.ts`
+//! replays the same table.
+use quaui::controls::{field_number, RangeDrag, SelectKey, SelectPopup};
+use quaui::prelude::*;
+use quaui::{
+    UiSurfaceControlOptionProjection as ControlOption, UiSurfaceControlProjection as Control,
+    UiSurfaceNodeRect as Rect,
+};
+use serde_json::{json, Value};
+
+fn rules() -> Value {
+    serde_json::from_str(include_str!("../../test/fixtures/control-rules.json")).unwrap()
+}
+
+fn cases(rules: &Value, name: &str) -> Vec<Value> {
+    rules[name].as_array().unwrap().clone()
+}
+
+/// A control as TypeScript writes it, so the table also covers deserialization.
+fn control(mut value: Value, extra: &Value) -> Control {
+    let fields = value.as_object_mut().unwrap();
+    for (name, extra) in extra.as_object().into_iter().flatten() {
+        fields.insert(name.clone(), extra.clone());
+    }
+    serde_json::from_value(value).unwrap()
+}
+
+fn numeric(scale: &Value) -> Control {
+    let intent = |action: &str| json!({ "event": "ui/intent", "action": action });
+    control(
+        json!({ "kind": "range", "selectedIndex": 0, "options": [], "parts": { "progress": "p", "thumb": "t", "value": "v" } }),
+        &json!({ "scale": scale, "change": intent("move"), "commit": intent("rest") }),
+    )
+}
+
+fn field(extra: &Value) -> Control {
+    control(json!({ "kind": "textField", "value": "" }), extra)
+}
+
+fn options(count: u64) -> Vec<ControlOption> {
+    (0..count)
+        .map(|index| (index.to_string(), format!("option-{index}").as_str()).into())
+        .collect()
+}
+
+fn choices(count: u64, selected: u64) -> Control {
+    let element = select(selected as usize, options(count));
+    let root = element.id("s").size(10, 10).compile().unwrap().root;
+    root.unwrap().control.unwrap()
+}
+
+fn rect(value: &Value) -> Rect {
+    let at = |index: usize| value[index].as_f64().unwrap();
+    Rect {
+        x: at(0),
+        y: at(1),
+        width: at(2),
+        height: at(3),
+    }
+}
+
+fn index(value: &Value) -> usize {
+    value.as_u64().unwrap() as usize
+}
+
+fn edited(result: Option<(String, usize)>) -> Value {
+    result.map_or(Value::Null, |(text, caret)| json!([text, caret]))
+}
+
+#[test]
+fn ranges_follow_the_shared_table() {
+    let rules = rules();
+    for case in cases(&rules, "rangeKeys") {
+        let moved = numeric(&case[0]).range_key(case[1].as_str().unwrap());
+        assert_eq!(moved, case[2].as_f64(), "{case}");
+    }
+    for case in cases(&rules, "rangeAt") {
+        let at = numeric(&case[0]).range_at(case[1].as_f64().unwrap());
+        assert_eq!(at, case[2].as_f64(), "{case}");
+    }
+    for case in cases(&rules, "rangeFraction") {
+        let value = case[0]["value"].as_f64().unwrap();
+        let fraction = numeric(&case[0]).range_fraction(value);
+        assert_eq!(fraction, case[1].as_f64(), "{case}");
+    }
+}
+
+#[test]
+fn text_fields_follow_the_shared_table() {
+    let rules = rules();
+    for case in cases(&rules, "stepNumber") {
+        let mut extra = case[0].clone();
+        extra["type"] = "number".into();
+        let next = field(&extra).step_number(case[1].as_str().unwrap(), case[2] == true);
+        assert_eq!(next.as_deref(), case[3].as_str(), "{case}");
+    }
+    for case in cases(&rules, "fieldNumber") {
+        let number = field_number(case[0].as_str().unwrap());
+        assert_eq!(number, case[1].as_f64(), "{case}");
+    }
+    for case in cases(&rules, "insertText") {
+        let (text, inserted) = (case[1].as_str().unwrap(), case[4].as_str().unwrap());
+        let result = field(&case[0]).insert_text(text, index(&case[2]), index(&case[3]), inserted);
+        assert_eq!(edited(result), case[5], "{case}");
+    }
+    for case in cases(&rules, "deleteText") {
+        let text = case[1].as_str().unwrap();
+        let result = field(&case[0]).delete_text(text, index(&case[2]), index(&case[3]));
+        assert_eq!(edited(result), case[4], "{case}");
+    }
+    let password = field(&json!({ "type": "password" }));
+    for case in cases(&rules, "password") {
+        assert_eq!(
+            password.field_text(case[0].as_str().unwrap()),
+            case[1].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_password_hides_its_text_but_not_its_placeholder() {
+    let painted = |value: &str| {
+        let field = text_field(value).password().placeholder("Secret");
+        let node = field.size(80, 20).compile().unwrap().root.unwrap();
+        node.painted_text()
+            .map(|(text, placeholder)| (text.into_owned(), placeholder))
+    };
+    assert_eq!(painted("ab"), Some(("••".to_owned(), false)));
+    assert_eq!(painted(""), Some(("Secret".to_owned(), true)));
+}
+
+fn sent(intents: impl IntoIterator<Item = Intent>) -> Value {
+    let row = |intent: Intent| {
+        let number = intent.number().unwrap();
+        json!([intent.action, number as i64])
+    };
+    intents.into_iter().map(row).collect()
+}
+
+#[test]
+fn a_drag_reports_moves_and_where_it_rests() {
+    let rules = rules();
+    let control = numeric(&rules["drag"]["scale"]);
+    for (moves, expected) in [("moves", "sent"), ("stay", "staySent")] {
+        let mut drag = RangeDrag::new(&control).unwrap();
+        let mut intents = Vec::new();
+        for at in rules["drag"][moves].as_array().unwrap() {
+            intents.extend(drag.move_to(&control, at.as_f64().unwrap()));
+        }
+        intents.extend(drag.end(&control));
+        assert_eq!(sent(intents), rules["drag"][expected]);
+    }
+    let end = control.range_key_intents("End").unwrap();
+    assert_eq!(sent(end), json!([["move", 100], ["rest", 100]]));
+    assert_eq!(control.range_key_intents("x"), None);
+}
+
+#[test]
+fn a_stepped_slider_moves_over_its_options() {
+    let at = |selected: usize| {
+        let element = slider(selected, options(3)).id("s").size(10, 10);
+        element.compile().unwrap().root.unwrap().control.unwrap()
+    };
+    assert_eq!(
+        at(1).range_key_intents("End").unwrap(),
+        [action("option-2")]
+    );
+    assert_eq!(at(2).range_key_intents("End").unwrap(), []);
+    let mut drag = RangeDrag::new(&at(1)).unwrap();
+    assert_eq!(drag.move_to(&at(1), 0.0), Some(action("option-0")));
+    assert_eq!(drag.move_to(&at(1), 0.1), None);
+    assert_eq!(drag.end(&at(1)), None);
+}
+
+#[test]
+fn a_select_popup_follows_the_shared_table() {
+    let rules = rules();
+    for case in cases(&rules, "select") {
+        let mut popup = SelectPopup::default();
+        let control = choices(
+            case["options"].as_u64().unwrap(),
+            case["selected"].as_u64().unwrap(),
+        );
+        popup.toggle("s", Some(&control));
+        let place = |popup: &mut SelectPopup| {
+            let (anchor, area) = (rect(&case["anchor"]), rect(&case["area"]));
+            let row_height = case["rowHeight"].as_f64().unwrap();
+            popup.layout(anchor, area, row_height).unwrap()
+        };
+        place(&mut popup);
+        for key in case["keys"].as_array().unwrap() {
+            popup.key(key.as_str().unwrap());
+        }
+        let layout = place(&mut popup);
+        assert_eq!(layout.bounds, rect(&case["bounds"]), "{case}");
+        let rows: Value = layout.rows.iter().map(|(index, _)| *index).collect();
+        assert_eq!(rows, case["rows"], "{case}");
+        if case["row0"].is_array() {
+            assert_eq!(layout.rows[0].1, rect(&case["row0"]));
+        }
+        if let Some(highlighted) = case["highlighted"].as_u64() {
+            assert_eq!(popup.highlighted(), highlighted as usize);
+        }
+    }
+    for case in cases(&rules, "selectKeys") {
+        let mut popup = SelectPopup::default();
+        popup.toggle("s", Some(&choices(3, 1)));
+        let keys = case[0].as_array().unwrap();
+        let mut last = None;
+        for key in keys {
+            last = popup.key(key.as_str().unwrap());
+        }
+        let expected = if case[2] == true {
+            SelectKey::Handled(case[1].as_str().map(action))
+        } else {
+            SelectKey::Closed
+        };
+        assert_eq!(last, Some(expected), "{case}");
+        assert_eq!(popup.key("Enter"), None);
+        assert_eq!(popup.id(), None);
+    }
+}
+
+#[test]
+fn a_select_popup_closes_with_its_select_and_a_switch_toggles() {
+    let mut popup = SelectPopup::default();
+    popup.toggle("s", Some(&choices(3, 2)));
+    popup.commit(Some(&choices(2, 0)));
+    assert_eq!((popup.id(), popup.highlighted()), (Some("s"), 1));
+    popup.commit(None);
+    assert_eq!(popup.id(), None);
+    popup.toggle("s", Some(&choices(3, 2)));
+    popup.toggle("s", Some(&choices(3, 2)));
+    assert_eq!(popup.id(), None);
+    for (selected, other) in [(1, "option-0"), (0, "option-1")] {
+        let element = switch(selected, [("Off", "option-0"), ("On", "option-1")]);
+        let control = element
+            .size(10, 10)
+            .compile()
+            .unwrap()
+            .root
+            .unwrap()
+            .control;
+        assert_eq!(control.unwrap().toggle_intent(), Some(action(other)));
+    }
+}

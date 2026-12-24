@@ -23,6 +23,27 @@ export type { NativeUiInteraction, NativeUiMotionFrame } from './shared/motion.j
 /** The ordered color matrices and blurs of a CSS `filter`, for hosts that paint surfaces themselves. */
 export { nativeUiFilterSteps } from './shared/filter.js'
 export type { NativeUiColorMatrix, NativeUiFilterStep } from './shared/filter.js'
+/** What input does to a form control, for hosts that draw controls themselves. */
+export {
+  nativeUiAcceptedText,
+  nativeUiDeleteText,
+  nativeUiFieldNumber,
+  nativeUiFieldText,
+  nativeUiInsertText,
+  nativeUiPaintedText,
+  nativeUiRangeAt,
+  nativeUiRangeFraction,
+  nativeUiRangeIntent,
+  nativeUiRangeKey,
+  nativeUiRangeKeyIntents,
+  nativeUiRangePosition,
+  nativeUiStepNumber,
+  nativeUiTextIntent,
+  nativeUiToggleIntent,
+  RangeDrag,
+  SelectPopup,
+} from './shared/controls.js'
+export type { SelectPopupLayout } from './shared/controls.js'
 /** Keyboard focus, modals and `autoFocus` for hosts that own focus themselves. */
 export { SurfaceFocus } from './shared/focus.js'
 export type { SurfaceFocusRoot, SurfaceNodeIntent } from './shared/focus.js'

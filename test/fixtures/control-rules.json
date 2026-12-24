@@ -1,0 +1,114 @@
+{
+  "about": "Hand-written expectations replayed by test/control-rules.test.ts and native/tests/control_rules.rs. Range and number keys were measured in Chromium.",
+  "rangeKeys": [
+    [{"value": 0.2, "min": 0, "max": 1, "step": 0.1}, "ArrowRight", 0.3],
+    [{"value": 0.2, "min": 0, "max": 1, "step": 0}, "ArrowUp", 0.21],
+    [{"value": 0.205, "min": 0, "max": 1, "step": 0}, "PageDown", 0.105],
+    [{"value": 0, "min": 0, "max": 100, "step": 3}, "End", 99],
+    [{"value": 0, "min": 0, "max": 100, "step": 3}, "PageUp", 9],
+    [{"value": 50, "min": 0, "max": 100, "step": 3}, "PageDown", 42],
+    [{"value": 0, "min": -5, "max": 5, "step": 4}, "ArrowLeft", -5],
+    [{"value": 10, "min": 0, "max": 10, "step": 1}, "ArrowRight", 10],
+    [{"value": 9, "min": 0, "max": 10, "step": 4}, "End", 8],
+    [{"value": 40, "min": 0, "max": 100, "step": 1}, "Home", 0],
+    [{"value": 40, "min": 0, "max": 100, "step": 1}, "a", null],
+    [{"value": 3, "min": 5, "max": 5, "step": 1}, "ArrowUp", 5]
+  ],
+  "rangeAt": [
+    [{"value": 0, "min": 0, "max": 100, "step": 1}, 0.25, 25],
+    [{"value": 0, "min": 0, "max": 100, "step": 1}, -1, 0],
+    [{"value": 0, "min": 0, "max": 100, "step": 1}, 2, 100],
+    [{"value": 0, "min": 0, "max": 1, "step": 0.1}, 0.34, 0.3],
+    [{"value": 0, "min": 0, "max": 1, "step": 0.25}, 0.375, 0.5],
+    [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.6, 0],
+    [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.63, 5],
+    [{"value": 0, "min": 0, "max": 100, "step": 30}, 1, 90],
+    [{"value": 0, "min": 0, "max": 3, "step": 0}, 0.5, 1.5],
+    [{"value": 0, "min": 1, "max": 2, "step": 0.1}, 0.7, 1.7]
+  ],
+  "rangeFraction": [
+    [{"value": 25, "min": 0, "max": 100, "step": 1}, 0.25],
+    [{"value": 200, "min": 0, "max": 100, "step": 1}, 1],
+    [{"value": -5, "min": 0, "max": 100, "step": 1}, 0],
+    [{"value": 1, "min": 5, "max": 5, "step": 1}, 0],
+    [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.5]
+  ],
+  "stepNumber": [
+    [{}, "", true, "1"],
+    [{}, "1.5", true, "2"],
+    [{}, "1.5", false, "1"],
+    [{"min": 2, "max": 9, "step": 3}, "", true, "2"],
+    [{"min": 2, "max": 9, "step": 3}, "8", true, null],
+    [{"min": 2, "max": 9, "step": 3}, "20", true, null],
+    [{"min": 2, "max": 9, "step": 3}, "20", false, "8"],
+    [{"min": 2, "max": 9, "step": 3}, "1", false, null],
+    [{"step": 0.1}, "0.2", true, "0.3"],
+    [{"step": 0}, "0.25", true, "1.25"],
+    [{"step": 0, "max": 1.1}, "0.25", true, "1.1"],
+    [{}, "-", true, "1"],
+    [{}, "12", true, "13"],
+    [{"max": 5}, "5", true, null],
+    [{"step": 0.25}, "1.3", false, "1.25"],
+    [{"step": 0.25}, "1.25", true, "1.5"],
+    [{"min": 0}, "-3", true, "0"],
+    [{}, "1", false, "0"],
+    [{}, "0", false, "-1"],
+    [{"step": 0.1}, "0.1", false, "0"],
+    [{"min": 5, "max": 3}, "4", true, null],
+    [{}, "1e2", true, "101"]
+  ],
+  "fieldNumber": [
+    ["1.", 1],
+    [".5", 0.5],
+    ["-2e3", -2000],
+    ["+4", 4],
+    ["-", null],
+    ["", null],
+    ["1e", null],
+    ["inf", null],
+    ["nan", null],
+    ["1 ", null],
+    [".", null],
+    ["1e999", null]
+  ],
+  "insertText": [
+    [{}, "ab", 1, 1, "X", ["aXb", 2]],
+    [{}, "abcd", 1, 3, "X", ["aXd", 2]],
+    [{"maxLength": 3}, "ab", 2, 2, "cde", ["abc", 3]],
+    [{"maxLength": 3}, "abc", 0, 0, "x", null],
+    [{"maxLength": 3}, "abc", 0, 2, "xyz", ["xyc", 2]],
+    [{"readOnly": true}, "ab", 0, 0, "x", null],
+    [{}, "a", 1, 1, "b\nc\t", ["abc", 3]],
+    [{"multiline": true}, "a", 1, 1, "b\nc\t", ["ab\nc", 4]],
+    [{"type": "number"}, "1", 1, 1, "2a.5", ["12.5", 4]],
+    [{"type": "number"}, "1", 1, 1, "abc", null],
+    [{"maxLength": 2}, "👋", 1, 1, "👋👋", ["👋👋", 2]],
+    [{}, "ab", 9, 9, "c", ["abc", 3]]
+  ],
+  "deleteText": [
+    [{}, "a👋b", 1, 2, ["ab", 1]],
+    [{}, "ab", 2, 3, null],
+    [{"readOnly": true}, "ab", 0, 1, null],
+    [{}, "ab", 0, 9, ["", 0]]
+  ],
+  "password": [
+    ["", ""],
+    ["a👋c", "•••"]
+  ],
+  "drag": {"scale": {"value": 20, "min": 0, "max": 100, "step": 10}, "moves": [0.21, 0.5, 0.52, 0.7], "sent": [["move", 50], ["move", 70], ["rest", 70]], "stay": [0.21, 0.5, 0.2], "staySent": [["move", 50], ["move", 20]]},
+  "select": [
+    {"options": 12, "selected": 0, "anchor": [10, 20, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": [], "bounds": [10, 54, 100, 328], "rows": [0, 1, 2, 3, 4, 5, 6, 7], "row0": [14, 58, 92, 40]},
+    {"options": 12, "selected": 10, "anchor": [10, 20, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": ["ArrowDown"], "bounds": [10, 54, 100, 328], "rows": [4, 5, 6, 7, 8, 9, 10, 11]},
+    {"options": 12, "selected": 10, "anchor": [10, 20, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": ["Home", "PageDown", "ArrowDown"], "bounds": [10, 54, 100, 328], "rows": [2, 3, 4, 5, 6, 7, 8, 9], "highlighted": 9},
+    {"options": 3, "selected": 1, "anchor": [350, 560, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": ["End"], "bounds": [300, 428, 100, 128], "rows": [0, 1, 2], "highlighted": 2},
+    {"options": 5, "selected": 4, "anchor": [0, 40, 100, 30], "area": [0, 0, 400, 170], "rowHeight": 40, "keys": [], "bounds": [0, 74, 100, 88], "rows": [3, 4]},
+    {"options": 2, "selected": 0, "anchor": [0, 0, 100, 30], "area": [0, 0, 100, 30], "rowHeight": 40, "keys": [], "bounds": [0, 34, 100, 48], "rows": [0]}
+  ],
+  "selectKeys": [
+    [["ArrowDown", "Enter"], "option-2", true],
+    [["Enter"], null, true],
+    [["ArrowUp", " "], "option-0", true],
+    [["ArrowDown", "Escape"], null, true],
+    [["ArrowDown", "Tab"], null, false]
+  ]
+}
