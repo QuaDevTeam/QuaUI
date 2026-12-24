@@ -11,19 +11,19 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 
 所有几何与命中查询均可在无需浏览器 DOM 的情况下直接针对编译产物或 `PreparedSurface` 执行（对照行为由 `test/fixtures/query.json` 固定覆盖）：
 
-| 查询能力 | Rust | TypeScript (`@quajs/quaui`) | GPUI / 浏览器 DOM 对应 |
+| 查询能力 | Rust | TypeScript (`@quajs/quaui/runtime`) | GPUI / 浏览器 DOM 对应 |
 | --- | --- | --- | --- |
-| 查找节点 | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
+| 查找节点 | `surface.node(id)` | `nativeUiSurfaceNode(surface, id)` | `document.getElementById` |
 | 布局边框盒 | `surface.rect(id)` / `node.bounds` | `node.bounds` | `offsetLeft` / `offsetWidth` |
 | 舞台上的边框盒 | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `getBoundingClientRect` |
 | 节点的内边距盒 | `node.padding_box()` | `nativeUiScrollMetrics(surface, id).viewport`（滚动容器） | `clientWidth` / `clientHeight` |
 | 滚动度量 | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
 | 设置实时滚动偏移 | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` 回调 | `element.scrollTo` |
-| 读取滚动事件偏移 | `intent.scroll_offset()` | `intent.payload` / `onScroll` 参数 | `scrollLeft` / `scrollTop` |
+| 读取滚动事件偏移 | `intent.scroll_offset()` | `intent.metadata.scrollX` / `scrollY` | `scrollLeft` / `scrollTop` |
 | 声明初始滚动偏移 | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | 初始 `scrollTop` |
 | 计算滚入视口偏移 | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
 | 坐标命中测试 | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
-| 帧间布局变更集 | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(prev, next)` | `ResizeObserver` / 布局差异对比 |
+| 帧间布局变更集 | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(next, prev)` | `ResizeObserver` / 布局差异对比 |
 
 其中 `scroll_metrics` / `nativeUiScrollMetrics` 返回的 `viewport` 对应容器的 padding box；`contentWidth` 与 `contentHeight` 计算子节点范围时会自动跳过带裁切容器内部溢出的后代尺寸。
 
@@ -46,13 +46,13 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 
 ## 捕捉布局变更（`layout_changes`）
 
-文本换行、面板折叠或数据刷新后，通过 `layout_changes`（TS 为 `nativeUiLayoutChanges`）对比前后两次编译的 surface 树，可以一次性拿回四个集合：`added`、`removed`、`resized` 和 `moved`：
+文本换行、面板折叠或数据刷新后，通过 `layout_changes`（TS 为 `nativeUiLayoutChanges`）对比新旧两次编译的 surface 树。每个变化的节点对应一项 `{ id, kind, before, after }`，其中 `kind` 为 `added`、`removed`、`resized` 或 `moved`：
 
 ```ts
-import { nativeUiLayoutChanges } from "@quajs/quaui";
+import { nativeUiLayoutChanges } from "@quajs/quaui/runtime";
 
-const diff = nativeUiLayoutChanges(prevSurface, nextSurface);
-if (diff.resized.includes("detail-panel") || diff.moved.includes("active-row")) {
+const changes = nativeUiLayoutChanges(nextSurface, prevSurface);
+if (changes.some(({ id, kind }) => id === "active-row" && kind !== "removed")) {
   // 同一帧内读取新坐标并调整聚焦行滚动位置
 }
 ```
@@ -76,7 +76,7 @@ if (diff.resized.includes("detail-panel") || diff.moved.includes("active-row")) 
 固定行高场景可以设定恒定行高与前后缓冲区（例如 `ROW = 40`、`OVERSCAN = 3`）：
 
 1. 用当前 `scrollY` 除以 `ROW` 并向下取整，扣掉 `OVERSCAN` 得到起始行下标，结合视口高度算出结束下标。
-2. 只将 `[startIndex, endIndex)` 区间内的行编译为 `<Scroll id="list" ...>` 的子项，顶部通过 `paddingTop: startIndex * ROW` 占位，尾部或外层容器保留 `totalCount * ROW` 的总高度。
+2. 只将 `[startIndex, endIndex)` 区间内的行编译为 `<Scroll id="list" ...>` 的子项，顶部通过 `paddingTop: startIndex * ROW`（配合 `boxSizing: "border-box"`）占位，尾部或外层容器保留 `totalCount * ROW` 的总高度。
 3. 当列表需要程序化跳转到第 `targetIndex` 行时，将 `targetIndex * ROW` 通过 `clamp` 限制在 `0` 与 `maxScrollY` 之间。
 
 ```tsx
@@ -92,7 +92,7 @@ function VirtualList({ items, scrollY, viewHeight }: Props) {
     <Scroll id="list" height={viewHeight} onScroll="list-scroll">
       <Column
         height={items.length * ROW}
-        paddingTop={start * ROW}
+        style={{ paddingTop: start * ROW, boxSizing: "border-box" }}
       >
         {items.slice(start, end).map((item) => (
           <Row id={`row-${item.id}`} height={ROW} key={item.id}>

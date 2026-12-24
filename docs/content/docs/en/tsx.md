@@ -235,6 +235,30 @@ const editor = (
 
 Event metadata arrives in `intent.metadata`: keyboard bindings receive `key`, `code`, `shift`, `ctrl`, `alt`, `meta`, and `repeat` on the innermost focused element with an `onKeyDown` handler (which the DOM backend marks `tabIndex = 0`); pointer bindings receive border-box-relative `x`, `y`, and `button`; and scroll bindings receive `scrollX` and `scrollY`. Disabled nodes and nodes with `pointerEvents: 'none'` emit no input intents.
 
+## Focus and dialogs
+
+`modal` keeps keyboard focus inside a container while it is shown, and gives it back to whatever had it when the container closes. `autoFocus` takes focus when an element is first shown:
+
+```tsx
+const confirm = (
+  <Stack id="confirm" modal role="alertdialog" ariaLabel="Delete save?" onKeyDown="confirm-key">
+    <Backdrop onDismiss="cancel" />
+    <Panel>
+      <Text>Delete this save?</Text>
+      <Button autoFocus onClick="cancel">Cancel</Button>
+      <Button onClick="delete">Delete</Button>
+    </Panel>
+  </Stack>
+)
+```
+
+- Put `modal` on the element that contains the `Backdrop`, so that a press on the backdrop can still dismiss the dialog.
+- When no element inside has `autoFocus`, the container itself holds focus, without a focus ring.
+- Escape has no built-in action. `onKeyDown` on the container receives every key pressed inside it.
+- `onFocus` and `onBlur` report focus on that exact element, not on its children. Focus metadata has `focusVisible`, which is false after a pointer press on anything but a text field. An element that is removed or disabled while focused sends no blur.
+
+`role` takes an [ARIA role](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles), which the DOM backend writes to the element. `ariaExpanded`, `ariaSelected` and `ariaLevel` add the state that menus, tabs, options and headings need. Form controls keep their own role.
+
 ## Shared QSS stylesheets and SCSS
 
 Alongside inline `style` objects, QSS stylesheets let you share rules across components by component name, `class`, `#id`, and pseudo-state:

@@ -46,13 +46,15 @@ order: 4
 | `audio` | `audio` | `UiSurfaceMedia?` | 音频播放请求 |
 | `video` | `video` | `UiSurfaceMedia?` | 视频播放请求（含可选 `objectFit`） |
 | `intent` | `intent` | `UiIntentProjection?` | 点击/激活意图 |
-| `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针与滚动意图槽位 |
+| `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针、滚动与焦点意图槽位 |
+| `autoFocus` | `auto_focus` | `boolean` | 默认 `false`；节点首次显示时获得焦点 |
+| `modal` | `modal` | `boolean` | 默认 `false`；容器显示期间把焦点限制在内部 |
 | `labelFor` | `label_for` | `string?` | `Label` 关联的目标节点 ID |
 | `control` | `control` | `UiSurfaceControlProjection?` | 表单与复合控件描述符 |
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | `Canvas` 节点的 2D 矢量绘制指令、`viewBox` 与缓存版本号 `revision` |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | `Embed` 节点的外部目标与属性载荷 |
-| `role` | `role` | `string?` | 语义角色元数据 |
-| `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | 无障碍属性 |
+| `role` | `role` | `string?` | ARIA 角色，或供宿主读取的 `ui-*` 提示；DOM 后端只输出已知的 ARIA 角色 |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, disabled? }?` | 无障碍属性 |
 | `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | 交互伪态继承基础字段后的样式与变换边界 |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | 状态过渡列表 |
@@ -129,6 +131,8 @@ order: 4
 | 键盘按下 | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
 | 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（从节点边框盒左上角起、缩放与旋转前的逻辑像素）, `button: number`（`0` 为主按键） |
 | 视口滚动 | `events.scroll` | `scrollX: number`, `scrollY: number` |
+| 获得焦点 | `events.focus` | `focusVisible: boolean` |
+| 失去焦点 | `events.blur` | 无 |
 | `ui.*` 导航辅助 | `intent` | `arg0: string`（目标名称） |
 
 ## 媒体与包来源

@@ -301,9 +301,37 @@ Read event metadata through typed `Intent` accessors:
 | `intent.modifiers()` | `KeyModifiers` | Flags: `shift`, `ctrl`, `alt`, `meta` |
 | `intent.pointer()` | `Option<(f64, f64)>` | Logical `(x, y)` relative to the node's border box |
 | `intent.scroll_offset()` | `Option<(f64, f64)>` | Current scroll viewport offsets `(scrollX, scrollY)` |
+| `intent.focus_visible()` | `Option<bool>` | Whether an `.on_focus` event shows a focus ring |
 | `intent.value()` | `Option<&str>` | Edited or submitted string from a text field |
 
 Key events route to the innermost focused element with a `KeyDown` binding, and hosts automatically make such elements focusable.
+
+## Focus and dialogs
+
+`.modal(true)` keeps keyboard focus inside a container while it is shown, and gives it back to whatever had it when the container closes. `.auto_focus(true)` takes focus when an element is first shown:
+
+```rust
+let confirm = stack()
+    .id("confirm")
+    .modal(true)
+    .role("alertdialog")
+    .label("Delete save?")
+    .on_key_down("confirm-key")
+    .child(backdrop().on_click("cancel"))
+    .child(
+        panel()
+            .child(text("Delete this save?"))
+            .child(button("Cancel").auto_focus(true).on_click("cancel"))
+            .child(button("Delete").on_click("delete")),
+    );
+```
+
+- Put `.modal(true)` on the element that contains the `backdrop()`, so that a press on the backdrop can still dismiss the dialog.
+- When no element inside has `.auto_focus(true)`, the container itself holds focus, without a focus ring.
+- Escape has no built-in action. `.on_key_down` on the container receives every key pressed inside it.
+- `.on_focus` and `.on_blur` report focus on that exact element, not on its children. `intent.focus_visible()` is `Some(false)` after a pointer press on anything but a text field. An element that is removed or disabled while focused sends no blur.
+
+`.role` takes an [ARIA role](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles), which the DOM backend writes to the element. `.expanded`, `.selected` and `.level` add the state that menus, tabs, options and headings need. Form controls keep their own role.
 
 ## Direct access to `Element.layout` and `Element.node`
 

@@ -301,9 +301,37 @@ let editor = column()
 | `intent.modifiers()` | `KeyModifiers` | 修饰键标志：`shift`、`ctrl`、`alt`、`meta` |
 | `intent.pointer()` | `Option<(f64, f64)>` | 相对元素边框盒左上角的逻辑像素坐标 `(x, y)` |
 | `intent.scroll_offset()` | `Option<(f64, f64)>` | 滚动视口当前偏移 `(scrollX, scrollY)` |
+| `intent.focus_visible()` | `Option<bool>` | `.on_focus` 事件是否显示焦点环 |
 | `intent.value()` | `Option<&str>` | 文本框编辑或提交后的字符串 |
 
 按键事件会路由给当前拥有焦点且绑定了 `KeyDown` 的最内层元素，宿主会自动使这类元素获得焦点。
+
+## 焦点与对话框
+
+容器设置 `.modal(true)` 后，显示期间键盘焦点会留在容器内，关闭时焦点回到原先的元素。设置 `.auto_focus(true)` 的元素会在首次显示时获得焦点：
+
+```rust
+let confirm = stack()
+    .id("confirm")
+    .modal(true)
+    .role("alertdialog")
+    .label("删除存档？")
+    .on_key_down("confirm-key")
+    .child(backdrop().on_click("cancel"))
+    .child(
+        panel()
+            .child(text("确定删除这个存档？"))
+            .child(button("取消").auto_focus(true).on_click("cancel"))
+            .child(button("删除").on_click("delete")),
+    );
+```
+
+- 把 `.modal(true)` 设在包含 `backdrop()` 的元素上，这样按下遮罩仍能关闭对话框。
+- 容器内没有元素设置 `.auto_focus(true)` 时，由容器自身持有焦点，不显示焦点环。
+- Esc 键没有内置行为。容器上的 `.on_key_down` 会收到在其内部按下的所有按键。
+- `.on_focus` 与 `.on_blur` 只报告该元素自身的焦点变化，不包括子元素。除文本框外，由指针按下获得焦点时 `intent.focus_visible()` 为 `Some(false)`。元素在持有焦点时被移除或禁用，不会发送失焦事件。
+
+`.role` 接受 [ARIA 角色](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles)，DOM 后端会将其写入元素。`.expanded`、`.selected` 与 `.level` 提供菜单、标签页、选项和标题所需的状态。表单控件保留自身的角色。
 
 ## 直接访问 `Element.layout` 与 `Element.node`
 

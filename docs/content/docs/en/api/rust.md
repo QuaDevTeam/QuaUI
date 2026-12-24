@@ -171,7 +171,7 @@ impl Element {
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
 | Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
 | Shaders | `.shader(LayerShader)` | Attaches a WGSL layer pass and sets `stacking_context = true` |
-| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
+| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
 
 ### Controls and event bindings
 
@@ -181,7 +181,8 @@ impl Element {
 | Control metadata | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | Indeterminate state, radio groups, label target, composite part IDs, image loading |
 | Intents | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` | Binds an action string or `Intent` |
 | Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` | Registers closures in `Actions` |
-| Input events | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` | Binds keyboard, pointer, and scroll intents |
+| Input events | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | Binds keyboard, pointer, scroll, and focus intents |
+| Focus control | `.auto_focus(bool)` / `.modal(bool)` | Takes focus when first shown; keeps focus inside a container while it is shown. See [Focus and dialogs](/docs/en/rust#focus-and-dialogs) |
 
 ## `Styled` and `Transformable`
 
@@ -241,6 +242,7 @@ pub struct KeyModifiers {
 
 pub enum UiSurfaceEvent {
     KeyDown, PointerDown, PointerUp, PointerMove, PointerEnter, PointerLeave, Scroll,
+    Focus, Blur,
 }
 ```
 
@@ -253,11 +255,13 @@ pub enum UiSurfaceEvent {
 | `Intent::with_key` | `fn with_key(self, key: &str, code: &str, modifiers: KeyModifiers, repeat: bool) -> Self` | Host writer for keyboard event metadata |
 | `Intent::with_pointer` | `fn with_pointer(self, x: f64, y: f64, button: u8) -> Self` | Host writer for pointer event metadata |
 | `Intent::with_scroll` | `fn with_scroll(self, x: f64, y: f64) -> Self` | Host writer for scroll offset metadata |
+| `Intent::with_focus_visible` | `fn with_focus_visible(self, visible: bool) -> Self` | Host writer for focus event metadata. `Focus` already writes it |
 | `Intent::value` | `fn value(&self) -> Option<&str>` | Reads `metadata["value"]` |
 | `Intent::key` / `Intent::key_code` | `fn(&self) -> Option<&str>` | Reads `metadata["key"]` / `metadata["code"]` |
 | `Intent::modifiers` | `fn modifiers(&self) -> KeyModifiers` | Reads modifier flags |
 | `Intent::pointer` | `fn pointer(&self) -> Option<(f64, f64)>` | Reads `(x, y)` |
 | `Intent::scroll_offset` | `fn scroll_offset(&self) -> Option<(f64, f64)>` | Reads `(scrollX, scrollY)` |
+| `Intent::focus_visible` | `fn focus_visible(&self) -> Option<bool>` | Reads `metadata["focusVisible"]` |
 | `Actions::new` | `fn new() -> Self` | Creates a screen action table |
 | `Actions::bind` | `fn bind(&mut self, name: impl Into<String>, handler: impl FnMut(&Intent) + 'a) -> Intent` | Registers or replaces a handler and returns its intent |
 | `Actions::unbind` | `fn unbind(&mut self, name: &str) -> bool` | Removes a handler by name |
@@ -277,6 +281,27 @@ pub enum UiSurfaceEvent {
 | `Surface::scroll_into_view` | `fn scroll_into_view(&self, scroll: &str, target: &str, how: ScrollAlign) -> Option<(f64, f64)>` | Clamped target offset; `ScrollAlign`: `Nearest`, `Start`, `Center`, `End` |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | Topmost visible node at `(x, y)` respecting clips and paint order |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | Lists `Added`, `Removed`, `Resized`, and `Moved` diffs against `previous` |
+
+## Focus session (`quaui::focus`)
+
+`Focus` decides which node has keyboard focus, for hosts that own it. [Focus](/docs/en/hosts#focus) shows how to connect one. Methods that can move focus return `Vec<NodeIntent>`, the `on_focus` and `on_blur` intents to dispatch.
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `commit` | `fn commit(&mut self, surface: &Surface) -> Vec<NodeIntent>` | Adopts a new surface: follows node IDs, opens and closes modals, applies `auto_focus` |
+| `commit_all` | `fn commit_all(&mut self, surfaces: impl IntoIterator<Item = (impl AsRef<str>, &Node)>) -> Vec<NodeIntent>` | Adopts several surfaces shown together, in stacking order. Each prefix goes before its surface's node IDs |
+| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Focuses a node, or clears focus |
+| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Focuses what a pointer press on a node focuses |
+| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | Moves as Tab does with `Step::Next` or `Step::Previous`; `accept` leaves out stops |
+| `focusable` | `fn focusable(&self) -> impl Iterator<Item = &str>` | Every node that can take focus now, for controller navigation |
+| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab stops, with one radio per group |
+| `set_keyboard` | `fn set_keyboard(&mut self, keyboard: bool)` | Records whether the last input came from a key or controller, which decides `focus_visible` |
+| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | The node and `on_key_down` intent that receive keys now |
+| `release` | `fn release(&mut self) -> Vec<NodeIntent>` | Focus went to something outside these surfaces |
+| `current` / `scope` / `holder` | `fn(&self) -> Option<&str>` | The focused node; the open modal; the node that receives keys, which is the modal while nothing in it has focus |
+| `focus_visible` | `fn focus_visible(&self) -> bool` | Whether `:focus-visible` matches `current` |
+
+`NodeIntent` has the public fields `id: String` and `intent: Intent`.
 
 ## Text measurement (`quaui::text`)
 

@@ -21,8 +21,11 @@ const dom = createDomSurface({
   actions,
   onIntent: (intent) => handleIntent(intent),
   onError: (err) => console.error(err),
-  acquireAsset: (assetType, assetName, provenance) =>
-    resolvePackageUrl(assetType, assetName, provenance),
+  acquireAsset: (image, provenance, revision, onChange) => {
+    const lease = openPackageAsset(image, provenance, revision);
+    lease.url.then(onChange, (error) => onChange(undefined, error));
+    return { dispose: () => lease.release() };
+  },
 });
 
 dom.update(surface.root);
@@ -34,6 +37,7 @@ Form controls map to native HTML elements styled with `appearance: none`. Checkb
 | --- | --- |
 | `update(root)` | Diff and reconcile the mounted surface tree by node `id`, updating styles, props, and asset leases |
 | `scrollToEdge(nodeId, edge)` | Scroll a container node to `'start'` or `'end'` |
+| `focus(nodeId)` / `blur()` | Focus a node, or take focus out of the surface. `focus` returns `false` when the node cannot take focus now |
 | `refreshAssets()` | Re-resolve package-backed media URLs referenced by the current tree |
 | `setCanvas(nodeId, canvas \| draw)` | Repaint a `Canvas` node's 2D vector commands in place and bump `revision` with zero DOM reconciliation or style writes |
 | `canvasHitTest(nodeId, x, y)` | Hit-test a stage point against a `Canvas` node's shapes and return the topmost matching `hitId` |
@@ -41,6 +45,10 @@ Form controls map to native HTML elements styled with `appearance: none`. Checkb
 | `setEmbed(key, binding)` | Bind, swap, or unbind DOM content on a `<Embed>` slot in place without recompiling the tree |
 | `clearEmbeds()` | Clear all runtime `<Embed>` bindings registered on this surface |
 | `dispose()` | Unmount DOM nodes and release asset leases and observers |
+
+`acquireAsset` leases a package asset for as long as a node uses it. Report its URL, or an error, through `onChange`, and release it in `dispose`.
+
+An open modal's container has a `data-qui-modal` attribute, and enabled controls have `data-qui-control`, so page code such as gamepad navigation can find both without relying on ARIA roles.
 
 ### Container size and pixel density
 
@@ -210,6 +218,46 @@ async function draw(now: number) {
 
 A retained scene can repaint only the nodes `motion.running(now)` lists, passing `motion.frame(node, now)` as the last argument of `paintSceneNode`. New, hidden and replaced nodes appear in their final state. Call `reset()` when a change should not animate, such as after a resize.
 
+## Focus
+
+The browser owns focus for the DOM backend. Hosts that paint surfaces themselves use `quaui::focus::Focus` in Rust or `SurfaceFocus` in TypeScript, which apply the same rules for `autoFocus`, `modal`, Tab order and radio groups. Report input to the session and dispatch the `onFocus` and `onBlur` intents it returns:
+
+```rust
+use quaui::focus::{Focus, Step};
+
+// After committing a surface: lifecycle intents, then focus intents
+let mut intents = next.lifecycle_intents(&self.surface);
+self.surface = next;
+let changes = self.focus.commit(&self.surface);
+intents.extend(changes.into_iter().map(|change| change.intent));
+
+// Pointer press, then Tab
+let changes = self.focus.press(self.surface.node_at(x, y).map(|node| node.id.as_str()));
+let changes = self.focus.step(if shift { Step::Previous } else { Step::Next });
+
+// Any other key
+self.focus.set_keyboard(true);
+if let Some((_, intent)) = self.focus.key_binding() {
+    let intent = intent.clone().with_key(key, code, modifiers, repeat);
+}
+```
+
+```ts
+import { nativeUiNodeAt, SurfaceFocus, type SurfaceNodeIntent } from "@quajs/quaui/runtime";
+
+const focus = new SurfaceFocus();
+const send = (changes: SurfaceNodeIntent[]) => changes.forEach(({ intent }) => dispatch(intent));
+
+send(focus.commit(surface.root)); // after rendering a surface
+send(focus.press(nativeUiNodeAt(surface, x, y)?.id)); // pointer press
+send(focus.step(event.shiftKey ? -1 : 1)); // Tab
+```
+
+- Paint `:focus` on the node `current` names, and `:focus-visible` while `focusVisible` is true.
+- `focusable()` lists every node that can take focus now. A controller can apply its own spatial order to that list and pass the result to `focus(id)`. `order()` lists Tab stops, with one radio per group.
+- When a host shows several surfaces at once, commit them together with `commitAll([{ prefix, root }])` (`commit_all` in Rust). One session then keeps focus inside the front dialog and returns it to the surface behind. Every ID in the session starts with its surface's prefix.
+- Leave focus alone when the window loses it, as browsers do. Call `release()` when focus moves to something else in the window.
+
 ## Controls, indicators, and input dispatch
 
 Self-painted hosts (both scene-graph and native Rust) follow a single contract for form state and input metadata:
@@ -296,6 +344,6 @@ The DOM host delivers hooks after reconciliation and on disposal. For a scene ta
 
 QuaEngine's Web stage can refresh its existing logical layout on the owning window's resolution media query. Native frames derive their logical extent from the drawable divided by DPR. Use that same drawable for the swapchain, and the stage's `physical_scale` (including the game's layout scale) for font rasterization. A fixed-resolution game stage can retain its camera and safe-area policy across a display change.
 
-QuaEngine consumes `packages/quaui` as a Git submodule. Update that pin together with the consuming adapters. The Web adapter already forwards QuaUI intents through the engine pipeline. Give each `createQuiWebOverlayHost` or `createQuiWebSurface` a host-owned `windowId` when sharing a pipeline, and address scroll requests by that ID and `elementId`. Each window owns its DOM mount and asset leases.
+QuaEngine consumes `packages/quaui` as a Git submodule. Update that pin together with the consuming adapters. The Web adapter already forwards QuaUI intents through the engine pipeline. Give each `createQuiWebOverlayHost` or `createQuiWebSurface` a host-owned `windowId` when sharing a pipeline, and address `native-ui/scroll` and `native-ui/focus` requests by that ID and `elementId`. Each window owns its DOM mount and asset leases.
 
 For the scene adapter, retain a lifecycle instance per window and overlay `elementId` across rebuilds. For the native app, route winit `WindowId` to the corresponding presentation target, use the window's stage and focus for hit testing, and commit each changed overlay once. QuaEngine's native renderer uses wgpu 29. It can use `quaui-desktop` without the `gpu` feature for window creation and continue presenting its own GPU frames. Use the same final alpha and corner treatment in that renderer before enabling these modes. Embedded Unity, Godot and Cocos views can continue painting into host-supplied targets. The engine pipeline owns cross-window game actions and QPK provenance.

@@ -15,15 +15,15 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 
 | 语义 | Rust (`quaui::prelude`) | TSX |
 | --- | --- | --- |
-| 块级容器 | `panel()` | `<Panel>` / `<div>` |
+| 块级容器 | `panel()` | `<Panel>` / `<Box>` |
 | 横向弹性行 | `row()` | `<Row>` |
 | 纵向弹性列 | `column()` | `<Column>` |
 | 叠放层容器 | `stack()` | `<Stack>` |
 | 网格容器 | `grid()` | `<Grid>` |
 | 滚动容器 | `scroll()` | `<Scroll>` |
 | 伸缩占位 | `spacer()` | `<Spacer>` |
-| 文本 | `text("内容")` | `<Text>内容</Text>` / `<p>` / `<span>` |
-| 按钮 | `button("保存")` | `<Button>保存</Button>` / `<button>` |
+| 文本 | `text("内容")` | `<Text>内容</Text>` |
+| 按钮 | `button("保存")` | `<Button>保存</Button>` |
 
 ### 表单与媒体
 
@@ -34,7 +34,10 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 单行输入框 | `text_field(value)` | `<TextField value={value} />` |
 | 多行输入框 | `text_area(value)` | `<TextArea value={value} />` |
 | 进度条 | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
-| 标签 | `label("标题").label_for("field")` | `<Label for="field">标题</Label>` |
+| 分档滑块 | `slider(index, options)` | `<Slider selectedIndex={index} options={options} />` |
+| 开关 | `switch(index, [off, on])` | `<Switch selectedIndex={index} options={[off, on]} />` |
+| 下拉选择 | `select(index, options)` | `<Select selectedIndex={index} options={options} />` |
+| 标签 | `label("标题").for_id("field")` | `<Label for="field">标题</Label>` |
 | 图片 | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | 视频 | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
 | 音频 | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
@@ -67,7 +70,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 外边距 | `.m(v)` / `.mx(v)` / `.my(v)` / `.mt/mr/mb/ml(v)` | `margin` / `marginTop/Right/Bottom/Left` |
 | 方向与换行 | `.flex_row()` / `.flex_col()` / `.flex_wrap()` / `.flex_nowrap()` | `flexDirection` / `flexWrap` |
 | 间距与对齐 | `.gap(v)` / `.items_center()` / `.justify_between()` / `.self_center()` | `gap` / `alignItems` / `justifyContent` / `alignSelf` |
-| 弹性伸缩 | `.flex_1()` / `.flex_grow(f)` / `.flex_shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
+| 弹性伸缩 | `.flex_1()` / `.grow(f)` / `.shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
 
 ### Grid 网格模板与元素定位
 
@@ -78,7 +81,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 逐条追加轨道 | `.col_track(t)` / `.row_track(t)` | `gridTemplateColumns` / `gridTemplateRows` |
 | 隐式自动轨道 | `.grid_auto_cols(t)` / `.grid_auto_rows(t)` | `gridAutoColumns` / `gridAutoRows` |
 | 自动放置流向 | `.grid_flow_row()` / `.grid_flow_col()` / `.grid_flow_row_dense()` / `.grid_flow_col_dense()` | `gridAutoFlow` (`'row'` / `'column'` / `'row dense'` / `'column dense'`) |
-| 跨格数量 | `.col_span(n)` / `.row_span(n)` | `colSpan={n}` / `rowSpan={n}` 或 `span N` |
+| 跨格数量 | `.col_span(n)` / `.row_span(n)` | `gridColumn: 'span 2'` / `gridRow: 'span 2'` |
 | 显式起止网格线 | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
 | 简写网格区间 | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
 
@@ -88,26 +91,26 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | --- | --- | --- |
 | 舞台绝对定位 | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
 | 相对定位与偏移 | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
-| 层叠优先级 | `.z_index(n)` | `zIndex={n}` / `z-index` |
-| 溢出与裁剪 | `.overflow_hidden()` / `.overflow_scroll()` / `.clip()` | `overflow: 'hidden' \| 'scroll'` / `clip` |
+| 层叠优先级 | `.z_index(n)` | `zIndex` |
+| 溢出与裁剪 | `.overflow_hidden()` / `scroll()` | `overflow: 'hidden' \| 'clip'` / `<Scroll>` |
 
 ## 绘制、伪态与媒体
 
 | 能力 | Rust | TSX / QSS |
 | --- | --- | --- |
 | 背景色与渐变 | `.bg(color)` / `.bg_gradient(g)` | `backgroundColor` / `backgroundImage: 'linear-gradient(...)'` |
-| 边框与圆角 | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
-| 字体与排版 | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
+| 边框与圆角 | `.border(w)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
+| 字体与排版 | `.text_color(c)` / `.text_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_left()` / `.text_center()` / `.text_right()` / `.text_justify()` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | 透明度与阴影 | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
 | 几何变换 | `.translate(x, y)` / `.scale(s)` / `.scale_xy(x, y)` / `.rotate(deg)` / `.transform(f)` / `.origin(x, y)` | `translate` / `scale` / `rotate` / `transform` / `transformOrigin` |
 | 按顺序生效的滤镜 | `.grayscale(1).sepia(1).blur(2)` | `filter: 'grayscale(1) sepia(1) blur(2px)'` |
 | 背景图片 | `.bg_image(asset)`，配合 `.bg_size` / `.bg_position` / `.bg_repeat` | `backgroundImage: 'asset(...)'`，配合 `backgroundSize` / `backgroundPosition` / `backgroundRepeat` |
 | WGSL 图层着色器 | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
-| 交互伪态 | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| 交互伪态 | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | 过渡 | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
 | 自绘宿主的过渡引擎 | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
-| 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `className` 与 QSS 类选择器 |
-| 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
+| 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `class` 与 QSS 类选择器 |
+| 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 
 ## 交互与查询
 
@@ -116,12 +119,16 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 点击动作 | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
 | 组件挂载、更新、卸载 | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | 输入变更与提交 | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
-| 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
-| 标识与初始滚动 | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
-| 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| 焦点事件 | `.on_focus("name")` / `.on_blur("name")` | `onFocus` / `onBlur` |
+| 焦点控制 | `.auto_focus(b)` / `.modal(b)` | `autoFocus` / `modal` |
+| 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
+| 标识与初始滚动 | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
+| 无障碍状态 | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
+| 原生与场景图宿主的焦点会话 | `quaui::focus::Focus` | `SurfaceFocus`（`@quajs/quaui/runtime`） |
+| 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
 | 保留表面原地更新 | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface`（`@quajs/quaui/runtime`）与 DOM `setCanvas` / `setShaders` / `updateShader` |
 
-每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` 与对应 `native/tests/` 测试套件。
+每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` 与对应 `native/tests/` 测试套件。
 
 ## 桌面窗口配置
 

@@ -11,19 +11,19 @@ A compiled surface carries synchronous layout geometry immediately after compila
 
 Geometry and hit-testing queries run synchronously against a compiled surface or `PreparedSurface` without touching a browser DOM (verified across both languages by `test/fixtures/query.json`):
 
-| Query | Rust | TypeScript (`@quajs/quaui`) | GPUI / DOM equivalent |
+| Query | Rust | TypeScript (`@quajs/quaui/runtime`) | GPUI / DOM equivalent |
 | --- | --- | --- | --- |
-| Find node | `surface.node(id)` | `surface.node(id)` | `document.getElementById` |
+| Find node | `surface.node(id)` | `nativeUiSurfaceNode(surface, id)` | `document.getElementById` |
 | Border box from layout | `surface.rect(id)` / `node.bounds` | `node.bounds` | `offsetLeft` / `offsetWidth` |
 | Border box on the stage | `surface.client_rect(id)` | `nativeUiClientRect(surface, id)` | `getBoundingClientRect` |
 | Padding box of a node | `node.padding_box()` | `nativeUiScrollMetrics(surface, id).viewport`, for scroll viewports | `clientWidth` / `clientHeight` |
 | Scroll metrics | `surface.scroll_metrics(id)` | `nativeUiScrollMetrics(surface, id)` | `scrollWidth` / `scrollHeight` |
 | Set live scroll offset | `prepared.set_scroll_offset(id, x, y)` | `dom.scrollToEdge` / `scrollOffset` callback | `element.scrollTo` |
-| Read scroll event offset | `intent.scroll_offset()` | `intent.payload` / `onScroll` payload | `scrollLeft` / `scrollTop` |
+| Read scroll event offset | `intent.scroll_offset()` | `intent.metadata.scrollX` / `scrollY` | `scrollLeft` / `scrollTop` |
 | Initial scroll position | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | Initial `scrollTop` |
 | Compute reveal offset | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
 | Coordinate hit test | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
-| Layout diff summary | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(prev, next)` | `ResizeObserver` / layout diff |
+| Layout diff summary | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(next, prev)` | `ResizeObserver` / layout diff |
 
 In `scroll_metrics` (`nativeUiScrollMetrics`), `viewport` reflects the container's padding box, while `contentWidth` and `contentHeight` ignore overflowed descendants nested inside clipping containers.
 
@@ -46,13 +46,13 @@ In native and scene-graph hosts, routine wheel or drag scrolling updates `Prepar
 
 ## Tracking frame layout diffs (`layout_changes`)
 
-After text reflows, panel toggles, or model updates, `layout_changes` (`nativeUiLayoutChanges`) compares two compiled surfaces and returns four ID lists: `added`, `removed`, `resized`, and `moved`:
+After text reflows, panel toggles, or model updates, `layout_changes` (`nativeUiLayoutChanges`) compares a compiled surface with the previous one and returns one `{ id, kind, before, after }` entry per changed node, where `kind` is `added`, `removed`, `resized` or `moved`:
 
 ```ts
-import { nativeUiLayoutChanges } from "@quajs/quaui";
+import { nativeUiLayoutChanges } from "@quajs/quaui/runtime";
 
-const diff = nativeUiLayoutChanges(prevSurface, nextSurface);
-if (diff.resized.includes("detail-panel") || diff.moved.includes("active-row")) {
+const changes = nativeUiLayoutChanges(nextSurface, prevSurface);
+if (changes.some(({ id, kind }) => id === "active-row" && kind !== "removed")) {
   // Inspect updated coordinates and recompile or scroll within the same frame
 }
 ```
@@ -76,7 +76,7 @@ For large lists, slice only the visible window plus a small overscan buffer into
 With constant row heights and a small buffer (for example `ROW = 40` and `OVERSCAN = 3`):
 
 1. Divide `scrollY` by `ROW` and subtract `OVERSCAN` for the start index, adding the visible row count plus `2 * OVERSCAN` for the end index.
-2. Render only `[startIndex, endIndex)` inside `<Scroll id="list" ...>`, maintaining total scrollable extent via container height (`items.length * ROW`) and top offset (`paddingTop={start * ROW}`).
+2. Render only `[startIndex, endIndex)` inside `<Scroll id="list" ...>`, maintaining total scrollable extent via container height (`items.length * ROW`) and top offset (`paddingTop: start * ROW` with `boxSizing: "border-box"`).
 3. For programmatic jumps to `targetIndex`, compute `targetIndex * ROW` and `clamp` it between `0` and `maxScrollY`.
 
 ```tsx
@@ -92,7 +92,7 @@ function VirtualList({ items, scrollY, viewHeight }: Props) {
     <Scroll id="list" height={viewHeight} onScroll="list-scroll">
       <Column
         height={items.length * ROW}
-        paddingTop={start * ROW}
+        style={{ paddingTop: start * ROW, boxSizing: "border-box" }}
       >
         {items.slice(start, end).map((item) => (
           <Row id={`row-${item.id}`} height={ROW} key={item.id}>

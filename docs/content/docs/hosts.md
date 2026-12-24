@@ -21,8 +21,11 @@ const dom = createDomSurface({
   actions,
   onIntent: (intent) => handleIntent(intent),
   onError: (err) => console.error(err),
-  acquireAsset: (assetType, assetName, provenance) =>
-    resolvePackageUrl(assetType, assetName, provenance),
+  acquireAsset: (image, provenance, revision, onChange) => {
+    const lease = openPackageAsset(image, provenance, revision);
+    lease.url.then(onChange, (error) => onChange(undefined, error));
+    return { dispose: () => lease.release() };
+  },
 });
 
 dom.update(surface.root);
@@ -34,6 +37,7 @@ dom.update(surface.root);
 | --- | --- |
 | `update(root)` | 按节点 `id` 协调整棵 surface 树，复用已有元素并更新样式、属性与媒体租约 |
 | `scrollToEdge(nodeId, edge)` | 将目标滚动容器滚至 `'start'` 或 `'end'` |
+| `focus(nodeId)` / `blur()` | 聚焦指定节点，或让焦点离开该界面；节点当前无法获得焦点时 `focus` 返回 `false` |
 | `refreshAssets()` | 重新解析当前挂载树引用的受包托管图片和媒体资源 |
 | `setCanvas(nodeId, canvas \| draw)` | 在 `Canvas` 节点上原地重绘 2D 矢量指令并递增 `revision`，免去整树 DOM 协调与样式写入 |
 | `canvasHitTest(nodeId, x, y)` | 按舞台坐标对指定 `Canvas` 节点执行矢量图元命中测试，返回最顶层 `hitId` |
@@ -41,6 +45,10 @@ dom.update(surface.root);
 | `setEmbed(key, binding)` | 在指定 `<Embed>` 槽位原地切换或解绑 DOM 内容，无需重新编译 UI 树 |
 | `clearEmbeds()` | 清空当前运行期注册的所有 `<Embed>` 绑定 |
 | `dispose()` | 卸载 DOM 节点并释放持有的资源租约和观察器 |
+
+`acquireAsset` 在节点使用包资源期间持有一份租约。通过 `onChange` 报告 URL 或错误，并在 `dispose` 中释放。
+
+打开的模态容器带有 `data-qui-modal` 属性，可用的控件带有 `data-qui-control` 属性。手柄导航等页面代码可以据此查找，不必依赖 ARIA 角色。
 
 ### 容器尺寸与像素密度
 
@@ -210,6 +218,46 @@ async function draw(now: number) {
 
 保留式场景只需重绘 `motion.running(now)` 列出的节点，并把 `motion.frame(node, now)` 作为 `paintSceneNode` 的最后一个参数。新增、隐藏或被替换的节点直接以最终状态出现。如果某次变化不应产生动画（例如调整窗口大小），请调用 `reset()`。
 
+## 焦点
+
+DOM 后端的焦点由浏览器管理。自行绘制界面的宿主在 Rust 中使用 `quaui::focus::Focus`，在 TypeScript 中使用 `SurfaceFocus`，两者对 `autoFocus`、`modal`、Tab 顺序和单选组采用相同的规则。宿主把输入报告给会话，并派发它返回的 `onFocus` 与 `onBlur` 意图：
+
+```rust
+use quaui::focus::{Focus, Step};
+
+// 提交新界面后：先派发生命周期意图，再派发焦点意图
+let mut intents = next.lifecycle_intents(&self.surface);
+self.surface = next;
+let changes = self.focus.commit(&self.surface);
+intents.extend(changes.into_iter().map(|change| change.intent));
+
+// 指针按下与 Tab
+let changes = self.focus.press(self.surface.node_at(x, y).map(|node| node.id.as_str()));
+let changes = self.focus.step(if shift { Step::Previous } else { Step::Next });
+
+// 其他按键
+self.focus.set_keyboard(true);
+if let Some((_, intent)) = self.focus.key_binding() {
+    let intent = intent.clone().with_key(key, code, modifiers, repeat);
+}
+```
+
+```ts
+import { nativeUiNodeAt, SurfaceFocus, type SurfaceNodeIntent } from "@quajs/quaui/runtime";
+
+const focus = new SurfaceFocus();
+const send = (changes: SurfaceNodeIntent[]) => changes.forEach(({ intent }) => dispatch(intent));
+
+send(focus.commit(surface.root)); // 渲染新界面之后
+send(focus.press(nativeUiNodeAt(surface, x, y)?.id)); // 指针按下
+send(focus.step(event.shiftKey ? -1 : 1)); // Tab
+```
+
+- 在 `current` 指向的节点上绘制 `:focus`，`focusVisible` 为真时绘制 `:focus-visible`。
+- `focusable()` 列出当前可获得焦点的全部节点。手柄可在这个列表上应用自己的空间顺序，再把结果传给 `focus(id)`。`order()` 列出 Tab 停靠点，每个单选组只有一个。
+- 宿主同时显示多个界面时，用 `commitAll([{ prefix, root }])`（Rust 为 `commit_all`）一起提交。这样同一个会话会把焦点留在最前面的对话框内，关闭后再还给后面的界面。会话中的每个 ID 都以所属界面的前缀开头。
+- 窗口失去焦点时保持会话不变，与浏览器一致。焦点移到窗口内其他内容时调用 `release()`。
+
 ## 表单控件、指示器与事件回传
 
 在自绘宿主（场景图或原生 Rust）中，文本、勾选状态和交互事件需要遵循统一的表面契约，确保多端交互一致性：
@@ -296,6 +344,6 @@ DOM 宿主在树更新完成后派发钩子，销毁时通知卸载。场景图�
 
 QuaEngine 的 Web 舞台可以监听所属窗口的分辨率媒体查询，在 DPR 单独变化时刷新舞台。原生帧由物理尺寸除以 DPR 得到逻辑尺寸，交换链使用同一组物理尺寸，字形则使用包含游戏舞台缩放的 `physical_scale` 栅格化。固定设计分辨率的游戏可以在切换显示器时保留自己的镜头和安全区策略。
 
-QuaEngine 通过 Git 子模块 `packages/quaui` 消费这些接口。升级时将子模块指针与相应适配器一起交付。Web 适配器已通过引擎 pipeline 派发 QuaUI 意图。共用 pipeline 时，为每个 `createQuiWebOverlayHost` 或 `createQuiWebSurface` 指定宿主分配的 `windowId`，滚动请求按此 ID 和 `elementId` 寻址。各窗口独立持有 DOM 挂载点和资源租约。
+QuaEngine 通过 Git 子模块 `packages/quaui` 消费这些接口。升级时将子模块指针与相应适配器一起交付。Web 适配器已通过引擎 pipeline 派发 QuaUI 意图。共用 pipeline 时，为每个 `createQuiWebOverlayHost` 或 `createQuiWebSurface` 指定宿主分配的 `windowId`，`native-ui/scroll` 与 `native-ui/focus` 请求按此 ID 和 `elementId` 寻址。各窗口独立持有 DOM 挂载点和资源租约。
 
 场景图适配器按窗口和覆盖层 `elementId` 保留生命周期实例，跨多次重建复用。原生应用按 winit `WindowId` 路由呈现目标，使用该窗口的舞台和焦点做命中测试，每次覆盖层变化只提交一次。QuaEngine 原生 renderer 使用 wgpu 29，可以只引入 `quaui-desktop` 的窗口层，在自己的 GPU 呈现链路落实最终 alpha 合成和圆角裁切后再开放这些模式。Unity、Godot 和 Cocos 嵌入视图可继续使用宿主传入的绘制目标。跨窗口剧情动作和 QPK 来源信息继续由引擎 pipeline 管理。

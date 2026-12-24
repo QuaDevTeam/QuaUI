@@ -26,9 +26,14 @@ export interface QuiBaseProps {
   y?: number
   width?: number
   height?: number
-  role?: string
+  role?: AriaRole | `ui-${string}`
   ariaLabel?: string
   ariaPressed?: boolean
+  ariaExpanded?: boolean
+  ariaSelected?: boolean
+  ariaLevel?: number
+  autoFocus?: boolean
+  modal?: boolean
   show?: boolean
   opacity?: number
   scrollX?: number
@@ -40,8 +45,12 @@ export interface QuiBaseProps {
   onPointerEnter?: ActionBinding
   onPointerLeave?: ActionBinding
   onScroll?: ActionBinding
+  onFocus?: ActionBinding
+  onBlur?: ActionBinding
 }
 ```
+
+`role` takes an ARIA role, or a `ui-*` hint that only the host reads. [Focus and dialogs](/docs/en/tsx#focus-and-dialogs) explains `autoFocus`, `modal`, `onFocus` and `onBlur`.
 
 ### Components and specific props
 
@@ -156,6 +165,7 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
 | `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs `transition` for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
+| `SurfaceFocus` | `commit(root)`, `commitAll(surfaces)`, `focus(id?)`, `press(id?)`, `step(direction, accept?)`, `focusable()`, `order(accept?)`, `setKeyboard(keyboard)`, `keyBinding()`, `release()`, `current`, `focusVisible`, `scope`, `holder` | Keyboard focus, modals and `autoFocus` for hosts that own focus, matching Rust `quaui::focus::Focus`. See [Focus](/docs/en/hosts#focus) |
 | `nativeUiInteractionState` | `(node, { hovered?, pressed?, focused?, focusVisible? }) => state \| undefined` | The pseudo-state variant to paint, matching Rust `interaction_state` |
 | `easeTransition` | `(easing, progress) => number` | Output of a CSS timing function |
 | `CHECK_MARK_POINTS` / `MARK_STROKE` | Constants | Normalized check polyline points and stroke ratio (`0.14`) |
@@ -198,6 +208,8 @@ export interface DomSurfaceOptions {
 | --- | --- | --- |
 | `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | Reconciles DOM elements, styles, controls, media players, and scroll offsets; pass `undefined` to clear |
 | `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | Scrolls a `Scroll` element to its start or end edge |
+| `focus` | `(nodeId: string) => boolean` | Focuses a node; returns `false` when it cannot take focus now, for example behind an open modal |
+| `blur` | `() => void` | Takes focus out of the surface |
 | `refreshAssets` | `() => void` | Increments the asset revision and re-acquires leases |
 | `dispose` | `() => void` | Removes all DOM nodes, listeners, and asset leases |
 

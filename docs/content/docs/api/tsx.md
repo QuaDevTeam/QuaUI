@@ -26,9 +26,14 @@ export interface QuiBaseProps {
   y?: number
   width?: number
   height?: number
-  role?: string
+  role?: AriaRole | `ui-${string}`
   ariaLabel?: string
   ariaPressed?: boolean
+  ariaExpanded?: boolean
+  ariaSelected?: boolean
+  ariaLevel?: number
+  autoFocus?: boolean
+  modal?: boolean
   show?: boolean
   opacity?: number
   scrollX?: number
@@ -40,8 +45,12 @@ export interface QuiBaseProps {
   onPointerEnter?: ActionBinding
   onPointerLeave?: ActionBinding
   onScroll?: ActionBinding
+  onFocus?: ActionBinding
+  onBlur?: ActionBinding
 }
 ```
+
+`role` 接受 ARIA 角色，或仅供宿主读取的 `ui-*` 提示。`autoFocus`、`modal`、`onFocus` 和 `onBlur` 的用法见[焦点与对话框](/docs/tsx#焦点与对话框)。
 
 ### 组件与专属 Props
 
@@ -156,6 +165,7 @@ export function compileQuiTsxProjection(
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
 | `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行 `transition`，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
+| `SurfaceFocus` | `commit(root)`、`commitAll(surfaces)`、`focus(id?)`、`press(id?)`、`step(direction, accept?)`、`focusable()`、`order(accept?)`、`setKeyboard(keyboard)`、`keyBinding()`、`release()`、`current`、`focusVisible`、`scope`、`holder` | 为自行管理焦点的宿主处理键盘焦点、模态容器与 `autoFocus`，与 Rust `quaui::focus::Focus` 一致，见[焦点](/docs/hosts#焦点) |
 | `nativeUiInteractionState` | `(node, { hovered?, pressed?, focused?, focusVisible? }) => state \| undefined` | 返回要绘制的伪状态，与 Rust `interaction_state` 一致 |
 | `easeTransition` | `(easing, progress) => number` | CSS 缓动函数的输出 |
 | `CHECK_MARK_POINTS` / `MARK_STROKE` | 常量 | 勾选折线坐标与线宽比例（`0.14`） |
@@ -198,6 +208,8 @@ export interface DomSurfaceOptions {
 | --- | --- | --- |
 | `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | 按节点 ID 增量调和并绘制 DOM 树；传 `undefined` 清空挂载内容 |
 | `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | 将指定 `Scroll` 元素滚动至首端或尾端 |
+| `focus` | `(nodeId: string) => boolean` | 聚焦指定节点；节点当前无法获得焦点时（例如位于已打开的模态容器之外）返回 `false` |
+| `blur` | `() => void` | 让焦点离开该界面 |
 | `refreshAssets` | `() => void` | 递增资源版本号并重新申请租约 |
 | `dispose` | `() => void` | 卸载全部 DOM 元素、事件监听和资源租约 |
 

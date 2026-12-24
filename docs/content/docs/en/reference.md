@@ -15,15 +15,15 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 
 | Role | Rust (`quaui::prelude`) | TSX |
 | --- | --- | --- |
-| Block container | `panel()` | `<Panel>` / `<div>` |
+| Block container | `panel()` | `<Panel>` / `<Box>` |
 | Horizontal flex row | `row()` | `<Row>` |
 | Vertical flex column | `column()` | `<Column>` |
 | Overlay stack | `stack()` | `<Stack>` |
 | Grid container | `grid()` | `<Grid>` |
 | Scroll container | `scroll()` | `<Scroll>` |
 | Flexible spacer | `spacer()` | `<Spacer>` |
-| Text | `text("Body")` | `<Text>Body</Text>` / `<p>` / `<span>` |
-| Button | `button("Save")` | `<Button>Save</Button>` / `<button>` |
+| Text | `text("Body")` | `<Text>Body</Text>` |
+| Button | `button("Save")` | `<Button>Save</Button>` |
 
 ### Forms and media
 
@@ -34,7 +34,10 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Single-line input | `text_field(value)` | `<TextField value={value} />` |
 | Multi-line input | `text_area(value)` | `<TextArea value={value} />` |
 | Progress bar | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
-| Label | `label("Title").label_for("field")` | `<Label for="field">Title</Label>` |
+| Stepped slider | `slider(index, options)` | `<Slider selectedIndex={index} options={options} />` |
+| Two-state switch | `switch(index, [off, on])` | `<Switch selectedIndex={index} options={[off, on]} />` |
+| Drop-down select | `select(index, options)` | `<Select selectedIndex={index} options={options} />` |
+| Label | `label("Title").for_id("field")` | `<Label for="field">Title</Label>` |
 | Image | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | Video | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
 | Audio | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
@@ -67,7 +70,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Margin | `.m(v)` / `.mx(v)` / `.my(v)` / `.mt/mr/mb/ml(v)` | `margin` / `marginTop/Right/Bottom/Left` |
 | Flow and wrap | `.flex_row()` / `.flex_col()` / `.flex_wrap()` / `.flex_nowrap()` | `flexDirection` / `flexWrap` |
 | Gaps and alignment | `.gap(v)` / `.items_center()` / `.justify_between()` / `.self_center()` | `gap` / `alignItems` / `justifyContent` / `alignSelf` |
-| Flex item sizing | `.flex_1()` / `.flex_grow(f)` / `.flex_shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
+| Flex item sizing | `.flex_1()` / `.grow(f)` / `.shrink(f)` / `.flex_basis(v)` | `flexGrow` / `flexShrink` / `flexBasis` |
 
 ### Grid templates and placement
 
@@ -78,7 +81,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Append single track | `.col_track(t)` / `.row_track(t)` | `gridTemplateColumns` / `gridTemplateRows` |
 | Implicit auto tracks | `.grid_auto_cols(t)` / `.grid_auto_rows(t)` | `gridAutoColumns` / `gridAutoRows` |
 | Auto-placement flow | `.grid_flow_row()` / `.grid_flow_col()` / `.grid_flow_row_dense()` / `.grid_flow_col_dense()` | `gridAutoFlow` (`'row'` / `'column'` / `'row dense'` / `'column dense'`) |
-| Span count | `.col_span(n)` / `.row_span(n)` | `colSpan={n}` / `rowSpan={n}` or `span N` |
+| Span count | `.col_span(n)` / `.row_span(n)` | `gridColumn: 'span 2'` / `gridRow: 'span 2'` |
 | Explicit track lines | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
 | Shorthand range | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
 
@@ -88,26 +91,26 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | --- | --- | --- |
 | Stage coordinates | `.at(x, y)` / `.fixed()` | `x={x}` `y={y}` / `position: 'fixed'` |
 | Relative offsets | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
-| Stacking priority | `.z_index(n)` | `zIndex={n}` / `z-index` |
-| Overflow and clip | `.overflow_hidden()` / `.overflow_scroll()` / `.clip()` | `overflow: 'hidden' \| 'scroll'` / `clip` |
+| Stacking priority | `.z_index(n)` | `zIndex` |
+| Overflow and clip | `.overflow_hidden()` / `scroll()` | `overflow: 'hidden' \| 'clip'` / `<Scroll>` |
 
 ## Paint, pseudo-states, and media
 
 | Feature | Rust | TSX / QSS |
 | --- | --- | --- |
 | Fill and gradient | `.bg(color)` / `.bg_gradient(g)` | `backgroundColor` / `backgroundImage: 'linear-gradient(...)'` |
-| Borders and radii | `.border(w, color)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
-| Typography | `.text_color(c)` / `.font_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_align(a)` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
+| Borders and radii | `.border(w)` / `.border_color(c)` / `.rounded(r)` | `borderWidth` / `borderColor` / `borderRadius` |
+| Typography | `.text_color(c)` / `.text_size(px)` / `.font_weight(w)` / `.font_family(f)` / `.line_height(v)` / `.text_left()` / `.text_center()` / `.text_right()` / `.text_justify()` / `.truncate()` | `color` / `fontSize` / `fontWeight` / `fontFamily` / `lineHeight` / `textAlign` / `textOverflow` |
 | Opacity and shadow | `.opacity(f)` / `.shadow(...)` | `opacity` / `boxShadow` |
 | Transform | `.translate(x, y)` / `.scale(s)` / `.scale_xy(x, y)` / `.rotate(deg)` / `.transform(f)` / `.origin(x, y)` | `translate` / `scale` / `rotate` / `transform` / `transformOrigin` |
 | Filter, in order | `.grayscale(1).sepia(1).blur(2)` | `filter: 'grayscale(1) sepia(1) blur(2px)'` |
 | Background image | `.bg_image(asset)` with `.bg_size` / `.bg_position` / `.bg_repeat` | `backgroundImage: 'asset(...)'` with `backgroundSize` / `backgroundPosition` / `backgroundRepeat` |
 | WGSL layer shaders | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
-| State styles | `.hover(...)` / `.active(...)` / `.focus_visible(...)` / `.checked(...)` / `.disabled(...)` | `:hover` / `:active` / `:focus-visible` / `:checked` / `:disabled` |
+| State styles | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | Transitions | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
 | Transition engine for native and scene hosts | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
-| Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `className` and QSS selectors |
-| Media fit and lazy load | `.object_fit(fit)` / `.object_position(pos)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
+| Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `class` and QSS selectors |
+| Media fit and lazy load | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 
 ## Interaction and queries
 
@@ -116,12 +119,16 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Click action | `.on_click("name")` / `.on_click_with(&mut actions, cb)` | `onClick="name"` |
 | Component mount, update, unmount | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | Edit and submit | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
-| Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_down(...)` / `.on_wheel(...)` | `onScroll` / `onKeyDown` / `onPointerDown` / `onWheel` |
-| Identity and scroll | `.id(id)` / `.tag(t)` / `.label(s)` / `.disabled_flag(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `tag` / `alt` / `disabled` / `scrollX` / `scrollY` |
-| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `surface.node(id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| Focus events | `.on_focus("name")` / `.on_blur("name")` | `onFocus` / `onBlur` |
+| Focus control | `.auto_focus(b)` / `.modal(b)` | `autoFocus` / `modal` |
+| Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
+| Identity and scroll | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
+| Accessibility state | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
+| Focus session for native and scene hosts | `quaui::focus::Focus` | `SurfaceFocus` (`@quajs/quaui/runtime`) |
+| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
 | Retained local updates | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface` (`@quajs/quaui/runtime`) and DOM `setCanvas` / `setShaders` / `updateShader` |
 
-Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events}.tsx` alongside their Rust twins under `native/tests/`.
+Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` alongside their Rust twins under `native/tests/`.
 
 ## Desktop window configuration
 

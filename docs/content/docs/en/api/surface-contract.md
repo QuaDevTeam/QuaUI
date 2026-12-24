@@ -46,13 +46,15 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `audio` | `audio` | `UiSurfaceMedia?` | Audio playback request |
 | `video` | `video` | `UiSurfaceMedia?` | Video playback request (with optional `objectFit`) |
 | `intent` | `intent` | `UiIntentProjection?` | Activation / click intent |
-| `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, and scroll intent slots |
+| `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, scroll, and focus intent slots |
+| `autoFocus` | `auto_focus` | `boolean` | Defaults to `false`; take focus when the node is first shown |
+| `modal` | `modal` | `boolean` | Defaults to `false`; keep focus inside this container while it is shown |
 | `labelFor` | `label_for` | `string?` | Target node ID for `<Label for>` |
 | `control` | `control` | `UiSurfaceControlProjection?` | Form or composite control descriptor |
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | 2D vector draw list, `viewBox`, and cache `revision` for `Canvas` nodes |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | External target and props payload for `Embed` nodes |
-| `role` | `role` | `string?` | Semantic role metadata |
-| `accessibility` | `accessibility` | `{ label?, pressed?, disabled? }?` | Accessibility properties |
+| `role` | `role` | `string?` | ARIA role, or a `ui-*` hint for the host. The DOM backend outputs only known ARIA roles |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, disabled? }?` | Accessibility properties |
 | `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | State transition definitions |
@@ -129,6 +131,8 @@ Native bridges reserve `action`, `choiceId`, and `elementId`, so avoid reusing t
 | Key press | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
 | Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px from the node's border box corner, before `scale` and rotation), `button: number` (`0` = primary) |
 | Viewport scroll | `events.scroll` | `scrollX: number`, `scrollY: number` |
+| Focus gained | `events.focus` | `focusVisible: boolean` |
+| Focus lost | `events.blur` | None |
 | `ui.*` navigation helpers | `intent` | `arg0: string` (navigation target) |
 
 ## Media and package provenance

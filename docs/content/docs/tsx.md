@@ -235,6 +235,30 @@ const editor = (
 
 宿主会将标准元数据写入 `intent.metadata`：按键事件携带 `key`、`code`、`shift`、`ctrl`、`alt`、`meta` 与 `repeat`，并发送给当前获得焦点且绑定了 `onKeyDown` 的最内层节点（DOM 后端会自动为其设置 `tabIndex = 0`）；指针事件携带相对边框盒左上角的逻辑坐标 `x`、`y` 与按键编号 `button`；滚动事件携带 `scrollX` 与 `scrollY`。禁用的节点与 `pointerEvents: 'none'` 的节点不会发送输入意图。
 
+## 焦点与对话框
+
+容器设置 `modal` 后，显示期间键盘焦点会留在容器内，关闭时焦点回到原先的元素。设置 `autoFocus` 的元素会在首次显示时获得焦点：
+
+```tsx
+const confirm = (
+  <Stack id="confirm" modal role="alertdialog" ariaLabel="删除存档？" onKeyDown="confirm-key">
+    <Backdrop onDismiss="cancel" />
+    <Panel>
+      <Text>确定删除这个存档？</Text>
+      <Button autoFocus onClick="cancel">取消</Button>
+      <Button onClick="delete">删除</Button>
+    </Panel>
+  </Stack>
+)
+```
+
+- 把 `modal` 设在包含 `Backdrop` 的元素上，这样按下遮罩仍能关闭对话框。
+- 容器内没有元素设置 `autoFocus` 时，由容器自身持有焦点，不显示焦点环。
+- Esc 键没有内置行为。容器上的 `onKeyDown` 会收到在其内部按下的所有按键。
+- `onFocus` 与 `onBlur` 只报告该元素自身的焦点变化，不包括子元素。获得焦点事件的元数据带有 `focusVisible`，除文本框外，由指针按下获得焦点时为 `false`。元素在持有焦点时被移除或禁用，不会发送失焦事件。
+
+`role` 接受 [ARIA 角色](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles)，DOM 后端会将其写入元素。`ariaExpanded`、`ariaSelected` 与 `ariaLevel` 提供菜单、标签页、选项和标题所需的状态。表单控件保留自身的角色。
+
 ## 共享 QSS 样式表与 SCSS 编译
 
 除了内联 `style`，你可以用 QSS 样式表按组件名、类名（`class="primary"`）、ID（`#resume`）和伪类跨组件复用样式：

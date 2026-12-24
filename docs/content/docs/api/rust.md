@@ -171,7 +171,7 @@ impl Element {
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
 | 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
 | 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
-| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
+| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
 
 ### 表单属性与事件绑定
 
@@ -181,7 +181,8 @@ impl Element {
 | 控件属性 | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | 半选/不确定态、单选分组、标签关联、复合部件 ID 与图片加载策略 |
 | 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` | 绑定命名动作或 `Intent` |
 | 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` | 在 `Actions` 表上注册闭包回调 |
-| 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` | 绑定键盘、指针与滚动事件 |
+| 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | 绑定键盘、指针、滚动与焦点事件 |
+| 焦点控制 | `.auto_focus(bool)` / `.modal(bool)` | 首次显示时获得焦点；容器显示期间把焦点限制在内部。见[焦点与对话框](/docs/rust#焦点与对话框) |
 
 ## `Styled` 与 `Transformable`
 
@@ -241,6 +242,7 @@ pub struct KeyModifiers {
 
 pub enum UiSurfaceEvent {
     KeyDown, PointerDown, PointerUp, PointerMove, PointerEnter, PointerLeave, Scroll,
+    Focus, Blur,
 }
 ```
 
@@ -253,11 +255,13 @@ pub enum UiSurfaceEvent {
 | `Intent::with_key` | `fn with_key(self, key: &str, code: &str, modifiers: KeyModifiers, repeat: bool) -> Self` | 宿主写入键盘事件元数据 |
 | `Intent::with_pointer` | `fn with_pointer(self, x: f64, y: f64, button: u8) -> Self` | 宿主写入指针坐标与按键 |
 | `Intent::with_scroll` | `fn with_scroll(self, x: f64, y: f64) -> Self` | 宿主写入滚动偏移 |
+| `Intent::with_focus_visible` | `fn with_focus_visible(self, visible: bool) -> Self` | 宿主写入焦点事件元数据，`Focus` 会自动写入 |
 | `Intent::value` | `fn value(&self) -> Option<&str>` | 读取 `metadata["value"]` |
 | `Intent::key` / `Intent::key_code` | `fn(&self) -> Option<&str>` | 读取 `metadata["key"]` / `metadata["code"]` |
 | `Intent::modifiers` | `fn modifiers(&self) -> KeyModifiers` | 读取修饰键布尔标志 |
 | `Intent::pointer` | `fn pointer(&self) -> Option<(f64, f64)>` | 读取 `(x, y)` |
 | `Intent::scroll_offset` | `fn scroll_offset(&self) -> Option<(f64, f64)>` | 读取 `(scrollX, scrollY)` |
+| `Intent::focus_visible` | `fn focus_visible(&self) -> Option<bool>` | 读取 `metadata["focusVisible"]` |
 | `Actions::new` | `fn new() -> Self` | 创建动作回调表 |
 | `Actions::bind` | `fn bind(&mut self, name: impl Into<String>, handler: impl FnMut(&Intent) + 'a) -> Intent` | 注册或覆盖回调并返回绑定意图 |
 | `Actions::unbind` | `fn unbind(&mut self, name: &str) -> bool` | 释放已注册回调 |
@@ -277,6 +281,27 @@ pub enum UiSurfaceEvent {
 | `Surface::scroll_into_view` | `fn scroll_into_view(&self, scroll: &str, target: &str, how: ScrollAlign) -> Option<(f64, f64)>` | 计算钳制后的目标偏移；`ScrollAlign` 支持 `Nearest`、`Start`、`Center`、`End` |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | 按层叠顺序与裁剪规则返回点 `(x, y)` 命中的最顶层可见节点 |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | 返回 `Added`、`Removed`、`Resized`、`Moved` 变化列表 |
+
+## 焦点会话（`quaui::focus`）
+
+`Focus` 为自行管理焦点的宿主决定哪个节点拥有键盘焦点，接入方式见[焦点](/docs/hosts#焦点)。会移动焦点的方法返回 `Vec<NodeIntent>`，即需要派发的 `on_focus` 与 `on_blur` 意图。
+
+| 方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `commit` | `fn commit(&mut self, surface: &Surface) -> Vec<NodeIntent>` | 接收新界面：按节点 ID 延续焦点，打开或关闭模态容器，应用 `auto_focus` |
+| `commit_all` | `fn commit_all(&mut self, surfaces: impl IntoIterator<Item = (impl AsRef<str>, &Node)>) -> Vec<NodeIntent>` | 按层叠顺序接收同时显示的多个界面，每个前缀会加在该界面的节点 ID 之前 |
+| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 聚焦某个节点，或清除焦点 |
+| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 聚焦指针按下某节点时应获得焦点的节点 |
+| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | 以 `Step::Next` 或 `Step::Previous` 像 Tab 一样移动，`accept` 可排除部分停靠点 |
+| `focusable` | `fn focusable(&self) -> impl Iterator<Item = &str>` | 当前可获得焦点的全部节点，供手柄导航使用 |
+| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab 停靠点，每个单选组只有一个 |
+| `set_keyboard` | `fn set_keyboard(&mut self, keyboard: bool)` | 记录最近一次输入是否来自键盘或手柄，决定 `focus_visible` |
+| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | 当前接收按键的节点与 `on_key_down` 意图 |
+| `release` | `fn release(&mut self) -> Vec<NodeIntent>` | 焦点移到了这些界面之外 |
+| `current` / `scope` / `holder` | `fn(&self) -> Option<&str>` | 获得焦点的节点；打开的模态容器；接收按键的节点（模态容器内无焦点时为容器自身） |
+| `focus_visible` | `fn focus_visible(&self) -> bool` | `current` 是否匹配 `:focus-visible` |
+
+`NodeIntent` 的公开字段为 `id: String` 与 `intent: Intent`。
 
 ## 文字测量（`quaui::text`）
 
