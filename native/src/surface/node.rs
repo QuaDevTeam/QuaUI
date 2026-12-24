@@ -7,7 +7,7 @@ use crate::common::PackageProvenance;
 use crate::{default_one_f32, default_true};
 
 use super::UiSurfaceControlProjection;
-use super::{UiSurfaceResolvedStyle, UiSurfaceTransitionProjection};
+use super::{UiSurfaceResolvedStyle, UiSurfaceTextRunStyle, UiSurfaceTransitionProjection};
 use crate::{default_image_asset_type, is_false, is_zero_f64, UiIntentProjection};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -274,6 +274,10 @@ pub struct UiSurfaceNodeProjection {
     pub scroll_offset_y: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The parts of `text` when they differ in style or are links. Joined
+    /// together they are `text`. See [`text_layout`](Self::text_layout).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<UiSurfaceTextRunProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<UiSurfaceImageProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -323,6 +327,51 @@ pub struct UiSurfaceNodeProjection {
     pub children: Vec<UiSurfaceNodeProjection>,
 }
 
+/// A part of a paragraph. A run with an `intent` is a link: hosts give it focus
+/// after its node and send the intent on a click or Enter.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiSurfaceTextRunProjection {
+    pub text: String,
+    /// What the span sets. Everything else comes from the node's style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<UiSurfaceTextRunStyle>,
+    /// Unique among the nodes and runs of the surface. Present on links and on
+    /// spans the author named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `button` for a link that acts like one. A run with an intent is
+    /// otherwise a `link`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<UiIntentProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessibility: Option<UiSurfaceAccessibilityProjection>,
+    /// Colors and decoration laid over `style`, which never change the layout.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_styles: BTreeMap<UiSurfacePseudoStateProjection, UiSurfaceTextRunStyle>,
+}
+
+impl UiSurfaceTextRunProjection {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether this run is only text, painted like the text around it.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.style.is_none()
+            && self.id.is_none()
+            && self.role.is_none()
+            && self.intent.is_none()
+            && self.accessibility.is_none()
+            && self.state_styles.is_empty()
+    }
+}
+
 impl UiSurfaceNodeRect {
     pub fn inset(self, left: f64, top: f64, right: f64, bottom: f64) -> Self {
         Self {
@@ -354,6 +403,7 @@ impl UiSurfaceNodeProjection {
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
             text: None,
+            runs: Vec::new(),
             image: None,
             image_loading: None,
             video: None,

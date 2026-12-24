@@ -45,7 +45,8 @@ pub struct NodeIntent {
 }
 
 /// Kind and control. A node that changes either is a new component.
-type Component = (Kind, Option<Discriminant<Control>>);
+/// `None` for a link in a text.
+type Component = Option<(Kind, Option<Discriminant<Control>>)>;
 
 #[derive(Clone, Debug)]
 struct Entry {
@@ -100,7 +101,7 @@ impl Entries {
         self.index.insert(id.clone(), index);
         self.list.push(Entry {
             id,
-            component: (node.kind, node.control.as_ref().map(discriminant)),
+            component: Some((node.kind, node.control.as_ref().map(discriminant))),
             parent,
             shown,
             focusable: shown && is_focusable(node),
@@ -114,6 +115,30 @@ impl Entries {
             blur: node.events.blur.clone(),
             key_down: node.events.key_down.clone(),
         });
+        // The links in a text follow it.
+        for run in &node.runs {
+            let (Some(id), Some(_)) = (&run.id, &run.intent) else {
+                continue;
+            };
+            let id = format!("{prefix}{id}");
+            self.index.insert(id.clone(), self.list.len());
+            self.list.push(Entry {
+                id,
+                component: None,
+                parent: Some(index),
+                shown,
+                focusable: shown && !run.accessibility.as_ref().is_some_and(|a| a.disabled),
+                embed: false,
+                modal: false,
+                auto_focus: false,
+                text_field: false,
+                group: None,
+                checked: false,
+                focus: None,
+                blur: None,
+                key_down: None,
+            });
+        }
         for child in &node.children {
             self.add(prefix, child, Some(index), shown);
         }

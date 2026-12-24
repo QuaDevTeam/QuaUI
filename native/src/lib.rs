@@ -19,7 +19,7 @@ pub mod prelude {
     pub use crate::author::{
         audio, auto, black, button, canvas, checkbox, class, column, div, embed, fr, grid, image,
         label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
-        row, scroll, text, text_area, text_field, transparent, video, white, CanvasBuilder,
+        row, scroll, span, text, text_area, text_field, transparent, video, white, CanvasBuilder,
         CanvasText, Class, Color, Element, GridTrack, IntoElement, LayoutError, PathBuilder,
         StateStyle, Styled, Transformable,
     };
@@ -27,7 +27,7 @@ pub mod prelude {
         backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack,
         switch,
     };
-    pub use crate::text::{EstimatedText, TextMeasure, TextSize};
+    pub use crate::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
     pub use crate::{
         action, Actions, ImageLoading, KeyModifiers, LayerShader, Surface,
         UiIntentProjection as Intent, UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
@@ -100,6 +100,7 @@ impl LayerShader {
 pub mod query;
 pub mod stacking;
 pub mod text;
+mod text_layout;
 
 /// Compiled TSX and Rust-authored elements produce the same render input.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -19,6 +19,7 @@ import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from 
 import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
 import { paintDomCanvas } from './canvas.js'
+import { createDomRuns } from './runs.js'
 
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
 export { paintDomCanvas } from './canvas.js'
@@ -119,7 +120,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
     options.onIntent?.(intent)
   }
   const lifecycle = new SurfaceLifecycle(deliver)
-  const focus = createDomFocus({ container: options.container, element: id => entries.get(id)?.element, deliver })
+  const focus = createDomFocus({ container: options.container, element: id => entries.get(id)?.element ?? runElement(id), deliver })
+  /** Links and named spans live in their text's element. */
+  const runOwners = new Map<string, Entry>()
+  function runElement(id: string) {
+    return runOwners.get(id)?.runs?.element(id)
+  }
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
      node.control?.kind === 'select' ? 'select' : node.control?.kind === 'textField' && node.control.multiline ? 'textarea'
        : ['range', 'textField', 'checkbox', 'radio'].includes(node.control?.kind ?? '') ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
@@ -158,6 +164,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
       provenance: undefined as Node['provenance'],
+      runs: undefined as ReturnType<typeof createDomRuns> | undefined,
       canvasMount: undefined as {
         element: HTMLCanvasElement
         canvas?: NativeUiSurfaceCanvasProjection
@@ -927,8 +934,23 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (node.accessibility?.pressed !== undefined)
         element.setAttribute('aria-pressed', String(node.accessibility.pressed))
       else element.removeAttribute('aria-pressed')
-      if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas' && node.text !== undefined && element.textContent !== node.text)
+      if (node.runs?.length) {
+        for (const { id } of node.runs) {
+          if (id === undefined) continue
+          if (seen.has(id)) throw new Error(`Duplicate QUI node id: ${id}`)
+          seen.add(id)
+          runOwners.set(id, entry)
+        }
+        const owner = entry
+        entry.runs ??= createDomRuns(element, (intent) => {
+          if (intent && !disposed && owner.effectiveVisible && entries.get(owner.id) === owner) deliver(intent)
+        })
+        entry.runs.update(node.runs)
+      }
+      else if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas' && node.text !== undefined && (entry.runs || element.textContent !== node.text)) {
+        entry.runs = undefined
         element.textContent = node.text
+      }
       // Only a new surface sets the field's text, so repaints keep in-progress edits.
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
         (element as HTMLInputElement).value = node.control.value
@@ -999,6 +1021,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (!seen.has(id)) {
         removeEntry(entry, errors)
       }
+    }
+    for (const id of runOwners.keys()) {
+      if (!seen.has(id)) runOwners.delete(id)
     }
   }
   return {

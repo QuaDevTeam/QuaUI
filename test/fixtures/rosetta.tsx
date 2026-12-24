@@ -7,6 +7,7 @@ import {
   action,
   Backdrop,
   Box,
+  Button,
   Canvas,
   canvasConicGradient,
   canvasLinearGradient,
@@ -19,6 +20,7 @@ import {
   Select,
   Slider,
   Spacer,
+  Span,
   Stack,
   Switch,
   Text,
@@ -194,6 +196,28 @@ export const trees = {
       style={{ ...size, ':hover': { backgroundColor: '#eeeeee' } }}
     />
   ),
+
+  // Mixed text
+  spans: (
+    <Text style={{ ...size, color: '#111111' }}>
+      Saved <Span style={{ fontWeight: 700, color: '#ff0000', backgroundColor: '#eeeeee' }}>3 files</Span>
+      {' to '}
+      <Span onClick="open" style={{ textDecoration: 'underline', color: '#0000ff', ':hover': { color: '#00ff00' }, ':active': { backgroundColor: '#dddddd' } }}>Desktop</Span>
+      <Span>.</Span>
+    </Text>
+  ),
+  spanIdentity: (
+    <Text style={size}>
+      <Span key="a" onClick={action('open', { tab: 1 })} role="button" ariaLabel="First">A</Span>
+      <Span id="named">B</Span>
+      <Span onClick="off" disabled style={{ ':hover': { color: '#00ff00' } }}>C</Span>
+      <Span onClick="through" style={{ pointerEvents: 'none' }}>D</Span>
+      <Span onClick="unnamed">E</Span>
+    </Text>
+  ),
+  spansOfDisabledText: <RichText disabled style={size}>Ask <Span onClick="help">for help</Span></RichText>,
+  buttonSpan: <Button style={size}>Buy <Span style={{ fontStyle: 'italic' }}>now</Span></Button>,
+  plainSpans: <Text style={size}>Hello <Span>{'Ada'}</Span>, {3} new{''}</Text>,
 
   // Canvas & LayerShader data
   canvasChart: (

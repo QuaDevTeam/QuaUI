@@ -15,13 +15,14 @@ mod canvas;
 mod events;
 mod kinds;
 mod misc;
+mod spans;
 mod style;
 mod styled;
 mod transform;
 mod unit;
 pub use builders::{
     audio, button, checkbox, column, div, embed, grid, image, label, panel, progress, radio, row,
-    scroll, text, text_area, text_field, video, MediaSource,
+    scroll, span, text, text_area, text_field, video, MediaSource,
 };
 pub use canvas::{canvas, CanvasBuilder, CanvasText, PathBuilder};
 pub use kinds::{
@@ -46,6 +47,8 @@ pub struct Element {
     pub node: Node,
     pub layout: Style,
     pub children: Vec<Element>,
+    /// What follows `node.text` in its sentence, from [`span`](Element::span).
+    spans: Vec<Element>,
     /// Paint from [`checked`](Element::checked), applied when compiled if the
     /// checkbox or radio is checked, as CSS `:checked`.
     checked_paint: Option<Box<crate::UiSurfaceResolvedStyle>>,
@@ -128,6 +131,7 @@ impl Element {
                 ..Style::default()
             },
             children: Vec::new(),
+            spans: Vec::new(),
             checked_paint: None,
             placement: None,
         }
@@ -330,7 +334,7 @@ impl Element {
             if overlay && child.layout.position != Position::Absolute {
                 let cell = taffy::Line {
                     start: line(1),
-                    end: span(1),
+                    end: taffy::style_helpers::span(1),
                 };
                 child.layout.grid_row = cell.clone();
                 child.layout.grid_column = cell;
@@ -380,6 +384,7 @@ impl Element {
             child_ids.push(inserted.id);
             children.push(inserted);
         }
+        self.join_spans(unnamed);
         if self.node.id.is_empty() {
             *unnamed += 1;
             self.node.id = format!("{}:{unnamed}", self.kind_name());
@@ -529,14 +534,21 @@ pub(crate) fn measure_text(
     text: &str,
     max_width: Option<f64>,
 ) -> TextSize {
+    let mut measure = |style: &crate::UiSurfaceResolvedStyle| {
+        if node.runs.is_empty() {
+            measurer.measure(text, style, max_width)
+        } else {
+            measurer.measure_runs(&node.runs, style, max_width)
+        }
+    };
     let size = if node.kind == Kind::Button && node.style.white_space.is_none() {
         let style = crate::UiSurfaceResolvedStyle {
             white_space: Some(crate::UiSurfaceWhiteSpaceProjection::Nowrap),
             ..node.style.clone()
         };
-        measurer.measure(text, &style, max_width)
+        measure(&style)
     } else {
-        measurer.measure(text, &node.style, max_width)
+        measure(&node.style)
     };
     TextSize {
         width: crate::text::snap(size.width),

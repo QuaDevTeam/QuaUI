@@ -439,6 +439,48 @@ paint_properties! {
     transform_origin: UiSurfaceBackgroundPositionProjection,
 }
 
+macro_rules! run_style {
+    ($($field:ident: $ty:ty),+ $(,)?) => {
+        /// What a span can change about the text around it.
+        #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+        #[serde(rename_all = "camelCase")]
+        pub struct UiSurfaceTextRunStyle {
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $field: Option<$ty>,
+            )+
+        }
+
+        impl From<UiSurfaceResolvedStyle> for UiSurfaceTextRunStyle {
+            fn from(style: UiSurfaceResolvedStyle) -> Self {
+                Self { $($field: style.$field,)+ }
+            }
+        }
+
+        impl UiSurfaceTextRunStyle {
+            /// Replace the properties this style sets.
+            pub fn lay_over(&self, style: &mut UiSurfaceResolvedStyle) {
+                $(if self.$field.is_some() {
+                    style.$field.clone_from(&self.$field);
+                })+
+            }
+        }
+    };
+}
+
+run_style! {
+    background_color: String,
+    color: String,
+    font_family: FontFamilyProjection,
+    font_size: f64,
+    font_style: UiSurfaceFontStyleProjection,
+    font_weight: FontWeightProjection,
+    letter_spacing: f64,
+    line_height: f64,
+    text_decoration: UiSurfaceTextDecorationProjection,
+    text_transform: UiSurfaceTextTransformProjection,
+}
+
 impl UiSurfaceResolvedStyle {
     /// The scale to paint with, `1` on both axes when the node is not scaled.
     pub fn painted_scale(&self) -> UiSurfaceScaleProjection {

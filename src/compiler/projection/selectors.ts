@@ -99,7 +99,13 @@ export function resolveStyleForNodeWithCascade(
   context: NativeQuiProjectionStyleContext,
   sheet: ProjectionStylesheet,
   style?: unknown,
-): { resolved: NativeQssResolvedNodeStyle, variables: Map<string, string>, effectiveFontSize: number } {
+): {
+  resolved: NativeQssResolvedNodeStyle
+  variables: Map<string, string>
+  effectiveFontSize: number
+  /** The number of a unitless `line-height`, which spans multiply by their own font size. */
+  lineHeightRatio?: number
+} {
   const docTokens = sheet.tokens
   const inheritedVars = context.variables
     ? (docTokens.size > 0 ? new Map([...docTokens, ...context.variables]) : context.variables)
@@ -169,7 +175,10 @@ export function resolveStyleForNodeWithCascade(
     }
   }
 
-  return { resolved, variables, effectiveFontSize }
+  const lineHeight = resolved.style.lineHeight === undefined ? undefined : resolvedBaseDecls.filter(({ name }) => name === 'line-height').at(-1)?.value.trim()
+  const lineHeightRatio = lineHeight && /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lineHeight) ? Number(lineHeight) : undefined
+
+  return { resolved, variables, effectiveFontSize, lineHeightRatio }
 }
 
 export function resolveStyleForNode(

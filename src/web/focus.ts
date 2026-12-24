@@ -51,7 +51,8 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
     if (holder === undefined) {
       const id = nodeAt(at)
       // A browser leaves focus on an element that was hidden until it next paints.
-      if (id !== undefined && element(id)!.style.display === 'none') at!.blur()
+      // A link's text is what gets hidden.
+      if (id !== undefined && [at!, at!.parentElement!].some(item => item.style.display === 'none')) at!.blur()
       return
     }
     const target = element(holder)

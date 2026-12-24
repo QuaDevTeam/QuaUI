@@ -4,7 +4,11 @@
 //! compiling. A host with real fonts implements [`TextMeasure`]; without one,
 //! [`EstimatedText`] supplies deterministic metrics that the TSX compiler's
 //! `estimateTextSize` reproduces exactly.
-use crate::{UiSurfaceResolvedStyle as Paint, UiSurfaceWhiteSpaceProjection as WhiteSpace};
+pub use crate::text_layout::{layout, TextFragment, TextLayout};
+use crate::{
+    UiSurfaceResolvedStyle as Paint, UiSurfaceTextRunProjection as Run,
+    UiSurfaceWhiteSpaceProjection as WhiteSpace,
+};
 
 /// The font size hosts paint when a style sets none.
 pub const DEFAULT_FONT_SIZE: f64 = 24.0;
@@ -29,6 +33,21 @@ pub struct TextSize {
 /// A closure `|text, style, max_width| TextSize { .. }` also implements it.
 pub trait TextMeasure {
     fn measure(&mut self, text: &str, style: &Paint, max_width: Option<f64>) -> TextSize;
+
+    /// From the top of a line of this height to its baseline. By default a font
+    /// reaches 0.8 em above the baseline and 0.2 em below.
+    fn baseline(&mut self, style: &Paint, line_height: f64) -> f64 {
+        line_height / 2.0 + font_size(style) * 0.3
+    }
+
+    /// Measures a paragraph of mixed styles. Override it in a host that wraps
+    /// those itself instead of drawing the fragments of [`layout`].
+    fn measure_runs(&mut self, runs: &[Run], style: &Paint, max_width: Option<f64>) -> TextSize
+    where
+        Self: Sized,
+    {
+        crate::text_layout::measure_runs(runs, style, max_width, self)
+    }
 }
 
 impl<F: FnMut(&str, &Paint, Option<f64>) -> TextSize> TextMeasure for F {
@@ -74,7 +93,8 @@ pub(crate) fn snap(value: f64) -> f64 {
     }
 }
 
-fn is_wide(ch: char) -> bool {
+/// An East Asian character that takes a whole em and can end or start a line.
+pub(crate) fn is_wide(ch: char) -> bool {
     matches!(ch as u32,
         0x1100..=0x115F
         | 0x2E80..=0x303E

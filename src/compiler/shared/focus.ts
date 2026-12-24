@@ -237,6 +237,12 @@ export class SurfaceFocus {
       focus: events?.focus, blur: events?.blur, keyDown: events?.keyDown,
     })
     this.index.set(id, index)
+    // The links in a text follow it.
+    for (const { accessibility, id, intent } of node.runs ?? []) {
+      if (id === undefined || !intent) continue
+      this.index.set(prefix + id, this.entries.length)
+      this.entries.push({ id: prefix + id, parent: index, shown, type: 'Span', focusable: shown && !accessibility?.disabled, embed: false, modal: false, autoFocus: false, textField: false, checked: false })
+    }
     for (const child of node.children ?? []) this.add(prefix, child, index, shown)
   }
 

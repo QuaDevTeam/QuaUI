@@ -1,4 +1,5 @@
-import type { QuiChildren, QuiNode, QuiNodeKind } from './types.js'
+import { hasText, INLINE_CHILDREN } from './text.js'
+import type { QuiChildren, QuiNode, QuiNodeKind, TextChildren } from './types.js'
 
 export type { QuiNode } from './types.js'
 export type { JSX } from './types.js'
@@ -83,8 +84,8 @@ export const jsxs = jsx
  * Fragment — used for <> … </> and <Fragment> … </Fragment>.
  * Produces a Fragment node whose children are flattened during projection.
  */
-export function Fragment(props: { children?: QuiChildren }): QuiNode {
-  return createNode('Fragment', {}, props.children, null)
+export function Fragment(props: { children?: QuiChildren | TextChildren }): QuiNode {
+  return createNode('Fragment', hasText(props.children) ? { [INLINE_CHILDREN]: props.children } : {}, props.children, null)
 }
 
 // Export createNode and helpers for use by component implementations.

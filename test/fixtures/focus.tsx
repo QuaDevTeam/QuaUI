@@ -4,7 +4,7 @@
 // by hand, so neither language is the reference for the other.
 import type { NativeUiSurfaceNodeProjection as Node } from '../../src/compiler/runtime.js'
 import type { QuiChildren } from '../../src/jsx/index.js'
-import { Backdrop, Box, Button, Column, Embed, Panel, Progress, Radio, Scroll, Stack, Text, TextField } from '../../src/jsx/index.js'
+import { Backdrop, Box, Button, Column, Embed, Panel, Progress, Radio, Scroll, Span, Stack, Text, TextField } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const report = (id: string) => ({ onFocus: `+${id}`, onBlur: `-${id}` })
@@ -61,6 +61,17 @@ export const surfaces: Record<string, Node> = {
   plainDialog: surface(<Page over={<Plain />}><Item id="open" /><Item id="more" /></Page>),
   nested: surface(<Page over={[<Ask />, <Sure />]}><Item id="open" /><Item id="more" /></Page>),
   nestedOnly: surface(<Page over={<Sure />}><Item id="open" /><Item id="more" /></Page>),
+  // Links follow their text, in reading order.
+  links: surface(
+    <Page>
+      <Item id="open" />
+      <Text id="note" onKeyDown="note-key">
+        See <Span id="docs" onClick="docs">docs</Span>, <Span id="off" onClick="off" disabled>off</Span> or <Span id="help" onClick="help">help</Span>
+      </Text>
+      <Item id="more" />
+    </Page>,
+  ),
+  linksHidden: surface(<Page><Item id="open" /><Text id="note" show={false}>See <Span id="docs" onClick="docs">docs</Span></Text><Item id="more" /></Page>),
   hud: surface(<Page><Item id="menu" /><Item id="skip" /></Page>),
   overlay: surface(<Page over={<Ask />} />),
 }
@@ -224,6 +235,16 @@ export const sequences: Record<string, Step[]> = {
     { release: true, current: null, holder: null, scope: 'ask', key: null, sent: ['-no'] },
     { show: 'dialogWithoutNo', current: null, holder: null },
     { show: 'page', current: null, holder: null },
+  ],
+  'links in a text are stops of their own': [
+    { show: 'links', order: ['open', 'note', 'docs', 'help', 'more'] },
+    { focus: 'open', sent: ['+open!'] },
+    { step: 'next', current: 'note', sent: ['-open'] },
+    { step: 'next', current: 'docs', visible: true, key: ['note', 'note-key'] },
+    { step: 'next', current: 'help' },
+    { press: 'docs', current: 'docs', visible: false },
+    { focus: 'off', current: 'docs' },
+    { show: 'linksHidden', current: null, order: ['open', 'more'] },
   ],
   'surfaces shown together share one focus': [
     { show: { 'hud/': 'hud' }, order: ['hud/menu', 'hud/skip'] },

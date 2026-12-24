@@ -1,0 +1,31 @@
+{
+  "about": "Texts with several styles, laid out with the shared estimate. At 20 px a letter is 10 wide, a space 5 and a wide character 20, and a line is 24 high with its baseline at 18. Expectations are written by hand and replayed by test/text-layout.test.ts and native/tests/text_layout.rs. Each line is its baseline, then its fragments as [run, text, x, width].",
+  "style": { "fontSize": 20 },
+  "cases": [
+    {"name": "keeps the spaces between runs", "runs": [{"text": "Save "}, {"text": "3 files"}, {"text": " now"}], "size": [145, 24], "lines": [[18, [0, "Save ", 0, 45], [1, "3 files", 45, 65], [2, " now", 110, 35]]]},
+    {"name": "does not break where a run starts", "runs": [{"text": "aaa"}, {"text": "bbb"}, {"text": " ccc"}], "width": 70, "size": [60, 48], "lines": [[18, [0, "aaa", 0, 30], [1, "bbb", 30, 30]], [42, [2, "ccc", 0, 30]]]},
+    {"name": "breaks inside a run", "runs": [{"text": "aaa "}, {"text": "bbb ccc"}, {"text": " ddd"}], "width": 70, "size": [65, 48], "lines": [[18, [0, "aaa ", 0, 35], [1, "bbb", 35, 30]], [42, [1, "ccc", 0, 30], [2, " ddd", 30, 35]]]},
+    {"name": "collapses spaces across runs", "runs": [{"text": "aaa "}, {"text": "  bbb "}, {"text": " "}], "size": [65, 24], "lines": [[18, [0, "aaa ", 0, 35], [1, "bbb", 35, 30]]]},
+    {"name": "lets a space at the end of a line hang", "runs": [{"text": "aaa "}, {"text": " bbb"}], "width": 32, "size": [30, 48], "lines": [[18, [0, "aaa", 0, 30]], [42, [1, "bbb", 0, 30]]]},
+    {"name": "never splits a word that is too long", "runs": [{"text": "abc"}, {"text": "defgh"}, {"text": " i"}], "width": 40, "size": [80, 48], "lines": [[18, [0, "abc", 0, 30], [1, "defgh", 30, 50]], [42, [2, "i", 0, 10]]]},
+    {"name": "breaks around wide characters", "runs": [{"text": "继续"}, {"text": "游戏"}], "width": 45, "size": [40, 48], "lines": [[18, [0, "继续", 0, 40]], [42, [1, "游戏", 0, 40]]]},
+    {"name": "keeps punctuation with its word", "runs": [{"text": "「继续"}, {"text": "」吧。"}], "width": 60, "size": [40, 72], "lines": [[18, [0, "「继", 0, 40]], [42, [0, "续", 0, 20], [1, "」", 20, 20]], [66, [1, "吧。", 0, 40]]]},
+    {"name": "breaks after a hyphen between letters", "runs": [{"text": "well-"}, {"text": "known"}, {"text": " -5"}], "width": 60, "size": [50, 72], "lines": [[18, [0, "well-", 0, 50]], [42, [1, "known", 0, 50]], [66, [2, "-5", 0, 20]]]},
+    {"name": "shares a baseline between sizes", "runs": [{"text": "aa "}, {"text": "b", "style": {"fontSize": 40}}], "size": [45, 48], "lines": [[36, [0, "aa ", 0, 25], [1, "b", 25, 20]]]},
+    {"name": "keeps the text's own line when every run is small", "runs": [{"text": "a", "style": {"fontSize": 10}}], "size": [5, 24], "lines": [[18, [0, "a", 0, 5]]]},
+    {"name": "grows a line of a fixed height only as far as its runs reach", "runs": [{"text": "aa "}, {"text": "b", "style": {"fontSize": 40}}], "style": {"lineHeight": 24}, "size": [45, 30], "lines": [[24, [0, "aa ", 0, 25], [1, "b", 25, 20]]]},
+    {"name": "uses the line height a run sets", "runs": [{"text": "a"}, {"text": "b", "style": {"lineHeight": 40}}], "size": [20, 40], "lines": [[26, [0, "a", 0, 10], [1, "b", 10, 10]]]},
+    {"name": "adds letter spacing", "runs": [{"text": "ab"}, {"text": "cd", "style": {"letterSpacing": 2}}], "size": [44, 24], "lines": [[18, [0, "ab", 0, 20], [1, "cd", 20, 24]]]},
+    {"name": "aligns to the right", "runs": [{"text": "aa "}, {"text": "b"}], "width": 100, "style": {"textAlign": "right"}, "size": [35, 24], "lines": [[18, [0, "aa ", 65, 25], [1, "b", 90, 10]]]},
+    {"name": "aligns to the center", "runs": [{"text": "aa "}, {"text": "b"}], "width": 100, "style": {"textAlign": "center"}, "size": [35, 24], "lines": [[18, [0, "aa ", 32.5, 25], [1, "b", 57.5, 10]]]},
+    {"name": "keeps newlines in pre-line", "runs": [{"text": "a \n"}, {"text": " b\n"}, {"text": "c"}], "style": {"whiteSpace": "pre-line"}, "size": [10, 72], "lines": [[18, [0, "a", 0, 10]], [42, [1, "b", 0, 10]], [66, [2, "c", 0, 10]]]},
+    {"name": "keeps every space in pre", "runs": [{"text": "  a"}, {"text": "  b"}], "width": 10, "style": {"whiteSpace": "pre"}, "size": [40, 24], "lines": [[18, [0, "  a", 0, 20], [1, "  b", 20, 20]]]},
+    {"name": "does not wrap in nowrap", "runs": [{"text": "aaa "}, {"text": "bbb"}], "width": 20, "style": {"whiteSpace": "nowrap"}, "size": [65, 24], "lines": [[18, [0, "aaa ", 0, 35], [1, "bbb", 35, 30]]]},
+    {"name": "ends a long line with an ellipsis", "runs": [{"text": "aaa "}, {"text": "bbbb"}, {"text": " c"}], "width": 60, "style": {"whiteSpace": "nowrap", "textOverflow": "ellipsis"}, "size": [90, 24], "lines": [[18, [0, "aaa ", 0, 35], [1, "b…", 35, 20]]]},
+    {"name": "drops runs behind an ellipsis", "runs": [{"text": "aaaa"}, {"text": "bbbb"}], "width": 35, "style": {"whiteSpace": "nowrap", "textOverflow": "ellipsis"}, "size": [80, 24], "lines": [[18, [0, "aa…", 0, 30]]]},
+    {"name": "capitalizes words, not runs", "runs": [{"text": "he"}, {"text": "llo "}, {"text": "it's"}], "style": {"textTransform": "capitalize"}, "size": [95, 24], "lines": [[18, [0, "He", 0, 20], [1, "llo ", 20, 35], [2, "It's", 55, 40]]]},
+    {"name": "transforms one run", "runs": [{"text": "ab "}, {"text": "cd", "style": {"textTransform": "uppercase"}}], "size": [45, 24], "lines": [[18, [0, "ab ", 0, 25], [1, "CD", 25, 20]]]},
+    {"name": "counts the font of a space that hangs", "runs": [{"text": "aaa"}, {"text": " ", "style": {"fontSize": 40}}, {"text": "bbb"}], "width": 30, "size": [30, 72], "lines": [[36, [0, "aaa", 0, 30]], [66, [2, "bbb", 0, 30]]]},
+    {"name": "counts the font of a newline", "runs": [{"text": "a"}, {"text": "\n", "style": {"fontSize": 40}}, {"text": "b"}], "style": {"whiteSpace": "pre-line"}, "size": [10, 72], "lines": [[36, [0, "a", 0, 10]], [66, [2, "b", 0, 10]]]}
+  ]
+}

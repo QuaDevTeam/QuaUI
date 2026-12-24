@@ -27,6 +27,7 @@ export type QuiNodeKind
     | 'Select'
     | 'Slider'
     | 'Spacer'
+    | 'Span'
     | 'Stack'
     | 'Switch'
     | 'Text'
@@ -76,6 +77,16 @@ type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>> & {
 export type UiStyle = InlineProperties & {
   readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled' | ':checked']?: StateProperties
 }
+
+/** What `Text`, `Label` and `Button` contain: text, numbers and `Span`. */
+export type TextChildren
+  = | QuiNode
+    | string
+    | number
+    | boolean
+    | null
+    | undefined
+    | readonly TextChildren[]
 
 /** Recursive child type accepted by JSX expressions. */
 export type QuiChildren
@@ -212,7 +223,7 @@ export interface ButtonProps extends QuiBaseProps {
    * Button text — supply as JSX children:
    *   <Button onClick={ui.open('story')}>START</Button>
    */
-  children?: string | number
+  children?: TextChildren
   /** Intent fired when the button is activated. */
   onClick?: ActionBinding
   disabled?: boolean
@@ -344,16 +355,30 @@ export interface ProgressProps extends QuiBaseProps {
 /** Text that activates or focuses the control with ID `for`, like `<label for>`. */
 export interface LabelProps extends QuiBaseProps {
   for: string
-  children?: string | number
+  children?: TextChildren
 }
 
 export interface TextProps extends QuiBaseProps {
-  /** Text content — prefer JSX children: <Text>{value}</Text> */
-  children?: string | number | boolean
+  /** Text content — prefer JSX children: <Text>Hello <Span class="name">{name}</Span></Text> */
+  children?: TextChildren
+}
+
+/** A part of the text around it, with its own text style. With `onClick` it is a link. */
+export interface SpanProps {
+  id?: string
+  class?: string
+  /** Text properties and `background-color`. States can change `color`, `background-color` and `text-decoration`. */
+  style?: UiStyle
+  onClick?: ActionBinding
+  disabled?: boolean
+  /** A link by default. */
+  role?: 'link' | 'button'
+  ariaLabel?: string
+  children?: TextChildren
 }
 
 export interface RichTextProps extends QuiBaseProps {
-  children?: string
+  children?: TextChildren
 }
 
 export interface ImageProps extends QuiBaseProps {

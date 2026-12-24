@@ -1849,6 +1849,184 @@
       }
     }
   },
+  "spans": {
+    "root": {
+      "id": "Text:2",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Saved 3 files to Desktop.",
+      "runs": [
+        {
+          "text": "Saved "
+        },
+        {
+          "text": "3 files",
+          "style": {
+            "backgroundColor": "#eeeeee",
+            "color": "#ff0000",
+            "fontWeight": 700
+          }
+        },
+        {
+          "text": " to "
+        },
+        {
+          "text": "Desktop",
+          "style": {
+            "color": "#0000ff",
+            "textDecoration": "underline"
+          },
+          "id": "Span:1",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open"
+          },
+          "stateStyles": {
+            "hover": {
+              "color": "#00ff00",
+              "textDecoration": "underline"
+            },
+            "active": {
+              "backgroundColor": "#dddddd",
+              "color": "#00ff00",
+              "textDecoration": "underline"
+            }
+          }
+        },
+        {
+          "text": "."
+        }
+      ],
+      "style": {
+        "color": "#111111"
+      }
+    }
+  },
+  "spanIdentity": {
+    "root": {
+      "id": "Text:4",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "ABCDE",
+      "runs": [
+        {
+          "text": "A",
+          "id": "Span:a",
+          "role": "button",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open",
+            "metadata": {
+              "tab": 1
+            }
+          },
+          "accessibility": {
+            "label": "First"
+          }
+        },
+        {
+          "text": "B",
+          "id": "named"
+        },
+        {
+          "text": "C",
+          "id": "Span:1",
+          "accessibility": {
+            "disabled": true
+          }
+        },
+        {
+          "text": "D",
+          "id": "Span:2"
+        },
+        {
+          "text": "E",
+          "id": "Span:3",
+          "intent": {
+            "event": "ui/intent",
+            "action": "unnamed"
+          }
+        }
+      ]
+    }
+  },
+  "spansOfDisabledText": {
+    "root": {
+      "id": "RichText:2",
+      "kind": "RichText",
+      "accessibility": {
+        "disabled": true
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Ask for help",
+      "runs": [
+        {
+          "text": "Ask "
+        },
+        {
+          "text": "for help",
+          "id": "Span:1"
+        }
+      ]
+    }
+  },
+  "buttonSpan": {
+    "root": {
+      "id": "Button:1",
+      "kind": "Button",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Buy now",
+      "runs": [
+        {
+          "text": "Buy "
+        },
+        {
+          "text": "now",
+          "style": {
+            "fontStyle": "italic"
+          }
+        }
+      ]
+    }
+  },
+  "plainSpans": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Hello Ada, 3 new"
+    }
+  },
   "canvasChart": {
     "root": {
       "id": "chart",

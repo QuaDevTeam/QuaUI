@@ -1,6 +1,7 @@
 import type { LayerShader, QuiActionCallback, QuiNode as JsxNode } from '../../jsx/types.js'
 import { CanvasBuilder, MAX_LAYER_SHADER_DATA_LEN } from '../../jsx/canvas.js'
 import { isQuiIntent } from '../../jsx/intents.js'
+import type { TextPart } from '../../jsx/text.js'
 import type { QuiActionsBinder } from '../shared/actions.js'
 import type {
   NativePackageProvenance,
@@ -15,6 +16,8 @@ import type {
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceProjection,
   NativeUiSurfaceRect,
+  NativeUiSurfaceTextRunProjection,
+  NativeUiSurfaceTextRunStyle,
   NativeUiSurfaceVideoProjection,
 } from '../model/types.js'
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
@@ -570,6 +573,80 @@ interface TsxTraversalState {
   actions?: QuiActionsBinder
 }
 
+const RUN_STYLE = ['backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'textDecoration', 'textTransform'] as const
+const RUN_STATE_STYLE = ['backgroundColor', 'color', 'textDecoration'] as const
+
+function pickStyle(style: NativeQssResolvedStyle, keys: readonly (typeof RUN_STYLE)[number][]): NativeUiSurfaceTextRunStyle | undefined {
+  const entries = keys.flatMap(key => style[key] === undefined ? [] : [[key, style[key]]])
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+/** The runs of a text element, unless its spans add nothing to its plain text. */
+function runsFromQuiNode(
+  node: QuiNode,
+  /** Whether input reaches the text. */
+  enabled: boolean,
+  lineHeightRatio: number | undefined,
+  ancestors: readonly NativeQuiAstNode[],
+  sheet: ProjectionStylesheet,
+  state: TsxTraversalState,
+  cascade: TsxCascadeContext,
+): NativeUiSurfaceTextRunProjection[] | undefined {
+  const runs: NativeUiSurfaceTextRunProjection[] = []
+  for (const part of node.props.runs as readonly TextPart[]) {
+    if (typeof part !== 'string') {
+      const { props } = part
+      const disabled = props.disabled === true
+      const { resolved } = resolveStyleForNodeWithCascade({
+        node: makeAstAdapter(part),
+        ancestors,
+        disabled,
+        partOwners: cascade.partOwners,
+        viewport: cascade.viewport,
+        parentFontSize: cascade.parentFontSize,
+        rootFontSize: cascade.rootFontSize,
+        variables: cascade.variables,
+      }, sheet, props.style)
+      if (lineHeightRatio !== undefined && resolved.style.fontSize !== undefined)
+        resolved.style.lineHeight ??= lineHeightRatio * resolved.style.fontSize
+      if (props.onClick !== undefined && (node.kind === 'Button' || node.kind === 'Label'))
+        throw new TypeError(`${node.kind}${node.id ? ` "${node.id}"` : ''} is one target, so a Span in it cannot have onClick`)
+      const id = part.id
+        || (part.key !== null && part.key !== undefined ? `Span:${String(part.key)}`
+          : props.onClick !== undefined ? `Span:${++state.fallbackCounter}` : undefined)
+      const intent = id === undefined || disabled || !enabled || resolved.interactive === false
+        ? undefined
+        : intentFromAction(props.onClick, id, 'click', state.actions)
+      const style = pickStyle(resolved.style, RUN_STYLE)
+      const stateStyles = Object.entries(resolved.stateStyles ?? {}).flatMap(([name, { style }]) => {
+        const paint = pickStyle(style, RUN_STATE_STYLE)
+        return paint ? [[name, paint]] : []
+      })
+      const accessibility = {
+        ...(typeof props.ariaLabel === 'string' ? { label: props.ariaLabel } : {}),
+        ...(disabled ? { disabled } : {}),
+      }
+      const details = {
+        ...(style ? { style } : {}),
+        ...(id !== undefined ? { id } : {}),
+        ...(typeof props.role === 'string' && props.role !== 'link' ? { role: props.role } : {}),
+        ...(intent ? { intent } : {}),
+        ...(Object.keys(accessibility).length ? { accessibility } : {}),
+        ...(stateStyles.length ? { stateStyles: Object.fromEntries(stateStyles) } : {}),
+      }
+      if (Object.keys(details).length) {
+        runs.push({ text: props.text as string, ...details })
+        continue
+      }
+    }
+    const text = typeof part === 'string' ? part : part.props.text as string
+    const last = runs.at(-1)
+    if (last && Object.keys(last).length === 1) last.text += text
+    else runs.push({ text })
+  }
+  return runs.some(run => Object.keys(run).length > 1) ? runs : undefined
+}
+
 function surfaceNodesFromQuiChildren(
   children: readonly QuiNode[],
   ancestors: readonly NativeQuiAstNode[],
@@ -594,6 +671,8 @@ function surfaceNodeFromQuiNode(
   constraint: TsxLayoutConstraint = {},
   cascade: TsxCascadeContext = { partOwners: [] },
 ): NativeUiCompilerSurfaceNodeProjection[] {
+  if (node.kind === 'Span')
+    throw new TypeError(`Span${node.id ? ` "${node.id}"` : ''} must be inside a Text, Label or Button`)
   if (node.kind === 'Fragment')
     return surfaceNodesFromQuiChildren(node.children, ancestors, sheet, provenance, state, parentBounds, constraint, cascade)
   // Fallback ids of this subtree start here; a relayout replays them.
@@ -602,7 +681,7 @@ function surfaceNodeFromQuiNode(
   const astAdapter = makeAstAdapter(node)
   const indeterminate = (node.kind === 'Checkbox' && node.props.indeterminate === true)
     || (node.kind === 'Progress' && node.props.value === undefined)
-  const { resolved: resolvedStyle, variables: nodeVariables, effectiveFontSize } = resolveStyleForNodeWithCascade({
+  const { resolved: resolvedStyle, variables: nodeVariables, effectiveFontSize, lineHeightRatio } = resolveStyleForNodeWithCascade({
     node: astAdapter,
     ancestors,
     disabled: node.props.disabled === true,
@@ -629,6 +708,9 @@ function surfaceNodeFromQuiNode(
   }
   const transform = resolvedStyle.layout?.transform
   const childAncestors = [...ancestors, astAdapter]
+  const runs = node.props.runs && typeof node.props.text === 'string'
+    ? runsFromQuiNode(node, node.props.disabled !== true && resolvedStyle.interactive !== false, lineHeightRatio, childAncestors, sheet, state, childCascade)
+    : undefined
   // CSS layout gives the untransformed box; the parent places it and applies
   // the relative offset and transforms (see flow.ts placeNode).
   const laid = layoutTsxNode({
@@ -642,6 +724,7 @@ function surfaceNodeFromQuiNode(
     constraint,
     measure: state.measureText,
     text: typeof node.props.text === 'string' ? node.props.text : undefined,
+    runs,
     transform,
     stateTransforms: resolvedStyle.stateStyles
       && Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([name, ss]) => [name, ss?.layout?.transform])),
@@ -754,6 +837,7 @@ function surfaceNodeFromQuiNode(
     ...(scrollOffsetX !== undefined ? { scrollOffsetX } : {}),
     ...(scrollOffsetY !== undefined ? { scrollOffsetY } : {}),
     ...(text ? { text } : {}),
+    ...(runs ? { runs } : {}),
     ...(image ? { image } : {}),
     ...(imageLoading ? { imageLoading } : {}),
     ...(video ? { video } : {}),

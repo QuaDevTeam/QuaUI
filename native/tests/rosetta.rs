@@ -317,6 +317,62 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .disabled(true)
                 .hover(|s| s.bg("#eeeeee")),
         ),
+        // Mixed text
+        (
+            "spans",
+            sized(text("Saved "))
+                .text_color("#111111")
+                .span(
+                    span("3 files")
+                        .font_weight(700)
+                        .text_color("#ff0000")
+                        .bg("#eeeeee"),
+                )
+                .span(" to ")
+                .span(
+                    span("Desktop")
+                        .on_click("open")
+                        .underline()
+                        .text_color("#0000ff")
+                        .hover(|s| s.text_color("#00ff00"))
+                        .active(|s| s.bg("#dddddd")),
+                )
+                .span(span(".")),
+        ),
+        (
+            "spanIdentity",
+            sized(text(""))
+                .span(
+                    span("A")
+                        .key("a")
+                        .on_click(action("open").param("tab", 1))
+                        .role("button")
+                        .label("First"),
+                )
+                .span(span("B").id("named"))
+                .span(
+                    span("C")
+                        .on_click("off")
+                        .disabled(true)
+                        .hover(|s| s.text_color("#00ff00")),
+                )
+                .span(span("D").on_click("through").pointer_events_none())
+                .span(span("E").on_click("unnamed")),
+        ),
+        (
+            "spansOfDisabledText",
+            sized(rich_text("Ask "))
+                .disabled(true)
+                .span(span("for help").on_click("help")),
+        ),
+        (
+            "buttonSpan",
+            sized(button("Buy ")).span(span("now").italic()),
+        ),
+        (
+            "plainSpans",
+            sized(text("Hello ")).span(span("Ada")).span(", 3 new"),
+        ),
         // Canvas & LayerShader data
         (
             "canvasChart",

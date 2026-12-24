@@ -2084,6 +2084,239 @@
         }
       ]
     },
+    "links": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "note",
+              "kind": "Text",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "See docs, off or help",
+              "runs": [
+                {
+                  "text": "See "
+                },
+                {
+                  "text": "docs",
+                  "id": "docs",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "docs"
+                  }
+                },
+                {
+                  "text": ", "
+                },
+                {
+                  "text": "off",
+                  "id": "off",
+                  "accessibility": {
+                    "disabled": true
+                  }
+                },
+                {
+                  "text": " or "
+                },
+                {
+                  "text": "help",
+                  "id": "help",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "help"
+                  }
+                }
+              ],
+              "events": {
+                "keyDown": {
+                  "event": "ui/intent",
+                  "action": "note-key"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 57.59375,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "linksHidden": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "note",
+              "kind": "Text",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": false,
+              "text": "See docs",
+              "runs": [
+                {
+                  "text": "See "
+                },
+                {
+                  "text": "docs",
+                  "id": "docs",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "docs"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 57.59375,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     "hud": {
       "id": "root",
       "kind": "Stack",
@@ -2943,6 +3176,61 @@
         "show": "page",
         "current": null,
         "holder": null
+      }
+    ],
+    "links in a text are stops of their own": [
+      {
+        "show": "links",
+        "order": [
+          "open",
+          "note",
+          "docs",
+          "help",
+          "more"
+        ]
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "note",
+        "sent": [
+          "-open"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "docs",
+        "visible": true,
+        "key": [
+          "note",
+          "note-key"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "help"
+      },
+      {
+        "press": "docs",
+        "current": "docs",
+        "visible": false
+      },
+      {
+        "focus": "off",
+        "current": "docs"
+      },
+      {
+        "show": "linksHidden",
+        "current": null,
+        "order": [
+          "open",
+          "more"
+        ]
       }
     ],
     "surfaces shown together share one focus": [

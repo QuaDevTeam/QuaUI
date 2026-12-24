@@ -32,6 +32,7 @@ const EXPECTED_NATIVE_WGPU_QUI_COMPONENTS = [
   'SafeArea',
   'Scroll',
   'Spacer',
+  'Span',
   'Stack',
   'Text',
   'TextArea',

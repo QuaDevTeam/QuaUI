@@ -7,6 +7,7 @@ use crate::space::Affine;
 use crate::stacking::Preorder;
 use crate::{
     Surface, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect,
+    UiSurfaceTextRunProjection as Run,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -87,6 +88,12 @@ fn find<'a>(node: &'a Node, id: &str, ancestors: &mut Vec<&'a Node>) -> Option<&
     None
 }
 
+fn find_run<'a>(node: &'a Node, id: &str) -> Option<(&'a Node, &'a Run)> {
+    let own = node.runs.iter().find(|run| run.id.as_deref() == Some(id));
+    own.map(|run| (node, run))
+        .or_else(|| node.children.iter().find_map(|child| find_run(child, id)))
+}
+
 fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
     if node.id == id {
         return Some(node);
@@ -162,6 +169,12 @@ impl Surface {
     /// The first node with this id in document order.
     pub fn node(&self, id: &str) -> Option<&Node> {
         find(self.root.as_ref()?, id, &mut Vec::new())
+    }
+
+    /// The first run with this id and the text it is in, such as the link that
+    /// [`Focus`](crate::focus::Focus) reports.
+    pub fn run(&self, id: &str) -> Option<(&Node, &Run)> {
+        find_run(self.root.as_ref()?, id)
     }
 
     /// The node's border box from layout, in its parent's layout coordinates.

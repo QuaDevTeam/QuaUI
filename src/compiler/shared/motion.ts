@@ -24,7 +24,7 @@ export interface NativeUiInteraction {
  * The pseudo-state variant to paint. Every backend uses this precedence:
  * active, focus-visible, focus, then hover. Mirrors `quaui::motion::interaction_state`.
  */
-export function nativeUiInteractionState(node: Node, on: NativeUiInteraction): State | undefined {
+export function nativeUiInteractionState(node: { stateStyles?: Partial<Record<State, unknown>> }, on: NativeUiInteraction): State | undefined {
   const states = node.stateStyles
   if (!states) return undefined
   if (on.pressed && states.active) return 'active'

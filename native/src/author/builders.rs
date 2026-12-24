@@ -44,6 +44,20 @@ pub fn text(value: impl Into<String>) -> Element {
     element
 }
 
+/// Part of a sentence with its own style, as TSX `<Span>`. Add it to a text with
+/// [`Element::span`]. With [`on_click`](Element::on_click) it is a link.
+///
+/// ```
+/// use quaui::prelude::*;
+/// let saved = text("Saved to ").span(span("Desktop").underline().on_click("open-folder")).span(".");
+/// ```
+///
+/// A span takes a font, color, background, letter spacing, line height and
+/// decoration from [`Styled`](super::Styled). Its box properties are ignored.
+pub fn span(value: impl Into<String>) -> Element {
+    text(value).kind_named("Span")
+}
+
 pub fn button(label: impl Into<String>) -> Element {
     let mut element = Element::new(Kind::Button);
     element.node.text = Some(label.into());
@@ -195,6 +209,14 @@ impl Element {
     pub fn key(self, key: impl std::fmt::Display) -> Self {
         let id = format!("{}:{key}", self.kind_name());
         self.id(id)
+    }
+
+    /// Continue the sentence of a text, button or label with a [`span`] or a
+    /// plain string. A button or label is one target, so its spans have no
+    /// click of their own.
+    pub fn span(mut self, span: impl IntoElement) -> Self {
+        self.spans.push(span.into_element());
+        self
     }
 
     /// Append an element or a string, which becomes a text element.
@@ -856,13 +878,13 @@ impl Element {
 
     /// Span `count` grid columns (`grid-column-end: span N`).
     pub fn col_span(mut self, count: u16) -> Self {
-        self.layout.grid_column.end = span(count);
+        self.layout.grid_column.end = taffy::style_helpers::span(count);
         self
     }
 
     /// Span `count` grid rows (`grid-row-end: span N`).
     pub fn row_span(mut self, count: u16) -> Self {
-        self.layout.grid_row.end = span(count);
+        self.layout.grid_row.end = taffy::style_helpers::span(count);
         self
     }
 

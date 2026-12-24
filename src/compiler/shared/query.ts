@@ -2,7 +2,7 @@
 // testing and the changes between two surfaces. `native/src/query.rs`
 // implements the same functions for Rust surfaces; the shared fixture in
 // `test/fixtures/query.json` keeps them equal.
-import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceProjection as Surface, NativeUiSurfaceRect as Rect } from '../model/surface.js'
+import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceProjection as Surface, NativeUiSurfaceRect as Rect, NativeUiSurfaceTextRunProjection as Run } from '../model/surface.js'
 import { type Affine, boxAround, contentSpace, descend, paddingBox, pointIn, scrolledSpace, turnedSpace, UPRIGHT } from './space.js'
 
 /** A scroll viewport's position and extent, in logical pixels. */
@@ -55,6 +55,22 @@ function find(node: Node, id: string, ancestors: Node[]): Node | undefined {
 /** The first node with this id in document order. */
 export function nativeUiSurfaceNode(surface: Surface, id: string): Node | undefined {
   return surface.root && find(surface.root, id, [])
+}
+
+/** The first run with this id and the text it is in, such as a focused link. */
+export function nativeUiSurfaceRun(surface: Surface, id: string): { node: Node, run: Run } | undefined {
+  const search = (node: Node): { node: Node, run: Run } | undefined => {
+    const run = node.runs?.find(run => run.id === id)
+    if (run)
+      return { node, run }
+    for (const child of node.children ?? []) {
+      const found = search(child)
+      if (found)
+        return found
+    }
+    return undefined
+  }
+  return surface.root && search(surface.root)
 }
 
 /**

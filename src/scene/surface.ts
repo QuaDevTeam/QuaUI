@@ -1,7 +1,9 @@
-import type { NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
+import type { NativeQssInteractivePseudoState as State, NativeQssResolvedStyle as Style } from '../compiler/model/qss.js'
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { nativeUiPaintedText } from '../compiler/shared/controls.js'
+import { nativeUiNodeTextLayout, nativeUiRunStyle, type NativeUiTextLayout } from '../compiler/shared/text-layout.js'
+import type { NativeUiTextMeasure } from '../compiler/projection/text-measure.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { applyColorMatrices, mergeColorMatrices, nativeUiFilterSteps, type NativeUiColorMatrix } from '../compiler/shared/filter.js'
 import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
@@ -50,8 +52,12 @@ export interface ScenePaintHost<Handle> {
     align: string
     letterSpacing?: number
     fontWeight?: Style['fontWeight']
+    /** Set for texts with `runs` only. */
+    fontStyle?: Style['fontStyle']
     padding?: Style['padding']
     verticalAlign: 'center' | 'top'
+    /** False for a piece of a line that is already broken, which must stay on one line. */
+    wrap?: false
     /** An empty text field's placeholder. Hosts paint it in a muted color. */
     placeholder?: boolean
   }) => void
@@ -145,7 +151,7 @@ export function paintSceneNode<Handle>(
     nodes.setNodeColor?.(handle, style.backgroundColor)
   // A text field paints its value, or its placeholder while empty. The host owns the caret.
   const field = node.control?.kind === 'textField' ? node.control : undefined
-  const painted = nativeUiPaintedText(node)
+  const painted = node.runs?.length ? undefined : nativeUiPaintedText(node)
   if (painted) {
     const { text, placeholder } = painted
     nodes.setNodeText(handle, text, {
@@ -175,6 +181,78 @@ export function paintSceneNode<Handle>(
   return style
 }
 
+/** The mounted fragments of a node with `runs`. */
+export interface SceneText<Handle = unknown> {
+  /** Where the fragments are, relative to the node's corner. Find a link under the pointer with `nativeUiRunAt`. */
+  readonly layout: NativeUiTextLayout
+  /** The host node of each fragment, for hosts that find links by hit-testing their nodes. */
+  readonly handles: readonly Handle[]
+  /**
+   * Paint again with the style `paintSceneNode` returned, and the states of the
+   * links by run index. `filter` is the node's {@link sceneColorFilter}. The
+   * lines do not change, so render the surface again when the text does.
+   */
+  repaint: (style: Style, stateFor?: (run: number) => State | undefined, filter?: readonly NativeUiColorMatrix[]) => void
+}
+
+/** Draw a node's `runs` inside its handle, one host node for each run on a line. */
+export function mountSceneText<Handle>(
+  nodes: ScenePaintHost<Handle> & Pick<SceneSurfaceHost<Handle, ImageSize>, 'createNode'>, node: Node, parent: Handle, bounds: Rect, style: Style, measure?: NativeUiTextMeasure,
+): SceneText<Handle> | undefined {
+  const placed = nativeUiNodeTextLayout(node, measure, style, bounds)
+  if (!placed) return
+  const layout = { ...placed, fragments: placed.fragments.map(item => ({ ...item, x: item.x - bounds.x, top: item.top - bounds.y, baseline: item.baseline - bounds.y })) }
+  const mounted = layout.fragments.map((fragment, index) => {
+    const handle = nodes.createNode('Span', { parent, name: node.runs![fragment.run]!.id ?? `${node.id}:text:${index}` })
+    nodes.setNodeTransform(handle, { x: fragment.x, y: fragment.top, width: fragment.width, height: fragment.height, zIndex: 0 })
+    return { fragment, handle, line: undefined as Handle | undefined }
+  })
+  return {
+    layout,
+    handles: mounted.map(({ handle }) => handle),
+    repaint(style, stateFor, filter = NO_FILTER) {
+      const tint = (color: string) => applyColorMatrices(color, filter)
+      for (const item of mounted) {
+        const { fragment, handle } = item
+        const run = node.runs![fragment.run]!
+        const state = stateFor?.(fragment.run)
+        const variant = state === 'focus-visible' && !run.stateStyles?.['focus-visible'] ? 'focus' : state
+        const own = nativeUiRunStyle(undefined, run, variant)
+        const text = nativeUiRunStyle(style, run, variant)
+        const color = own.color ? tint(own.color) : style.color ?? tint('#ffffff')
+        const background = own.backgroundColor && tint(own.backgroundColor)
+        const ring = state === 'focus-visible' && !run.stateStyles?.['focus-visible'] && !run.stateStyles?.focus
+        if (nodes.setNodeBoxStyle)
+          nodes.setNodeBoxStyle(handle, { ...(background ? { backgroundColor: background } : {}), ...(ring ? { borderColor: color, borderWidth: 2 } : {}) })
+        else
+          nodes.setNodeColor?.(handle, background)
+        const fontSize = text.fontSize ?? 24
+        nodes.setNodeText(handle, fragment.text, {
+          fontSize,
+          fontFamily: text.fontFamily?.join(',') ?? 'Noto Sans',
+          color,
+          lineHeight: fragment.height,
+          align: 'left',
+          letterSpacing: text.letterSpacing,
+          fontWeight: text.fontWeight,
+          fontStyle: text.fontStyle,
+          verticalAlign: 'center',
+          wrap: false,
+        })
+        const decoration = text.textDecoration
+        if (decoration === 'underline' || decoration === 'line-through') {
+          const height = Math.max(1, fontSize / 16)
+          const y = fragment.baseline - fragment.top + (decoration === 'underline' ? fontSize * 0.1 : -fontSize * 0.3)
+          item.line ??= nodes.createNode('Span', { parent: handle, name: `${node.id}:line:${mounted.indexOf(item)}` })
+          nodes.setNodeTransform(item.line, { x: 0, y, width: fragment.width, height, opacity: 1 })
+          nodes.setNodeColor?.(item.line, color)
+        }
+        else if (item.line !== undefined) nodes.setNodeTransform(item.line, { opacity: 0 })
+      }
+    },
+  }
+}
+
 export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   nodes: SceneSurfaceHost<Handle, Image>
   /** Supply the visible rectangle in the host parent's logical coordinates to
@@ -188,6 +266,12 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   presentEmbed?: (embed: NonNullable<Node['embed']>, node: Node, handle: Handle, provenance: Node['provenance']) => void | Promise<void>
   /** Persistent per target. Commit an empty tree on removal, dispose on host teardown. */
   lifecycle?: import('../compiler/shared/lifecycle.js').SurfaceLifecycle
+  /** Measures the parts of texts with `runs`, with the fonts `setNodeText` paints. Defaults to `estimateTextSize`. */
+  measureText?: NativeUiTextMeasure
+  /** The states of the links in a text, by run index. */
+  runStateFor?: (node: Node, run: number) => State | undefined
+  /** The fragments drawn for a node with `runs`. Repaint them after `paintSceneNode` paints the node again. */
+  onText?: (node: Node, handle: Handle, text: SceneText<Handle>) => void
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
   /** Paint running transitions at `now`, on the clock passed to `motion.update`. */
@@ -358,6 +442,11 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       }))
     }
     await paintImage(node.style?.backgroundImage, true)
+    const text = mountSceneText(nodes, node, handle, bounds, style, options.measureText)
+    if (text) {
+      text.repaint(style, run => options.runStateFor?.(node, run), filter)
+      options.onText?.(node, handle, text)
+    }
     if (node.image && (node.imageLoading !== 'lazy' || !parent.imageArea || imageInRange(onStage(space, bounds), parent.imageArea, style.rotateDeg)))
       await paintImage(node.image, false)
     const media = node.video || node.audio

@@ -557,5 +557,132 @@
         }
       ]
     }
+  },
+  "mixedTextWraps": {
+    "root": {
+      "id": "Column:2",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 110,
+        "height": 84
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 110,
+            "height": 84
+          },
+          "visible": true,
+          "text": "Save games now please",
+          "runs": [
+            {
+              "text": "Save "
+            },
+            {
+              "text": "game",
+              "style": {
+                "fontSize": 30
+              }
+            },
+            {
+              "text": "s "
+            },
+            {
+              "text": "now",
+              "style": {
+                "letterSpacing": 2
+              }
+            },
+            {
+              "text": " please"
+            }
+          ],
+          "style": {
+            "fontSize": 20
+          }
+        }
+      ]
+    }
+  },
+  "mixedTextFitsContent": {
+    "root": {
+      "id": "Row:3",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 173,
+        "height": 28.796875
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Text:1",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 73,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "Level two",
+          "runs": [
+            {
+              "text": "Level "
+            },
+            {
+              "text": "two",
+              "style": {
+                "fontSize": 12,
+                "textTransform": "uppercase"
+              }
+            }
+          ],
+          "style": {
+            "fontSize": 20,
+            "lineHeight": 24
+          }
+        },
+        {
+          "id": "Button:2",
+          "kind": "Button",
+          "bounds": {
+            "x": 79,
+            "y": 0,
+            "width": 94,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "Buy now",
+          "runs": [
+            {
+              "text": "Buy "
+            },
+            {
+              "text": "now",
+              "style": {
+                "fontSize": 24
+              }
+            }
+          ],
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 8,
+              "bottom": 0,
+              "left": 8
+            }
+          }
+        }
+      ]
+    }
   }
 }

@@ -81,6 +81,27 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .child(div().size(50, 40).hidden())
                 .child(div().size(50, 40)),
         ),
+        (
+            "mixedTextWraps",
+            column().w(110).child(
+                t("Save ")
+                    .span(span("game").text_size(30))
+                    .span("s ")
+                    .span(span("now").letter_spacing(2))
+                    .span(" please"),
+            ),
+        ),
+        (
+            "mixedTextFitsContent",
+            row()
+                .gap(6)
+                .child(
+                    t("Level ")
+                        .line_height(24)
+                        .span(span("two").text_size(12).uppercase()),
+                )
+                .child(button("Buy ").px(8).span(span("now").text_size(24))),
+        ),
     ]
 }
 

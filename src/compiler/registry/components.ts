@@ -17,6 +17,7 @@ export const nativeUiComponents: readonly NativeUiComponentDefinition[] = [
   component('Scroll', 'base', 'Scrollable clipped surface projection.', ['default'], ['viewport', 'content', 'thumb']),
   component('Button', 'base', 'Interactive surface that emits declarative action intents.', ['default'], ['label', 'icon']),
   component('Text', 'base', 'Plain text leaf projection.', [], ['content'], 'text'),
+  component('Span', 'base', 'Part of a text with its own style or link.', [], [], 'text'),
   component('TextField', 'base', 'Single-line text entry with application-owned value.', [], [], 'none'),
   component('TextArea', 'base', 'Multi-line text entry with application-owned value.', [], [], 'none'),
   component('Checkbox', 'base', 'Checkbox with application-owned state and a check mark painted in its color.', [], [], 'none'),

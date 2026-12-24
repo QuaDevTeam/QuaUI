@@ -230,6 +230,8 @@ export type {
   NativeUiSurfaceNodeStateProjection,
   NativeUiSurfaceProgressControlProjection,
   NativeUiSurfaceProjection,
+  NativeUiSurfaceTextRunProjection,
+  NativeUiSurfaceTextRunStyle,
   NativeUiSurfaceRadioControlProjection,
   NativeUiSurfaceRangeControlProjection,
   NativeUiSurfaceRangeScaleProjection,

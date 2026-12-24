@@ -10,6 +10,29 @@ import type {
   NativeQuiActionEvent,
 } from './types.js'
 
+/** What a `Span` can change about the text around it. */
+export type NativeUiSurfaceTextRunStyle = Pick<NativeQssResolvedStyle,
+  'backgroundColor' | 'color' | 'fontFamily' | 'fontSize' | 'fontStyle' | 'fontWeight' | 'letterSpacing' | 'lineHeight' | 'textDecoration' | 'textTransform'>
+
+/**
+ * A part of a paragraph. A run with an `intent` is a link: hosts give it focus
+ * after its node and send the intent on a click or Enter. Mirrors Rust
+ * `UiSurfaceTextRunProjection`.
+ */
+export interface NativeUiSurfaceTextRunProjection {
+  text: string
+  /** What the span sets. Everything else comes from the node's style. */
+  style?: NativeUiSurfaceTextRunStyle
+  /** Unique among the nodes and runs of the surface. Present on links and on spans the author named. */
+  id?: string
+  /** `button` for a link that acts like one. A run with an intent is otherwise a `link`. */
+  role?: string
+  intent?: NativeUiSurfaceIntentProjection
+  accessibility?: { label?: string, disabled?: boolean }
+  /** Colors and decoration laid over `style`, which never change the layout. */
+  stateStyles?: Partial<Record<NativeQssInteractivePseudoState, NativeUiSurfaceTextRunStyle>>
+}
+
 export interface NativeUiSurfaceProjection {
   root?: NativeUiSurfaceNodeProjection
 }
@@ -286,6 +309,8 @@ export interface NativeUiSurfaceNodeProjection {
   provenance?: NativePackageProvenance
   /** An ARIA role, or a `ui-*` paint hint that only the host reads. */
   role?: string
+  /** The parts of `text` when they differ in style or are links. Joined together they are `text`. */
+  runs?: readonly NativeUiSurfaceTextRunProjection[]
   scrollOffsetX?: number
   scrollOffsetY?: number
   style?: NativeQssResolvedStyle

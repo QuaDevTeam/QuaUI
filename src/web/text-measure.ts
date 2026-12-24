@@ -1,5 +1,7 @@
 import type { NativeQssResolvedStyle as Style } from '../compiler/model/types.js'
 import type { NativeUiTextMeasure } from '../compiler/projection/text-measure.js'
+import type { NativeUiSurfaceTextRunProjection as Run } from '../compiler/model/surface.js'
+import { applyRunStyle } from './runs.js'
 import { applyQuiStyle } from './style.js'
 
 /** The text properties that change measured size. Box paint is laid out separately. */
@@ -21,13 +23,13 @@ export function createDomTextMeasure(document: Document = globalThis.document): 
   let run: HTMLSpanElement | undefined
   const cache = new Map<string, { width: number, height: number }>()
 
-  const measure = ((text: string, style: Style, maxWidth?: number) => {
+  const size = (content: string | readonly Run[], style: Style, maxWidth?: number) => {
     const textStyle: Style = {}
     for (const key of TEXT_KEYS) {
       if (style[key] !== undefined)
         (textStyle as Record<string, unknown>)[key] = style[key]
     }
-    const key = JSON.stringify([text, textStyle, maxWidth])
+    const key = JSON.stringify([typeof content === 'string' ? content : content.map(({ style, text }) => [text, style]), textStyle, maxWidth])
     const cached = cache.get(key)
     if (cached)
       return cached
@@ -46,12 +48,22 @@ export function createDomTextMeasure(document: Document = globalThis.document): 
     // Match the DOM backend's base text style before applying the node's.
     run.style.cssText = 'all:initial;display:inline-block;font-family:"Noto Sans";font-size:24px;'
     applyQuiStyle(run.style, textStyle)
-    run.textContent = text
+    if (typeof content === 'string') run.textContent = content
+    else {
+      run.replaceChildren(...content.map(({ style, text }) => {
+        const span = document.createElement('span')
+        applyRunStyle(span, style)
+        span.textContent = text
+        return span
+      }))
+    }
     const rect = run.getBoundingClientRect()
-    const size = { width: rect.width, height: rect.height }
-    cache.set(key, size)
-    return size
-  }) as DomTextMeasure
+    const measured = { width: rect.width, height: rect.height }
+    cache.set(key, measured)
+    return measured
+  }
+  const measure = ((text, style, maxWidth) => size(text, style, maxWidth)) as DomTextMeasure
+  measure.runs = size
   measure.dispose = () => {
     frame?.remove()
     frame = run = undefined

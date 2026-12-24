@@ -1,4 +1,6 @@
 import type { NativeQssResolvedStyle } from '../model/qss.js'
+import type { NativeUiSurfaceTextRunProjection } from '../model/surface.js'
+import { measureTextRuns } from '../shared/text-layout.js'
 
 /** The size of a laid-out run of text in logical pixels. */
 export interface NativeUiTextSize {
@@ -13,7 +15,13 @@ export interface NativeUiTextSize {
  * spacing, line height and text transform. Results are snapped to 1/64 px.
  * Mirrors the Rust `quaui::text::TextMeasure` trait.
  */
-export type NativeUiTextMeasure = (text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize
+export interface NativeUiTextMeasure {
+  (text: string, style: NativeQssResolvedStyle, maxWidth?: number): NativeUiTextSize
+  /** From the top of a line of this height to its baseline. Without it, a font reaches 0.8 em above the baseline and 0.2 em below. */
+  baseline?: (style: NativeQssResolvedStyle, lineHeight: number) => number
+  /** Measures a paragraph of mixed styles in a host that wraps those itself. Without it, `nativeUiTextLayout` does. */
+  runs?: (runs: readonly NativeUiSurfaceTextRunProjection[], style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize
+}
 
 /** The font size hosts paint when a style sets none. */
 export const DEFAULT_FONT_SIZE = 24
@@ -35,7 +43,8 @@ export function snapTextLength(value: number): number {
   return Number.isFinite(value) ? Math.round(Math.max(0, value) * 64) / 64 : 0
 }
 
-function isWide(code: number): boolean {
+/** An East Asian character that takes a whole em and can end or start a line. */
+export function isWideCharacter(code: number): boolean {
   return (code >= 0x1100 && code <= 0x115F)
     || (code >= 0x2E80 && code <= 0x303E)
     || (code >= 0x3041 && code <= 0x33FF)
@@ -61,7 +70,7 @@ export function estimateTextSize(text: string, style: NativeQssResolvedStyle, ma
   const size = fontSize(style)
   const spacing = typeof style.letterSpacing === 'number' && Number.isFinite(style.letterSpacing) ? style.letterSpacing : 0
   const advance = (ch: string) => {
-    const em = ch === ' ' ? 0.25 : isWide(ch.codePointAt(0)!) ? 1 : 0.5
+    const em = ch === ' ' ? 0.25 : isWideCharacter(ch.codePointAt(0)!) ? 1 : 0.5
     return em * size + spacing
   }
   const sum = (segment: string) => {
@@ -125,7 +134,7 @@ function segments(line: string): string[] {
   let current = ''
   let last: number | undefined
   for (const ch of line) {
-    const cls = ch === ' ' ? 0 : isWide(ch.codePointAt(0)!) ? 1 : 2
+    const cls = ch === ' ' ? 0 : isWideCharacter(ch.codePointAt(0)!) ? 1 : 2
     if (current && (last !== cls || cls === 1)) {
       result.push(current)
       current = ''
@@ -153,8 +162,9 @@ export function measureNodeText(
   text: string,
   style: NativeQssResolvedStyle,
   maxWidth?: number,
+  runs?: readonly NativeUiSurfaceTextRunProjection[],
 ): NativeUiTextSize {
   const effective = kind === 'Button' && style.whiteSpace === undefined ? { ...style, whiteSpace: 'nowrap' as const } : style
-  const size = measure(text, effective, maxWidth)
+  const size = runs?.length ? measureTextRuns(runs, effective, maxWidth, measure) : measure(text, effective, maxWidth)
   return { width: snapTextLength(size.width), height: snapTextLength(size.height) }
 }

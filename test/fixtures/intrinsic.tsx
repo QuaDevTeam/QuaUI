@@ -2,7 +2,7 @@
 // Content-sized layouts compiled without a host, so text uses the shared
 // estimate. native/tests/intrinsic.rs builds the same trees with the Rust
 // builder and must resolve identical surfaces.
-import { Box, Button, Column, Row, Scroll, Text } from '../../src/jsx/index.js'
+import { Box, Button, Column, Row, Scroll, Span, Text } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const t = (value: string) => <Text style={{ fontSize: 20 }}>{value}</Text>
@@ -55,6 +55,18 @@ export const trees = {
     <Row style={{ width: 300, height: 40 }}>
       <Box style={{ width: 50, height: 40, display: 'none' }} />
       <Box style={{ width: 50, height: 40 }} />
+    </Row>
+  ),
+  // A bigger font makes its own lines taller, and a run's edge is no place to wrap.
+  mixedTextWraps: (
+    <Column style={{ width: 110 }}>
+      <Text style={{ fontSize: 20 }}>Save <Span style={{ fontSize: 30 }}>game</Span>s <Span style={{ letterSpacing: 2 }}>now</Span> please</Text>
+    </Column>
+  ),
+  mixedTextFitsContent: (
+    <Row style={{ gap: 6 }}>
+      <Text style={{ fontSize: 20, lineHeight: 24 }}>Level <Span style={{ fontSize: 12, textTransform: 'uppercase' }}>two</Span></Text>
+      <Button style={{ paddingLeft: 8, paddingRight: 8 }}>Buy <Span style={{ fontSize: 24 }}>now</Span></Button>
     </Row>
   ),
 }

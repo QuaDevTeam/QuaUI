@@ -20,6 +20,7 @@ pub use node::{
     is_svg_asset_name, ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceEmbedProjection,
     UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind, UiSurfaceNodeProjection,
     UiSurfaceNodeRect, UiSurfaceNodeStateProjection, UiSurfacePseudoStateProjection,
+    UiSurfaceTextRunProjection,
 };
 pub use style::{
     UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection,
@@ -30,7 +31,7 @@ pub use style::{
     UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceScaleProjection,
     UiSurfaceShadowProjection,
     UiSurfaceTextAlignProjection, UiSurfaceTextDecorationProjection,
-    UiSurfaceTextOverflowProjection, UiSurfaceTextTransformProjection,
+    UiSurfaceTextOverflowProjection, UiSurfaceTextRunStyle, UiSurfaceTextTransformProjection,
     UiSurfaceTransitionEasingProjection, UiSurfaceTransitionProjection,
     UiSurfaceTransitionPropertyProjection, UiSurfaceWhiteSpaceProjection,
 };

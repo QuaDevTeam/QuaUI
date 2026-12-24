@@ -6,7 +6,7 @@ import type {
   NativeQssResolvedStyle,
   NativeQssTransformValue,
 } from '../model/qss.js'
-import type { NativeUiSurfaceNodeKind, NativeUiSurfaceRect } from '../model/surface.js'
+import type { NativeUiSurfaceNodeKind, NativeUiSurfaceRect, NativeUiSurfaceTextRunProjection } from '../model/surface.js'
 import { evaluateCalcLength } from '../qss/style/units.js'
 import { clampSize, layoutFlowContainer, placeNode, type FlowItem, type FlowMode, type SizeLimits } from './flow.js'
 import {
@@ -43,6 +43,7 @@ export interface TsxNodeLayoutInput {
   constraint: TsxLayoutConstraint
   measure: NativeUiTextMeasure
   text: string | undefined
+  runs?: readonly NativeUiSurfaceTextRunProjection[]
   transform?: NativeQssTransformValue
   stateTransforms?: Readonly<Record<string, NativeQssTransformValue | undefined>>
   /** Compile the children inside the given padding box. */
@@ -268,7 +269,7 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
 
   if (isMeasuredTextKind(input.kind) && input.text && children.length === 0) {
     const text = input.text
-    const measure = (maxWidth?: number) => measureNodeText(input.measure, input.kind, text, style ?? {}, maxWidth)
+    const measure = (maxWidth?: number) => measureNodeText(input.measure, input.kind, text, style ?? {}, maxWidth, input.runs)
     if (autoWidth || autoHeight) {
       const size = measure(wrapWidth)
       if (autoWidth)

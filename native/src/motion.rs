@@ -5,7 +5,7 @@
 //! another frame while [`Motion::is_active`]. Times are milliseconds on any
 //! monotonic clock. Mirrors `SurfaceMotion` in TypeScript.
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::paint::{format_color, parse_color, MAX_FILTER_FUNCTIONS};
 use crate::space::{placed_box, placement_box, PaintedBox};
@@ -15,7 +15,8 @@ use crate::{
     UiSurfaceFilterFunction as Filter, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
     UiSurfaceNodeRect as Rect, UiSurfacePseudoStateProjection as State,
     UiSurfaceResolvedStyle as Style, UiSurfaceScaleProjection as Scale,
-    UiSurfaceShadowProjection as Shadow, UiSurfaceTransitionEasingProjection as Easing,
+    UiSurfaceShadowProjection as Shadow, UiSurfaceTextRunProjection as TextRun,
+    UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionProjection as Transition, UiSurfaceTransitionPropertyProjection as Property,
 };
 
@@ -32,6 +33,15 @@ pub struct Interaction {
 /// The pseudo-state variant to paint. Every backend uses this precedence:
 /// active, focus-visible, focus, then hover.
 pub fn interaction_state(node: &Node, on: Interaction) -> Option<State> {
+    state_in(&node.state_styles, on)
+}
+
+/// [`interaction_state`] for a link in a text.
+pub fn run_interaction_state(run: &TextRun, on: Interaction) -> Option<State> {
+    state_in(&run.state_styles, on)
+}
+
+fn state_in<T>(styles: &BTreeMap<State, T>, on: Interaction) -> Option<State> {
     [
         (on.pressed, State::Active),
         (on.focus_visible, State::FocusVisible),
@@ -39,7 +49,7 @@ pub fn interaction_state(node: &Node, on: Interaction) -> Option<State> {
         (on.hovered, State::Hover),
     ]
     .into_iter()
-    .find(|(on, state)| *on && node.state_styles.contains_key(state))
+    .find(|(on, state)| *on && styles.contains_key(state))
     .map(|(_, state)| state)
 }
 

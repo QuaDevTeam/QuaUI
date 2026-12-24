@@ -330,6 +330,12 @@ fn text_ink(node: &Node, text: &str) -> Ink {
     let font = crate::paint::resolve_font_size(&node.style, 16.0);
     // `normal` line height depends on the font; 1.5em covers common UI faces.
     let line = crate::paint::resolve_line_height(&node.style, 1.5 * font).max(font);
+    let (font, line) = node.runs.iter().fold((font, line), |(font, line), run| {
+        let own = run.painted_style(&node.style, None);
+        let size = crate::paint::resolve_font_size(&own, 16.0);
+        let height = crate::paint::resolve_line_height(&own, 1.5 * size).max(size);
+        (font.max(size), line.max(height))
+    });
     let breaks = |c: char| c.is_whitespace() || !c.is_ascii() || c == '-' || c == '/';
     let lines = match node.style.white_space {
         Some(UiSurfaceWhiteSpaceProjection::Nowrap | UiSurfaceWhiteSpaceProjection::Pre) => {

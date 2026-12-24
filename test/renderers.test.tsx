@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, makeIntent, Panel, Row, Select, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
+import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, makeIntent, Panel, Row, Select, Span, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
-import { analyzeQssSource, compileQuiTsxProjection, SurfaceMotion } from '@quajs/quaui/runtime'
-import { type NativeUiColorMatrix, renderSceneSurface } from '@quajs/quaui/scene'
+import { analyzeQssSource, compileQuiTsxProjection, nativeUiRunAt, SurfaceMotion } from '@quajs/quaui/runtime'
+import { type NativeUiColorMatrix, renderSceneSurface, type SceneText } from '@quajs/quaui/scene'
 import { createDomSurface } from '@quajs/quaui/web'
 import { expect, it, vi } from 'vitest'
 
@@ -496,4 +496,39 @@ it('keeps hover styles while pressed and focus styles while focus is visible', (
   expect(stateStyles!['focus-visible']!.style).toMatchObject({ color: '#333333', opacity: 0.7 })
   const inline = compileQuiTsxProjection(<Button id="b" style={{ ':hover': { opacity: 0.5 }, ':active': { color: '#222222' } }}>Go</Button>).root!
   expect(inline.stateStyles!.active!.style).toMatchObject({ color: '#222222', opacity: 0.5 })
+})
+
+it('draws mixed text as positioned pieces and repaints a link in place', async () => {
+  const root = compileQuiTsxProjection(<Panel id="panel" style={{ width: 90, height: 100, padding: 10 }}>
+    <Text id="note" style={{ fontSize: 20, color: '#111111' }}>
+      Go <Span id="home" onClick="home" style={{ color: '#0000ff', textDecoration: 'underline', ':hover': { color: '#ff0000' } }}>home now</Span>
+    </Text>
+  </Panel>).root!
+  const nodes = {
+    createNode: vi.fn((_kind: string, { name }: { name?: string }) => name!),
+    setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeColor: vi.fn(), setNodeSprite: vi.fn(),
+  }
+  let text: SceneText | undefined
+  let style: UiStyle | undefined
+  await renderSceneSurface(root, 'host', {
+    nodes,
+    onNode(node, _handle, _parent, _origin, painted) { if (node.id === 'note') style = painted as UiStyle },
+    onText(_node, _handle, mounted) { text = mounted },
+  })
+  // The node itself paints no text. Its pieces sit at the shared line breaks.
+  expect(nodes.setNodeText.mock.calls.map(([, text, { color, wrap, verticalAlign }]) => [text, color, wrap, verticalAlign])).toEqual([
+    ['Go ', '#111111', false, 'center'], ['home', '#0000ff', false, 'center'], ['now', '#0000ff', false, 'center'],
+  ])
+  const pieces = nodes.setNodeTransform.mock.calls.filter(([, box]) => box.height === 24 && box.width < 90).map(([, { x, y, width }]) => [x, y, width])
+  expect(pieces).toEqual([[0, 0, 25], [25, 0, 40], [0, 24, 30]])
+  expect(text!.handles).toEqual(['note:text:0', 'home', 'home'])
+  expect(nativeUiRunAt(text!.layout, 40, 10)).toBe(1)
+  expect(nativeUiRunAt(text!.layout, 5, 30)).toBe(1)
+  expect(nativeUiRunAt(text!.layout, 60, 30)).toBeUndefined()
+
+  const created = nodes.createNode.mock.calls.length
+  nodes.setNodeText.mockClear()
+  text!.repaint(style!, run => run === 1 ? 'hover' : undefined)
+  expect(nodes.setNodeText.mock.calls.map(([, text, { color }]) => [text, color])).toEqual([['Go ', '#111111'], ['home', '#ff0000'], ['now', '#ff0000']])
+  expect(nodes.createNode.mock.calls).toHaveLength(created)
 })

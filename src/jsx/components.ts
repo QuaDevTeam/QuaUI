@@ -24,6 +24,7 @@ import type {
   SelectProps,
   SliderProps,
   SpacerProps,
+  SpanProps,
   StackProps,
   SwitchProps,
   TextAreaProps,
@@ -32,6 +33,7 @@ import type {
   VideoProps,
 } from './types.js'
 import { createNode } from './jsx-runtime.js'
+import { textProps } from './text.js'
 
 // ─── Container components ───────────────────────────────────────────────────
 
@@ -88,22 +90,22 @@ export function Backdrop({ class: c, id, children, show, opacity, onDismiss, ...
 }
 
 export function Button({ class: c, id, children, show, opacity, onClick, disabled, ...rest }: ButtonProps): QuiNode {
-  // children (string | number) become the button's text content in the projection
-  const text = children !== undefined && children !== null ? String(children) : undefined
-  return createNode('Button', { class: c, id, show, opacity, text, onClick, disabled, ...rest }, undefined)
+  return createNode('Button', { class: c, id, show, opacity, ...textProps('Button', id, children), onClick, disabled, ...rest }, undefined)
 }
 
 // ─── Text components ────────────────────────────────────────────────────────
 
 export function Text({ class: c, id, show, opacity, children, ...rest }: TextProps): QuiNode {
-  const text = children !== undefined && children !== null && children !== false
-    ? String(children)
-    : undefined
-  return createNode('Text', { class: c, id, show, opacity, text, ...rest }, undefined)
+  return createNode('Text', { class: c, id, show, opacity, ...textProps('Text', id, children), ...rest }, undefined)
+}
+
+/** A part of the `Text`, `Label` or `Button` around it with its own style, or a link in it with `onClick`. */
+export function Span({ class: c, id, children, ...rest }: SpanProps): QuiNode {
+  return createNode('Span', { class: c, id, ...rest, text: textProps('Span', id, children).text }, undefined)
 }
 
 export function RichText({ class: c, id, show, opacity, children, ...rest }: RichTextProps): QuiNode {
-  return createNode('RichText', { class: c, id, show, opacity, text: children, ...rest }, undefined)
+  return createNode('RichText', { class: c, id, show, opacity, ...textProps('RichText', id, children), ...rest }, undefined)
 }
 
 // ─── Media components ───────────────────────────────────────────────────────
@@ -225,6 +227,5 @@ export function Progress({ class: c, id, show, opacity, value, max, ...rest }: P
 }
 
 export function Label({ class: c, id, show, opacity, for: target, children, ...rest }: LabelProps): QuiNode {
-  const text = children !== undefined && children !== null ? String(children) : undefined
-  return createNode('Label', { class: c, id, show, opacity, labelFor: target, text, ...rest }, undefined)
+  return createNode('Label', { class: c, id, show, opacity, labelFor: target, ...textProps('Label', id, children), ...rest }, undefined)
 }
