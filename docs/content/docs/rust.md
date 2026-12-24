@@ -358,6 +358,31 @@ scroll().id("files").h(320).child(
 - 若它与 `scroll()` 之间有裁剪内容的盒子（如 `overflow: hidden`），它就不会粘住。
 - 未设置 `z_index` 时，它绘制在兄弟元素之上，并接收被它遮住区域的点击。请设置背景，否则下方的行会透出来。
 
+表头高 40 像素时，给 `scroll()` 加上 `.scroll_pt(40)`，滚动到可见处的行就不会落在表头下面。
+
+### 可调整的列宽
+
+单元格上的 `.on_resize` 会在其右边缘添加一个手柄，用来改变所在列的宽度。意图携带从 0 开始的列号 `column()` 与新宽度 `drag_size()`，应用再把宽度传回 `.grid_template_cols`：
+
+```rust
+let files = table()
+    .grid_template_cols([px(state.name_width as f32).into(), fr(1), px(90.0).into()])
+    .child(
+        table_row()
+            .header()
+            .child(
+                table_cell("名称")
+                    .on_resize("resize-column")
+                    .resize(80..=400)
+                    .resize_handle(|handle| handle.hover(|s| s.bg(rgb(0x3b82f6)))),
+            )
+            .child(table_cell("类型"))
+            .child(table_cell("大小")),
+    );
+```
+
+第一次拖动从屏幕上的宽度开始，因此 `auto()` 与 `fr(1)` 列同样适用。手柄宽 8 像素，未用 `.resize_handle` 设置样式时不绘制任何内容。设置了 `.col_span` 的单元格不会得到手柄。
+
 只编译可见行的表格见[虚拟列表模式](/docs/layout-state#虚拟列表模式)。
 
 ## 文字测量与自定义字体
@@ -388,7 +413,7 @@ let surface = view.compile_in_with(1280.0, 720.0, &mut fonts)?;
 
 ## 键盘、指针与滚动事件
 
-除了点击激活（`on_click`），任意元素都能监听底层输入事件：键盘按下 `.on_key_down`，指针事件 `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`，以及滚动视口 `.on_scroll`，也可以通过 `.on(Event::KeyDown, intent)` 或本地回调 `.on_with(&mut actions, Event::KeyDown, |intent| ...)` 绑定。
+除了点击激活（`on_click`），任意元素都能监听底层输入事件：键盘按下 `.on_key_down`，指针事件 `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`，滚轮 `.on_wheel`，右键菜单 `.on_context_menu`，双击 `.on_double_click`，以及滚动视口 `.on_scroll`，也可以通过 `.on(Event::KeyDown, intent)` 或本地回调 `.on_with(&mut actions, Event::KeyDown, |intent| ...)` 绑定。
 
 ```rust
 let canvas = div()
@@ -422,11 +447,81 @@ let editor = column()
 | `intent.key_code()` | `Option<&str>` | 物理键码（如 `"KeyS"`、`"ArrowDown"`） |
 | `intent.modifiers()` | `KeyModifiers` | 修饰键标志：`shift`、`ctrl`、`alt`、`meta` |
 | `intent.pointer()` | `Option<(f64, f64)>` | 相对元素边框盒左上角的逻辑像素坐标 `(x, y)` |
+| `intent.stage_point()` | `Option<(f64, f64)>` | 同一位置的舞台坐标 |
+| `intent.button()` | `Option<i64>` | `0` 主按键，`1` 中键，`2` 右键，`-1` 为键盘触发的右键菜单 |
+| `intent.wheel_delta()` | `Option<(f64, f64)>` | `.on_wheel` 事件中滚轮转动的距离（逻辑像素） |
 | `intent.scroll_offset()` | `Option<(f64, f64)>` | 滚动视口当前偏移 `(scrollX, scrollY)` |
 | `intent.focus_visible()` | `Option<bool>` | `.on_focus` 事件是否显示焦点环 |
 | `intent.value()` | `Option<&str>` | 文本框编辑或提交后的字符串 |
 
 按键事件会路由给当前拥有焦点且绑定了 `KeyDown` 的最内层元素，宿主会自动使这类元素获得焦点。
+
+- **`.on_wheel`**：由指针下最内层使用滚轮的节点接收：仍能朝该方向滚动的 `scroll()`，或绑定了 `.on_wheel` 的元素。因此缩放地图中的列表会先滚动到尽头。
+- **`.on_context_menu`** 由右键、手指停留半秒或菜单键触发。由键盘触发时 `button()` 为 `-1`，位置为焦点元素的中心。按下右键不会发送 `on_click`。
+- **`.on_double_click`** 在同一元素上两次快速点击的第二个 `on_click` 之后发送。
+
+用 `stage_point()` 把菜单放在指针处：
+
+```rust
+let (x, y) = intent.stage_point().unwrap_or_default();
+let menu = stack().modal(true).on_key_down("menu-key").child(
+    column().role("menu").at(x, y).child(
+        button("删除")
+            .role("menuitem")
+            .auto_focus(true)
+            .on_click(action("delete-task").param("id", 3)),
+    ),
+);
+```
+
+## 拖放
+
+绑定了 `.on_drag_start`、`.on_drag` 或 `.on_drag_end` 的元素可以拖动，绑定了 `.on_drop` 的元素是放置目标：
+
+```rust
+let task = row()
+    .id("task-3")
+    .drag(Drag::new().data("3"))
+    .on_drag_start("lift")
+    .on_drag("carry")
+    .on_drag_end("put-down")
+    .child("写报告");
+
+let done = column()
+    .id("done")
+    .on_drag_enter("over")
+    .on_drag_leave("out")
+    .on_drop("move-to-done")
+    .child("已完成");
+```
+
+| 事件 | 接收者 | 指针数据之外的读取方法 |
+| --- | --- | --- |
+| `on_drag_start`、`on_drag` | 被拖动的元素 | `drag_distance()`：自按下起的距离，以元素自身的像素计 |
+| `on_drag_end` | 被拖动的元素，在目标的 `on_drop` 之后 | `drag_distance()`、`drag_cancelled()` |
+| `on_drag_enter`、`on_drag_leave`、`on_drop` | 指针下最内层的目标 | `drag_source()`：被拖动元素的 ID；`drag_data()`：它的 `Drag::data` |
+
+- 按下后移动超过 4 像素（手指为 10 像素）即成为拖动，此后不再发送 `on_click`。`Drag::new().axis_x()` 或 `.axis_y()` 只允许一个方向。
+- 被拖动的元素会收到每一次移动，包括在自身盒子之外的移动。拖动时显示的内容由应用绘制，例如在 `stage_point()` 处放一份副本。
+- 按 Escape 或窗口失去焦点时，目标收到 `on_drag_leave`，被拖动的元素收到 `drag_cancelled()` 为真的 `on_drag_end`。
+- 拖动按元素的 ID 延续，因此可以边拖动边重新排序。元素消失时拖动直接结束，不发送 `on_drag_end`。
+- 手指按在可拖动的元素上会拖动而不是滚动。对于用触摸滚动的列表，请只让每行内的小手柄可拖动。
+- 键盘只能改变尺寸。请为排序提供其他方式，例如菜单项。
+
+### 分隔条
+
+`Drag::size` 把距离换算成限定范围内的尺寸，用 `drag_size()` 读取：
+
+```rust
+let splitter = div()
+    .w(6)
+    .label("侧栏宽度")
+    .cursor(Cursor::ColResize)
+    .drag(Drag::new().size(240).limits(160..=480))
+    .on_drag("resize-sidebar");
+```
+
+它可以获得焦点：方向键每次改变 10，Home 与 End 跳到两端。在浏览器中，屏幕阅读器会得到带有数值的 `separator`。取消拖动时会再次发送起始尺寸。
 
 ## 焦点与对话框
 

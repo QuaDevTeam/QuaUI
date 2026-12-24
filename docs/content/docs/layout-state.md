@@ -23,6 +23,7 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 | 声明初始滚动偏移 | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | 初始 `scrollTop` |
 | 计算滚入视口偏移 | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
 | 坐标命中测试 | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
+| 用于输入的命中测试 | `surface.pointer_target(x, y, skip)` | `nativeUiPointerTarget(surface, x, y, skip?)` | 考虑 `pointer-events` 的 `elementFromPoint` |
 | 帧间布局变更集 | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(next, prev)` | `ResizeObserver` / 布局差异对比 |
 
 其中 `scroll_metrics` / `nativeUiScrollMetrics` 返回的 `viewport` 对应容器的 padding box；`contentWidth` 与 `contentHeight` 计算子节点范围时会自动跳过带裁切容器内部溢出的后代尺寸。
@@ -34,6 +35,8 @@ Surface 编译完成后即带有完整的布局坐标，应用可以在渲染前
 ## 差异受控滚动与滚入视口
 
 在原生和场景图宿主中，常规鼠标滚轮或触控拖拽应直接更新 `PreparedSurface::set_scroll_offset`，而不需要重新编译整棵布局树。当应用通过键盘快捷键切换选中行或跳转到错误表单项时，调用 `scroll_into_view`（TS 为 `nativeUiScrollIntoView`）计算把目标节点带入滚动视口所需的目标偏移。
+
+`Scroll` 边缘处的 `scroll-padding` 会保持空出，例如留给粘性表头。
 
 对齐模式由 `ScrollAlign` 控制，结果自动钳位在 `0.0..=max_scroll_x` 与 `0.0..=max_scroll_y` 之间：
 

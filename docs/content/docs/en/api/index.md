@@ -38,6 +38,7 @@ import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 | `quaui::renderer` | `NativePaintHost`, `PaintNode`, `Offset`, `paint_surface`, `PreparedSurface`, `Ink`, `default_ink` |
 | `quaui::paint` | Form mark geometry (`indicator` / `Indicator`) and safe style resolvers (`resolve_*`) |
 | `quaui::controls` | What input does to sliders, drop-downs and text fields, for hosts that draw them (`RangeDrag`, `SelectPopup`) |
+| `quaui::pointer` | Double-clicks, context menus, the wheel and drags, for hosts that paint surfaces themselves (`Pointer`) |
 | `quaui::stacking` | CSS paint ranks and subtree spans (`PaintOrder`, `PaintSpan`) |
 | `quaui::shader_pipeline` | `ShaderKind` and async `compile` (requires the `wgpu` feature) |
 
@@ -49,6 +50,6 @@ import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 | `@quajs/quaui/jsx-runtime` | Compiler auto-import | Resolved via `"jsxImportSource": "@quajs/quaui"` in `tsconfig.json` (also `jsx-dev-runtime`) |
 | `@quajs/quaui/runtime` | Browser / Node / embedded JS | Platform-neutral TSX compiler, QSS parser/validator, surface queries, text estimation, form control rules, and indicator geometry |
 | `@quajs/quaui/compiler` | Node / build tools / IDEs | Superset of `/runtime` adding optional `sass-embedded` (`compileQssScss`), requirement collectors, and registries |
-| `@quajs/quaui/web` | Browser | DOM reconciler `createDomSurface` and browser font measurer `createDomTextMeasure` |
+| `@quajs/quaui/web` | Browser | DOM reconciler `createDomSurface`, shared drags `createDomPointer`, and browser font measurer `createDomTextMeasure` |
 | `@quajs/quaui/scene` | Any JS / TS scene engine | Scene-graph renderer `renderSceneSurface`, `paintSceneNode`, `sceneMediaBox`, and host interfaces |
 | `@quajs/quaui/asset-references` | Any TS / JS | Package asset path and forbidden executable extension guards |

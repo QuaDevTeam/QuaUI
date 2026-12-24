@@ -24,6 +24,8 @@ pub use quaui::{
     action, Actions, ImageLoading, KeyModifiers, Surface,
     UiIntentProjection as Intent,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+    UiSurfaceCursor as Cursor,
+    UiSurfaceDragProjection as Drag,
     UiSurfaceEvent as Event,
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
@@ -174,7 +176,7 @@ impl Element {
 | 类别 | 方法签名 | 说明 |
 | --- | --- | --- |
 | 定位与偏移 | `.relative()` / `.absolute()` / `.fixed()` / `.sticky()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` 为 `.fixed().left(x).top(y)` 的简写；`.sticky()` 按偏移粘在 `scroll()` 边缘 |
-| 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文 |
+| 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.scroll_p(f64)` / `.scroll_{px,py,pt,pr,pb,pl}(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文；`.scroll_p` 为 `scroll()` 把元素滚动到可见处时空出的距离 |
 | 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换。`active` 保留 `hover` 样式，`focus_visible` 保留 `focus` 样式 |
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
 | 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
@@ -192,6 +194,9 @@ impl Element {
 | 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | 绑定命名动作或 `Intent` |
 | 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | 在 `Actions` 表上注册闭包回调 |
 | 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | 绑定键盘、指针、滚动与焦点事件 |
+| 滚轮、菜单与双击 | `.on_wheel(intent)` / `.on_context_menu(intent)` / `.on_double_click(intent)` | 见[事件](/docs/rust#键盘指针与滚动事件) |
+| 拖放 | `.drag(Drag)` / `.on_drag_start(intent)` / `.on_drag(intent)` / `.on_drag_end(intent)` / `.on_drag_enter(intent)` / `.on_drag_leave(intent)` / `.on_drop(intent)` | `Drag::new()` 可接 `.data(s)` / `.axis_x()` / `.axis_y()` / `.size(f64)` / `.limits(range)`，见[拖放](/docs/rust#拖放) |
+| 列宽调整 | `.on_resize(intent)` / `.resize(range)` / `.resize_handle(\|handle\| ...)` | 仅作用于 `table_cell` |
 | 焦点控制 | `.auto_focus(bool)` / `.modal(bool)` | 首次显示时获得焦点；容器显示期间把焦点限制在内部。见[焦点与对话框](/docs/rust#焦点与对话框) |
 
 ## `Styled` 与 `Transformable`
@@ -253,6 +258,8 @@ pub struct KeyModifiers {
 pub enum UiSurfaceEvent {
     KeyDown, PointerDown, PointerUp, PointerMove, PointerEnter, PointerLeave, Scroll,
     Focus, Blur,
+    Wheel, ContextMenu, DoubleClick,
+    DragStart, Drag, DragEnd, DragEnter, DragLeave, Drop,
 }
 ```
 
@@ -264,12 +271,19 @@ pub enum UiSurfaceEvent {
 | `Intent::with_metadata` | `fn with_metadata(self, key: impl Into<String>, value: Value) -> Self` | 写入任意 `serde_json::Value` |
 | `Intent::with_key` | `fn with_key(self, key: &str, code: &str, modifiers: KeyModifiers, repeat: bool) -> Self` | 宿主写入键盘事件元数据 |
 | `Intent::with_pointer` | `fn with_pointer(self, x: f64, y: f64, button: u8) -> Self` | 宿主写入指针坐标与按键 |
+| `Intent::with_stage_point` | `fn with_stage_point(self, x: f64, y: f64) -> Self` | 宿主写入舞台坐标 |
 | `Intent::with_scroll` | `fn with_scroll(self, x: f64, y: f64) -> Self` | 宿主写入滚动偏移 |
 | `Intent::with_focus_visible` | `fn with_focus_visible(self, visible: bool) -> Self` | 宿主写入焦点事件元数据，`Focus` 会自动写入 |
 | `Intent::value` | `fn value(&self) -> Option<&str>` | 读取 `metadata["value"]` |
 | `Intent::key` / `Intent::key_code` | `fn(&self) -> Option<&str>` | 读取 `metadata["key"]` / `metadata["code"]` |
 | `Intent::modifiers` | `fn modifiers(&self) -> KeyModifiers` | 读取修饰键布尔标志 |
 | `Intent::pointer` | `fn pointer(&self) -> Option<(f64, f64)>` | 读取 `(x, y)` |
+| `Intent::stage_point` | `fn stage_point(&self) -> Option<(f64, f64)>` | 读取 `(stageX, stageY)` |
+| `Intent::button` | `fn button(&self) -> Option<i64>` | 读取 `metadata["button"]`，键盘触发的右键菜单为 `-1` |
+| `Intent::wheel_delta` / `Intent::drag_distance` | `fn(&self) -> Option<(f64, f64)>` | 读取 `(deltaX, deltaY)` / `(dx, dy)` |
+| `Intent::drag_size` / `Intent::column` | `fn(&self) -> Option<f64>` / `fn(&self) -> Option<usize>` | 读取新尺寸，以及 `.on_resize` 的列号 |
+| `Intent::drag_cancelled` | `fn drag_cancelled(&self) -> bool` | `on_drag_end` 是否因取消而结束 |
+| `Intent::drag_source` / `Intent::drag_data` | `fn(&self) -> Option<&str>` | 放置目标收到的被拖动元素 ID 与 `Drag::data` |
 | `Intent::scroll_offset` | `fn scroll_offset(&self) -> Option<(f64, f64)>` | 读取 `(scrollX, scrollY)` |
 | `Intent::focus_visible` | `fn focus_visible(&self) -> Option<bool>` | 读取 `metadata["focusVisible"]` |
 | `Actions::new` | `fn new() -> Self` | 创建动作回调表 |
@@ -294,6 +308,7 @@ pub enum UiSurfaceEvent {
 | `scrolled_view` | `fn scrolled_view(node: &UiSurfaceNodeProjection) -> UiSurfaceNodeRect` | `Scroll` 在内边距以内显示的那部分内容，即粘性节点的 `view` |
 | `sticky_shift` | `fn sticky_shift(node: &UiSurfaceNodeProjection, view: Option<UiSurfaceNodeRect>) -> (f64, f64)` | 粘性节点相对 `bounds` 的位移。`view` 为视口的 `scrolled_view` |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | 按层叠顺序与裁剪规则返回点 `(x, y)` 命中的最顶层可见节点 |
+| `Surface::pointer_target` | `fn pointer_target(&self, x: f64, y: f64, skip: impl Fn(&str) -> bool) -> Option<&UiSurfaceNodeProjection>` | 点 `(x, y)` 处接收指针输入的最顶层节点，排除 `skip` 接受的节点 |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | 返回 `Added`、`Removed`、`Resized`、`Moved` 变化列表 |
 
 ## 焦点会话（`quaui::focus`）
@@ -316,6 +331,23 @@ pub enum UiSurfaceEvent {
 | `focus_visible` | `fn focus_visible(&self) -> bool` | `current` 是否匹配 `:focus-visible` |
 
 `NodeIntent` 的公开字段为 `id: String` 与 `intent: Intent`。
+
+## 指针会话（`quaui::pointer`）
+
+`Pointer` 为自绘宿主识别双击、右键菜单、长按与拖动，接入方式见[滚轮、菜单与拖动](/docs/hosts#滚轮菜单与拖动)。`host` 可以是 `&Surface`、`(prefix, &Surface)` 的切片，或自行实现的 `PointerHost`。
+
+| 方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `commit` / `commit_all` | `fn commit(&mut self, surface: &Surface)` | 与 `Focus` 相同，接收新界面。拖动按节点 ID 延续 |
+| `press` / `move_to` / `release` | `fn press(&mut self, host, input: PointerInput) -> Vec<NodeIntent>` | `PointerInput::new(x, y, time)`，可接 `.button(u8)` 或 `.touch(id)`；时间以毫秒计 |
+| `claimed` | `fn claimed(&self, pointer: u64) -> bool` | 按下已成为拖动或菜单，松开时不算点击 |
+| `cancel` | `fn cancel(&mut self, host) -> Vec<NodeIntent>` | 结束拖动而不放置 |
+| `deadline` / `tick` | `fn deadline(&self) -> Option<f64>` / `fn tick(&mut self, host, time: f64) -> Vec<NodeIntent>` | 应在何时调用 `tick` 以处理长按 |
+| `captures` | `fn captures(&self, delta_x: f64, delta_y: f64) -> bool` | 手指朝该方向移动时是否拖动而非滚动 |
+| `wheel` | `fn wheel(&self, host, input: WheelInput) -> WheelOutcome` | 要移动的 `scroll`，或 `.on_wheel` 的 `intents` |
+| `key` | `fn key(&mut self, host, focused: Option<&str>, key: &str, modifiers: KeyModifiers) -> Option<Vec<NodeIntent>>` | 处理 Escape、菜单键与改变尺寸的按键；未使用按键时返回 `None` |
+| `cursor` | `fn cursor(&self, host, x: f64, y: f64) -> Cursor` | 舞台坐标处设置的指针形状 |
+| `dragging` | `fn dragging(&self) -> Option<&str>` | 正在拖动的节点 |
 
 ## 文字测量（`quaui::text`）
 

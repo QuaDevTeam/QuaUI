@@ -48,7 +48,8 @@ order: 4
 | `audio` | `audio` | `UiSurfaceMedia?` | 音频播放请求 |
 | `video` | `video` | `UiSurfaceMedia?` | 视频播放请求（含可选 `objectFit`） |
 | `intent` | `intent` | `UiIntentProjection?` | 点击/激活意图 |
-| `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针、滚动与焦点意图槽位 |
+| `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针、滚轮、拖动、滚动与焦点意图槽位 |
+| `drag` | `drag` | `{ axis?: 'x' \| 'y', data?, size?: { value, min?, max? } }?` | 节点的拖动方式；仅绑定拖动事件时省略 |
 | `autoFocus` | `auto_focus` | `boolean` | 默认 `false`；节点首次显示时获得焦点 |
 | `modal` | `modal` | `boolean` | 默认 `false`；容器显示期间把焦点限制在内部 |
 | `labelFor` | `label_for` | `string?` | `Label` 关联的目标节点 ID |
@@ -147,7 +148,11 @@ order: 4
 | 数值滑块 | `control.change` / `control.commit` | `value: number` |
 | 复选框 / 单选框切换 | `control.change` | `checked: boolean` |
 | 键盘按下 | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
-| 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（从节点边框盒左上角起、缩放与旋转前的逻辑像素）, `button: number`（`0` 为主按键） |
+| 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（从节点边框盒左上角起、缩放与旋转前的逻辑像素）, `stageX: number`, `stageY: number`, `button: number`（`0` 为主按键） |
+| 滚轮 | `events.wheel` | 指针键名，`deltaX: number`, `deltaY: number`（逻辑像素），以及修饰键 |
+| 右键菜单 / 双击 | `events.contextMenu` / `events.doubleClick` | 指针键名；由键盘打开菜单时 `button` 为 `-1` |
+| 拖动 | `events.dragStart` / `drag` / `dragEnd` | 指针键名，`dx: number`, `dy: number`；设置 `drag.size` 时有 `size: number`；`dragEnd` 有 `cancelled: boolean` |
+| 放置目标 | `events.dragEnter` / `dragLeave` / `drop` | 指针键名，`source: string`，来源设置了数据时有 `data: string` |
 | 视口滚动 | `events.scroll` | `scrollX: number`, `scrollY: number` |
 | 获得焦点 | `events.focus` | `focusVisible: boolean` |
 | 失去焦点 | `events.blur` | 无 |

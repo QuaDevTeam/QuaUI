@@ -47,13 +47,29 @@ export interface QuiBaseProps {
   onPointerMove?: ActionBinding
   onPointerEnter?: ActionBinding
   onPointerLeave?: ActionBinding
+  onWheel?: ActionBinding
+  onContextMenu?: ActionBinding
+  onDoubleClick?: ActionBinding
+  drag?: DragOptions
+  onDragStart?: ActionBinding
+  onDrag?: ActionBinding
+  onDragEnd?: ActionBinding
+  onDragEnter?: ActionBinding
+  onDragLeave?: ActionBinding
+  onDrop?: ActionBinding
   onScroll?: ActionBinding
   onFocus?: ActionBinding
   onBlur?: ActionBinding
 }
+
+export interface DragOptions {
+  axis?: 'x' | 'y'
+  data?: string
+  size?: { value: number, min?: number, max?: number }
+}
 ```
 
-`role` takes an ARIA role, or a `ui-*` hint that only the host reads. [Focus and dialogs](/docs/en/tsx#focus-and-dialogs) explains `autoFocus`, `modal`, `onFocus` and `onBlur`.
+`role` takes an ARIA role, or a `ui-*` hint that only the host reads. [Focus and dialogs](/docs/en/tsx#focus-and-dialogs) explains `autoFocus`, `modal`, `onFocus` and `onBlur`. [Drag and drop](/docs/en/tsx#drag-and-drop) explains `drag` and its events.
 
 ### Components and specific props
 
@@ -65,7 +81,7 @@ export interface QuiBaseProps {
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | Clipping scroll viewport |
 | `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | A grid of rows. Columns are as wide as their widest cell |
 | `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | A row and its background, border and action. A height is a minimum |
-| `TableCell` | `colSpan?: number`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | Text and `Span`s, or other elements as in a `Box` |
+| `TableCell` | `colSpan?: number`, `onResize?: ActionBinding`, `resize?: { min?: number, max?: number }`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | Text and `Span`s, or other elements as in a `Box` |
 | `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | Overlay backdrop; fires `onDismiss` when tapped |
 | `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
@@ -174,6 +190,7 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | `nativeUiStickyShift` | `(node, view) => [x: number, y: number]` | How far a sticky node moves from its `bounds`. `view` is the `nativeUiScrolledView` of its viewport |
 | `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | Computes CSS paint ranks and subtree spans |
 | `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | Hit test respecting clips, scroll offsets, and paint order |
+| `nativeUiPointerTarget` | `(surface, x, y, skip?) => Node \| undefined` | The topmost node at a stage point that takes pointer input, leaving out nodes that `skip` accepts |
 | `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | Returns `added`, `removed`, `resized`, and `moved` diffs |
 
 ### Form indicators and asset helpers
@@ -183,6 +200,8 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
 | `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs `transition` for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
 | `SurfaceFocus` | `commit(root)`, `commitAll(surfaces)`, `focus(id?)`, `press(id?)`, `step(direction, accept?)`, `focusable()`, `order(accept?)`, `setKeyboard(keyboard)`, `keyBinding()`, `release()`, `current`, `focusVisible`, `scope`, `holder` | Keyboard focus, modals and `autoFocus` for hosts that own focus, matching Rust `quaui::focus::Focus`. See [Focus](/docs/en/hosts#focus) |
+| `SurfacePointer` | `new SurfacePointer({ dragsOnly? })`, `commit(root)`, `commitAll(surfaces)`, `press(host, input)`, `move(host, input)`, `release(host, input)`, `cancel(host)`, `tick(host, time)`, `wheel(host, input)`, `key(host, focused, key, modifiers?)`, `cursor(host, x, y)`, `claimed(pointer?)`, `captures(dx, dy)`, `dragging`, `held`, `pointer`, `deadline` | Double-clicks, context menus, the wheel and drags for hosts that paint surfaces themselves, matching Rust `quaui::pointer::Pointer`. See [Wheel, menus, and drags](/docs/en/hosts#wheel-menus-and-drags) |
+| `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | Hit tests and coordinates that `SurfacePointer` needs, for surfaces shown together |
 | `RangeDrag` | `new RangeDrag(control)`, `move(control, fraction)`, `end(control)`, `position` | One pointer dragging a slider, matching Rust `quaui::controls::RangeDrag` |
 | `SelectPopup` | `toggle(id, control)`, `commit(control)`, `key(key)`, `highlight(index)`, `choose(index?)`, `close()`, `layout(anchor, area, rowHeight)`, `id`, `highlighted` | The open list of a select, for hosts that draw it, matching Rust `quaui::controls::SelectPopup` |
 | `nativeUiToggleIntent` | `(control) => intent \| undefined` | What activating a checkbox, radio or switch sends |
@@ -223,6 +242,7 @@ export interface DomSurfaceOptions {
     onChange: (url?: string, error?: Error) => void,
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
+  pointer?: DomPointer
 }
 ```
 
@@ -234,6 +254,10 @@ export interface DomSurfaceOptions {
 | `blur` | `() => void` | Takes focus out of the surface |
 | `refreshAssets` | `() => void` | Increments the asset revision and re-acquires leases |
 | `dispose` | `() => void` | Removes all DOM nodes, listeners, and asset leases |
+
+### `createDomPointer()`
+
+Returns a `DomPointer`. Pass the same one as `pointer` to several `createDomSurface` calls to drag nodes between them. A surface without one drags within itself.
 
 ### `createDomTextMeasure(document?)`
 

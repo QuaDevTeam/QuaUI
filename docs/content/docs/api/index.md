@@ -38,6 +38,7 @@ import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 | `quaui::renderer` | `NativePaintHost`、`PaintNode`、`Offset`、`paint_surface`、`PreparedSurface`、`Ink`、`default_ink` |
 | `quaui::paint` | 表单标记几何 `indicator` / `Indicator` 与样式数值解析器 `resolve_*` |
 | `quaui::controls` | 输入对滑块、下拉框与文本框的作用，供自绘宿主使用（`RangeDrag`、`SelectPopup`） |
+| `quaui::pointer` | 双击、右键菜单、滚轮与拖动，供自绘宿主使用（`Pointer`） |
 | `quaui::stacking` | 层叠绘制顺序与区间 `PaintOrder`、`PaintSpan` |
 | `quaui::shader_pipeline` | `ShaderKind` 与异步 `compile`（需启用 `wgpu` feature） |
 
@@ -49,6 +50,6 @@ import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 | `@quajs/quaui/jsx-runtime` | 编译器自动导入 | 通过 `tsconfig.json` 的 `"jsxImportSource": "@quajs/quaui"` 自动解析（含 `jsx-dev-runtime`） |
 | `@quajs/quaui/runtime` | 浏览器 / Node / 嵌入式 JS | 无外部依赖的 TSX 编译器、QSS 解析校验、界面树查询、文字估算、表单控件规则与表单标记几何 |
 | `@quajs/quaui/compiler` | Node / 构建工具 / IDE | 在 `/runtime` 基础上增加可选 `sass-embedded` 编译、依赖收集与元数据注册表 |
-| `@quajs/quaui/web` | 浏览器 | DOM 调和器 `createDomSurface` 与浏览器字体测量 `createDomTextMeasure` |
+| `@quajs/quaui/web` | 浏览器 | DOM 调和器 `createDomSurface`、跨界面拖动 `createDomPointer` 与浏览器字体测量 `createDomTextMeasure` |
 | `@quajs/quaui/scene` | 任意 JS / TS 场景引擎 | 场景图渲染器 `renderSceneSurface`、`paintSceneNode`、`sceneMediaBox` 与宿主接口 |
 | `@quajs/quaui/asset-references` | 任意 TS / JS | 资源路径与禁止扩展名校验工具 |

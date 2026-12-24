@@ -280,6 +280,24 @@ Browsers show a `<select>` with their own arrow and list. The closed control use
 - A box between it and the `Scroll` that clips its content, such as one with `overflow: hidden`, stops it from sticking.
 - Without a `zIndex` it is painted above its siblings, and it takes clicks meant for what it covers. Give it a background, or the rows show through.
 
+Add `scrollPadding: '40px 0 0'` to the `Scroll` when its header is 40 pixels high, so that a row brought into view does not end up beneath it.
+
+### Resizable columns
+
+`onResize` on a cell adds a handle at its right edge that changes the width of its column. It sends the `column`, counted from 0, and its new `size`. Pass the width back in `columns`:
+
+```tsx
+<Table columns={`${state.nameWidth}px 1fr 90px`}>
+  <TableRow header>
+    <TableCell onResize="resize-column" resize={{ min: 80, max: 400 }}>Name</TableCell>
+    <TableCell>Kind</TableCell>
+    <TableCell>Size</TableCell>
+  </TableRow>
+</Table>
+```
+
+The first drag starts at the width on screen, so `auto` and `1fr` columns work too. The handle is 8 pixels wide and paints nothing. Style it with the class `resize-handle`, for example `.resize-handle:hover { background: #3b82f6; }`. A cell with `colSpan` cannot have `onResize`.
+
 [Virtual list patterns](/docs/en/layout-state#virtual-list-patterns) shows a table that compiles only its visible rows.
 
 ## Stage viewport and browser text measurement
@@ -309,7 +327,7 @@ Without `measureText`, the compiler uses `estimateTextSize`, matching Rust's `Es
 
 ## Keyboard, pointer, and scroll events
 
-Attach `onKeyDown`, `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, and `onScroll` to any element:
+Attach `onKeyDown`, `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`, `onWheel`, `onContextMenu`, `onDoubleClick`, and `onScroll` to any element:
 
 ```tsx
 const editor = (
@@ -327,7 +345,64 @@ const editor = (
 )
 ```
 
-Event metadata arrives in `intent.metadata`: keyboard bindings receive `key`, `code`, `shift`, `ctrl`, `alt`, `meta`, and `repeat` on the innermost focused element with an `onKeyDown` handler (which the DOM backend marks `tabIndex = 0`); pointer bindings receive border-box-relative `x`, `y`, and `button`; and scroll bindings receive `scrollX` and `scrollY`. Disabled nodes and nodes with `pointerEvents: 'none'` emit no input intents.
+Event metadata arrives in `intent.metadata`: keyboard bindings receive `key`, `code`, `shift`, `ctrl`, `alt`, `meta`, and `repeat` on the innermost focused element with an `onKeyDown` handler (which the DOM backend marks `tabIndex = 0`); pointer bindings receive border-box-relative `x`, `y`, the position on the stage as `stageX`, `stageY`, and `button`; and scroll bindings receive `scrollX` and `scrollY`. Disabled nodes and nodes with `pointerEvents: 'none'` emit no input intents.
+
+- **`onWheel`** also receives `deltaX` and `deltaY` in logical pixels and the modifier keys. The innermost node under the pointer that uses the wheel takes it: a `Scroll` that can still move that way, or a node with `onWheel`. A list inside a zooming map scrolls to its end first.
+- **`onContextMenu`** comes from the right button, a finger that rests for half a second, or the menu key. It replaces the browser's own menu. From the keyboard, `button` is `-1` and the position is the middle of the focused node. A right press never sends `onClick`.
+- **`onDoubleClick`** follows the second `onClick` of two quick clicks on one node.
+
+`stageX` and `stageY` place a menu at the pointer:
+
+```tsx
+<Stack modal onKeyDown="menu-key">
+  <Backdrop onDismiss="close-menu" />
+  <Column role="menu" x={menu.stageX} y={menu.stageY} class="menu">
+    <Button role="menuitem" autoFocus onClick={action('delete-task', { id: menu.id })}>Delete</Button>
+  </Column>
+</Stack>
+```
+
+## Drag and drop
+
+A node with `onDragStart`, `onDrag` or `onDragEnd` can be dragged, and a node with `onDrop` is a target:
+
+```tsx
+<Row id={`task-${task.id}`} drag={{ data: task.id }} onDragStart="lift" onDrag="carry" onDragEnd="put-down">
+  <Text>{task.title}</Text>
+</Row>
+<Column id="done" onDragEnter="over" onDragLeave="out" onDrop="move-to-done">
+  <Text>Done</Text>
+</Column>
+```
+
+| Event | Sent to | Metadata besides the pointer's |
+| --- | --- | --- |
+| `onDragStart`, `onDrag` | The dragged node | `dx`, `dy`: the distance since the press, in the node's own pixels |
+| `onDragEnd` | The dragged node, after the target's `onDrop` | `dx`, `dy`, `cancelled` |
+| `onDragEnter`, `onDragLeave`, `onDrop` | The innermost target under the pointer | `source`: the dragged node's `id`; `data`: its `drag.data` |
+
+- A press becomes a drag after 4 pixels, or 10 for a finger, and sends no `onClick` then. `drag={{ axis: 'x' }}` or `'y'` allows one direction only.
+- The dragged node receives every move, also outside its box. Your application draws what is carried, for example a copy at `stageX` and `stageY`.
+- Escape, or losing the window, sends `onDragLeave` to the target and `onDragEnd` with `cancelled: true`.
+- Reordering during a drag works, because the drag follows the node's `id`. If the node disappears, the drag ends without `onDragEnd`.
+- A finger on a draggable node drags instead of scrolling. In a list that scrolls by touch, put `drag` on a small handle inside each row.
+- Only sizes can be changed from the keyboard. Offer another way to reorder, such as menu items.
+
+### Splitters
+
+`drag.size` turns the distance into a size within limits, which arrives as `size`:
+
+```tsx
+<Box
+  class="splitter"
+  ariaLabel="Sidebar width"
+  drag={{ axis: 'x', size: { value: state.sidebar, min: 160, max: 480 } }}
+  onDrag="resize-sidebar"
+  style={{ cursor: 'col-resize' }}
+/>
+```
+
+It can take focus: arrow keys change the size by 10, and Home and End go to the limits. Screen readers get a `separator` with its value. A cancelled drag sends the starting size again.
 
 ## Focus and dialogs
 

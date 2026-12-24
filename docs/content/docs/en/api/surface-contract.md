@@ -48,7 +48,8 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `audio` | `audio` | `UiSurfaceMedia?` | Audio playback request |
 | `video` | `video` | `UiSurfaceMedia?` | Video playback request (with optional `objectFit`) |
 | `intent` | `intent` | `UiIntentProjection?` | Activation / click intent |
-| `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, scroll, and focus intent slots |
+| `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, wheel, drag, scroll, and focus intent slots |
+| `drag` | `drag` | `{ axis?: 'x' \| 'y', data?, size?: { value, min?, max? } }?` | How the node is dragged. Omitted when only its drag events are set |
 | `autoFocus` | `auto_focus` | `boolean` | Defaults to `false`; take focus when the node is first shown |
 | `modal` | `modal` | `boolean` | Defaults to `false`; keep focus inside this container while it is shown |
 | `labelFor` | `label_for` | `string?` | Target node ID for `<Label for>` |
@@ -147,7 +148,11 @@ Native bridges reserve `action`, `choiceId`, and `elementId`, so avoid reusing t
 | Numeric slider | `control.change` / `control.commit` | `value: number` |
 | Checkbox / radio toggle | `control.change` | `checked: boolean` |
 | Key press | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
-| Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px from the node's border box corner, before `scale` and rotation), `button: number` (`0` = primary) |
+| Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px from the node's border box corner, before `scale` and rotation), `stageX: number`, `stageY: number`, `button: number` (`0` = primary) |
+| Wheel | `events.wheel` | The pointer keys, `deltaX: number`, `deltaY: number` (logical px), and the modifier keys |
+| Context menu / double-click | `events.contextMenu` / `events.doubleClick` | The pointer keys; `button` is `-1` for a menu opened from the keyboard |
+| Drag | `events.dragStart` / `drag` / `dragEnd` | The pointer keys, `dx: number`, `dy: number`; `size: number` with `drag.size`; `cancelled: boolean` on `dragEnd` |
+| Drop target | `events.dragEnter` / `dragLeave` / `drop` | The pointer keys, `source: string`, and `data: string` when the source has it |
 | Viewport scroll | `events.scroll` | `scrollX: number`, `scrollY: number` |
 | Focus gained | `events.focus` | `focusVisible: boolean` |
 | Focus lost | `events.blur` | None |

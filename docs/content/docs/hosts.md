@@ -48,6 +48,10 @@ dom.update(surface.root);
 
 `acquireAsset` 在节点使用包资源期间持有一份租约。通过 `onChange` 报告 URL 或错误，并在 `dispose` 中释放。
 
+每个界面默认只处理自身内部的拖动。若要让拖动在另一个界面中结束（例如另有 `createDomSurface` 的浮层），请创建一个 `createDomPointer()`，并作为 `pointer` 传给所有界面。
+
+`onWheel`、`onContextMenu` 或拖动用掉的输入会被调用 `preventDefault()`，页面代码可先检查 `event.defaultPrevented` 再作反应。iOS Safari 不会把长按报告为右键菜单，因此触摸在该平台上不会触发 `onContextMenu`。
+
 打开的模态容器带有 `data-qui-modal` 属性，可用的控件带有 `data-qui-control` 属性。手柄导航等页面代码可以据此查找，不必依赖 ARIA 角色。
 
 ### 容器尺寸与像素密度
@@ -295,13 +299,59 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 - 宿主同时显示多个界面时，用 `commitAll([{ prefix, root }])`（Rust 为 `commit_all`）一起提交。这样同一个会话会把焦点留在最前面的对话框内，关闭后再还给后面的界面。会话中的每个 ID 都以所属界面的前缀开头。
 - 窗口失去焦点时保持会话不变，与浏览器一致。焦点移到窗口内其他内容时调用 `release()`。
 
+## 滚轮、菜单与拖动
+
+自绘宿主把指针输入交给 `quaui::pointer::Pointer`，TypeScript 为 `SurfacePointer`。会话识别双击、右键菜单、长按与拖动，查找放置目标，并返回要派发的意图：
+
+```rust
+use quaui::pointer::{Pointer, PointerInput, WheelInput};
+
+self.pointer.commit(&self.surface); // 每次提交界面之后，与焦点相同
+
+// 在舞台坐标处按下、移动与松开，时间以毫秒计
+let mut changes = self.pointer.press(&self.surface, PointerInput::new(x, y, now).button(button));
+changes.extend(self.pointer.move_to(&self.surface, PointerInput::new(x, y, now)));
+let click = !self.pointer.claimed(0); // 在松开之前询问
+changes.extend(self.pointer.release(&self.surface, PointerInput::new(x, y, now)));
+
+// 滚轮：移动返回的视口，或发送意图
+let turned = self.pointer.wheel(&self.surface, WheelInput { x, y, delta_x, delta_y, modifiers });
+
+// 按键先交给会话，再交给焦点控件。返回 `Some` 表示按键已被使用。
+if let Some(changes) = self.pointer.key(&self.surface, self.focus.current(), key, modifiers) {}
+```
+
+```ts
+import { nativeUiPointerHost, SurfacePointer } from "@quajs/quaui/runtime";
+
+const pointer = new SurfacePointer();
+const host = nativeUiPointerHost(surface.root ? [{ prefix: "", root: surface.root }] : []); // 每个界面一次
+pointer.commit(surface.root);
+
+send(pointer.press(host, { x, y, time: performance.now(), button: 0 }));
+send(pointer.move(host, { x, y, time: performance.now() }));
+const click = !pointer.claimed(); // 在松开之前询问
+send(pointer.release(host, { x, y, time: performance.now() }));
+
+const turned = pointer.wheel(host, { x, y, deltaX, deltaY });
+const used = pointer.key(host, focus.current, "Escape");
+```
+
+- 点击、悬停与 `onPointer…` 事件仍由宿主发送，滑块与下拉框也由宿主处理。只有主按键且 `claimed` 为假时才发送 `onClick`。按下成为拖动或打开菜单后，`claimed` 为真。
+- `wheel` 用 `scroll` 返回要移动的 `Scroll`，或返回 `onWheel` 的意图。
+- 触摸时，每根手指使用各自的 `pointer` 并设置 `touch: true`（Rust 为 `.touch(id)`）。`deadline` 有值时，在该时刻调用 `tick` 以处理长按。触摸滚动之前先询问 `captures(dx, dy)`：为假时由手指滚动，并调用 `cancel`。
+- 系统收回指针或窗口失去焦点时调用 `cancel`。
+- `cursor(host, x, y)` 给出某处设置的指针形状。拖动期间，`dragging` 为被拖动的节点，它应保持 `:active`，其他节点的悬停状态不变。
+- 有多个界面时，按层叠顺序传给 `commitAll`，并把同一列表传给 `nativeUiPointerHost`，拖动便可在另一个界面中结束。Rust 中 `(prefix, &Surface)` 的切片即为宿主。
+- 使用自有命中测试的宿主实现 `SurfacePointerHost`，Rust 为 `PointerHost` trait。
+
 ## 表单控件、指示器与事件回传
 
 在自绘宿主（场景图或原生 Rust）中，文本、勾选状态和交互事件需要遵循统一的表面契约，确保多端交互一致性：
 
 - 文本与输入显示：通过 `entry.node.painted_text()` 获取 `Some((text, is_placeholder))` 来区分实际输入值与占位提示文本；提交或编辑文本时构造 `control.text_field_intent(submit, &edited_text)`。
 - 指示器与标签关联：调用 `quaui::paint::indicator(entry.node, bounds, active_style)` 取得复选框对勾或单选框圆点的标准化多边形/圆形几何；激活复选框、单选框或开关时发送 `control.toggle_intent()`。单选框组需响应方向键切换，`label_for` 指向目标控件的 `Label` 被点击时应将焦点和激活事件转发给对应控件。
-- 输入事件补全与分发：宿主把底层键盘、指针和滚轮坐标写入基础意图对象，通过 `intent.with_key(...)`、`intent.with_pointer(...)` 或 `intent.with_scroll(...)` 补充完整元数据，再交给 `actions.dispatch(&intent)` 分发到具体屏幕逻辑。
+- 输入事件补全与分发：宿主把底层键盘、指针和滚轮坐标写入基础意图对象，通过 `intent.with_key(...)`、`intent.with_pointer(...)`、`intent.with_stage_point(...)` 或 `intent.with_scroll(...)` 补充完整元数据，再交给 `actions.dispatch(&intent)` 分发到具体屏幕逻辑。
 - 滑块、下拉框与文本规则：Rust 的 `quaui::controls`，以及 `@quajs/quaui/runtime` 中的 `nativeUi…` 函数、`RangeDrag` 和 `SelectPopup`，规定了输入对各控件的作用。它们只返回要发送的意图，不修改应用状态。
 
 ```rust

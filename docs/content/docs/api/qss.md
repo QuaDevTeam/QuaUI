@@ -63,6 +63,9 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `visibility` | `visibility` | — | `visible`（默认）、`hidden`（保留布局空间，跳过绘制） |
 | `z-index` | `zIndex` | — | 整数；显式 `0` 或非零值均建立层叠上下文 |
 | `pointer-events` | `pointerEvents` | — | `auto`（默认）、`none`（不派发指针与点击意图） |
+| `cursor` | `cursor` | 是 | `default`、`pointer`、`text`、`grab`、`grabbing`、`col-resize`、`row-resize`、`move`、`not-allowed`；对内部所有内容生效，直到另有 `cursor` |
+| `scroll-padding` | `scrollPadding` | — | 1–4 个长度，`Scroll` 把节点滚动到可见处时在边缘空出的距离 |
+| `scroll-padding-top` / `-right` / `-bottom` / `-left` | `scrollPaddingTop` / … | — | `scroll-padding` 的单边 |
 
 ## 弹性盒与网格布局
 

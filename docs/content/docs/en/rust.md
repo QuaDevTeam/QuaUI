@@ -358,6 +358,31 @@ scroll().id("files").h(320).child(
 - A box between it and the `scroll()` that clips its content, such as one with `overflow: hidden`, stops it from sticking.
 - Without a `z_index` it is painted above its siblings, and it takes clicks meant for what it covers. Give it a background, or the rows show through.
 
+Add `.scroll_pt(40)` to the `scroll()` when its header is 40 pixels high, so that a row brought into view does not end up beneath it.
+
+### Resizable columns
+
+`.on_resize` on a cell adds a handle at its right edge that changes the width of its column. The intent has the `column()`, counted from 0, and its new `drag_size()`. Pass the width back in `.grid_template_cols`:
+
+```rust
+let files = table()
+    .grid_template_cols([px(state.name_width as f32).into(), fr(1), px(90.0).into()])
+    .child(
+        table_row()
+            .header()
+            .child(
+                table_cell("Name")
+                    .on_resize("resize-column")
+                    .resize(80..=400)
+                    .resize_handle(|handle| handle.hover(|s| s.bg(rgb(0x3b82f6)))),
+            )
+            .child(table_cell("Kind"))
+            .child(table_cell("Size")),
+    );
+```
+
+The first drag starts at the width on screen, so `auto()` and `fr(1)` columns work too. The handle is 8 pixels wide and paints nothing unless `.resize_handle` styles it. A cell with `.col_span` gets no handle.
+
 [Virtual list patterns](/docs/en/layout-state#virtual-list-patterns) shows a table that compiles only its visible rows.
 
 ## Text measurement and custom fonts
@@ -388,7 +413,7 @@ Measured dimensions snap to `1/64` logical pixel so the Rust (`f32` Taffy) and T
 
 ## Keyboard, pointer, and scroll events
 
-Beyond click activation (`on_click`), any element can listen for `.on_key_down`, `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`, and `.on_scroll`, as well as generic `.on(Event::KeyDown, intent)` or `.on_with(&mut actions, Event::KeyDown, |intent| ...)`:
+Beyond click activation (`on_click`), any element can listen for `.on_key_down`, `.on_pointer_down` / `_up` / `_move` / `_enter` / `_leave`, `.on_wheel`, `.on_context_menu`, `.on_double_click`, and `.on_scroll`, as well as generic `.on(Event::KeyDown, intent)` or `.on_with(&mut actions, Event::KeyDown, |intent| ...)`:
 
 ```rust
 let canvas = div()
@@ -422,11 +447,81 @@ Read event metadata through typed `Intent` accessors:
 | `intent.key_code()` | `Option<&str>` | Physical key code (e.g. `"KeyS"`, `"ArrowDown"`) |
 | `intent.modifiers()` | `KeyModifiers` | Flags: `shift`, `ctrl`, `alt`, `meta` |
 | `intent.pointer()` | `Option<(f64, f64)>` | Logical `(x, y)` relative to the node's border box |
+| `intent.stage_point()` | `Option<(f64, f64)>` | The same position on the stage |
+| `intent.button()` | `Option<i64>` | `0` primary, `1` middle, `2` right, `-1` a context menu from the keyboard |
+| `intent.wheel_delta()` | `Option<(f64, f64)>` | How far the wheel of an `.on_wheel` event turned, in logical pixels |
 | `intent.scroll_offset()` | `Option<(f64, f64)>` | Current scroll viewport offsets `(scrollX, scrollY)` |
 | `intent.focus_visible()` | `Option<bool>` | Whether an `.on_focus` event shows a focus ring |
 | `intent.value()` | `Option<&str>` | Edited or submitted string from a text field |
 
 Key events route to the innermost focused element with a `KeyDown` binding, and hosts automatically make such elements focusable.
+
+- **`.on_wheel`**: the innermost node under the pointer that uses the wheel takes it: a `scroll()` that can still move that way, or an element with `.on_wheel`. A list inside a zooming map scrolls to its end first.
+- **`.on_context_menu`** comes from the right button, a finger that rests for half a second, or the menu key. From the keyboard, `button()` is `-1` and the position is the middle of the focused element. A right press never sends `on_click`.
+- **`.on_double_click`** follows the second `on_click` of two quick clicks on one element.
+
+`stage_point()` places a menu at the pointer:
+
+```rust
+let (x, y) = intent.stage_point().unwrap_or_default();
+let menu = stack().modal(true).on_key_down("menu-key").child(
+    column().role("menu").at(x, y).child(
+        button("Delete")
+            .role("menuitem")
+            .auto_focus(true)
+            .on_click(action("delete-task").param("id", 3)),
+    ),
+);
+```
+
+## Drag and drop
+
+An element with `.on_drag_start`, `.on_drag` or `.on_drag_end` can be dragged, and an element with `.on_drop` is a target:
+
+```rust
+let task = row()
+    .id("task-3")
+    .drag(Drag::new().data("3"))
+    .on_drag_start("lift")
+    .on_drag("carry")
+    .on_drag_end("put-down")
+    .child("Write the report");
+
+let done = column()
+    .id("done")
+    .on_drag_enter("over")
+    .on_drag_leave("out")
+    .on_drop("move-to-done")
+    .child("Done");
+```
+
+| Event | Sent to | Accessors besides the pointer's |
+| --- | --- | --- |
+| `on_drag_start`, `on_drag` | The dragged element | `drag_distance()` since the press, in the element's own pixels |
+| `on_drag_end` | The dragged element, after the target's `on_drop` | `drag_distance()`, `drag_cancelled()` |
+| `on_drag_enter`, `on_drag_leave`, `on_drop` | The innermost target under the pointer | `drag_source()`: the dragged element's id; `drag_data()`: its `Drag::data` |
+
+- A press becomes a drag after 4 pixels, or 10 for a finger, and sends no `on_click` then. `Drag::new().axis_x()` or `.axis_y()` allows one direction only.
+- The dragged element receives every move, also outside its box. Your application draws what is carried, for example a copy at `stage_point()`.
+- Escape, or losing the window, sends `on_drag_leave` to the target and an `on_drag_end` whose `drag_cancelled()` is true.
+- Reordering during a drag works, because the drag follows the element's id. If the element disappears, the drag ends without `on_drag_end`.
+- A finger on a draggable element drags instead of scrolling. In a list that scrolls by touch, make a small handle inside each row draggable.
+- Only sizes can be changed from the keyboard. Offer another way to reorder, such as menu items.
+
+### Splitters
+
+`Drag::size` turns the distance into a size within limits, which `drag_size()` reads:
+
+```rust
+let splitter = div()
+    .w(6)
+    .label("Sidebar width")
+    .cursor(Cursor::ColResize)
+    .drag(Drag::new().size(240).limits(160..=480))
+    .on_drag("resize-sidebar");
+```
+
+It can take focus: arrow keys change the size by 10, and Home and End go to the limits. Screen readers get a `separator` with its value in the browser. A cancelled drag sends the starting size again.
 
 ## Focus and dialogs
 

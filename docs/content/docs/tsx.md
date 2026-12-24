@@ -280,6 +280,24 @@ const volume = (
 - 若它与 `Scroll` 之间有裁剪内容的盒子（如 `overflow: hidden`），它就不会粘住。
 - 未设置 `zIndex` 时，它绘制在兄弟元素之上，并接收被它遮住区域的点击。请设置背景，否则下方的行会透出来。
 
+表头高 40 像素时，给 `Scroll` 加上 `scrollPadding: '40px 0 0'`，滚动到可见处的行就不会落在表头下面。
+
+### 可调整的列宽
+
+单元格上的 `onResize` 会在其右边缘添加一个手柄，用来改变所在列的宽度。它发送从 0 开始的列号 `column` 与新宽度 `size`，应用再把宽度传回 `columns`：
+
+```tsx
+<Table columns={`${state.nameWidth}px 1fr 90px`}>
+  <TableRow header>
+    <TableCell onResize="resize-column" resize={{ min: 80, max: 400 }}>名称</TableCell>
+    <TableCell>类型</TableCell>
+    <TableCell>大小</TableCell>
+  </TableRow>
+</Table>
+```
+
+第一次拖动从屏幕上的宽度开始，因此 `auto` 与 `1fr` 列同样适用。手柄宽 8 像素，本身不绘制任何内容，用类名 `resize-handle` 设置样式，例如 `.resize-handle:hover { background: #3b82f6; }`。设置了 `colSpan` 的单元格不能使用 `onResize`。
+
 只编译可见行的表格见[虚拟列表模式](/docs/layout-state#虚拟列表模式)。
 
 ## 舞台视口与浏览器文字测量
@@ -309,7 +327,7 @@ dom.update(surface.root)
 
 ## 键盘、指针与滚动事件
 
-`onKeyDown`、`onPointerDown`、`onPointerUp`、`onPointerMove`、`onPointerEnter`、`onPointerLeave` 和 `onScroll` 可绑定在任意组件上：
+`onKeyDown`、`onPointerDown`、`onPointerUp`、`onPointerMove`、`onPointerEnter`、`onPointerLeave`、`onWheel`、`onContextMenu`、`onDoubleClick` 和 `onScroll` 可绑定在任意组件上：
 
 ```tsx
 const editor = (
@@ -327,7 +345,64 @@ const editor = (
 )
 ```
 
-宿主会将标准元数据写入 `intent.metadata`：按键事件携带 `key`、`code`、`shift`、`ctrl`、`alt`、`meta` 与 `repeat`，并发送给当前获得焦点且绑定了 `onKeyDown` 的最内层节点（DOM 后端会自动为其设置 `tabIndex = 0`）；指针事件携带相对边框盒左上角的逻辑坐标 `x`、`y` 与按键编号 `button`；滚动事件携带 `scrollX` 与 `scrollY`。禁用的节点与 `pointerEvents: 'none'` 的节点不会发送输入意图。
+宿主会将标准元数据写入 `intent.metadata`：按键事件携带 `key`、`code`、`shift`、`ctrl`、`alt`、`meta` 与 `repeat`，并发送给当前获得焦点且绑定了 `onKeyDown` 的最内层节点（DOM 后端会自动为其设置 `tabIndex = 0`）；指针事件携带相对边框盒左上角的逻辑坐标 `x`、`y`、舞台坐标 `stageX`、`stageY` 与按键编号 `button`；滚动事件携带 `scrollX` 与 `scrollY`。禁用的节点与 `pointerEvents: 'none'` 的节点不会发送输入意图。
+
+- **`onWheel`** 还携带逻辑像素的 `deltaX`、`deltaY` 与修饰键。由指针下最内层使用滚轮的节点接收：仍能朝该方向滚动的 `Scroll`，或绑定了 `onWheel` 的节点。因此缩放地图中的列表会先滚动到尽头。
+- **`onContextMenu`** 由右键、手指停留半秒或菜单键触发，并取代浏览器自带的菜单。由键盘触发时 `button` 为 `-1`，位置为焦点节点的中心。按下右键不会发送 `onClick`。
+- **`onDoubleClick`** 在同一节点上两次快速点击的第二个 `onClick` 之后发送。
+
+用 `stageX` 与 `stageY` 把菜单放在指针处：
+
+```tsx
+<Stack modal onKeyDown="menu-key">
+  <Backdrop onDismiss="close-menu" />
+  <Column role="menu" x={menu.stageX} y={menu.stageY} class="menu">
+    <Button role="menuitem" autoFocus onClick={action('delete-task', { id: menu.id })}>删除</Button>
+  </Column>
+</Stack>
+```
+
+## 拖放
+
+绑定了 `onDragStart`、`onDrag` 或 `onDragEnd` 的节点可以拖动，绑定了 `onDrop` 的节点是放置目标：
+
+```tsx
+<Row id={`task-${task.id}`} drag={{ data: task.id }} onDragStart="lift" onDrag="carry" onDragEnd="put-down">
+  <Text>{task.title}</Text>
+</Row>
+<Column id="done" onDragEnter="over" onDragLeave="out" onDrop="move-to-done">
+  <Text>已完成</Text>
+</Column>
+```
+
+| 事件 | 接收者 | 指针数据之外的元数据 |
+| --- | --- | --- |
+| `onDragStart`、`onDrag` | 被拖动的节点 | `dx`、`dy`：自按下起的距离，以节点自身的像素计 |
+| `onDragEnd` | 被拖动的节点，在目标的 `onDrop` 之后 | `dx`、`dy`、`cancelled` |
+| `onDragEnter`、`onDragLeave`、`onDrop` | 指针下最内层的目标 | `source`：被拖动节点的 `id`；`data`：它的 `drag.data` |
+
+- 按下后移动超过 4 像素（手指为 10 像素）即成为拖动，此后不再发送 `onClick`。`drag={{ axis: 'x' }}` 或 `'y'` 只允许一个方向。
+- 被拖动的节点会收到每一次移动，包括在自身盒子之外的移动。拖动时显示的内容由应用绘制，例如在 `stageX`、`stageY` 处放一份副本。
+- 按 Escape 或窗口失去焦点时，目标收到 `onDragLeave`，被拖动的节点收到 `cancelled: true` 的 `onDragEnd`。
+- 拖动按节点的 `id` 延续，因此可以边拖动边重新排序。节点消失时拖动直接结束，不发送 `onDragEnd`。
+- 手指按在可拖动的节点上会拖动而不是滚动。对于用触摸滚动的列表，请把 `drag` 放在每行内的小手柄上。
+- 键盘只能改变尺寸。请为排序提供其他方式，例如菜单项。
+
+### 分隔条
+
+`drag.size` 把距离换算成限定范围内的尺寸，以 `size` 传回：
+
+```tsx
+<Box
+  class="splitter"
+  ariaLabel="侧栏宽度"
+  drag={{ axis: 'x', size: { value: state.sidebar, min: 160, max: 480 } }}
+  onDrag="resize-sidebar"
+  style={{ cursor: 'col-resize' }}
+/>
+```
+
+它可以获得焦点：方向键每次改变 10，Home 与 End 跳到两端。屏幕阅读器会得到带有数值的 `separator`。取消拖动时会再次发送起始尺寸。
 
 ## 焦点与对话框
 

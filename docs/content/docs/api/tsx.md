@@ -47,13 +47,29 @@ export interface QuiBaseProps {
   onPointerMove?: ActionBinding
   onPointerEnter?: ActionBinding
   onPointerLeave?: ActionBinding
+  onWheel?: ActionBinding
+  onContextMenu?: ActionBinding
+  onDoubleClick?: ActionBinding
+  drag?: DragOptions
+  onDragStart?: ActionBinding
+  onDrag?: ActionBinding
+  onDragEnd?: ActionBinding
+  onDragEnter?: ActionBinding
+  onDragLeave?: ActionBinding
+  onDrop?: ActionBinding
   onScroll?: ActionBinding
   onFocus?: ActionBinding
   onBlur?: ActionBinding
 }
+
+export interface DragOptions {
+  axis?: 'x' | 'y'
+  data?: string
+  size?: { value: number, min?: number, max?: number }
+}
 ```
 
-`role` 接受 ARIA 角色，或仅供宿主读取的 `ui-*` 提示。`autoFocus`、`modal`、`onFocus` 和 `onBlur` 的用法见[焦点与对话框](/docs/tsx#焦点与对话框)。
+`role` 接受 ARIA 角色，或仅供宿主读取的 `ui-*` 提示。`autoFocus`、`modal`、`onFocus` 和 `onBlur` 的用法见[焦点与对话框](/docs/tsx#焦点与对话框)。`drag` 及其事件见[拖放](/docs/tsx#拖放)。
 
 ### 组件与专属 Props
 
@@ -65,7 +81,7 @@ export interface QuiBaseProps {
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | 裁剪并托管滚动偏移的视口 |
 | `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 由行组成的网格，列宽取最宽的单元格 |
 | `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | 一行及其背景、边框与动作；高度为最小高度 |
-| `TableCell` | `colSpan?: number`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | 文本与 `Span`，或像 `Box` 一样容纳其他元素 |
+| `TableCell` | `colSpan?: number`, `onResize?: ActionBinding`, `resize?: { min?: number, max?: number }`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | 文本与 `Span`，或像 `Box` 一样容纳其他元素 |
 | `Spacer` / `Divider` | 无额外 Props | 空白占位与视觉分割线 |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | 遮罩层，点击触发 `onDismiss` |
 | `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
@@ -174,6 +190,7 @@ export function compileQuiTsxProjection(
 | `nativeUiStickyShift` | `(node, view) => [x: number, y: number]` | 粘性节点相对 `bounds` 的位移。`view` 为视口的 `nativeUiScrolledView` |
 | `nativeUiPaintOrder` | `(root) => Map<Node, NativeUiPaintSpan>` | 计算全树 CSS 层叠序号与子树区间 |
 | `nativeUiNodeAt` | `(surface, x, y) => Node \| undefined` | 考虑裁剪、滚动与层叠顺序的命中测试 |
+| `nativeUiPointerTarget` | `(surface, x, y, skip?) => Node \| undefined` | 舞台坐标处接收指针输入的最上层节点，排除 `skip` 接受的节点 |
 | `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | 返回 `added`、`removed`、`resized`、`moved` 布局差异 |
 
 ### 表单标记与路径校验
@@ -183,6 +200,8 @@ export function compileQuiTsxProjection(
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
 | `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行 `transition`，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
 | `SurfaceFocus` | `commit(root)`、`commitAll(surfaces)`、`focus(id?)`、`press(id?)`、`step(direction, accept?)`、`focusable()`、`order(accept?)`、`setKeyboard(keyboard)`、`keyBinding()`、`release()`、`current`、`focusVisible`、`scope`、`holder` | 为自行管理焦点的宿主处理键盘焦点、模态容器与 `autoFocus`，与 Rust `quaui::focus::Focus` 一致，见[焦点](/docs/hosts#焦点) |
+| `SurfacePointer` | `new SurfacePointer({ dragsOnly? })`、`commit(root)`、`commitAll(surfaces)`、`press(host, input)`、`move(host, input)`、`release(host, input)`、`cancel(host)`、`tick(host, time)`、`wheel(host, input)`、`key(host, focused, key, modifiers?)`、`cursor(host, x, y)`、`claimed(pointer?)`、`captures(dx, dy)`、`dragging`、`held`、`pointer`、`deadline` | 为自绘宿主处理双击、右键菜单、滚轮与拖动，与 Rust `quaui::pointer::Pointer` 一致，见[滚轮、菜单与拖动](/docs/hosts#滚轮菜单与拖动) |
+| `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | 为同时显示的界面提供 `SurfacePointer` 所需的命中测试与坐标换算 |
 | `RangeDrag` | `new RangeDrag(control)`、`move(control, fraction)`、`end(control)`、`position` | 指针拖动滑块的过程，与 Rust `quaui::controls::RangeDrag` 一致 |
 | `SelectPopup` | `toggle(id, control)`、`commit(control)`、`key(key)`、`highlight(index)`、`choose(index?)`、`close()`、`layout(anchor, area, rowHeight)`、`id`、`highlighted` | 供自绘宿主使用的下拉列表状态，与 Rust `quaui::controls::SelectPopup` 一致 |
 | `nativeUiToggleIntent` | `(control) => intent \| undefined` | 激活复选框、单选框或开关时发送的意图 |
@@ -223,6 +242,7 @@ export interface DomSurfaceOptions {
     onChange: (url?: string, error?: Error) => void,
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
+  pointer?: DomPointer
 }
 ```
 
@@ -234,6 +254,10 @@ export interface DomSurfaceOptions {
 | `blur` | `() => void` | 让焦点离开该界面 |
 | `refreshAssets` | `() => void` | 递增资源版本号并重新申请租约 |
 | `dispose` | `() => void` | 卸载全部 DOM 元素、事件监听和资源租约 |
+
+### `createDomPointer()`
+
+返回 `DomPointer`。把同一个对象作为 `pointer` 传给多个 `createDomSurface`，即可在它们之间拖动节点。未传入时，界面只处理自身内部的拖动。
 
 ### `createDomTextMeasure(document?)`
 

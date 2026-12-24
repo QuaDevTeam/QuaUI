@@ -24,6 +24,8 @@ pub use quaui::{
     action, Actions, ImageLoading, KeyModifiers, Surface,
     UiIntentProjection as Intent,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+    UiSurfaceCursor as Cursor,
+    UiSurfaceDragProjection as Drag,
     UiSurfaceEvent as Event,
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
@@ -174,7 +176,7 @@ impl Element {
 | Group | Methods | Notes |
 | --- | --- | --- |
 | Positioning & insets | `.relative()` / `.absolute()` / `.fixed()` / `.sticky()` / `.at(x, y)` / `.top(Length)` / `.right(Length)` / `.bottom(Length)` / `.left(Length)` / `.inset(Length)` | `.at(x, y)` is shorthand for `.fixed().left(x).top(y)`. `.sticky()` sticks at its insets inside a `scroll()` |
-| Visibility & clipping | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.pointer_events_none()` | `.hidden()` sets `display: none`; `.z_index(0)` creates a stacking context |
+| Visibility & clipping | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.scroll_p(f64)` / `.scroll_{px,py,pt,pr,pb,pl}(f64)` / `.pointer_events_none()` | `.hidden()` sets `display: none`; `.z_index(0)` creates a stacking context. `.scroll_p` is the space a `scroll()` keeps free when it brings an element into view |
 | Pseudo-states | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`; sparse paint/transform overrides. `active` keeps `hover` styles and `focus_visible` keeps `focus` styles |
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
 | Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
@@ -192,6 +194,9 @@ impl Element {
 | Intents | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | Binds an action string or `Intent` |
 | Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | Registers closures in `Actions` |
 | Input events | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | Binds keyboard, pointer, scroll, and focus intents |
+| Wheel, menus and double-click | `.on_wheel(intent)` / `.on_context_menu(intent)` / `.on_double_click(intent)` | See [events](/docs/en/rust#keyboard-pointer-and-scroll-events) |
+| Drag and drop | `.drag(Drag)` / `.on_drag_start(intent)` / `.on_drag(intent)` / `.on_drag_end(intent)` / `.on_drag_enter(intent)` / `.on_drag_leave(intent)` / `.on_drop(intent)` | `Drag::new()` with `.data(s)` / `.axis_x()` / `.axis_y()` / `.size(f64)` / `.limits(range)`. See [Drag and drop](/docs/en/rust#drag-and-drop) |
+| Column resizing | `.on_resize(intent)` / `.resize(range)` / `.resize_handle(\|handle\| ...)` | Applies to `table_cell` |
 | Focus control | `.auto_focus(bool)` / `.modal(bool)` | Takes focus when first shown; keeps focus inside a container while it is shown. See [Focus and dialogs](/docs/en/rust#focus-and-dialogs) |
 
 ## `Styled` and `Transformable`
@@ -253,6 +258,8 @@ pub struct KeyModifiers {
 pub enum UiSurfaceEvent {
     KeyDown, PointerDown, PointerUp, PointerMove, PointerEnter, PointerLeave, Scroll,
     Focus, Blur,
+    Wheel, ContextMenu, DoubleClick,
+    DragStart, Drag, DragEnd, DragEnter, DragLeave, Drop,
 }
 ```
 
@@ -264,12 +271,19 @@ pub enum UiSurfaceEvent {
 | `Intent::with_metadata` | `fn with_metadata(self, key: impl Into<String>, value: Value) -> Self` | Inserts an arbitrary `serde_json::Value` |
 | `Intent::with_key` | `fn with_key(self, key: &str, code: &str, modifiers: KeyModifiers, repeat: bool) -> Self` | Host writer for keyboard event metadata |
 | `Intent::with_pointer` | `fn with_pointer(self, x: f64, y: f64, button: u8) -> Self` | Host writer for pointer event metadata |
+| `Intent::with_stage_point` | `fn with_stage_point(self, x: f64, y: f64) -> Self` | Host writer for the position on the stage |
 | `Intent::with_scroll` | `fn with_scroll(self, x: f64, y: f64) -> Self` | Host writer for scroll offset metadata |
 | `Intent::with_focus_visible` | `fn with_focus_visible(self, visible: bool) -> Self` | Host writer for focus event metadata. `Focus` already writes it |
 | `Intent::value` | `fn value(&self) -> Option<&str>` | Reads `metadata["value"]` |
 | `Intent::key` / `Intent::key_code` | `fn(&self) -> Option<&str>` | Reads `metadata["key"]` / `metadata["code"]` |
 | `Intent::modifiers` | `fn modifiers(&self) -> KeyModifiers` | Reads modifier flags |
 | `Intent::pointer` | `fn pointer(&self) -> Option<(f64, f64)>` | Reads `(x, y)` |
+| `Intent::stage_point` | `fn stage_point(&self) -> Option<(f64, f64)>` | Reads `(stageX, stageY)` |
+| `Intent::button` | `fn button(&self) -> Option<i64>` | Reads `metadata["button"]`; `-1` for a context menu from the keyboard |
+| `Intent::wheel_delta` / `Intent::drag_distance` | `fn(&self) -> Option<(f64, f64)>` | Reads `(deltaX, deltaY)` / `(dx, dy)` |
+| `Intent::drag_size` / `Intent::column` | `fn(&self) -> Option<f64>` / `fn(&self) -> Option<usize>` | Reads the new size, and the column of `.on_resize` |
+| `Intent::drag_cancelled` | `fn drag_cancelled(&self) -> bool` | Whether `on_drag_end` ended without a drop |
+| `Intent::drag_source` / `Intent::drag_data` | `fn(&self) -> Option<&str>` | The dragged element's id and `Drag::data`, on a drop target |
 | `Intent::scroll_offset` | `fn scroll_offset(&self) -> Option<(f64, f64)>` | Reads `(scrollX, scrollY)` |
 | `Intent::focus_visible` | `fn focus_visible(&self) -> Option<bool>` | Reads `metadata["focusVisible"]` |
 | `Actions::new` | `fn new() -> Self` | Creates a screen action table |
@@ -294,6 +308,7 @@ pub enum UiSurfaceEvent {
 | `scrolled_view` | `fn scrolled_view(node: &UiSurfaceNodeProjection) -> UiSurfaceNodeRect` | The part of its content that a `Scroll` shows inside its padding, which is the `view` of a sticky node |
 | `sticky_shift` | `fn sticky_shift(node: &UiSurfaceNodeProjection, view: Option<UiSurfaceNodeRect>) -> (f64, f64)` | How far a sticky node moves from its `bounds`. `view` is the `scrolled_view` of its viewport |
 | `Surface::node_at` | `fn node_at(&self, x: f64, y: f64) -> Option<&UiSurfaceNodeProjection>` | Topmost visible node at `(x, y)` respecting clips and paint order |
+| `Surface::pointer_target` | `fn pointer_target(&self, x: f64, y: f64, skip: impl Fn(&str) -> bool) -> Option<&UiSurfaceNodeProjection>` | Topmost node at `(x, y)` that takes pointer input, leaving out nodes that `skip` accepts |
 | `Surface::layout_changes` | `fn layout_changes(&self, previous: &Surface) -> Vec<LayoutChange>` | Lists `Added`, `Removed`, `Resized`, and `Moved` diffs against `previous` |
 
 ## Focus session (`quaui::focus`)
@@ -316,6 +331,23 @@ pub enum UiSurfaceEvent {
 | `focus_visible` | `fn focus_visible(&self) -> bool` | Whether `:focus-visible` matches `current` |
 
 `NodeIntent` has the public fields `id: String` and `intent: Intent`.
+
+## Pointer session (`quaui::pointer`)
+
+`Pointer` recognizes double-clicks, context menus, long presses and drags for hosts that paint surfaces themselves. [Wheel, menus, and drags](/docs/en/hosts#wheel-menus-and-drags) shows how to connect one. `host` is a `&Surface`, a slice of `(prefix, &Surface)`, or your own `PointerHost`.
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `commit` / `commit_all` | `fn commit(&mut self, surface: &Surface)` | Adopts new surfaces, as `Focus` does. A drag follows its node by id |
+| `press` / `move_to` / `release` | `fn press(&mut self, host, input: PointerInput) -> Vec<NodeIntent>` | `PointerInput::new(x, y, time)` with `.button(u8)` or `.touch(id)`; time in milliseconds |
+| `claimed` | `fn claimed(&self, pointer: u64) -> bool` | The press became a drag or a menu, so its release is no click |
+| `cancel` | `fn cancel(&mut self, host) -> Vec<NodeIntent>` | Ends a drag without a drop |
+| `deadline` / `tick` | `fn deadline(&self) -> Option<f64>` / `fn tick(&mut self, host, time: f64) -> Vec<NodeIntent>` | When to call `tick` for a long press |
+| `captures` | `fn captures(&self, delta_x: f64, delta_y: f64) -> bool` | Whether moving a finger this way drags instead of scrolling |
+| `wheel` | `fn wheel(&self, host, input: WheelInput) -> WheelOutcome` | The `scroll` to move, or the `intents` of `.on_wheel` |
+| `key` | `fn key(&mut self, host, focused: Option<&str>, key: &str, modifiers: KeyModifiers) -> Option<Vec<NodeIntent>>` | Escape, the menu key, and the keys of a size. `None` when the key is not used |
+| `cursor` | `fn cursor(&self, host, x: f64, y: f64) -> Cursor` | The authored pointer shape at a stage point |
+| `dragging` | `fn dragging(&self) -> Option<&str>` | The node that is being dragged |
 
 ## Text measurement (`quaui::text`)
 

@@ -95,6 +95,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Explicit track lines | `.col_start(n)` / `.col_end(n)` / `.row_start(n)` / `.row_end(n)` | `gridColumnStart` / `gridColumnEnd` / `gridRowStart` / `gridRowEnd` |
 | Shorthand range | `.grid_col(start, end)` / `.grid_row(start, end)` | `gridColumn` / `gridRow` |
 | Table columns | `table().grid_template_cols(tracks)` / `.grid_cols(n)` | `<Table columns="minmax(160px, 1fr) 90px">` / `columns={n}` |
+| Resizable column | `table_cell(...).on_resize("name").resize(80..=400).resize_handle(style)` | `<TableCell onResize="name" resize={{ min: 80, max: 400 }}>` / `.resize-handle` |
 | Cell over several columns | `table_cell(...).col_span(n)` | `<TableCell colSpan={n}>` |
 
 ### Positioning, z-index, and clipping
@@ -105,6 +106,8 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Relative offsets | `.relative()` / `.top(v)` / `.right(v)` / `.bottom(v)` / `.left(v)` | `position: 'relative'` / `top` / `right` / `bottom` / `left` |
 | Sticky position | `.sticky().top(0)` | `position: 'sticky'` / `top` |
 | Stacking priority | `.z_index(n)` | `zIndex` |
+| Scroll padding | `.scroll_p(n)` / `.scroll_{px,py,pt,pr,pb,pl}(n)` | `scrollPadding` / `scrollPaddingTop` |
+| Pointer shape | `.cursor(Cursor::Grab)` / `.cursor_pointer()` | `cursor: 'grab'` |
 | Overflow and clip | `.overflow_hidden()` / `scroll()` | `overflow: 'hidden' \| 'clip'` / `<Scroll>` |
 
 ## Paint, pseudo-states, and media
@@ -138,13 +141,19 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Identity and scroll | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
 | Accessibility state | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
 | Table semantics | `.sort(Sort::Ascending)` / `.row_count(n)` / `.row_index(n)` | `ariaSort="ascending"` / `ariaRowCount` / `ariaRowIndex` |
+| Wheel, context menu, double-click | `.on_wheel("name")` / `.on_context_menu("name")` / `.on_double_click("name")` | `onWheel` / `onContextMenu` / `onDoubleClick` |
+| Dragging | `.drag(Drag::new().data("3").axis_x())` / `.on_drag_start(...)` / `.on_drag(...)` / `.on_drag_end(...)` | `drag={{ data: '3', axis: 'x' }}` / `onDragStart` / `onDrag` / `onDragEnd` |
+| Drop target | `.on_drop("name")` / `.on_drag_enter(...)` / `.on_drag_leave(...)` | `onDrop` / `onDragEnter` / `onDragLeave` |
+| Splitter | `.drag(Drag::new().size(240).limits(160..=480))` | `drag={{ size: { value: 240, min: 160, max: 480 } }}` |
+| Pointer session for native and scene hosts | `quaui::pointer::Pointer` | `SurfacePointer` (`@quajs/quaui/runtime`) |
+| Drags between DOM surfaces | — | `createDomPointer()` (`@quajs/quaui/web`) |
 | Focus session for native and scene hosts | `quaui::focus::Focus` | `SurfaceFocus` (`@quajs/quaui/runtime`) |
 | Lines and links of mixed text | `node.text_layout(&mut measure)` / `layout.run_at(x, y)` / `surface.run(id)` | `nativeUiNodeTextLayout(node, measure)` / `nativeUiRunAt(layout, x, y)` / `nativeUiSurfaceRun(surface, id)` |
-| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `scroll_at(x, y)` / `local_point(id, x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiScrollAt` / `nativeUiLocalPoint` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
+| Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `scroll_at(x, y)` / `pointer_target(x, y, skip)` / `local_point(id, x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiScrollAt` / `nativeUiPointerTarget` / `nativeUiLocalPoint` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
 | Sticky offset for custom hosts | `quaui::sticky_shift(node, Some(scrolled_view(scroll)))` | `nativeUiStickyShift(node, nativeUiScrolledView(scroll))` |
 | Retained local updates | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface` (`@quajs/quaui/runtime`) and DOM `setCanvas` / `setShaders` / `updateShader` |
 
-Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus,sticky}.tsx` alongside their Rust twins under `native/tests/`. Both languages also replay the line breaks in `test/fixtures/text-layout.json`.
+Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus,sticky,pointer}.tsx` alongside their Rust twins under `native/tests/`. Both languages also replay the line breaks in `test/fixtures/text-layout.json`.
 
 ## Desktop window configuration
 

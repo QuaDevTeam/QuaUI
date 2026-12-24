@@ -60,6 +60,9 @@ Length properties accept logical `px`, `%`, font-relative units (`rem`, `em`), v
 | `visibility` | `visibility` | — | `visible` (default), `hidden` (keeps layout space, skips paint) |
 | `z-index` | `zIndex` | — | Integer; explicit `0` and nonzero values establish a stacking context |
 | `pointer-events` | `pointerEvents` | — | `auto` (default), `none` (suppresses pointer and click intents) |
+| `cursor` | `cursor` | Yes | `default`, `pointer`, `text`, `grab`, `grabbing`, `col-resize`, `row-resize`, `move`, `not-allowed`. Applies to everything inside, until another `cursor` |
+| `scroll-padding` | `scrollPadding` | — | 1–4 lengths that a `Scroll` keeps free at its edges when it brings a node into view |
+| `scroll-padding-top` / `-right` / `-bottom` / `-left` | `scrollPaddingTop` / … | — | One edge of `scroll-padding` |
 
 ## Flexbox and Grid
 

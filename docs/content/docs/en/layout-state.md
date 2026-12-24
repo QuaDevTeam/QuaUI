@@ -23,6 +23,7 @@ Geometry and hit-testing queries run synchronously against a compiled surface or
 | Initial scroll position | `.scroll_x(x).scroll_y(y)` | `scrollX` / `scrollY` | Initial `scrollTop` |
 | Compute reveal offset | `surface.scroll_into_view(...)` | `nativeUiScrollIntoView(...)` | `scrollIntoView` |
 | Coordinate hit test | `surface.node_at(x, y)` | `nativeUiNodeAt(surface, x, y)` | `document.elementFromPoint` |
+| Hit test for input | `surface.pointer_target(x, y, skip)` | `nativeUiPointerTarget(surface, x, y, skip?)` | `elementFromPoint` with `pointer-events` |
 | Layout diff summary | `surface.layout_changes(&prev)` | `nativeUiLayoutChanges(next, prev)` | `ResizeObserver` / layout diff |
 
 In `scroll_metrics` (`nativeUiScrollMetrics`), `viewport` reflects the container's padding box, while `contentWidth` and `contentHeight` ignore overflowed descendants nested inside clipping containers.
@@ -34,6 +35,8 @@ In `scroll_metrics` (`nativeUiScrollMetrics`), `viewport` reflects the container
 ## Diff-controlled scroll offsets and `scroll_into_view`
 
 In native and scene-graph hosts, routine wheel or drag scrolling updates `PreparedSurface::set_scroll_offset` directly without recompiling layout. When keyboard navigation or validation errors require bringing an item on-screen, call `scroll_into_view` (`nativeUiScrollIntoView` in TypeScript).
+
+The `scroll-padding` of the `Scroll` stays free at its edges, for example for a sticky header.
 
 `ScrollAlign` controls alignment and clamps the target offset within `0.0..=max_scroll_x` and `0.0..=max_scroll_y`:
 

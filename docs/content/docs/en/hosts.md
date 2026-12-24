@@ -48,6 +48,10 @@ Form controls map to native HTML elements styled with `appearance: none`, except
 
 `acquireAsset` leases a package asset for as long as a node uses it. Report its URL, or an error, through `onChange`, and release it in `dispose`.
 
+Each surface handles drags within itself. To let a drag end in another surface, such as an overlay with its own `createDomSurface`, create one `createDomPointer()` and pass it to all of them as `pointer`.
+
+The backend calls `preventDefault()` on input that an `onWheel`, `onContextMenu` or drag used, so page code can check `event.defaultPrevented` before it reacts. iOS Safari does not report a long press as a context menu, so `onContextMenu` stays silent for touch there.
+
 An open modal's container has a `data-qui-modal` attribute, and enabled controls have `data-qui-control`, so page code such as gamepad navigation can find both without relying on ARIA roles.
 
 ### Container size and pixel density
@@ -295,13 +299,59 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 - When a host shows several surfaces at once, commit them together with `commitAll([{ prefix, root }])` (`commit_all` in Rust). One session then keeps focus inside the front dialog and returns it to the surface behind. Every ID in the session starts with its surface's prefix.
 - Leave focus alone when the window loses it, as browsers do. Call `release()` when focus moves to something else in the window.
 
+## Wheel, menus, and drags
+
+A host that paints surfaces itself passes the pointer to `quaui::pointer::Pointer`, or `SurfacePointer` in TypeScript. The session recognizes double-clicks, context menus, long presses and drags, finds drop targets, and returns the intents to dispatch:
+
+```rust
+use quaui::pointer::{Pointer, PointerInput, WheelInput};
+
+self.pointer.commit(&self.surface); // after each surface, like focus
+
+// Press, move and release at a stage point, with the time in milliseconds
+let mut changes = self.pointer.press(&self.surface, PointerInput::new(x, y, now).button(button));
+changes.extend(self.pointer.move_to(&self.surface, PointerInput::new(x, y, now)));
+let click = !self.pointer.claimed(0); // ask before the release
+changes.extend(self.pointer.release(&self.surface, PointerInput::new(x, y, now)));
+
+// Wheel: move this viewport, or send the intents
+let turned = self.pointer.wheel(&self.surface, WheelInput { x, y, delta_x, delta_y, modifiers });
+
+// Keys go here before the focused control. `Some` means the key is used up.
+if let Some(changes) = self.pointer.key(&self.surface, self.focus.current(), key, modifiers) {}
+```
+
+```ts
+import { nativeUiPointerHost, SurfacePointer } from "@quajs/quaui/runtime";
+
+const pointer = new SurfacePointer();
+const host = nativeUiPointerHost(surface.root ? [{ prefix: "", root: surface.root }] : []); // for each surface
+pointer.commit(surface.root);
+
+send(pointer.press(host, { x, y, time: performance.now(), button: 0 }));
+send(pointer.move(host, { x, y, time: performance.now() }));
+const click = !pointer.claimed(); // ask before the release
+send(pointer.release(host, { x, y, time: performance.now() }));
+
+const turned = pointer.wheel(host, { x, y, deltaX, deltaY });
+const used = pointer.key(host, focus.current, "Escape");
+```
+
+- The host still sends clicks, hover and `onPointer…` events, and drives sliders and selects itself. Send `onClick` for the primary button only, and only when `claimed` is false. `claimed` is true once a press became a drag or a menu.
+- `wheel` returns the `Scroll` to move as `scroll`, or the `onWheel` intents.
+- For touch, give each finger its own `pointer` with `touch: true` (`.touch(id)` in Rust). While `deadline` is set, call `tick` at that time for the long press. Before scrolling by touch, ask `captures(dx, dy)`: when it is false the finger scrolls, and you call `cancel`.
+- Call `cancel` when the system takes the pointer or the window loses focus.
+- `cursor(host, x, y)` gives the authored pointer shape at a point. While a drag lasts, `dragging` names its node, which should stay `:active` without changing hover on others.
+- For several surfaces, pass them to `commitAll` in stacking order and give `nativeUiPointerHost` the same list. A drag can then end in another surface. In Rust, a slice of `(prefix, &Surface)` is the host.
+- A host with its own hit test implements `SurfacePointerHost`, or the Rust trait `PointerHost`.
+
 ## Controls, indicators, and input dispatch
 
 Self-painted hosts (both scene-graph and native Rust) follow a single contract for form state and input metadata:
 
 - Text fields and labels: call `entry.node.painted_text()` to get `Some((text, is_placeholder))` and emit edits or submissions with `control.text_field_intent(submit, &edited_text)`.
 - Indicators and label forwarding: call `quaui::paint::indicator(entry.node, bounds, active_style)` for checkbox ticks and radio dots, emit activations of a checkbox, radio or switch via `control.toggle_intent()`, support arrow-key navigation across radio groups, and forward clicks on a `Label` with `label_for` to its target control.
-- Event enrichment and dispatch: attach keyboard, pointer, and scroll payloads to intents with `intent.with_key`, `intent.with_pointer`, and `intent.with_scroll`, then route through `actions.dispatch(&intent)`.
+- Event enrichment and dispatch: attach keyboard, pointer, and scroll payloads to intents with `intent.with_key`, `intent.with_pointer`, `intent.with_stage_point`, and `intent.with_scroll`, then route through `actions.dispatch(&intent)`.
 - Sliders, drop-downs and text rules: `quaui::controls` in Rust and the `nativeUi…` functions, `RangeDrag` and `SelectPopup` in `@quajs/quaui/runtime` say what input does to each control. They return the intents to send and never change the application's state.
 
 ```rust
