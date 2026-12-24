@@ -31,7 +31,7 @@ const dom = createDomSurface({
 dom.update(surface.root);
 ```
 
-原生表单控件渲染为语义对应的 HTML 元素，默认剥离浏览器外观样式（`appearance: none`），其勾选框与单选框几何标记来自共享的 `nativeUiSurfaceIndicator`，单选框的 `name` 按挂载实例自动隔离。
+原生表单控件渲染为语义对应的 HTML 元素，默认剥离浏览器外观样式（`appearance: none`），只有 `<select>` 保留浏览器的箭头和列表；其勾选框与单选框几何标记来自共享的 `nativeUiSurfaceIndicator`，单选框的 `name` 按挂载实例自动隔离。
 
 | 方法 | 用途 |
 | --- | --- |
@@ -263,8 +263,36 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 在自绘宿主（场景图或原生 Rust）中，文本、勾选状态和交互事件需要遵循统一的表面契约，确保多端交互一致性：
 
 - 文本与输入显示：通过 `entry.node.painted_text()` 获取 `Some((text, is_placeholder))` 来区分实际输入值与占位提示文本；提交或编辑文本时构造 `control.text_field_intent(submit, &edited_text)`。
-- 指示器与标签关联：调用 `quaui::paint::indicator(entry.node, bounds, active_style)` 取得复选框对勾或单选框圆点的标准化多边形/圆形几何；激活时发送 `control.toggle_intent()`。单选框组需响应方向键切换，`label_for` 指向目标控件的 `Label` 被点击时应将焦点和激活事件转发给对应控件。
+- 指示器与标签关联：调用 `quaui::paint::indicator(entry.node, bounds, active_style)` 取得复选框对勾或单选框圆点的标准化多边形/圆形几何；激活复选框、单选框或开关时发送 `control.toggle_intent()`。单选框组需响应方向键切换，`label_for` 指向目标控件的 `Label` 被点击时应将焦点和激活事件转发给对应控件。
 - 输入事件补全与分发：宿主把底层键盘、指针和滚轮坐标写入基础意图对象，通过 `intent.with_key(...)`、`intent.with_pointer(...)` 或 `intent.with_scroll(...)` 补充完整元数据，再交给 `actions.dispatch(&intent)` 分发到具体屏幕逻辑。
+- 滑块、下拉框与文本规则：Rust 的 `quaui::controls`，以及 `@quajs/quaui/runtime` 中的 `nativeUi…` 函数、`RangeDrag` 和 `SelectPopup`，规定了输入对各控件的作用。它们只返回要发送的意图，不修改应用状态。
+
+```rust
+use quaui::controls::{RangeDrag, SelectKey, SelectPopup};
+
+// 滑块上的指针：`at` 是它在控件上的位置，从 0 到 1。
+let mut drag = RangeDrag::new(&control)?;
+let moved = drag.move_to(&control, at); // 按下时与每次移动时
+let rested = drag.end(&control); // 松开时，或指针被系统取走时
+
+// 下拉框：点击、回车或方向键打开，`layout` 绘制在所有内容之上。
+let mut popup = SelectPopup::default();
+popup.toggle("quality", Some(&control));
+let boxes = popup.layout(anchor, window, row_height);
+if let Some(SelectKey::Handled(intent)) = popup.key("ArrowDown") {
+    // 有 `intent` 时发送，然后重绘。
+}
+
+// 文本：位置按 `char` 计数。`None` 表示输入框拒绝了这次编辑。
+if let Some((text, caret)) = control.insert_text(&text, start, end, typed) {
+    let intent = control.text_field_intent(false, &text);
+}
+```
+
+- 拖动过程中控件的值会变化，每次都要传入当前界面中的控件。
+- 每次提交界面后，用打开的下拉框的控件调用 `popup.commit(...)`；它已消失、隐藏或禁用时传入 `None`。窗口失去焦点或用户按下其他位置时关闭列表，并且不再向下传递这次按下。
+- 用 `painted_text()` 绘制输入框，密码已被遮盖。每个 `char` 显示为一个标记，因此光标位置要用 `control.field_text(...)` 换算。
+- 滑块的按键交给 `control.range_key_intents(key)`，数字输入框的上下方向键交给 `control.step_number(text, up)`。
 
 完整的 wgpu 原生接入实现可参考仓库中的 [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native)，或结合 [QuaEngine](https://quaengine.com) 查看跨屏幕整合方式。
 

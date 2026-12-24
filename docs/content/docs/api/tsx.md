@@ -66,11 +66,12 @@ export interface QuiBaseProps {
 | `Text` | `children?: string \| number \| boolean` | 文本叶节点，未设尺寸时编译期测量 |
 | `RichText` | `children?: string` | 富文本叶节点，无固有内容尺寸 |
 | `Label` | `for: string`, `children?: string \| number` | 激活或聚焦 `for` 对应的控件 |
-| `TextField` | `value: string`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
-| `TextArea` | 同 `TextField`（不含 `onSubmit`） | 多行受控文本域 |
+| `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
+| `TextArea` | 同 `TextField`（不含 `type`、`min`、`max`、`step` 与 `onSubmit`） | 多行受控文本域 |
 | `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控复选框 |
 | `Radio` | `checked: boolean`, `name?: string`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控单选框 |
 | `Progress` | `value?: number`, `max?: number` | 进度条；`max` 默认为 `1`，省略 `value` 为不确定态 |
+| `Slider` | `value: number`, `min?: number`, `max?: number`, `step?: number`, `onChange?: ActionBinding`, `onCommit?: ActionBinding`, `disabled?`, `parts?` | 数值滑块；范围默认为 `0` 到 `100`，`step` 默认为 `1` |
 | `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | 步进滑块 |
 | `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | 两态开关 |
 | `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?, chevron? }` | 下拉选择框 |
@@ -166,6 +167,11 @@ export function compileQuiTsxProjection(
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
 | `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行 `transition`，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
 | `SurfaceFocus` | `commit(root)`、`commitAll(surfaces)`、`focus(id?)`、`press(id?)`、`step(direction, accept?)`、`focusable()`、`order(accept?)`、`setKeyboard(keyboard)`、`keyBinding()`、`release()`、`current`、`focusVisible`、`scope`、`holder` | 为自行管理焦点的宿主处理键盘焦点、模态容器与 `autoFocus`，与 Rust `quaui::focus::Focus` 一致，见[焦点](/docs/hosts#焦点) |
+| `RangeDrag` | `new RangeDrag(control)`、`move(control, fraction)`、`end(control)`、`position` | 指针拖动滑块的过程，与 Rust `quaui::controls::RangeDrag` 一致 |
+| `SelectPopup` | `toggle(id, control)`、`commit(control)`、`key(key)`、`highlight(index)`、`choose(index?)`、`close()`、`layout(anchor, area, rowHeight)`、`id`、`highlighted` | 供自绘宿主使用的下拉列表状态，与 Rust `quaui::controls::SelectPopup` 一致 |
+| `nativeUiToggleIntent` | `(control) => intent \| undefined` | 激活复选框、单选框或开关时发送的意图 |
+| `nativeUiRangePosition` / `nativeUiRangeFraction` / `nativeUiRangeAt` / `nativeUiRangeKey` / `nativeUiRangeIntent` / `nativeUiRangeKeyIntents` | 参数为 `range` 控件 | 滑块的值、它在控件宽度上的比例，以及指针和按键发送的意图 |
+| `nativeUiPaintedText` / `nativeUiFieldText` / `nativeUiAcceptedText` / `nativeUiInsertText` / `nativeUiDeleteText` / `nativeUiFieldNumber` / `nativeUiStepNumber` / `nativeUiTextIntent` | 文本输入规则 | 密码遮盖、可接受的字符、长度限制、数字步进与编辑发送的意图。位置按 Unicode 标量值计数 |
 | `nativeUiInteractionState` | `(node, { hovered?, pressed?, focused?, focusVisible? }) => state \| undefined` | 返回要绘制的伪状态，与 Rust `interaction_state` 一致 |
 | `easeTransition` | `(easing, progress) => number` | CSS 缓动函数的输出 |
 | `CHECK_MARK_POINTS` / `MARK_STROKE` | 常量 | 勾选折线坐标与线宽比例（`0.14`） |

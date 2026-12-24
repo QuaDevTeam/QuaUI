@@ -31,7 +31,7 @@ const dom = createDomSurface({
 dom.update(surface.root);
 ```
 
-Form controls map to native HTML elements styled with `appearance: none`. Checkboxes and radios paint marks from the shared `nativeUiSurfaceIndicator` geometry, and radio `name` attributes are scoped per mounted container.
+Form controls map to native HTML elements styled with `appearance: none`, except `<select>`, which keeps the browser's arrow and list. Checkboxes and radios paint marks from the shared `nativeUiSurfaceIndicator` geometry, and radio `name` attributes are scoped per mounted container.
 
 | Method | Purpose |
 | --- | --- |
@@ -263,8 +263,36 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 Self-painted hosts (both scene-graph and native Rust) follow a single contract for form state and input metadata:
 
 - Text fields and labels: call `entry.node.painted_text()` to get `Some((text, is_placeholder))` and emit edits or submissions with `control.text_field_intent(submit, &edited_text)`.
-- Indicators and label forwarding: call `quaui::paint::indicator(entry.node, bounds, active_style)` for checkbox ticks and radio dots, emit activations via `control.toggle_intent()`, support arrow-key navigation across radio groups, and forward clicks on a `Label` with `label_for` to its target control.
+- Indicators and label forwarding: call `quaui::paint::indicator(entry.node, bounds, active_style)` for checkbox ticks and radio dots, emit activations of a checkbox, radio or switch via `control.toggle_intent()`, support arrow-key navigation across radio groups, and forward clicks on a `Label` with `label_for` to its target control.
 - Event enrichment and dispatch: attach keyboard, pointer, and scroll payloads to intents with `intent.with_key`, `intent.with_pointer`, and `intent.with_scroll`, then route through `actions.dispatch(&intent)`.
+- Sliders, drop-downs and text rules: `quaui::controls` in Rust and the `nativeUi…` functions, `RangeDrag` and `SelectPopup` in `@quajs/quaui/runtime` say what input does to each control. They return the intents to send and never change the application's state.
+
+```rust
+use quaui::controls::{RangeDrag, SelectKey, SelectPopup};
+
+// Pointer on a slider: `at` is its place along the control, from 0 to 1.
+let mut drag = RangeDrag::new(&control)?;
+let moved = drag.move_to(&control, at); // on press and on each move
+let rested = drag.end(&control); // on release, or when the system takes the pointer
+
+// Drop-down: open on click, Enter or an arrow key, and draw `layout` over everything else.
+let mut popup = SelectPopup::default();
+popup.toggle("quality", Some(&control));
+let boxes = popup.layout(anchor, window, row_height);
+if let Some(SelectKey::Handled(intent)) = popup.key("ArrowDown") {
+    // Send `intent` if there is one, and repaint.
+}
+
+// Text: positions count `char`s. `None` means the field refused the edit.
+if let Some((text, caret)) = control.insert_text(&text, start, end, typed) {
+    let intent = control.text_field_intent(false, &text);
+}
+```
+
+- Pass the control from the current surface each time, because its value changes while the user drags.
+- After each surface, call `popup.commit(...)` with the open select's control, or `None` when it is gone, hidden or disabled. Close the popup when the window loses focus or the user presses elsewhere, and do not pass that press on.
+- Paint a field from `painted_text()`, which already masks a password. Map its caret with `control.field_text(...)`, since each `char` shows as one mark.
+- Send a slider's keys through `control.range_key_intents(key)` and a number field's arrow keys through `control.step_number(text, up)`.
 
 For a complete wgpu host example, see [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native) or explore runtime integration in [QuaEngine](https://quaengine.com).
 

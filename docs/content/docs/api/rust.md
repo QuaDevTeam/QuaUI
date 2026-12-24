@@ -16,7 +16,7 @@ pub use quaui::author::{
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
-    backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+    backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
 pub use quaui::text::{EstimatedText, TextMeasure, TextSize};
 pub use quaui::{
@@ -70,6 +70,7 @@ pub fn text_area(value: impl Into<String>) -> Element
 pub fn checkbox(checked: bool) -> Element
 pub fn radio(checked: bool) -> Element
 pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element
+pub fn range(value: impl Into<f64>, limits: RangeInclusive<impl Into<f64> + Copy>) -> Element
 pub fn slider(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
 pub fn switch(selected_index: usize, options: [impl Into<ControlOption>; 2]) -> Element
 pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
@@ -82,6 +83,7 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 | `checkbox` | `Checkbox` / `Control::Checkbox` | 配合 `.indeterminate(bool)` 与 `.checked(\|s\| ...)` |
 | `radio` | `Radio` / `Control::Radio` | 配合 `.name(group)` 分组与 `.checked(\|s\| ...)` |
 | `progress` | `Progress` / `Control::Progress` | `max <= 0` 或非有限值时回退到 `1.0`；`.indeterminate(true)` 清空 `value` |
+| `range` | `Box`（命名 `Slider`） / `Control::Range { scale: Some(..), .. }` | 数值滑块；支持 `.step(f64)`、`.on_change` 与 `.on_commit`，部件 ID 同 `slider` |
 | `slider` | `Box`（命名 `Slider`） / `Control::Range` | 默认部件 ID：`slider-progress`、`slider-thumb`、`slider-value` |
 | `switch` | `Box`（命名 `Switch`） / `Control::Switch` | 索引 `1` 为开启态；默认部件 ID：`switch-track`、`switch-thumb`、`switch-value` |
 | `select` | `Box`（命名 `Select`） / `Control::Select` | 默认部件 ID：`select-value`、`select-chevron` |
@@ -177,10 +179,12 @@ impl Element {
 
 | 类别 | 方法签名 | 说明 |
 | --- | --- | --- |
-| 文本框属性 | `.placeholder(s)` / `.max_length(u32)` | 仅作用于 `text_field` / `text_area` |
+| 文本框属性 | `.placeholder(s)` / `.max_length(u32)` / `.read_only(bool)` | 仅作用于 `text_field` / `text_area` |
+| 输入框类型 | `.input_type(InputType)` / `.password()` / `.number()` | 仅作用于 `text_field` |
+| 数字范围 | `.min(f64)` / `.max(f64)` / `.step(f64)` | `.number()` 输入框方向键的范围与步长，需在其后调用；`.step` 也作用于 `range` |
 | 控件属性 | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | 半选/不确定态、单选分组、标签关联、复合部件 ID 与图片加载策略 |
-| 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` | 绑定命名动作或 `Intent` |
-| 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` | 在 `Actions` 表上注册闭包回调 |
+| 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | 绑定命名动作或 `Intent` |
+| 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | 在 `Actions` 表上注册闭包回调 |
 | 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | 绑定键盘、指针、滚动与焦点事件 |
 | 焦点控制 | `.auto_focus(bool)` / `.modal(bool)` | 首次显示时获得焦点；容器显示期间把焦点限制在内部。见[焦点与对话框](/docs/rust#焦点与对话框) |
 
@@ -379,6 +383,8 @@ pub enum ShaderKind {
 | `quaui`（根模块） | `is_svg_asset_name(asset_name)`、`UiSurfaceImageProjection::is_svg(&self)` | 识别 `.svg` / `.svgz` 矢量图片引用（忽略 `?query`/`#fragment`） |
 | `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`、`format_color(rgba)` | 解析已解析样式中出现的所有颜色写法，返回非预乘 sRGB |
 | `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`、`Frame`、`Interaction`、`interaction_state(node, on)`、`ease(easing, x)` | 按宿主时钟执行 `transition`，并选出要绘制的伪状态 |
+| `quaui::controls` | `RangeDrag::{new, move_to, end, position}`、`SelectPopup::{toggle, commit, key, highlight, choose, close, layout, id, highlighted}`、`SelectKey`、`SelectPopupLayout`、`field_number(text)` | 供自绘宿主处理滑块拖动与下拉列表 |
+| `quaui::controls` | `Control::{range_position, range_fraction, range_at, range_key, range_intent, range_key_intents}`、`Control::{is_editable, field_text, accepted_text, insert_text, delete_text, step_number}` | `UiSurfaceControlProjection` 上处理滑块取值与文本输入的方法 |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`、`PaintOrder::new(root)`、`span(&self, id)` | 全树 CSS 层叠排序与子树区间 |
 | `quaui::canvas` | `CanvasTransform`、`flatten_path`、`canvas_bounds`、`hit_test`、`hit_test_local`、`normalized_arc_sweep_deg` | 纯数学 2D 矢量几何、曲线细分、包围盒与命中测试（零图形库依赖） |
 | `quaui::shader_pipeline` | `compile`、`build_wgsl_source`、`bind_group_layout_entries`、`create_bind_group_layout`、`pack_data_buffer_bytes`、`LayerShader`（位于根模块） | 需启用 `wgpu` feature（对齐 `wgpu 30`）；编译离屏图层（含可选 `quaData` 存储缓冲）或转场 WGSL 管线 |

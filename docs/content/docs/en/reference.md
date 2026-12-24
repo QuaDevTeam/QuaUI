@@ -32,8 +32,13 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Checkbox | `checkbox(checked)` | `<Checkbox checked={checked} />` |
 | Radio button | `radio(checked).name("group")` | `<Radio checked={checked} name="group" />` |
 | Single-line input | `text_field(value)` | `<TextField value={value} />` |
+| Password input | `text_field(value).password()` | `<TextField type="password" value={value} />` |
+| Number input | `text_field(value).number().min(0).max(9).step(1)` | `<TextField type="number" min={0} max={9} step={1} value={value} />` |
+| Keyboard hint | `.input_type(InputType::Email)` | `type="email"` (also `search`, `tel`, `url`) |
+| Read-only input | `text_field(value).read_only(true)` | `<TextField readOnly value={value} />` |
 | Multi-line input | `text_area(value)` | `<TextArea value={value} />` |
 | Progress bar | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
+| Slider | `range(value, 0..=100).step(5).on_change("volume").on_commit("save")` | `<Slider value={value} min={0} max={100} step={5} onChange="volume" onCommit="save" />` |
 | Stepped slider | `slider(index, options)` | `<Slider selectedIndex={index} options={options} />` |
 | Two-state switch | `switch(index, [off, on])` | `<Switch selectedIndex={index} options={[off, on]} />` |
 | Drop-down select | `select(index, options)` | `<Select selectedIndex={index} options={options} />` |

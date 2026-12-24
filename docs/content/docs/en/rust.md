@@ -181,6 +181,24 @@ let draft = text_field(state.draft.as_str())
 
 You can also bind local callbacks directly with `.on_change_with(&mut actions, |text: &str| { ... })` and `.on_submit_with(&mut actions, |text: &str| { ... })`, which register `{id}:change` and `{id}:submit`.
 
+`.input_type(...)` says what a `text_field` is for, with `.password()` and `.number()` as shorthands. `.read_only(true)` keeps its text focusable but not editable:
+
+```rust
+let pin = text_field(state.pin.as_str()).id("pin").password().max_length(6).on_change("pin");
+let amount = text_field(state.amount.as_str())
+    .id("amount")
+    .number()
+    .min(0)
+    .max(10)
+    .step(0.5)
+    .on_change("amount");
+let serial = text_field(state.serial.as_str()).id("serial").read_only(true);
+```
+
+- `.password()` hides the text.
+- `.number()` accepts only the characters of a number, and the up and down arrow keys step it between `.min` and `.max`. Call those after `.number()`. The value stays text, because `-` and `1.` are valid while typing. Read it with `intent.number()`, which is `None` for those, and check typed values against your limits.
+- `InputType::Email`, `Search`, `Tel` and `Url` choose a touch keyboard. They do not validate.
+
 ### Checkboxes, radios, progress bars, and labels
 
 `checkbox(checked)`, `radio(checked)`, `progress(value, max)`, and `label(text)` behave like ordinary boxes. Check marks, indeterminate dashes, radio dots, and progress fills are painted in `text_color` inside the content box, so `.p(...)` controls their size. `.checked(|s| ...)` merges checked-state paint at compile time while `.hover`, `.active`, and `.focus_visible` layer on top.
@@ -216,7 +234,41 @@ Call `.indeterminate(true)` on a `checkbox` to draw a dash or on `progress` to o
 
 ### Composite controls
 
-`slider`, `switch`, and `select` accept `("Label", "action")` or `("Label", action("...").param(...))` option tuples, and `.part(part_name, id)` renames their sub-part IDs:
+`range(value, min..=max)` is a slider over numbers, like `<input type="range">`. Draw the track and thumb as children and place them from the current value:
+
+```rust
+let share = (state.volume / 100.0) as f32;
+
+let volume = range(state.volume, 0..=100)
+    .id("volume")
+    .step(5)
+    .size(200, 20)
+    .on_change("volume") // or .on_number_with(&mut actions, |value: f64| ...)
+    .on_commit("save-volume")
+    .child(
+        div()
+            .id("slider-progress")
+            .absolute()
+            .left(0)
+            .top(8)
+            .size(200.0 * share, 4)
+            .bg(rgb(0xa34161)),
+    )
+    .child(
+        div()
+            .id("slider-thumb")
+            .absolute()
+            .left(200.0 * share - 8.0)
+            .top(2)
+            .size(16, 16)
+            .rounded(8)
+            .bg(rgb(0xa34161)),
+    );
+```
+
+`on_change` reports each value while the thumb moves and `on_commit` reports the one it rests at, so save or send over the network from `on_commit`. Read either with `intent.number()`. The value under the pointer is its share of the control's width, so center the thumb at that share. The step defaults to 1, and `.step(0)` allows every value.
+
+`slider`, `switch`, and `select` accept `("Label", "action")` or `("Label", action("...").param(...))` option tuples, and `.part(part_name, id)` renames their sub-part IDs. Choosing the current option again sends nothing:
 
 ```rust
 let volume = slider(

@@ -32,8 +32,13 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 复选框 | `checkbox(checked)` | `<Checkbox checked={checked} />` |
 | 单选框 | `radio(checked).name("group")` | `<Radio checked={checked} name="group" />` |
 | 单行输入框 | `text_field(value)` | `<TextField value={value} />` |
+| 密码输入框 | `text_field(value).password()` | `<TextField type="password" value={value} />` |
+| 数字输入框 | `text_field(value).number().min(0).max(9).step(1)` | `<TextField type="number" min={0} max={9} step={1} value={value} />` |
+| 键盘类型 | `.input_type(InputType::Email)` | `type="email"`（另有 `search`、`tel`、`url`） |
+| 只读输入框 | `text_field(value).read_only(true)` | `<TextField readOnly value={value} />` |
 | 多行输入框 | `text_area(value)` | `<TextArea value={value} />` |
 | 进度条 | `progress(0.6, 1.0)` | `<Progress value={0.6} />` |
+| 滑块 | `range(value, 0..=100).step(5).on_change("volume").on_commit("save")` | `<Slider value={value} min={0} max={100} step={5} onChange="volume" onCommit="save" />` |
 | 分档滑块 | `slider(index, options)` | `<Slider selectedIndex={index} options={options} />` |
 | 开关 | `switch(index, [off, on])` | `<Switch selectedIndex={index} options={[off, on]} />` |
 | 下拉选择 | `select(index, options)` | `<Select selectedIndex={index} options={options} />` |

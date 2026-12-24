@@ -16,7 +16,7 @@ pub use quaui::author::{
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
-    backdrop, divider, layer, rich_text, safe_area, select, slider, spacer, stack, switch,
+    backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
 pub use quaui::text::{EstimatedText, TextMeasure, TextSize};
 pub use quaui::{
@@ -70,6 +70,7 @@ pub fn text_area(value: impl Into<String>) -> Element
 pub fn checkbox(checked: bool) -> Element
 pub fn radio(checked: bool) -> Element
 pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element
+pub fn range(value: impl Into<f64>, limits: RangeInclusive<impl Into<f64> + Copy>) -> Element
 pub fn slider(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
 pub fn switch(selected_index: usize, options: [impl Into<ControlOption>; 2]) -> Element
 pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into<ControlOption>>) -> Element
@@ -82,6 +83,7 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 | `checkbox` | `Checkbox` / `Control::Checkbox` | Supports `.indeterminate(bool)` and `.checked(\|s\| ...)` |
 | `radio` | `Radio` / `Control::Radio` | Supports `.name(group)` and `.checked(\|s\| ...)` |
 | `progress` | `Progress` / `Control::Progress` | Non-positive/non-finite `max` defaults to `1.0`; `.indeterminate(true)` clears `value` |
+| `range` | `Box` (named `Slider`) / `Control::Range { scale: Some(..), .. }` | Slider over numbers; supports `.step(f64)`, `.on_change` and `.on_commit`. Part IDs as `slider` |
 | `slider` | `Box` (named `Slider`) / `Control::Range` | Part IDs: `slider-progress`, `slider-thumb`, `slider-value` |
 | `switch` | `Box` (named `Switch`) / `Control::Switch` | Option `1` is on; part IDs: `switch-track`, `switch-thumb`, `switch-value` |
 | `select` | `Box` (named `Select`) / `Control::Select` | Part IDs: `select-value`, `select-chevron` |
@@ -177,10 +179,12 @@ impl Element {
 
 | Group | Methods | Notes |
 | --- | --- | --- |
-| Text entry | `.placeholder(s)` / `.max_length(u32)` | Applies to `text_field` and `text_area` |
+| Text entry | `.placeholder(s)` / `.max_length(u32)` / `.read_only(bool)` | Applies to `text_field` and `text_area` |
+| Text field type | `.input_type(InputType)` / `.password()` / `.number()` | Applies to `text_field` |
+| Number limits | `.min(f64)` / `.max(f64)` / `.step(f64)` | Arrow-key limits of a `.number()` field, called after it. `.step` also applies to `range` |
 | Control metadata | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | Indeterminate state, radio groups, label target, composite part IDs, image loading |
-| Intents | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` | Binds an action string or `Intent` |
-| Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` | Registers closures in `Actions` |
+| Intents | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | Binds an action string or `Intent` |
+| Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | Registers closures in `Actions` |
 | Input events | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | Binds keyboard, pointer, scroll, and focus intents |
 | Focus control | `.auto_focus(bool)` / `.modal(bool)` | Takes focus when first shown; keeps focus inside a container while it is shown. See [Focus and dialogs](/docs/en/rust#focus-and-dialogs) |
 
@@ -379,6 +383,8 @@ pub enum ShaderKind {
 | `quaui` (crate root) | `is_svg_asset_name(asset_name)`, `UiSurfaceImageProjection::is_svg(&self)` | Detects `.svg` / `.svgz` vector image references (ignoring `?query`/`#fragment`) |
 | `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`, `format_color(rgba)` | Reads every color form a resolved style contains, as straight-alpha sRGB |
 | `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`, `Frame`, `Interaction`, `interaction_state(node, on)`, `ease(easing, x)` | Runs `transition` on the host's clock and picks the pseudo-state to paint |
+| `quaui::controls` | `RangeDrag::{new, move_to, end, position}`, `SelectPopup::{toggle, commit, key, highlight, choose, close, layout, id, highlighted}`, `SelectKey`, `SelectPopupLayout`, `field_number(text)` | Slider drags and drop-down lists for hosts that draw controls |
+| `quaui::controls` | `Control::{range_position, range_fraction, range_at, range_key, range_intent, range_key_intents}`, `Control::{is_editable, field_text, accepted_text, insert_text, delete_text, step_number}` | Methods on `UiSurfaceControlProjection` for slider values and text entry |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`, `PaintOrder::new(root)`, `span(&self, id)` | CSS paint ranks and subtree spans |
 | `quaui::canvas` | `CanvasTransform`, `flatten_path`, `canvas_bounds`, `hit_test`, `hit_test_local`, `normalized_arc_sweep_deg` | Pure-math 2D vector geometry, curve flattening, bounds, and hit testing (zero graphics deps) |
 | `quaui::shader_pipeline` | `compile`, `build_wgsl_source`, `bind_group_layout_entries`, `create_bind_group_layout`, `pack_data_buffer_bytes`, `LayerShader` (at crate root) | Requires the `wgpu` feature (`wgpu 30`); compiles isolated layer (with optional `quaData` storage buffer) or transition WGSL pipelines |

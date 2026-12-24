@@ -143,6 +143,18 @@ Form controls take their state from the application. The DOM backend renders rea
 
 Both `onChange` and `onSubmit` carry the edited string in `intent.metadata?.value`. Pressing Enter during IME composition commits the composition instead of firing `onSubmit`, and repaints from hover or focus preserve edits until a new `value` arrives. `<TextArea>` accepts the same props except `onSubmit` (Enter inserts a line break). Assign a stable `id` so focus and caret position survive updates.
 
+`type` says what a `TextField` is for, and `readOnly` keeps its text selectable but not editable:
+
+```tsx
+<TextField id="pin" type="password" value={state.pin} maxLength={6} onChange="pin" />
+<TextField id="amount" type="number" min={0} max={10} step={0.5} value={state.amount} onChange="amount" />
+<TextField id="serial" readOnly value={state.serial} />
+```
+
+- `password` hides the text.
+- `number` accepts only the characters of a number, and the up and down arrow keys step it between `min` and `max`. The value stays text, because `-` and `1.` are valid while typing. Convert it with `Number(value)` and check typed values against your limits.
+- `email`, `search`, `tel` and `url` choose a touch keyboard. They do not validate.
+
 ### Checkboxes, radios, progress bars, and labels
 
 `Checkbox`, `Radio`, `Progress`, and `Label` lay out like ordinary boxes. Check marks, indeterminate dashes, radio dots, and progress fills are painted in `color` inside the content box, so `padding` sets their size.
@@ -175,6 +187,24 @@ Activating a `Checkbox` or `Radio` fires `onChange` with `intent.metadata?.check
 
 ### Composite controls (`Slider`, `Switch`, `Select`)
 
+A `Slider` with a `value` moves over numbers, like `<input type="range">`. Draw the track and thumb as children and place them from the current value:
+
+```tsx
+const share = state.volume / 100
+
+const volume = (
+  <Slider id="volume" value={state.volume} min={0} max={100} step={5}
+    onChange="volume" onCommit="save-volume" style={{ width: 200, height: 20 }}>
+    <Box id="slider-progress" style={{ position: 'absolute', left: 0, top: 8, width: 200 * share, height: 4, backgroundColor: '#a34161' }} />
+    <Box id="slider-thumb" style={{ position: 'absolute', left: 200 * share - 8, top: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#a34161' }} />
+  </Slider>
+)
+```
+
+`onChange` reports each value while the thumb moves and `onCommit` reports the one it rests at, so save or send over the network from `onCommit`. Both carry a number in `intent.metadata?.value`. The value under the pointer is its share of the control's width, so center the thumb at that share. `min`, `max` and `step` default to 0, 100 and 1, and `step={0}` allows every value.
+
+A `Slider` with `selectedIndex` and `options` moves between labelled steps instead. `Switch` and `Select` take the same options, each with its own intent. Choosing the current option again sends nothing:
+
 ```tsx
 <Select
   id="quality"
@@ -187,6 +217,8 @@ Activating a `Checkbox` or `Radio` fires `onChange` with `intent.metadata?.check
   style={{ width: 180, height: 36 }}
 />
 ```
+
+Browsers show a `<select>` with their own arrow and list. The closed control uses the paint and left edge of the child with the `value` part ID (`select-value`). Other hosts draw every child and open their own list.
 
 ## Stage viewport and browser text measurement
 

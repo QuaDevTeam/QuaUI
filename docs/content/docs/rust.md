@@ -181,6 +181,24 @@ let draft = text_field(state.draft.as_str())
 
 也可以直接用本地回调方法 `.on_change_with(&mut actions, |text: &str| { ... })` 与 `.on_submit_with(&mut actions, |text: &str| { ... })`，它们会自动绑定名为 `{id}:change` 和 `{id}:submit` 的回调。
 
+`.input_type(...)` 说明 `text_field` 的用途，`.password()` 与 `.number()` 是其简写。`.read_only(true)` 让文本可以聚焦但不能编辑：
+
+```rust
+let pin = text_field(state.pin.as_str()).id("pin").password().max_length(6).on_change("pin");
+let amount = text_field(state.amount.as_str())
+    .id("amount")
+    .number()
+    .min(0)
+    .max(10)
+    .step(0.5)
+    .on_change("amount");
+let serial = text_field(state.serial.as_str()).id("serial").read_only(true);
+```
+
+- `.password()` 隐藏文本。
+- `.number()` 只接受数字会用到的字符，上下方向键在 `.min` 与 `.max` 之间按步长增减，这些方法需在 `.number()` 之后调用。值仍是文本，因为输入过程中会出现 `-` 或 `1.`。用 `intent.number()` 读取，此时会返回 `None`；键入的值是否在范围内需自行检查。
+- `InputType::Email`、`Search`、`Tel` 和 `Url` 只选择触屏键盘类型，不做校验。
+
 ### 复选框、单选框、进度条与标签
 
 `checkbox(checked)`、`radio(checked)`、`progress(value, max)` 和 `label(text)` 都是普通盒子。勾选折线、半选横线、单选圆点与进度条填充统一使用元素的 `text_color` 绘制在内容盒中，因此调整 `.p(...)` 就能直接改变标记大小。`.checked(|s| ...)` 在编译期根据当前选中状态合入对应样式，`.hover`、`.active` 和 `.focus_visible` 仍会继续叠加。
@@ -216,7 +234,41 @@ let remember = row()
 
 ### 复合控件
 
-`slider`、`switch` 与 `select` 的选项可直接写成 `("标签", "动作名")` 或 `("标签", action("...").param(...))` 元组，并可使用 `.part(part_name, id)` 重命名子部件 ID：
+`range(value, min..=max)` 是数值滑块，与 `<input type="range">` 相同。轨道和滑钮作为子元素绘制，并按当前值摆放：
+
+```rust
+let share = (state.volume / 100.0) as f32;
+
+let volume = range(state.volume, 0..=100)
+    .id("volume")
+    .step(5)
+    .size(200, 20)
+    .on_change("volume") // 或 .on_number_with(&mut actions, |value: f64| ...)
+    .on_commit("save-volume")
+    .child(
+        div()
+            .id("slider-progress")
+            .absolute()
+            .left(0)
+            .top(8)
+            .size(200.0 * share, 4)
+            .bg(rgb(0xa34161)),
+    )
+    .child(
+        div()
+            .id("slider-thumb")
+            .absolute()
+            .left(200.0 * share - 8.0)
+            .top(2)
+            .size(16, 16)
+            .rounded(8)
+            .bg(rgb(0xa34161)),
+    );
+```
+
+滑动过程中每次变化触发 `on_change`，停下时触发 `on_commit`，保存或网络请求应放在 `on_commit`。两者都用 `intent.number()` 读取。指针处的值等于它在控件宽度上的比例，因此滑钮中心应放在同一比例处。步长默认为 1，`.step(0)` 允许任意值。
+
+`slider`、`switch` 与 `select` 的选项可直接写成 `("标签", "动作名")` 或 `("标签", action("...").param(...))` 元组，并可使用 `.part(part_name, id)` 重命名子部件 ID。再次选择当前项不会发送意图：
 
 ```rust
 let volume = slider(

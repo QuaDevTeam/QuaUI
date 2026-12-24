@@ -103,13 +103,16 @@ Discriminated by `"kind"` (`camelCase`):
 
 | `kind` | Fields | Host intent contract |
 | --- | --- | --- |
-| `"textField"` | `value`, `placeholder?`, `maxLength?`, `multiline?`, `change?`, `submit?` | Deliver `change` on edits and `submit` on Enter (single-line, outside IME composition), with `metadata.value: string` |
+| `"textField"` | `value`, `placeholder?`, `type?`, `readOnly?`, `min?`, `max?`, `step?`, `maxLength?`, `multiline?`, `change?`, `submit?` | Deliver `change` on edits and `submit` on Enter (single-line, outside IME composition), with `metadata.value: string` |
 | `"checkbox"` | `checked`, `indeterminate?`, `change?` | Deliver `change` on activation with `metadata.checked: !checked` |
 | `"radio"` | `checked`, `name?`, `change?` | Deliver `change` with `metadata.checked: true` when selecting an unchecked radio; no-op when already checked |
 | `"progress"` | `value?`, `max` | Display-only (`max` defaults to `1.0`); omitted `value` means indeterminate |
 | `"range"` | `options`, `parts: { progress, thumb, thumbHalo?, value }`, `selectedIndex` | Deliver `options[i].intent` when step `i` is selected |
+| `"range"` + `scale` | `scale: { value, min, max, step }`, `parts`, `change?`, `commit?`, `options: []`, `selectedIndex: 0` | Deliver `change` for each value while it moves and `commit` once it rests, with `metadata.value: number` |
 | `"switch"` | `options` (2 items), `parts: { track, thumb, value }`, `selectedIndex` | Deliver the opposite option's `intent` on toggle (`1` = on) |
-| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | Deliver `options[i].intent` when option `i` is selected |
+| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | Deliver `options[i].intent` when option `i` is selected. The current option sends nothing |
+
+A text field's `type` is `password`, `number`, `email`, `search`, `tel` or `url`, and is omitted for plain text. `min`, `max` and `step` are only written for `number`. In a `scale`, allowed values are whole steps from `min`, and a `step` of `0` allows every value.
 
 ## Intent and event metadata
 
@@ -127,6 +130,7 @@ Native bridges reserve `action`, `choiceId`, and `elementId`, so avoid reusing t
 | Source | Node slot | Metadata keys written by hosts |
 | --- | --- | --- |
 | Text field edit / submit | `control.change` / `control.submit` | `value: string` |
+| Numeric slider | `control.change` / `control.commit` | `value: number` |
 | Checkbox / radio toggle | `control.change` | `checked: boolean` |
 | Key press | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
 | Pointer input | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number` (logical px from the node's border box corner, before `scale` and rotation), `button: number` (`0` = primary) |

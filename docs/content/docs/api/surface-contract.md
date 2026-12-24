@@ -103,13 +103,16 @@ order: 4
 
 | `kind` | 字段 | 宿主上报意图规则 |
 | --- | --- | --- |
-| `"textField"` | `value`, `placeholder?`, `maxLength?`, `multiline?`, `change?`, `submit?` | 编辑发 `change`，非多行输入框非 IME 回车发 `submit`，均带 `metadata.value: string` |
+| `"textField"` | `value`, `placeholder?`, `type?`, `readOnly?`, `min?`, `max?`, `step?`, `maxLength?`, `multiline?`, `change?`, `submit?` | 编辑发 `change`，非多行输入框非 IME 回车发 `submit`，均带 `metadata.value: string` |
 | `"checkbox"` | `checked`, `indeterminate?`, `change?` | 激活发 `change`，附带 `metadata.checked: !checked` |
 | `"radio"` | `checked`, `name?`, `change?` | 选中未选中的单选框发 `change`，附带 `metadata.checked: true`；已选中不重复发送 |
 | `"progress"` | `value?`, `max` | 仅展示，`max` 默认 `1.0`；省略 `value` 为不确定进度 |
 | `"range"` | `options`, `parts: { progress, thumb, thumbHalo?, value }`, `selectedIndex` | 选中档位 `i` 时发送 `options[i].intent` |
+| `"range"` + `scale` | `scale: { value, min, max, step }`, `parts`, `change?`, `commit?`, `options: []`, `selectedIndex: 0` | 移动过程中每个值发 `change`，停下时发 `commit`，均带 `metadata.value: number` |
 | `"switch"` | `options`（2 项）, `parts: { track, thumb, value }`, `selectedIndex` | 切换时发送另一项的 `intent`（索引 `1` 为开启） |
-| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | 选中选项 `i` 时发送 `options[i].intent` |
+| `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | 选中选项 `i` 时发送 `options[i].intent`；选择当前项不发送 |
+
+文本框的 `type` 为 `password`、`number`、`email`、`search`、`tel` 或 `url`，普通文本省略该字段。`min`、`max` 与 `step` 只在 `number` 时写出。`scale` 中允许的值为从 `min` 起的整数个步长，`step` 为 `0` 时允许任意值。
 
 ## 意图与事件元数据
 
@@ -127,6 +130,7 @@ order: 4
 | 触发来源 | 节点字段 | 宿主写入的 `metadata` 键名与类型 |
 | --- | --- | --- |
 | 文本编辑 / 提交 | `control.change` / `control.submit` | `value: string` |
+| 数值滑块 | `control.change` / `control.commit` | `value: number` |
 | 复选框 / 单选框切换 | `control.change` | `checked: boolean` |
 | 键盘按下 | `events.keyDown` | `key: string`, `code: string`, `shift: boolean`, `ctrl: boolean`, `alt: boolean`, `meta: boolean`, `repeat: boolean` |
 | 指针输入 | `events.pointerDown` / `Up` / `Move` / `Enter` / `Leave` | `x: number`, `y: number`（从节点边框盒左上角起、缩放与旋转前的逻辑像素）, `button: number`（`0` 为主按键） |

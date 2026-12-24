@@ -143,6 +143,18 @@ const dom = createDomSurface({
 
 `onChange` 和 `onSubmit` 都会把最新文本写入 `intent.metadata?.value`。输入法组字（IME composition）期间按回车只会确认候选词，不会误触发 `onSubmit`；悬停或聚焦触发的重绘不会冲掉用户尚未提交的编辑，直到下一次传入新的 `value`。`<TextArea>` 接受除 `onSubmit` 外的全部 `TextField` 属性（回车用于换行）。为输入框指定稳定的 `id`，才能在界面更新间保持焦点和光标位置。
 
+`type` 说明 `TextField` 的用途，`readOnly` 让文本可以选中但不能编辑：
+
+```tsx
+<TextField id="pin" type="password" value={state.pin} maxLength={6} onChange="pin" />
+<TextField id="amount" type="number" min={0} max={10} step={0.5} value={state.amount} onChange="amount" />
+<TextField id="serial" readOnly value={state.serial} />
+```
+
+- `password` 隐藏文本。
+- `number` 只接受数字会用到的字符，上下方向键在 `min` 与 `max` 之间按步长增减。值仍是文本，因为输入过程中会出现 `-` 或 `1.`。请用 `Number(value)` 转换，并自行检查键入的值是否在范围内。
+- `email`、`search`、`tel` 和 `url` 只选择触屏键盘类型，不做校验。
+
 ### 复选框、单选框、进度条与标签
 
 `Checkbox`、`Radio`、`Progress` 和 `Label` 均作为普通盒子排版。勾选折线、半选横线、单选圆点和进度填充以 `color` 绘制在内容盒中，调整 `padding` 即可控制标记大小。
@@ -175,6 +187,24 @@ const remember = (
 
 ### 复合控件（`Slider` / `Switch` / `Select`）
 
+带 `value` 的 `Slider` 在数值上移动，与 `<input type="range">` 相同。轨道和滑钮作为子元素绘制，并按当前值摆放：
+
+```tsx
+const share = state.volume / 100
+
+const volume = (
+  <Slider id="volume" value={state.volume} min={0} max={100} step={5}
+    onChange="volume" onCommit="save-volume" style={{ width: 200, height: 20 }}>
+    <Box id="slider-progress" style={{ position: 'absolute', left: 0, top: 8, width: 200 * share, height: 4, backgroundColor: '#a34161' }} />
+    <Box id="slider-thumb" style={{ position: 'absolute', left: 200 * share - 8, top: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#a34161' }} />
+  </Slider>
+)
+```
+
+滑动过程中每次变化触发 `onChange`，停下时触发 `onCommit`，保存或网络请求应放在 `onCommit`。两者都把数值写入 `intent.metadata?.value`。指针处的值等于它在控件宽度上的比例，因此滑钮中心应放在同一比例处。`min`、`max`、`step` 默认为 0、100、1，`step={0}` 允许任意值。
+
+带 `selectedIndex` 和 `options` 的 `Slider` 则在带标签的档位间移动。`Switch` 和 `Select` 使用同样的选项，每项有自己的意图；再次选择当前项不会发送意图：
+
 ```tsx
 <Select
   id="quality"
@@ -187,6 +217,8 @@ const remember = (
   style={{ width: 180, height: 36 }}
 />
 ```
+
+浏览器使用自带箭头和列表的 `<select>`，收起时的外观取自部件 ID 为 `value`（`select-value`）的子元素的样式和左边缘。其他宿主绘制全部子元素，并弹出自己的列表。
 
 ## 舞台视口与浏览器文字测量
 
