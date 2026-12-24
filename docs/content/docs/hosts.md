@@ -100,6 +100,8 @@ CSS `filter` 分两部分交给场景宿主：
 
 局部状态改变时，可配合 `paintSceneNode`、`sceneMediaBox` 与 `@quajs/quaui/runtime` 的 `PreparedSurface` 完成单节点原地更新而无需重建整棵场景图。
 
+带有[混排样式](/docs/tsx#文本中的混排样式与链接)的 `Text` 会在文本自身的节点内，为每一行上的每个片段创建一个 `Span` 节点。这些行已经断好，因此 `setNodeText` 会收到 `wrap: false` 与 `verticalAlign: 'center'`，同时还有 `fontWeight` 与 `fontStyle`。请传入 `measureText`，使断行符合宿主字体。`runStateFor(node, run)` 提供链接的状态，`onText(node, handle, text)` 交出一个 `SceneText`：用其中的 `layout` 或 `handles` 查找指针下的链接，用 `repaint` 绘制悬停与焦点样式。
+
 ## 原生 Rust 绘制协议
 
 Rust 宿主只需实现 `quaui::renderer::NativePaintHost` trait，然后调用 `surface.paint(&mut host)` 或 `paint_surface(root, Offset { x: 0.0, y: 0.0 }, &mut host)`。下面是一个把绘制条目收集成列表的最小实现：
@@ -158,6 +160,32 @@ prepared.paint_visible(viewport, &mut gpu_host);
 // 如需构建 Tab 焦点顺序或无障碍树，遍历完整文档树
 prepared.paint(&mut a11y_collector);
 ```
+
+### 混排文本
+
+带有 `runs` 的节点包含多段不同样式的文字。`text` 仍保存完整的句子，忽略 `runs` 的宿主会以单一样式显示它。要绘制各个片段，可让 QuaUI 按宿主字体断行，再逐个绘制：
+
+```rust
+use quaui::text::TextMeasure;
+
+fn paint_text(node: &Node, fonts: &mut Fonts, canvas: &mut Canvas) {
+    let Some(layout) = node.text_layout(fonts) else {
+        return; // 只有一种样式：绘制 `node.painted_text()`。
+    };
+    for part in &layout.fragments {
+        let style = node.runs[part.run].painted_style(&node.style, None);
+        // 单行绘制，行高为 `part.height`，从左上角开始。
+        canvas.draw_line(&part.text, &style, part.x, part.top, part.height);
+    }
+}
+```
+
+- `fonts` 就是编译时使用的 `TextMeasure`。重写它的 `baseline(style, line_height)`，返回字体在该行高下的基线位置，不同字号才能对齐。默认值适用于基线以上 0.8em、以下 0.2em 的字体。闭包无法重写该方法。
+- 节点处于悬停、过渡中或以其他尺寸绘制时，使用 `text_layout_in(style, bounds, fonts)`。
+- `layout.run_at(x, y)` 查找指针下的片段。带有 `intent` 的片段是链接：用它的 `id` 处理悬停、按下与[焦点](#焦点)，并在点击或按回车时发送意图。`surface.run(id)` 返回该片段及其所在文本。用 `quaui::motion::run_interaction_state` 得到链接状态，再传给 `painted_style`。
+- 链接获得焦点而没有焦点样式时，与其他元素一样，需由宿主绘制焦点环。
+
+TypeScript 宿主可使用 `@quajs/quaui/runtime` 中的同名功能：`nativeUiNodeTextLayout`、`nativeUiRunAt`、`nativeUiRunStyle` 与 `nativeUiSurfaceRun`。对于测试夹具覆盖的文本，断行位置与 Chromium 一致。自行绘制片段的宿主不会重排从右到左的文字，也不会跨片段边缘连字。
 
 ## 过渡动画
 
@@ -253,6 +281,7 @@ send(focus.press(nativeUiNodeAt(surface, x, y)?.id)); // 指针按下
 send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 ```
 
+- 文本中的链接各自是一个停靠点，排在所在文本之后，此时 `current` 为链接的 ID。处理指针按下时，先查找指针下的链接，再查找节点。
 - 在 `current` 指向的节点上绘制 `:focus`，`focusVisible` 为真时绘制 `:focus-visible`。
 - `focusable()` 列出当前可获得焦点的全部节点。手柄可在这个列表上应用自己的空间顺序，再把结果传给 `focus(id)`。`order()` 列出 Tab 停靠点，每个单选组只有一个。
 - 宿主同时显示多个界面时，用 `commitAll([{ prefix, root }])`（Rust 为 `commit_all`）一起提交。这样同一个会话会把焦点留在最前面的对话框内，关闭后再还给后面的界面。会话中的每个 ID 都以所属界面的前缀开头。

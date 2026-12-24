@@ -100,6 +100,8 @@ Each color is filtered on its own and the blur comes last. Where a filter pushes
 
 For local updates without walking the whole scene, pair `paintSceneNode` and `sceneMediaBox` with `PreparedSurface` from `@quajs/quaui/runtime`.
 
+A `Text` with [mixed styles](/docs/en/tsx#mixed-styles-and-links-in-text) arrives as one `Span` node for each run on a line, inside the text's own node. `setNodeText` receives `wrap: false` for them, because their lines are already broken, `verticalAlign: 'center'` and `fontStyle` as well as `fontWeight`. Pass `measureText` so those lines fit your fonts. `runStateFor(node, run)` supplies the state of a link, and `onText(node, handle, text)` hands over a `SceneText`, with the `layout` or `handles` for finding a link under the pointer and `repaint` for its hover and focus styles.
+
 ## Native Rust paint protocol
 
 Native Rust hosts implement `quaui::renderer::NativePaintHost` and invoke `surface.paint(&mut host)` or `paint_surface(root, Offset::default(), &mut host)`:
@@ -158,6 +160,32 @@ prepared.paint_visible(viewport, &mut gpu_host);
 // Visit the full surface when building tab order or accessibility trees
 prepared.paint(&mut a11y_collector);
 ```
+
+### Mixed text
+
+A node with `runs` has parts that differ in style. `text` still holds the whole sentence, so a host that ignores `runs` shows it in one style. To draw the parts, let QuaUI break the lines with your fonts and paint each fragment:
+
+```rust
+use quaui::text::TextMeasure;
+
+fn paint_text(node: &Node, fonts: &mut Fonts, canvas: &mut Canvas) {
+    let Some(layout) = node.text_layout(fonts) else {
+        return; // One style: draw `node.painted_text()`.
+    };
+    for part in &layout.fragments {
+        let style = node.runs[part.run].painted_style(&node.style, None);
+        // On one line, `part.height` tall, from the top left corner.
+        canvas.draw_line(&part.text, &style, part.x, part.top, part.height);
+    }
+}
+```
+
+- `fonts` is the `TextMeasure` you compile with. Override its `baseline(style, line_height)` to report where your font puts the baseline in a line of that height, so that different sizes line up. The default suits a font that reaches 0.8 em above the baseline and 0.2 em below. A closure cannot override it.
+- Use `text_layout_in(style, bounds, fonts)` for a node that is hovered, moving or drawn at another size.
+- `layout.run_at(x, y)` finds the run under the pointer. A run with an `intent` is a link: use its `id` for hover, press and [focus](#focus), and send the intent on a click or Enter. `surface.run(id)` returns the run and its text. Pass the link's state to `painted_style`, from `quaui::motion::run_interaction_state`.
+- A focused link without a focus style needs a ring from the host, as any other element does.
+
+TypeScript hosts have the same functions: `nativeUiNodeTextLayout`, `nativeUiRunAt`, `nativeUiRunStyle` and `nativeUiSurfaceRun` in `@quajs/quaui/runtime`. Lines break where Chromium breaks them for the text the fixtures cover. Hosts that draw fragments do not reorder right-to-left text or join letters across a span's edge.
 
 ## Transitions
 
@@ -253,6 +281,7 @@ send(focus.press(nativeUiNodeAt(surface, x, y)?.id)); // pointer press
 send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 ```
 
+- The links in a text are stops of their own, after the text. `current` is then the link's ID. For a press, look for a link under the pointer before the node.
 - Paint `:focus` on the node `current` names, and `:focus-visible` while `focusVisible` is true.
 - `focusable()` lists every node that can take focus now. A controller can apply its own spatial order to that list and pass the result to `focus(id)`. `order()` lists Tab stops, with one radio per group.
 - When a host shows several surfaces at once, commit them together with `commitAll([{ prefix, root }])` (`commit_all` in Rust). One session then keeps focus inside the front dialog and returns it to the surface behind. Every ID in the session starts with its surface's prefix.

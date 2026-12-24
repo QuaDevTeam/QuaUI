@@ -62,10 +62,11 @@ export interface QuiBaseProps {
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | Clipping scroll viewport |
 | `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | Overlay backdrop; fires `onDismiss` when tapped |
-| `Button` | `children?: string \| number`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
-| `Text` | `children?: string \| number \| boolean` | Text leaf; measured when unsized |
-| `RichText` | `children?: string` | Rich text leaf; no intrinsic content size |
-| `Label` | `for: string`, `children?: string \| number` | Activates or focuses the node with ID `for` |
+| `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
+| `Text` | `children?: TextChildren` | Text leaf; measured when unsized |
+| `RichText` | `children?: TextChildren` | Rich text leaf; no intrinsic content size |
+| `Span` | `children?: string \| number`, or an array of them, `onClick?: ActionBinding`, `disabled?: boolean` | Part of a text with its own style. With `onClick` it is a link. Only inside `Text`, `RichText`, `Button` and `Label`, whose `TextChildren` are strings, numbers and `Span` elements |
+| `Label` | `for: string`, `children?: TextChildren` | Activates or focuses the node with ID `for` |
 | `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | Controlled single-line text entry |
 | `TextArea` | Same as `TextField` except `type`, `min`, `max`, `step` and `onSubmit` | Controlled multi-line text area |
 | `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | Controlled checkbox |
@@ -136,7 +137,11 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | `NORMAL_LINE_HEIGHT` | `1.2` | Default `normal` line-height multiplier |
 | `estimateTextSize` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | Deterministic estimator matching Rust `EstimatedText` |
 | `snapTextLength` | `(value: number) => number` | Snaps a length to `1/64` logical pixel |
-| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | Custom text measurement callback type |
+| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | Custom text measurement callback type. It can also have `baseline(style, lineHeight)`, from the top of a line to its baseline, and `runs(runs, style, maxWidth)` when the host wraps mixed text itself |
+| `nativeUiNodeTextLayout` | `(node, measure?, style?, bounds?) => NativeUiTextLayout \| undefined` | Lines of a node with `runs`, as fragments in the coordinates of its bounds |
+| `nativeUiTextLayout` | `(runs, style, width?, measure?) => NativeUiTextLayout` | The same for runs without a node |
+| `nativeUiRunAt` | `(layout, x, y) => number \| undefined` | Index of the run at a point |
+| `nativeUiRunStyle` | `(style, run, state?) => NativeQssResolvedStyle` | The style to paint a run with |
 
 ### QSS parsing and resolution
 
@@ -153,6 +158,7 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | Export | Signature | Notes |
 | --- | --- | --- |
 | `nativeUiSurfaceNode` | `(surface, id) => Node \| undefined` | Finds the first node matching `id` in document order |
+| `nativeUiSurfaceRun` | `(surface, id) => { node, run } \| undefined` | Finds a link or named span and the text it is in |
 | `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | Stage border box shifted by enclosing `Scroll` offsets |
 | `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | Returns viewport, content extent, and max scroll range |
 | `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | Clamped target offset (`how` defaults to `'nearest'`) |
@@ -237,7 +243,10 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
   resolveImage?: (image, node, provenance) => Promise<Image | undefined>
   presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance, filter) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
+  measureText?: NativeUiTextMeasure
   stateFor?: (node: Node) => ScenePaintState | undefined
+  runStateFor?: (node: Node, run: number) => NativeQssInteractivePseudoState | undefined
+  onText?: (node: Node, handle: Handle, text: SceneText) => void
   onNode?: (node, handle, parent, origin, style, placement) => void
   onSprite?: (node, handle, repaint: (filter) => void) => void
   scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
@@ -248,6 +257,7 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
 | --- | --- |
 | `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`; handles stacking lifts, clips, backdrop blur, sprites, and media binding |
 | `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?, frame?, outerFilter?) => Style`; repaints one node with an optional `'hover' \| 'active' \| 'focus-visible'` state, or a `SurfaceMotion` frame |
+| `mountSceneText` | `(nodes, node, parent, bounds, style, measure?) => SceneText \| undefined`; draws the fragments of a node with `runs`. `SceneText` has their `layout`, relative to the node, the host node of each fragment in `handles`, and `repaint(style, stateFor?, filter?)` |
 | `sceneColorFilter` | `(style, outer?) => NativeUiColorMatrix[]`; color matrices of a node's filter and its ancestors'. Pass the parent's as `outerFilter` when repainting one node |
 | `sceneNodePlacement` | `(bounds, style, origin) => { x, y, width, height, scaleX, scaleY, rotation }`; the placement `setNodeTransform` receives |
 | `sceneMediaBox` | `(node, resource, background?) => { clip, rect, repeatX, repeatY }`; computes clip and destination rects for `objectFit` / `backgroundSize`. `rect` is one tile when the background repeats |

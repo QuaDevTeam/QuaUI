@@ -41,6 +41,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `opacity` | `opacity` | `number` (`f32`) | Defaults to `1.0`; effective opacity is `node.opacity * style.opacity` |
 | `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number` (`f64`) | Defaults to `0.0` |
 | `text` | `text` | `string?` | Text payload; empty strings are omitted |
+| `runs` | `runs` | `UiSurfaceTextRunProjection[]` | The parts of `text` when they differ in style or are links; omitted otherwise. Joined together they are `text` |
 | `image` | `image` | `{ assetType, assetName }?` | Image request; `assetType` defaults to `"images"` |
 | `imageLoading` | `image_loading` | `ImageLoading?` | Foreground loading hint: `"lazy"` or `"eager"` (default) |
 | `audio` | `audio` | `UiSurfaceMedia?` | Audio playback request |
@@ -61,6 +62,18 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `shaders` | `shaders` | `LayerShader[]` | Subtree WGSL layer shader list |
 | `provenance` | `provenance` | `PackageProvenance` | Asset package provenance; inherited from ancestors when empty |
 | `children` | `children` | `UiSurfaceNodeProjection[]` | Child nodes in document order |
+
+### Text runs (`UiSurfaceTextRunProjection`)
+
+| JSON / TS field | Type | Defaults & omission rules |
+| --- | --- | --- |
+| `text` | `string` | Required; the runs joined together equal the node's `text` |
+| `style` | `UiSurfaceTextRunStyle?` | What the span sets: `backgroundColor`, `color`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `letterSpacing`, `lineHeight`, `textDecoration`, `textTransform`. The rest comes from the node |
+| `id` | `string?` | On links and named spans; unique among the surface's nodes and runs |
+| `intent` | `UiIntentProjection?` | Makes the run a link |
+| `role` | `string?` | Omitted for `link` |
+| `accessibility` | `{ label?, disabled? }?` | Accessibility properties |
+| `stateStyles` | `Record<PseudoState, UiSurfaceTextRunStyle>` | `backgroundColor`, `color` and `textDecoration` only, laid over `style` |
 
 ### Node helper methods
 

@@ -139,6 +139,8 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `white-space` | `whiteSpace` | 是 | `normal`、`nowrap`、`pre`、`pre-line`、`pre-wrap` |
 | `text-overflow` | `textOverflow` | 是 | `clip`、`ellipsis` |
 
+[`Span`](/docs/tsx#文本中的混排样式与链接) 支持上表从 `font-family` 到 `text-transform` 的属性（`text-align` 除外），以及 `color` 与 `background-color`。它的 `:hover`、`:active`、`:focus` 与 `:focus-visible` 规则只能改变 `color`、`background-color` 与 `text-decoration`。
+
 ## 阴影、滤镜、变换与过渡
 
 | QSS 属性 | `UiStyle` 键名 | 伪态覆写 | 支持取值与说明 |

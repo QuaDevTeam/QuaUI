@@ -113,6 +113,33 @@ const dom = createDomSurface({
 })
 ```
 
+## 文本中的混排样式与链接
+
+`Text`、`RichText`、`Button` 与 `Label` 的子内容可以任意混用字符串、数字和 `Span`，整句话作为一个段落换行：
+
+```tsx
+import { Span, Text, type UiStyle } from '@quajs/quaui'
+
+const link = {
+  color: '#a34161',
+  textDecoration: 'underline',
+  ':hover': { color: '#85344f' },
+} satisfies UiStyle
+
+const Saved = ({ count }: { count: number }) => (
+  <Text id="saved" style={{ fontSize: 16, color: '#3b2a33' }}>
+    已将 <Span style={{ fontWeight: 700 }}>{count} 个文件</Span>保存到
+    <Span onClick="open-folder" style={link}>桌面</Span>。
+  </Text>
+)
+```
+
+- `Span` 可以设置字体、字号、颜色、背景、字间距、行高、装饰线和 `text-transform`，内边距等其他属性会被忽略。未设置的属性继承自所在文本，QSS 可以像选择其他元素一样按类型、类名和 ID 选中它。
+- 伪状态样式只改变颜色、背景和装饰线，因此悬停链接不会挤动周围文字。
+- 带有 `onClick` 的 `Span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。行为更像按钮时使用 `role="button"`，此时空格也能激活。`Button` 与 `Label` 本身已是一个整体点击目标，其中的 `Span` 不能设置 `onClick`。
+- `Span` 只能包含字符串和数字，不能嵌套。与普通 JSX 一样，行尾需要空格时写 `{' '}`。
+- 如果链接前面的其他链接可能增减，请为它设置 `id` 或 `key`，以便保持焦点。
+
 ## 表单与受控控件
 
 所有表单控件的状态由应用持有。DOM 后端会渲染设置了 `appearance: none` 的真实 HTML 表单元素：外观完全由作者样式控制，键盘导航、输入法组字与无障碍语义由浏览器原生处理。
@@ -243,7 +270,7 @@ dom.update(surface.root)
 // measureText.dispose()
 ```
 
-省略 `measureText` 时编译器回退到确定性的 `estimateTextSize`（与 Rust `EstimatedText` 一致），非浏览器宿主也可以传入自定义的 `(text, style, maxWidth) => ({ width, height })` 函数。
+省略 `measureText` 时编译器回退到确定性的 `estimateTextSize`（与 Rust `EstimatedText` 一致），非浏览器宿主也可以传入自定义的 `(text, style, maxWidth) => ({ width, height })` 函数，它还可以报告基线，见[混排文本](/docs/hosts#混排文本)。
 
 ## 键盘、指针与滚动事件
 

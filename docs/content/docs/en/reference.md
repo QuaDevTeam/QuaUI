@@ -23,6 +23,8 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Scroll container | `scroll()` | `<Scroll>` |
 | Flexible spacer | `spacer()` | `<Spacer>` |
 | Text | `text("Body")` | `<Text>Body</Text>` |
+| Mixed styles in a sentence | `text("Saved ").span(span("3 files").font_bold())` | `<Text>Saved <Span style={{ fontWeight: 700 }}>3 files</Span></Text>` |
+| Link in a sentence | `span("Desktop").on_click("open")` | `<Span onClick="open">Desktop</Span>` |
 | Button | `button("Save")` | `<Button>Save</Button>` |
 
 ### Forms and media
@@ -130,10 +132,11 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Identity and scroll | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
 | Accessibility state | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
 | Focus session for native and scene hosts | `quaui::focus::Focus` | `SurfaceFocus` (`@quajs/quaui/runtime`) |
+| Lines and links of mixed text | `node.text_layout(&mut measure)` / `layout.run_at(x, y)` / `surface.run(id)` | `nativeUiNodeTextLayout(node, measure)` / `nativeUiRunAt(layout, x, y)` / `nativeUiSurfaceRun(surface, id)` |
 | Post-compile & canvas queries | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
 | Retained local updates | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface` (`@quajs/quaui/runtime`) and DOM `setCanvas` / `setShaders` / `updateShader` |
 
-Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` alongside their Rust twins under `native/tests/`.
+Cross-language parity cases for every style modifier and layout rule live in `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` alongside their Rust twins under `native/tests/`. Both languages also replay the line breaks in `test/fixtures/text-layout.json`.
 
 ## Desktop window configuration
 

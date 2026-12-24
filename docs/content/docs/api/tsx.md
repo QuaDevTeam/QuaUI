@@ -62,10 +62,11 @@ export interface QuiBaseProps {
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | 裁剪并托管滚动偏移的视口 |
 | `Spacer` / `Divider` | 无额外 Props | 空白占位与视觉分割线 |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | 遮罩层，点击触发 `onDismiss` |
-| `Button` | `children?: string \| number`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
-| `Text` | `children?: string \| number \| boolean` | 文本叶节点，未设尺寸时编译期测量 |
-| `RichText` | `children?: string` | 富文本叶节点，无固有内容尺寸 |
-| `Label` | `for: string`, `children?: string \| number` | 激活或聚焦 `for` 对应的控件 |
+| `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
+| `Text` | `children?: TextChildren` | 文本叶节点，未设尺寸时编译期测量 |
+| `RichText` | `children?: TextChildren` | 富文本叶节点，无固有内容尺寸 |
+| `Span` | `children?: string \| number` 或其数组, `onClick?: ActionBinding`, `disabled?: boolean` | 文本中带有自身样式的一段，设置 `onClick` 后成为链接。只能放在 `Text`、`RichText`、`Button` 与 `Label` 内，它们的 `TextChildren` 为字符串、数字与 `Span` |
+| `Label` | `for: string`, `children?: TextChildren` | 激活或聚焦 `for` 对应的控件 |
 | `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
 | `TextArea` | 同 `TextField`（不含 `type`、`min`、`max`、`step` 与 `onSubmit`） | 多行受控文本域 |
 | `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控复选框 |
@@ -136,7 +137,11 @@ export function compileQuiTsxProjection(
 | `NORMAL_LINE_HEIGHT` | `1.2` | 默认 `normal` 行高倍率 |
 | `estimateTextSize` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | 确定性字体无关估算器，与 Rust `EstimatedText` 一致 |
 | `snapTextLength` | `(value: number) => number` | 对齐到 `1/64` 逻辑像素 |
-| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | 自定义文字测量函数类型 |
+| `NativeUiTextMeasure` | `(text: string, style: NativeQssResolvedStyle, maxWidth?: number) => NativeUiTextSize` | 自定义文字测量函数类型。还可带有 `baseline(style, lineHeight)`（行顶到基线的距离）；宿主自行为混排文本换行时可提供 `runs(runs, style, maxWidth)` |
+| `nativeUiNodeTextLayout` | `(node, measure?, style?, bounds?) => NativeUiTextLayout \| undefined` | 带 `runs` 节点的各行片段，坐标与节点 `bounds` 一致 |
+| `nativeUiTextLayout` | `(runs, style, width?, measure?) => NativeUiTextLayout` | 不经节点直接为片段断行 |
+| `nativeUiRunAt` | `(layout, x, y) => number \| undefined` | 指定位置的片段序号 |
+| `nativeUiRunStyle` | `(style, run, state?) => NativeQssResolvedStyle` | 绘制片段所用的样式 |
 
 ### QSS 解析与样式求解
 
@@ -153,6 +158,7 @@ export function compileQuiTsxProjection(
 | 导出 | 签名 | 说明 |
 | --- | --- | --- |
 | `nativeUiSurfaceNode` | `(surface, id) => Node \| undefined` | 按文档顺序查找首个匹配 `id` 的节点 |
+| `nativeUiSurfaceRun` | `(surface, id) => { node, run } \| undefined` | 查找链接或具名片段及其所在文本 |
 | `nativeUiClientRect` | `(surface, id) => Rect \| undefined` | 扣除祖先 `Scroll` 偏移后的舞台坐标盒 |
 | `nativeUiScrollMetrics` | `(surface, id) => NativeUiScrollMetrics \| undefined` | 返回视口、内容宽高与最大滚动范围 |
 | `nativeUiScrollIntoView` | `(surface, scroll, target, how?) => { x: number, y: number } \| undefined` | 计算让目标可见的钳制偏移（`how` 默认 `'nearest'`） |
@@ -237,7 +243,10 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
   resolveImage?: (image, node, provenance) => Promise<Image | undefined>
   presentMedia?: (kind: 'audio' | 'video', media, node, handle, provenance, filter) => void | Promise<void>
   captureBackdrop?: () => Promise<Image>
+  measureText?: NativeUiTextMeasure
   stateFor?: (node: Node) => ScenePaintState | undefined
+  runStateFor?: (node: Node, run: number) => NativeQssInteractivePseudoState | undefined
+  onText?: (node: Node, handle: Handle, text: SceneText) => void
   onNode?: (node, handle, parent, origin, style, placement) => void
   onSprite?: (node, handle, repaint: (filter) => void) => void
   scrollOffset?: (node: Node, extent: { x: number, y: number }) => { x: number, y: number }
@@ -248,6 +257,7 @@ export interface SceneSurfaceOptions<Handle, Image extends { width?: number, hei
 | --- | --- |
 | `renderSceneSurface` | `(root, parent, options, origin?) => Promise<void>`，遍历界面树并完成层叠提升、裁剪、背景模糊、图片与媒体绑定 |
 | `paintSceneNode` | `(nodes, node, handle, origin, state?, paintZ?, frame?, outerFilter?) => Style`，绘制单个节点，可传入 `'hover' \| 'active' \| 'focus-visible'` 状态或 `SurfaceMotion` 的某一帧 |
+| `mountSceneText` | `(nodes, node, parent, bounds, style, measure?) => SceneText \| undefined`，绘制带 `runs` 节点的片段。`SceneText` 含有相对于节点的 `layout`、各片段的宿主节点 `handles` 与 `repaint(style, stateFor?, filter?)` |
 | `sceneColorFilter` | `(style, outer?) => NativeUiColorMatrix[]`，节点及其祖先滤镜的颜色矩阵；重绘单个节点时把父节点的结果作为 `outerFilter` 传入 |
 | `sceneNodePlacement` | `(bounds, style, origin) => { x, y, width, height, scaleX, scaleY, rotation }`，与 `setNodeTransform` 收到的位置一致 |
 | `sceneMediaBox` | `(node, resource, background?) => { clip, rect, repeatX, repeatY }`，按 `objectFit` / `backgroundSize` 与位置计算裁剪与目标矩形；背景重复时 `rect` 为单个图块 |

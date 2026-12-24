@@ -14,11 +14,11 @@ order: 1
 pub use quaui::author::{
     audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
-    scroll, text, text_area, text_field, transparent, video, white, Class, Color, Element,
+    scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
-pub use quaui::text::{EstimatedText, TextMeasure, TextSize};
+pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
     action, Actions, ImageLoading, KeyModifiers, Surface,
     UiIntentProjection as Intent,
@@ -56,6 +56,7 @@ pub use quaui::{
 | --- | --- | --- |
 | `text(value)` | `Text` | 接受 `impl Into<String>`；未设尺寸时编译期测量 |
 | `rich_text(value)` | `RichText` | 接受 `impl Into<String>`；无固有内容尺寸，需显式设宽高 |
+| `span(value)` | `Text` | 句子中带有自身样式的一段，通过 `.span(...)` 加入；设置 `.on_click(...)` 后成为链接 |
 | `label(text)` | `Label` | 接受 `impl Into<String>`；配合 `.for_id(target)` 关联控件 |
 | `button(label)` | `Button` | 接受 `impl Into<String>`；未设 `white_space` 时按单行测量 |
 | `image(asset)` | `Image` | 接受 `impl Into<String>`，默认 `asset_type = "images"` |
@@ -317,6 +318,8 @@ pub struct TextSize {
 
 pub trait TextMeasure {
     fn measure(&mut self, text: &str, style: &Paint, max_width: Option<f64>) -> TextSize;
+    fn baseline(&mut self, style: &Paint, line_height: f64) -> f64 { /* 0.8 em above */ }
+    fn measure_runs(&mut self, runs: &[UiSurfaceTextRunProjection], style: &Paint, max_width: Option<f64>) -> TextSize { /* layout(..).size */ }
 }
 ```
 
@@ -327,6 +330,11 @@ pub trait TextMeasure {
 | `TextMeasure` | 已为 `FnMut(&str, &Paint, Option<f64>) -> TextSize` 自动实现 | 自定义字体测量接口，结果在布局前对齐到 `1/64` 逻辑像素 |
 | `EstimatedText` | `pub struct EstimatedText;` | 默认字体无关估算器（与 TSX `estimateTextSize` 一致） |
 | `estimate` | `pub fn estimate(text: &str, style: &Paint, max_width: Option<f64>) -> TextSize` | `EstimatedText` 背后的纯函数 |
+| `node.text_layout` / `text_layout_in` | `fn text_layout(&self, measure: &mut impl TextMeasure) -> Option<TextLayout>` | 带 `runs` 节点的各行片段，坐标与节点 `bounds` 一致；后者接受实际绘制的样式与边界 |
+| `layout` | `pub fn layout(runs: &[UiSurfaceTextRunProjection], style: &Paint, width: Option<f64>, measure: &mut impl TextMeasure) -> TextLayout` | 不经节点直接为片段断行 |
+| `TextLayout` / `TextFragment` | `size`、`fragments` 与 `run_at(x, y)` / `run`、`text`、`x`、`width`、`top`、`height`、`baseline` | 每个片段在各行上的部分 |
+| `run.painted_style` | `fn painted_style(&self, text: &Paint, state: Option<UiSurfacePseudoStateProjection>) -> Paint` | 绘制片段所用的样式 |
+| `surface.run` | `fn run(&self, id: &str) -> Option<(&Node, &UiSurfaceTextRunProjection)>` | 查找链接或具名片段及其所在文本 |
 
 ## 原生渲染与着色器管线
 

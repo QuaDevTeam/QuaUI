@@ -155,6 +155,34 @@ actions.bind("save", |intent| {
 
 调用 `.disabled(true)` 会保留元素原本的布局空间，同时在编译期移除其点击、输入事件以及交互伪态。
 
+## 文本中的混排样式与链接
+
+`.span(...)` 用于续写 `text`、`rich_text`、`button` 或 `label` 中的句子，参数可以是普通字符串，也可以是带有自身样式的 `span(...)`。整句话作为一个段落换行：
+
+```rust
+use quaui::prelude::*;
+
+let saved = text("已将 ")
+    .id("saved")
+    .text_size(16)
+    .text_color(rgb(0x3b2a33))
+    .span(span(format!("{count} 个文件")).font_bold())
+    .span("保存到")
+    .span(
+        span("桌面")
+            .on_click("open-folder")
+            .text_color(rgb(0xa34161))
+            .underline()
+            .hover(|s| s.text_color(rgb(0x85344f))),
+    )
+    .span("。");
+```
+
+- `span` 可以设置字体、字号、颜色、背景、字间距、行高、装饰线和大小写，内边距等其他修饰会被忽略。未设置的属性继承自所在文本。
+- 伪状态样式只改变颜色、背景和装饰线，因此悬停链接不会挤动周围文字。
+- 带有 `.on_click(...)` 的 `span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。`.role("button")` 使其行为与按钮一致。`button` 与 `label` 本身已是一个整体点击目标，其中 `span` 的点击会被忽略。
+- 如果链接前面的其他链接可能增减，请为它设置 `.id(...)` 或 `.key(...)`，以便保持焦点。
+
 ## 表单与常用控件
 
 表单控件均为受控模式（应用拥有状态），默认不带任何平台原生外观（相当于 CSS `appearance: none`），所有视觉效果都由你的修饰链决定。

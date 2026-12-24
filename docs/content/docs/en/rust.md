@@ -155,6 +155,34 @@ actions.bind("save", |intent| {
 
 Calling `.disabled(true)` keeps the element's layout space while stripping activation intents, input events, and interactive pseudo-states at compile time.
 
+## Mixed styles and links in text
+
+`.span(...)` continues the sentence of a `text`, `rich_text`, `button` or `label`. It takes a plain string or a `span(...)` with its own style, and the whole sentence wraps as one paragraph:
+
+```rust
+use quaui::prelude::*;
+
+let saved = text("Saved ")
+    .id("saved")
+    .text_size(16)
+    .text_color(rgb(0x3b2a33))
+    .span(span(format!("{count} files")).font_bold())
+    .span(" to ")
+    .span(
+        span("Desktop")
+            .on_click("open-folder")
+            .text_color(rgb(0xa34161))
+            .underline()
+            .hover(|s| s.text_color(rgb(0x85344f))),
+    )
+    .span(".");
+```
+
+- A span can set its font, size, color, background, letter spacing, line height, decoration and case. Its other modifiers, such as padding, are ignored. It inherits what it does not set.
+- State styles change only the color, background and decoration, so hovering a link never moves the text around it.
+- A span with `.on_click(...)` is a link: a Tab stop with the `link` role that Enter activates. `.role("button")` makes it act like a button. A `button` or `label` is already one target, so the clicks of spans inside it are dropped.
+- Give a link an `.id(...)` or a `.key(...)` when the links before it can change, so it keeps focus.
+
 ## Form and composite controls
 
 All form controls are controlled by application state and have no built-in platform chrome (matching CSS `appearance: none`), so your modifiers supply their entire look.

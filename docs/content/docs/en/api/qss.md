@@ -136,6 +136,8 @@ Color values follow CSS Color 4/5: hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`)
 | `white-space` | `whiteSpace` | Yes | `normal`, `nowrap`, `pre`, `pre-line`, `pre-wrap` |
 | `text-overflow` | `textOverflow` | Yes | `clip`, `ellipsis` |
 
+A [`Span`](/docs/en/tsx#mixed-styles-and-links-in-text) takes the properties above from `font-family` to `text-transform`, except `text-align`, along with `color` and `background-color`. Its `:hover`, `:active`, `:focus` and `:focus-visible` rules can change only `color`, `background-color` and `text-decoration`.
+
 ## Shadows, filters, transforms, and transitions
 
 | QSS property | `UiStyle` key | State | Accepted values & notes |

@@ -69,6 +69,7 @@ fn toolbar(names: &[&str]) -> Result<Surface, LayoutError> {
 省略 `width` 或 `height` 时，QuaUI 会按 CSS 规则推导节点尺寸：
 
 - `Text`、`Button` 与 `Label` 在编译期调用文字测量器计算宽度与换行高度；在 `Row` 中收缩时，宽度不会小于最长不可断行单词。
+- 含有 [`Span`](/docs/tsx#文本中的混排样式与链接) 的 `Text` 作为一个段落换行。`Span` 的边缘不是断行点，每行高度取决于其中最高的部分。
 - `Image`、`TextField`、`TextArea`、`Checkbox`、`Radio`、`Progress` 与 `RichText` 没有固有内容尺寸，需显式设置尺寸或依赖父容器拉伸。
 - 未设尺寸的 `Row`、`Column` 与 `Box` 会随子元素自然增长。
 - 根元素在 `compile()`（无视口）中沿未设像素尺寸的轴收缩；在 `compile_in(w, h)` 或传入 `viewport` 时，非绝对定位的根节点未设宽度会自动填满舞台宽度（扣除左右外边距），百分比尺寸按舞台宽高解析。

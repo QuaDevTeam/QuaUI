@@ -41,6 +41,7 @@ order: 4
 | `opacity` | `opacity` | `number`（`f32`） | 默认 `1.0`；有效不透明度为 `node.opacity * style.opacity` |
 | `scrollOffsetX` / `scrollOffsetY` | `scroll_offset_x` / `scroll_offset_y` | `number`（`f64`） | 默认 `0.0` |
 | `text` | `text` | `string?` | 文本内容，空字符串省略 |
+| `runs` | `runs` | `UiSurfaceTextRunProjection[]` | `text` 中样式不同或作为链接的各段，仅在需要时写出；依次拼接即为 `text` |
 | `image` | `image` | `{ assetType, assetName }?` | 图片资源请求，`assetType` 默认 `"images"` |
 | `imageLoading` | `image_loading` | `ImageLoading?` | 前景图片加载策略，可选 `"lazy"` 或 `"eager"`（默认） |
 | `audio` | `audio` | `UiSurfaceMedia?` | 音频播放请求 |
@@ -61,6 +62,18 @@ order: 4
 | `shaders` | `shaders` | `LayerShader[]` | 子树 WGSL 着色器列表 |
 | `provenance` | `provenance` | `PackageProvenance` | 资源包来源，未设置时沿祖先链继承 |
 | `children` | `children` | `UiSurfaceNodeProjection[]` | 文档顺序子节点列表 |
+
+### 文本片段（`UiSurfaceTextRunProjection`）
+
+| JSON / TS 字段 | 类型 | 默认值与省略规则 |
+| --- | --- | --- |
+| `text` | `string` | 必填；所有片段依次拼接等于节点的 `text` |
+| `style` | `UiSurfaceTextRunStyle?` | 片段自身设置的 `backgroundColor`、`color`、`fontFamily`、`fontSize`、`fontStyle`、`fontWeight`、`letterSpacing`、`lineHeight`、`textDecoration`、`textTransform`，其余取自节点 |
+| `id` | `string?` | 链接与具名片段才有，在界面的节点与片段中唯一 |
+| `intent` | `UiIntentProjection?` | 使片段成为链接 |
+| `role` | `string?` | 为 `link` 时省略 |
+| `accessibility` | `{ label?, disabled? }?` | 无障碍属性 |
+| `stateStyles` | `Record<PseudoState, UiSurfaceTextRunStyle>` | 只含 `backgroundColor`、`color` 与 `textDecoration`，叠加在 `style` 之上 |
 
 ### 节点几何与文本辅助方法
 

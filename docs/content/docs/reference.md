@@ -23,6 +23,8 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 滚动容器 | `scroll()` | `<Scroll>` |
 | 伸缩占位 | `spacer()` | `<Spacer>` |
 | 文本 | `text("内容")` | `<Text>内容</Text>` |
+| 句内混排样式 | `text("已保存 ").span(span("3 个文件").font_bold())` | `<Text>已保存 <Span style={{ fontWeight: 700 }}>3 个文件</Span></Text>` |
+| 句内链接 | `span("桌面").on_click("open")` | `<Span onClick="open">桌面</Span>` |
 | 按钮 | `button("保存")` | `<Button>保存</Button>` |
 
 ### 表单与媒体
@@ -130,10 +132,11 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 标识与初始滚动 | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |
 | 无障碍状态 | `.expanded(b)` / `.selected(b)` / `.level(n)` | `ariaExpanded` / `ariaSelected` / `ariaLevel` |
 | 原生与场景图宿主的焦点会话 | `quaui::focus::Focus` | `SurfaceFocus`（`@quajs/quaui/runtime`） |
+| 混排文本的分行与链接 | `node.text_layout(&mut measure)` / `layout.run_at(x, y)` / `surface.run(id)` | `nativeUiNodeTextLayout(node, measure)` / `nativeUiRunAt(layout, x, y)` / `nativeUiSurfaceRun(surface, id)` |
 | 编译后几何与画布查询 | `surface.node(id)` / `rect(id)` / `client_rect(id)` / `scroll_metrics(id)` / `scroll_into_view(...)` / `node_at(x, y)` / `canvas_hit_test(id, x, y)` / `layout_changes(&prev)` | `nativeUiSurfaceNode(surface, id)` / `node.bounds` / `nativeUiClientRect` / `nativeUiScrollMetrics` / `nativeUiScrollIntoView` / `nativeUiNodeAt` / `nativeUiSurfaceCanvasHitTest` / `nativeUiLayoutChanges` |
 | 保留表面原地更新 | `PreparedSurface::set_scroll_offset` / `set_canvas` / `update_canvas` / `set_shaders` / `update_shader` | `PreparedSurface`（`@quajs/quaui/runtime`）与 DOM `setCanvas` / `setShaders` / `updateShader` |
 
-每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` 与对应 `native/tests/` 测试套件。
+每个新增的样式修饰符或布局规则都配有跨语言一致性测试夹具，源码位于仓库的 `test/fixtures/{layout,intrinsic,rosetta,events,focus}.tsx` 与对应 `native/tests/` 测试套件。两种语言还会重放 `test/fixtures/text-layout.json` 中的分行用例。
 
 ## 桌面窗口配置
 

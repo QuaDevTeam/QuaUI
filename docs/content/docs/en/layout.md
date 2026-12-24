@@ -69,6 +69,7 @@ In Rust, `grid().grid_cols(3).gap(12).w(324).border_box().p(12)` produces the ex
 When `width` or `height` is omitted, QuaUI resolves box dimensions from content following CSS rules:
 
 - `Text`, `Button`, and `Label` nodes are measured at compile time. Inside a `Row`, flex items shrink no narrower than their longest unbreakable word so text does not overlap adjacent siblings.
+- A `Text` with [spans](/docs/en/tsx#mixed-styles-and-links-in-text) wraps as one paragraph. The edge of a span is not a place to break, and a line is as tall as its largest part needs.
 - `Image`, `TextField`, `TextArea`, `Checkbox`, `Radio`, `Progress`, and `RichText` have no intrinsic content size; give them explicit dimensions or let a parent stretch them.
 - Unsized `Row`, `Column`, and `Box` containers expand to wrap their children.
 - Under `compile()` (no viewport), the root shrinks to fit its content on any axis without a pixel size. Under `compile_in(w, h)` or `{ viewport: { width, height } }`, an unsized, non-absolute root fills the stage width minus horizontal margins, and percentages resolve against the stage dimensions.

@@ -113,6 +113,33 @@ const dom = createDomSurface({
 })
 ```
 
+## Mixed styles and links in text
+
+`Text`, `RichText`, `Button` and `Label` take strings, numbers and `Span` elements, in any mix. The whole sentence wraps as one paragraph:
+
+```tsx
+import { Span, Text, type UiStyle } from '@quajs/quaui'
+
+const link = {
+  color: '#a34161',
+  textDecoration: 'underline',
+  ':hover': { color: '#85344f' },
+} satisfies UiStyle
+
+const Saved = ({ count }: { count: number }) => (
+  <Text id="saved" style={{ fontSize: 16, color: '#3b2a33' }}>
+    Saved <Span style={{ fontWeight: 700 }}>{count} files</Span> to{' '}
+    <Span onClick="open-folder" style={link}>Desktop</Span>.
+  </Text>
+)
+```
+
+- A span can set its font, size, color, background, letter spacing, line height, decoration and `text-transform`. Everything else, such as padding, is ignored. It inherits what it does not set, and QSS selects it by kind, class and ID like any element.
+- State styles change only the color, background and decoration, so hovering a link never moves the text around it.
+- A span with `onClick` is a link: a Tab stop with the `link` role that Enter activates. Use `role="button"` for one that acts like a button, which Space activates too. A `Button` or `Label` is already one target, so a span inside it cannot have `onClick`.
+- Spans hold only strings and numbers, and do not nest. As everywhere in JSX, write `{' '}` for a space at the end of a line.
+- Give a link an `id` or a `key` when the links before it can change, so it keeps focus.
+
 ## Controlled form controls
 
 Form controls take their state from the application. The DOM backend renders real HTML form elements with `appearance: none`, so your styles define their visual look while the browser supplies carets, IME composition, keyboard navigation, and accessibility semantics.
@@ -243,7 +270,7 @@ dom.update(surface.root)
 // measureText.dispose()
 ```
 
-Without `measureText`, the compiler uses `estimateTextSize`, matching Rust's `EstimatedText` identically. Non-browser hosts can pass any `(text, style, maxWidth) => ({ width, height })` callback.
+Without `measureText`, the compiler uses `estimateTextSize`, matching Rust's `EstimatedText` identically. Non-browser hosts can pass any `(text, style, maxWidth) => ({ width, height })` callback. [Mixed text](/docs/en/hosts#mixed-text) describes the optional `baseline` it can report.
 
 ## Keyboard, pointer, and scroll events
 
