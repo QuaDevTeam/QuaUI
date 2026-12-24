@@ -26,6 +26,7 @@
     {"name": "capitalizes words, not runs", "runs": [{"text": "he"}, {"text": "llo "}, {"text": "it's"}], "style": {"textTransform": "capitalize"}, "size": [95, 24], "lines": [[18, [0, "He", 0, 20], [1, "llo ", 20, 35], [2, "It's", 55, 40]]]},
     {"name": "transforms one run", "runs": [{"text": "ab "}, {"text": "cd", "style": {"textTransform": "uppercase"}}], "size": [45, 24], "lines": [[18, [0, "ab ", 0, 25], [1, "CD", 25, 20]]]},
     {"name": "counts the font of a space that hangs", "runs": [{"text": "aaa"}, {"text": " ", "style": {"fontSize": 40}}, {"text": "bbb"}], "width": 30, "size": [30, 72], "lines": [[36, [0, "aaa", 0, 30]], [66, [2, "bbb", 0, 30]]]},
+    {"name": "drops a space after a word that is too long", "runs": [{"text": "aaa"}, {"text": " ", "style": {"fontSize": 40}}, {"text": "b"}], "width": 20, "size": [30, 48], "lines": [[18, [0, "aaa", 0, 30]], [42, [2, "b", 0, 10]]]},
     {"name": "counts the font of a newline", "runs": [{"text": "a"}, {"text": "\n", "style": {"fontSize": 40}}, {"text": "b"}], "style": {"whiteSpace": "pre-line"}, "size": [10, 72], "lines": [[36, [0, "a", 0, 10]], [66, [2, "b", 0, 10]]]}
   ]
 }

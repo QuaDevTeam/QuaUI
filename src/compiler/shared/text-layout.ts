@@ -152,7 +152,9 @@ function layout(runs: readonly Run[], style: Style, width: number | undefined, m
       }
       const longer = RunFont.extend(line, [...spaces, ...pieces], fonts)
       if (limit !== undefined && line.width > 0 && longer.width > limit + SLACK) {
-        lines.push({ ...line, hung: spaces.map(piece => piece.run) })
+        // After a word wider than the box, spaces that collapse are not on its line.
+        const dropped = line.width > limit + SLACK && whiteSpace !== 'pre-wrap'
+        lines.push({ ...line, hung: dropped ? [] : spaces.map(piece => piece.run) })
         line = RunFont.extend({ items: [], width: 0, hung: [] }, pieces, fonts)
       }
       else line = longer

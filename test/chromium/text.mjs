@@ -25,6 +25,7 @@ export async function checkText(page) {
       lineHeights: { style: { lineHeight: 26 }, runs: [{ text: 'The quick brown ' }, { text: 'fox jumps', style: { fontSize: 32, lineHeight: 48 } }, { text: ' over it' }] },
       spacing: { runs: [{ text: 'Loud ' }, { text: 'and clear', style: { letterSpacing: 3, textTransform: 'uppercase' } }, { text: ' words here' }] },
       newlines: { style: { whiteSpace: 'pre-line' }, runs: [{ text: 'First line\nsecond ' }, { text: 'big\nthird', style: big }, { text: '  end of it' }] },
+      preserved: { style: { whiteSpace: 'pre-wrap' }, runs: [{ text: 'One  two' }, { text: '   ', style: big }, { text: 'three\nfour' }] },
       centered: { style: { textAlign: 'center' }, runs: [{ text: 'Centered ' }, { text: 'text', style: big }, { text: ' over lines' }] },
       right: { style: { textAlign: 'right' }, runs: [{ text: 'To the ' }, { text: 'right side', style: bold }, { text: ' of it' }] },
       button: { kind: 'Button', runs: [{ text: 'Go ' }, { text: 'now', style: big }] },
@@ -36,7 +37,7 @@ export async function checkText(page) {
     const differences = []
     let compared = 0
     for (const [name, { kind = 'Text', runs, style }] of Object.entries(samples)) {
-      for (let width = 40.5; width < 420; width += 9.25) {
+      for (let width = 3.25; width < 420; width += width < 60 ? 3.25 : 9.25) {
         const text = { id: 'p', kind, visible: true, bounds: { x: 0, y: 0, width, height: 500 }, style: { fontSize: 18, ...style }, text: runs.map(run => run.text).join(''), runs }
         surface.update({ id: 'root', kind: 'Box', visible: true, bounds: { x: 0, y: 0, width: 600, height: 600 }, children: [text] })
         const element = stage.querySelector('[data-qui-id="p"]')
@@ -59,8 +60,9 @@ export async function checkText(page) {
         const layout = nativeUiNodeTextLayout(text, measure)
         const ours = layout.fragments.flatMap(({ baseline, run, text, x }) => {
           const own = { fontSize: 18, ...style, ...runs[run].style, whiteSpace: 'pre', textTransform: undefined }
+          // Measured up to and including the character, so that its kerning with the one before counts.
           return [...text].flatMap((character, index) => character.trim()
-            ? [{ run, x: x + (index ? measure(text.slice(0, index).replace(/ $/, '\u00A0'), own).width : 0), y: baseline }]
+            ? [{ run, x: x + (index ? measure(text.slice(0, index) + character, own).width - measure(character, own).width : 0), y: baseline }]
             : [])
         })
         compared += dom.length

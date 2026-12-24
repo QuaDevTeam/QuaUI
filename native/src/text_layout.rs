@@ -276,7 +276,12 @@ fn lay_out(
             let mut longer = line.clone();
             longer.extend(spaces.iter().chain(&pieces).cloned(), &mut fonts, measure);
             if limit.is_some_and(|limit| line.width > 0.0 && longer.width > limit + SLACK) {
-                line.hung = spaces.iter().map(|piece| piece.run).collect();
+                // After a word wider than the box, spaces that collapse are not on its line.
+                if white_space == WhiteSpace::PreWrap
+                    || limit.is_some_and(|limit| line.width <= limit + SLACK)
+                {
+                    line.hung = spaces.iter().map(|piece| piece.run).collect();
+                }
                 longer = Line::default();
                 longer.extend(pieces, &mut fonts, measure);
                 lines.push(std::mem::replace(&mut line, longer));
