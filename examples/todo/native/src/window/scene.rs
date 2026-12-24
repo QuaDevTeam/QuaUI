@@ -156,8 +156,8 @@ pub enum Item {
     Text(TextRun),
 }
 
-/// What takes the pointer: a button, a node with an intent, a text field or a
-/// link. A link that wraps has a target for each line.
+/// What takes the pointer: a button, a node with an intent or a drag, a text
+/// field or a link. A link that wraps has a target for each line.
 pub struct Target {
     pub id: String,
     pub rect: Rect,
@@ -165,7 +165,6 @@ pub struct Target {
     pub rank: usize,
     pub disabled: bool,
     pub field: bool,
-    pub button: bool,
     /// The nearest scrolling ancestor, so keyboard focus can reveal the node.
     pub scroller: Option<String>,
 }
@@ -341,15 +340,15 @@ impl NativePaintHost for Builder<'_> {
             );
         // A button without an intent, such as a disabled one, still takes the
         // pointer like a DOM button, so clicks do not fall through it.
-        if node.intent.is_some() || field || control || label || node.kind == Kind::Button {
+        let drag = node.drag.is_some();
+        if node.intent.is_some() || field || control || label || drag || node.kind == Kind::Button {
             self.scene.targets.push(Target {
                 id: node.id.clone(),
                 rect: Rect::from(entry.offset.rect(node.bounds)),
                 clip,
                 rank,
-                disabled: disabled(node) || (!field && !control && !label && node.intent.is_none()),
+                disabled: disabled(node) || (!field && !control && !label && !drag && node.intent.is_none()),
                 field,
-                button: !field && !label,
                 scroller: self.scrollers.last().cloned(),
             });
         }
@@ -587,7 +586,6 @@ impl Builder<'_> {
                     rank,
                     disabled,
                     field: false,
-                    button: true,
                     scroller: self.scrollers.last().cloned(),
                 });
             }

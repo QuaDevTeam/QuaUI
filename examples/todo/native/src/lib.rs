@@ -60,18 +60,18 @@ impl Filter {
     }
 }
 
-/// The order tasks are listed in. They are kept in the order they were added.
+/// The order tasks are listed in. They are kept in the order the user gave them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sort {
     #[default]
-    Oldest,
+    Manual,
     Newest,
     Open,
 }
 
 impl Sort {
     pub const ALL: [(Sort, &'static str, &'static str); 3] = [
-        (Sort::Oldest, "oldest", "Oldest first"),
+        (Sort::Manual, "manual", "My order"),
         (Sort::Newest, "newest", "Newest first"),
         (Sort::Open, "open", "Open first"),
     ];
@@ -83,11 +83,26 @@ impl Sort {
 
     fn apply(self, todos: &mut [&Todo]) {
         match self {
-            Sort::Oldest => {}
-            Sort::Newest => todos.reverse(),
+            Sort::Manual => {}
+            Sort::Newest => todos.sort_by_key(|todo| std::cmp::Reverse(todo.id)),
             Sort::Open => todos.sort_by_key(|todo| todo.done),
         }
     }
+}
+
+/// The task whose context menu is open, and where on the stage it opened.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Menu {
+    pub id: u64,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The task being dragged, and the one it would take the place of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lifted {
+    pub id: u64,
+    pub over: Option<u64>,
 }
 
 /// Application state. Hosts keep focus, caret and scroll positions themselves.
@@ -97,6 +112,8 @@ pub struct Todos {
     pub draft: String,
     pub filter: Filter,
     pub sort: Sort,
+    pub menu: Option<Menu>,
+    pub drag: Option<Lifted>,
     next_id: u64,
 }
 
@@ -106,7 +123,9 @@ impl Default for Todos {
             items: Vec::new(),
             draft: String::new(),
             filter: Filter::All,
-            sort: Sort::Oldest,
+            sort: Sort::Manual,
+            menu: None,
+            drag: None,
             next_id: 1,
         }
     }
@@ -128,6 +147,26 @@ impl Todos {
         !self.items.is_empty() && self.items.iter().all(|todo| todo.done)
     }
 
+    /// The tasks to list, filtered and in order.
+    fn listed(&self) -> Vec<&Todo> {
+        let mut visible: Vec<_> = self
+            .items
+            .iter()
+            .filter(|todo| self.filter.admits(todo))
+            .collect();
+        self.sort.apply(&mut visible);
+        visible
+    }
+
+    /// Put a task where another one is, which moves the ones between them.
+    fn place(&mut self, id: u64, target: Option<u64>) {
+        let at = |id| self.items.iter().position(|todo| todo.id == id);
+        if let (Some(from), Some(to)) = (at(id), target.and_then(at)) {
+            let todo = self.items.remove(from);
+            self.items.insert(to, todo);
+        }
+    }
+
     /// Apply one intent reported by a host. Returns false for an unknown action.
     pub fn update(&mut self, intent: &Intent) -> bool {
         let id = intent.metadata.get("id").and_then(Value::as_u64);
@@ -147,13 +186,60 @@ impl Todos {
                 self.draft.clear();
             }
             Some("toggle") => {
+                self.menu = None;
                 if let Some(todo) = self.items.iter_mut().find(|todo| Some(todo.id) == id) {
                     // A checkbox reports the state it asks for; other hosts may just flip it.
                     let checked = intent.metadata.get("checked").and_then(Value::as_bool);
                     todo.done = checked.unwrap_or(!todo.done);
                 }
             }
-            Some("remove") => self.items.retain(|todo| Some(todo.id) != id),
+            Some("remove") => {
+                self.menu = None;
+                self.items.retain(|todo| Some(todo.id) != id);
+            }
+            Some("menu") => {
+                self.menu = id
+                    .zip(intent.stage_point())
+                    .map(|(id, (x, y))| Menu { id, x, y });
+            }
+            Some("close-menu") => self.menu = None,
+            Some("menu-key") => {
+                if intent.key() == Some("Escape") {
+                    self.menu = None;
+                }
+            }
+            // Up or down past the next task that is listed.
+            Some("shift") => {
+                self.menu = None;
+                let by = intent.metadata.get("by").and_then(Value::as_i64);
+                let visible = self.listed();
+                let at = visible.iter().position(|todo| Some(todo.id) == id);
+                let neighbor = at
+                    .zip(by)
+                    .and_then(|(at, by)| at.checked_add_signed(by as isize))
+                    .and_then(|index| visible.get(index))
+                    .map(|todo| todo.id);
+                if let Some(id) = id {
+                    self.place(id, neighbor);
+                }
+            }
+            Some("lift") => self.drag = id.map(|id| Lifted { id, over: None }),
+            Some("over") => {
+                if let Some(drag) = &mut self.drag {
+                    drag.over = id;
+                }
+            }
+            Some("out") => {
+                if let Some(drag) = &mut self.drag {
+                    drag.over = None;
+                }
+            }
+            Some("drop") => {
+                if let Some(dragged) = intent.drag_data().and_then(|data| data.parse().ok()) {
+                    self.place(dragged, id);
+                }
+            }
+            Some("put-down") => self.drag = None,
             Some("filter") => {
                 let key = intent.metadata.get("filter").and_then(Value::as_str);
                 if let Some(filter) = key.and_then(Filter::parse) {
@@ -307,12 +393,7 @@ impl Todos {
                 e.child(sort_by(self.sort, sort_room - SORT))
             });
 
-        let mut visible: Vec<_> = self
-            .items
-            .iter()
-            .filter(|todo| self.filter.admits(todo))
-            .collect();
-        self.sort.apply(&mut visible);
+        let visible = self.listed();
         let inner = content - 2.0;
         let body = if visible.is_empty() {
             // Say how to get back when the filter is what hides the tasks.
@@ -360,7 +441,7 @@ impl Todos {
                 .children(
                     visible
                         .iter()
-                        .map(|todo| item(todo, inner - 2.0 * ITEM_INSET)),
+                        .map(|todo| self.item(todo, inner - 2.0 * ITEM_INSET)),
                 )
         };
         let total = self.items.len();
@@ -418,7 +499,121 @@ impl Todos {
             .gap(gap)
             .bg(rgb(PAPER))
             .children([header, entry, filters, completion, items, footer])
+            .children(self.task_menu(width, height))
     }
+
+    /// What can be done with a task, where the pointer asked for it. It also
+    /// reorders tasks from the keyboard.
+    fn task_menu(&self, width: f32, height: f32) -> Option<Element> {
+        let menu = self.menu?;
+        let visible = self.listed();
+        let index = visible.iter().position(|todo| todo.id == menu.id)?;
+        let todo = visible[index];
+        let fixed = self.sort != Sort::Manual;
+        let toggle = if todo.done { "Reopen" } else { "Complete" };
+        let act = |name: &str| action(name).param("id", todo.id);
+        let entries = [
+            ("menu-toggle", toggle, act("toggle").param("checked", !todo.done), false),
+            ("menu-up", "Move up", act("shift").param("by", -1), fixed || index == 0),
+            ("menu-down", "Move down", act("shift").param("by", 1), fixed || index == visible.len() - 1),
+            ("menu-remove", "Delete", act("remove"), false),
+        ];
+        // Keep it on the stage when it opens near an edge.
+        let tall = entries.len() as f32 * MENU_ROW + 2.0 * MENU_PADDING;
+        let x = menu.x.min(f64::from(width - MENU - 8.0)).max(0.0);
+        let y = menu.y.min(f64::from(height - tall - 8.0)).max(0.0);
+        let items = entries.into_iter().enumerate();
+        let items = items.map(|(index, (id, name, intent, disabled))| {
+            button(name)
+                .id(id)
+                .role("menuitem")
+                .size(MENU, MENU_ROW)
+                .border_box()
+                .px(14)
+                .class(type_face)
+                .text_sm()
+                .text_left()
+                .text_color(rgb(INK))
+                .hover(|s| s.bg(rgb(CHIP)))
+                .focus_visible(|s| s.bg(rgb(CHIP_HOVER)))
+                .disabled(disabled)
+                .when(disabled, |e| e.opacity(0.45))
+                .auto_focus(index == 0)
+                .on_click(intent)
+        });
+        let list = column()
+            .id("menu")
+            .role("menu")
+            .label(todo.title.as_str())
+            .at(x, y)
+            .size(MENU, tall)
+            .border_box()
+            .py(MENU_PADDING)
+            .rounded(10)
+            .bg(rgb(CARD))
+            .shadow(0, 6, 20, rgb(INK).alpha(0.25))
+            .children(items);
+        Some(
+            stack()
+                .id("menu-layer")
+                .modal(true)
+                .on_key_down("menu-key")
+                .at(0, 0)
+                .size(width, height)
+                .child(
+                    backdrop()
+                        .id("menu-backdrop")
+                        .size(width, height)
+                        .on_click("close-menu")
+                        .on_context_menu("close-menu"),
+                )
+                .child(list),
+        )
+    }
+
+    fn item(&self, todo: &Todo, width: f32) -> Element {
+        let id = todo.id;
+        // Only the user's own order can be changed by dragging.
+        let movable = self.sort == Sort::Manual;
+        let lifted = self.drag.is_some_and(|drag| drag.id == id);
+        let over = !lifted && self.drag.is_some_and(|drag| drag.over == Some(id));
+        let act = |name: &str| action(name).param("id", id);
+        row()
+            .id(format!("task-{id}"))
+            .size(width, ROW)
+            .border_box()
+            .px(12)
+            .gap(12)
+            .items_center()
+            .rounded(10)
+            .bg(rgb(if over { CHIP_HOVER } else { ROW_BG }))
+            .when(lifted, |e| e.opacity(0.45))
+            .on_context_menu(act("menu"))
+            .when(movable, |e| {
+                e.on_drag_enter(act("over"))
+                    .on_drag_leave(act("out"))
+                    .on_drop(act("drop"))
+                    .child(grip(id))
+            })
+            .children(task(todo, width - if movable { 28.0 } else { 0.0 }))
+    }
+}
+
+/// A handle, so that a finger anywhere else still scrolls the list.
+fn grip(id: u64) -> Element {
+    text("≡")
+        .id(format!("grip-{id}"))
+        .size(16, ROW)
+        .class(type_face)
+        .text_base()
+        .line_height(ROW)
+        .text_center()
+        .text_color(rgb(FAINT))
+        .cursor(Cursor::Grab)
+        .active(|s| s.text_color(rgb(ACCENT)).cursor(Cursor::Grabbing))
+        .drag(Drag::new().data(id.to_string()))
+        .on_drag_start(action("lift").param("id", id))
+        .on_drag_end("put-down")
 }
 
 /// The order as a drop-down. A host that draws it opens its own list; browsers
@@ -469,7 +664,8 @@ fn sort_by(sort: Sort, space: f32) -> Element {
     )
 }
 
-fn item(todo: &Todo, width: f32) -> Element {
+/// The checkbox, title and remove button of a task.
+fn task(todo: &Todo, width: f32) -> [Element; 3] {
     // A round checkbox: the padding sizes the check, painted in the text color.
     let toggle = format!("toggle-{}", todo.id);
     let check = checkbox(todo.done)
@@ -514,16 +710,7 @@ fn item(todo: &Todo, width: f32) -> Element {
         .label(format!("Delete {}", todo.title))
         .on_click(action("remove").param("id", todo.id));
 
-    row()
-        .key(todo.id)
-        .size(width, ROW)
-        .border_box()
-        .px(12)
-        .gap(12)
-        .items_center()
-        .rounded(10)
-        .bg(rgb(ROW_BG))
-        .children([check, title, remove])
+    [check, title, remove]
 }
 
 /// The font stack every text element uses. Surface paint is not inherited.
@@ -560,6 +747,9 @@ const ROW: f32 = 52.0;
 const ROW_GAP: f32 = 6.0;
 const ITEM_INSET: f32 = 8.0;
 const SORT: f32 = 136.0;
+const MENU: f32 = 160.0;
+const MENU_ROW: f32 = 36.0;
+const MENU_PADDING: f32 = 6.0;
 
 pub const PAPER: u32 = 0xf6f1ec;
 const CARD: u32 = 0xffffff;

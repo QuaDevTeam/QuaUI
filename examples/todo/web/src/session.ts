@@ -31,6 +31,23 @@ export const session: readonly (Omit<SessionStep, 'surface'> & { snapshot?: true
   { intent: intent('add', { value: '   ' }) },
   { intent: intent('toggle', { id: 2, checked: true }) },
   { intent: typed('Call grandma'), snapshot: true },
+  // Drag the third task over the first, over nothing, and onto the first.
+  { intent: intent('lift', { id: 3 }) },
+  { intent: intent('over', { id: 1 }), snapshot: true },
+  { intent: intent('out', { id: 1 }) },
+  { intent: intent('over', { id: 1 }) },
+  { intent: intent('drop', { id: 1, data: '3' }) },
+  { intent: intent('put-down') },
+  // The menu fits where it opens, then has to move away from the corner.
+  { intent: intent('menu', { id: 3, stageX: 200, stageY: 260.5 }), snapshot: true },
+  { intent: intent('menu-key', { key: 'Tab' }) },
+  { intent: intent('shift', { id: 3, by: 1 }) },
+  { intent: intent('menu', { id: 2, stageX: 470, stageY: 630 }), snapshot: true },
+  { intent: intent('menu-key', { key: 'Escape' }) },
+  { intent: intent('menu', { id: 2, stageX: 10, stageY: 10 }) },
+  { intent: intent('close-menu') },
+  // Past the end nothing moves.
+  { intent: intent('shift', { id: 2, by: 1 }) },
   { intent: intent('sort', { sort: 'newest' }), snapshot: true },
   { intent: intent('sort', { sort: 'open' }), snapshot: true },
   { intent: intent('sort', { sort: 'later' }) },

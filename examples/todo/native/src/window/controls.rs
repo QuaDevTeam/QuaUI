@@ -42,7 +42,7 @@ impl From<Rect> for UiSurfaceNodeRect {
 }
 
 /// The DOM name of a key, which the shared rules use.
-fn dom_key(key: Key) -> &'static str {
+pub(super) fn dom_key(key: Key) -> &'static str {
     match key {
         Key::Tab { .. } => "Tab",
         Key::Enter => "Enter",
@@ -58,6 +58,7 @@ fn dom_key(key: Key) -> &'static str {
         Key::PageDown => "PageDown",
         Key::Backspace => "Backspace",
         Key::Delete => "Delete",
+        Key::Menu => "ContextMenu",
     }
 }
 
@@ -226,11 +227,10 @@ impl<A: App> Host<A> {
         }
     }
 
-    /// The window lost its keyboard focus.
-    pub fn window_blurred(&mut self) {
+    /// Close the popup and let go of the slider.
+    pub(super) fn release_controls(&mut self) {
         self.state.controls.popup.close();
         self.end_drag();
-        self.rebuild();
     }
 }
 
@@ -460,7 +460,7 @@ mod tests {
         let view = host.scene.popup.as_ref().unwrap();
         assert!(view.rows.len() < 8);
         assert!(view.bounds.y >= 0.0 && view.bounds.bottom() <= 200.0);
-        host.wheel(-1.0);
+        host.wheel(0.0, -1.0);
         assert_eq!(host.state.controls.popup.highlighted(), 1);
     }
 

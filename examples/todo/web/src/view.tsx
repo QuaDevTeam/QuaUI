@@ -1,4 +1,4 @@
-import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Select, Span, Text, TextField, type UiStyle } from '@quajs/quaui'
+import { action, Backdrop, Button, Checkbox, Column, Label, Progress, Row, Scroll, Select, Span, Stack, Text, TextField, type UiStyle } from '@quajs/quaui'
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
 import { allDone, filters, listed, MAX_TITLE, remaining, sorts, type Sort, type Todo, type Todos } from './model.js'
 
@@ -10,6 +10,7 @@ export const MIN_HEIGHT = 256
 
 const HEADER = 40, ENTRY = 44, FILTERS = 36, FOOTER = 36, PROGRESS = 6
 const ROW = 52, ROW_GAP = 6, ITEM_INSET = 8, SORT = 136
+const MENU = 160, MENU_ROW = 36, MENU_PADDING = 6
 
 const PAPER = '#f6f1ec', CARD = '#ffffff', ROW_BG = '#faf6f8', INK = '#3b2a33', MUTED = '#8a7480'
 const FAINT = '#b3a1aa', DONE = '#a8979f', LINE = '#eadfe4', CHECK = '#cdbcc4', CHIP = '#efe6ea'
@@ -100,7 +101,7 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
         ? <Column id="items" style={{
             position: 'absolute', left: ITEM_INSET, top: ITEM_INSET, gap: ROW_GAP,
             width: inner - 2 * ITEM_INSET, height: visible.length * ROW + (visible.length - 1) * ROW_GAP + ITEM_INSET,
-          }}>{visible.map(todo => item(todo, inner - 2 * ITEM_INSET))}</Column>
+          }}>{visible.map(todo => item(todos, todo, inner - 2 * ITEM_INSET))}</Column>
         : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
             {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : content < 264 ? 'Nothing to do yet.' : 'Nothing to do yet. Add a task above.'}
             {/* Say how to get back when the filter is what hides the tasks. */}
@@ -115,7 +116,40 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
       </Text>
       <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
     </Row>
+    {taskMenu(todos, width, height)}
   </Column>
+}
+
+/** What can be done with a task, where the pointer asked for it. It also reorders tasks from the keyboard. */
+function taskMenu(todos: Todos, width: number, height: number) {
+  const { menu } = todos
+  const visible = listed(todos)
+  const index = visible.findIndex(todo => todo.id === menu?.id)
+  if (!menu || index < 0) return null
+  const { id, title, done } = visible[index]!
+  const fixed = todos.sort !== 'manual'
+  const entries = [
+    ['menu-toggle', done ? 'Reopen' : 'Complete', action('toggle', { id, checked: !done }), false],
+    ['menu-up', 'Move up', action('shift', { id, by: -1 }), fixed || index === 0],
+    ['menu-down', 'Move down', action('shift', { id, by: 1 }), fixed || index === visible.length - 1],
+    ['menu-remove', 'Delete', action('remove', { id }), false],
+  ] as const
+  // Keep it on the stage when it opens near an edge.
+  const x = Math.max(0, Math.min(menu.x, width - MENU - 8))
+  const y = Math.max(0, Math.min(menu.y, height - entries.length * MENU_ROW - 2 * MENU_PADDING - 8))
+  return <Stack id="menu-layer" modal onKeyDown="menu-key" x={0} y={0} style={{ width, height }}>
+    <Backdrop id="menu-backdrop" onDismiss="close-menu" onContextMenu="close-menu" style={{ width, height }} />
+    <Column id="menu" role="menu" ariaLabel={title} x={x} y={y} style={{
+      width: MENU, height: entries.length * MENU_ROW + 2 * MENU_PADDING, boxSizing: 'border-box', padding: `${MENU_PADDING}px 0`,
+      borderRadius: 10, backgroundColor: CARD, boxShadow: '0 6px 20px #3b2a3340',
+    }}>
+      {entries.map(([name, label, intent, disabled], index) => <Button id={name} role="menuitem" onClick={intent} disabled={disabled} autoFocus={index === 0} style={{
+        ...typeFace, width: MENU, height: MENU_ROW, boxSizing: 'border-box', padding: '0 14px',
+        fontSize: 14, textAlign: 'left', color: INK, ...dimmed(disabled),
+        ':hover': { backgroundColor: CHIP }, ':focus-visible': { backgroundColor: CHIP_HOVER },
+      }}>{label}</Button>)}
+    </Column>
+  </Stack>
 }
 
 /** The order as a drop-down. The browser uses a `<select>` styled after the value; other hosts draw the parts. */
@@ -133,8 +167,20 @@ function sortBy(sort: Sort, space: number) {
   </Select>
 }
 
-function item(todo: Todo, width: number) {
-  return <Row key={todo.id} style={{ width, height: ROW, boxSizing: 'border-box', padding: '0 12px', gap: 12, alignItems: 'center', borderRadius: 10, backgroundColor: ROW_BG }}>
+function item({ drag, sort }: Todos, todo: Todo, width: number) {
+  const { id } = todo
+  // Only the user's own order can be changed by dragging.
+  const movable = sort === 'manual'
+  const drops = movable ? { onDragEnter: action('over', { id }), onDragLeave: action('out', { id }), onDrop: action('drop', { id }) } : {}
+  return <Row id={`task-${id}`} onContextMenu={action('menu', { id })} {...drops} style={{
+    width, height: ROW, boxSizing: 'border-box', padding: '0 12px', gap: 12, alignItems: 'center', borderRadius: 10,
+    backgroundColor: drag?.over === id && drag.id !== id ? CHIP_HOVER : ROW_BG, ...dimmed(drag?.id === id),
+  }}>
+    {/* A handle, so that a finger anywhere else still scrolls the list. */}
+    {movable && <Text id={`grip-${id}`} drag={{ data: String(id) }} onDragStart={action('lift', { id })} onDragEnd="put-down" style={{
+      ...typeFace, width: 16, height: ROW, fontSize: 16, lineHeight: ROW, textAlign: 'center', color: FAINT,
+      cursor: 'grab', ':active': { color: ACCENT, cursor: 'grabbing' },
+    }}>≡</Text>}
     {/* A round checkbox: the padding sizes the check, painted in `color`. */}
     <Checkbox id={`toggle-${todo.id}`} checked={todo.done} onChange={action('toggle', { id: todo.id })} style={{
       ...eased, width: 28, height: 28, boxSizing: 'border-box', padding: 6, borderWidth: 2, borderStyle: 'solid',
@@ -145,7 +191,7 @@ function item(todo: Todo, width: number) {
     }} />
     {/* Clicking the title toggles the task, and names the checkbox for assistive technology. */}
     <Label id={`title-${todo.id}`} for={`toggle-${todo.id}`} style={{
-      ...typeFace, width: width - 104, height: ROW, fontSize: 16, lineHeight: ROW,
+      ...typeFace, width: width - 104 - (movable ? 28 : 0), height: ROW, fontSize: 16, lineHeight: ROW,
       textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: todo.done ? DONE : INK,
       ...(todo.done ? { textDecoration: 'line-through' } : {}),
     }}>{todo.title}</Label>

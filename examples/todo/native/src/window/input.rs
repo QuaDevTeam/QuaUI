@@ -1,5 +1,6 @@
 //! Host-owned interaction state: hover, press, the focused field's edit buffer
-//! and scroll offsets. QuaUI's [`Focus`] session decides which node has focus.
+//! and scroll offsets. QuaUI's [`Focus`] session decides which node has focus,
+//! and its [`Pointer`] what the wheel, menus and drags do.
 //! The application only ever sees intents.
 //! Behavior mirrors the DOM backend in `src/web/surface.ts`.
 use std::collections::HashMap;
@@ -7,14 +8,15 @@ use std::ops::Range;
 
 use quaui::focus::{Focus, NodeIntent, Step};
 use quaui::motion::Motion;
+use quaui::pointer::{Pointer, PointerHost, PointerInput, WheelInput};
 use quaui::{
-    Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
-    UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
+    KeyModifiers, Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
+    UiSurfaceCursor as Cursor, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
     UiSurfaceTextFieldType as InputType,
 };
 use quaui_todo::Todos;
 
-use super::controls::Controls;
+use super::controls::{dom_key, Controls};
 use super::scene::{disabled, scroll_extent, Rect, Scene};
 use super::text::Text;
 
@@ -111,6 +113,7 @@ pub struct Interaction {
     pub hover: Option<String>,
     pub pressed: Option<String>,
     pub focus: Focus,
+    pub pointer: Pointer,
     pub edit: Option<Edit>,
     pub controls: Controls,
     /// CSS transitions between committed surfaces and interaction states.
@@ -142,13 +145,34 @@ pub enum Key {
     PageDown,
     Backspace,
     Delete,
+    Menu,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cursor {
-    Default,
-    Pointer,
-    Text,
+/// Finds nodes for the pointer session. The surface knows everything but where
+/// links are, which depends on how this host laid out their text.
+struct Stage<'a> {
+    surface: &'a Surface,
+    scene: &'a Scene,
+}
+
+impl PointerHost for Stage<'_> {
+    fn hit(&self, x: f64, y: f64, skip: &dyn Fn(&str) -> bool) -> Option<String> {
+        let hit = self.surface.hit(x, y, skip)?;
+        let link = self.scene.target_at(x as f32, y as f32);
+        let link = link.filter(|link| {
+            let run = self.surface.run(&link.id);
+            run.is_some_and(|(owner, _)| owner.id == hit)
+        });
+        Some(link.map_or(hit, |link| link.id.clone()))
+    }
+
+    fn local(&self, id: &str, x: f64, y: f64) -> Option<(f64, f64)> {
+        self.surface.local(id, x, y)
+    }
+
+    fn can_scroll(&self, id: &str, delta_x: f64, delta_y: f64) -> bool {
+        self.surface.can_scroll(id, delta_x, delta_y)
+    }
 }
 
 /// What the host shows: it describes each frame and handles every intent.
@@ -272,6 +296,7 @@ impl<A: App> Host<A> {
             }
             let mut intents = next.lifecycle_intents(&self.surface);
             self.surface = next;
+            self.state.pointer.commit(&self.surface);
             let focus = self.state.focus.commit(&self.surface);
             intents.extend(focus.into_iter().map(|change| change.intent));
             let mut changed = false;
@@ -344,12 +369,15 @@ impl<A: App> Host<A> {
     pub(super) fn rebuild(&mut self) {
         let stage = Rect::new(0.0, 0.0, self.size.0, self.size.1);
         self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
-        // An open popup keeps the pointer from what is behind it.
-        let hover = self
-            .pointer
-            .filter(|_| !self.popup_open())
-            .and_then(|(x, y)| self.scene.target_at(x, y))
-            .map(|target| target.id.clone());
+        // An open popup keeps the pointer from what is behind it, and so does a drag.
+        let hover = match self.state.pointer.dragging() {
+            Some(dragged) => Some(dragged.to_owned()),
+            None => self
+                .pointer
+                .filter(|_| !self.popup_open())
+                .and_then(|(x, y)| self.scene.target_at(x, y))
+                .map(|target| target.id.clone()),
+        };
         if hover != self.state.hover {
             self.state.hover = hover;
             self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
@@ -380,6 +408,9 @@ impl<A: App> Host<A> {
         if self.popup_open() {
             return self.hover_popup(x, y);
         }
+        if self.point(|session, stage, input| session.move_to(stage, input), 0) || self.state.pointer.dragging().is_some() {
+            return true;
+        }
         let hover = self.scene.target_at(x, y).map(|target| target.id.as_str());
         if hover == self.state.hover.as_deref() {
             return false;
@@ -388,7 +419,59 @@ impl<A: App> Host<A> {
         true
     }
 
+    /// Report the pointer to the session. Returns whether it sent anything.
+    fn point(
+        &mut self,
+        report: impl Fn(&mut Pointer, &Stage, PointerInput) -> Vec<NodeIntent>,
+        button: u8,
+    ) -> bool {
+        let Some((x, y)) = self.pointer else {
+            return false;
+        };
+        let stage = Stage {
+            surface: &self.surface,
+            scene: &self.scene,
+        };
+        let input = PointerInput::new(x, y, self.state.now).button(button);
+        let intents = report(&mut self.state.pointer, &stage, input);
+        let sent = !intents.is_empty();
+        self.report(intents);
+        sent
+    }
+
+    /// The right button went down: focus as a press does, and open a menu.
+    pub fn pointer_menu(&mut self) {
+        if self.press_popup() {
+            return;
+        }
+        self.focus_pressed();
+        self.point(|session, stage, input| session.press(stage, input), 2);
+        self.rebuild();
+    }
+
+    /// End a drag without a drop.
+    fn cancel_drag(&mut self) {
+        let stage = Stage {
+            surface: &self.surface,
+            scene: &self.scene,
+        };
+        let intents = self.state.pointer.cancel(&stage);
+        self.state.pressed = None;
+        self.report(intents);
+    }
+
+    /// The window lost its keyboard focus.
+    pub fn window_blurred(&mut self) {
+        self.release_controls();
+        self.cancel_drag();
+        self.rebuild();
+    }
+
     pub fn pointer_left(&mut self) -> bool {
+        // The system keeps reporting a pointer that went down in the window.
+        if self.state.pointer.dragging().is_some() {
+            return false;
+        }
         self.pointer = None;
         self.state.pressed = None;
         let changed = self.state.hover.is_some();
@@ -405,12 +488,8 @@ impl<A: App> Host<A> {
             .scene
             .target_at(x, y)
             .map(|target| (target.id.clone(), target.disabled, target.field));
-        // A press beside the controls of a list focuses the list, to scroll it
-        // with the keyboard.
-        let id = target.as_ref().map(|(id, ..)| id.as_str());
-        let around = self.scene.scroller_at(x, y).map(|list| list.id.as_str());
-        let intents = self.state.focus.press(id.or(around));
-        self.report(intents);
+        self.focus_pressed();
+        self.point(|session, stage, input| session.press(stage, input), 0);
         if let Some((id, false, field)) = target {
             if field {
                 self.place_caret(&id, x);
@@ -421,14 +500,29 @@ impl<A: App> Host<A> {
         self.rebuild();
     }
 
+    /// A press beside the controls of a list focuses the list, to scroll it
+    /// with the keyboard.
+    fn focus_pressed(&mut self) {
+        let Some((x, y)) = self.pointer else { return };
+        let target = self.scene.target_at(x, y).map(|target| target.id.as_str());
+        let around = self.scene.scroller_at(x, y).map(|list| list.id.as_str());
+        let intents = self.state.focus.press(target.or(around));
+        self.report(intents);
+    }
+
     pub fn pointer_up(&mut self) {
         if self.release_popup() {
             return;
         }
         self.end_drag();
+        self.point(|session, stage, input| session.release(stage, input), 0);
         let Some(pressed) = self.state.pressed.take() else {
             return;
         };
+        // It was a drag, not a click.
+        if self.state.pointer.claimed(0) {
+            return self.rebuild();
+        }
         if self.state.hover.as_deref() == Some(pressed.as_str()) {
             self.activate(&pressed);
         } else {
@@ -436,16 +530,34 @@ impl<A: App> Host<A> {
         }
     }
 
-    /// Scroll the topmost scroll container under the pointer. Positive `dy`
-    /// moves the content down, as winit reports it.
-    pub fn wheel(&mut self, dy: f32) -> bool {
+    /// Give the wheel to the innermost node under the pointer that listens to
+    /// it, or viewport that can still move that way. Positive `dy` moves the
+    /// content down, as winit reports it.
+    pub fn wheel(&mut self, dx: f32, dy: f32) -> bool {
         if self.popup_open() {
             return self.wheel_popup(dy);
         }
         let Some((x, y)) = self.pointer else {
             return false;
         };
-        let Some(scroller) = self.scene.scroller_at(x, y) else {
+        let stage = Stage {
+            surface: &self.surface,
+            scene: &self.scene,
+        };
+        let input = WheelInput {
+            x: x.into(),
+            y: y.into(),
+            delta_x: (-dx).into(),
+            delta_y: (-dy).into(),
+            modifiers: KeyModifiers::default(),
+        };
+        let outcome = self.state.pointer.wheel(&stage, input);
+        if !outcome.intents.is_empty() {
+            self.report(outcome.intents);
+            return true;
+        }
+        let scroller = outcome.scroll.and_then(|id| self.scene.scroller(&id));
+        let Some(scroller) = scroller else {
             return false;
         };
         let id = scroller.id.clone();
@@ -463,8 +575,20 @@ impl<A: App> Host<A> {
     /// Handle a key. Returns false when the key means nothing in this state.
     pub fn key(&mut self, key: Key) -> bool {
         self.state.focus.set_keyboard(true);
-        if self.popup_key(key) {
+        if self.popup_key(key) || self.pointer_key(key) {
             return true;
+        }
+        // The application hears of a key before the host acts on it.
+        let bound = self.state.focus.key_binding();
+        if let Some(intent) = bound.map(|(_, intent)| intent.clone()) {
+            let modifiers = KeyModifiers {
+                shift: matches!(key, Key::Tab { back: true }),
+                ..Default::default()
+            };
+            self.dispatch(&intent.with_key(dom_key(key), "", modifiers, false));
+            if key == Key::Escape {
+                return true;
+            }
         }
         if let Key::Tab { back } = key {
             self.cycle_focus(back);
@@ -496,6 +620,29 @@ impl<A: App> Host<A> {
             }
             _ => false,
         }
+    }
+
+    /// Escape ends a drag, the menu key opens a menu, and arrows move a splitter.
+    fn pointer_key(&mut self, key: Key) -> bool {
+        let stage = Stage {
+            surface: &self.surface,
+            scene: &self.scene,
+        };
+        let focused = self.state.focus.current();
+        let modifiers = KeyModifiers::default();
+        let intents = self
+            .state
+            .pointer
+            .key(&stage, focused, dom_key(key), modifiers);
+        let Some(intents) = intents else {
+            return false;
+        };
+        if key == Key::Escape {
+            self.state.pressed = None;
+        }
+        self.report(intents);
+        self.rebuild();
+        true
     }
 
     /// Insert committed text at the caret of the focused field.
@@ -545,17 +692,14 @@ impl<A: App> Host<A> {
     }
 
     pub fn cursor(&self) -> Cursor {
-        match self
-            .state
-            .hover
-            .as_deref()
-            .and_then(|id| self.scene.target(id))
-        {
-            Some(target) if target.disabled => Cursor::Default,
-            Some(target) if target.field => Cursor::Text,
-            Some(target) if target.button => Cursor::Pointer,
-            _ => Cursor::Default,
-        }
+        let Some((x, y)) = self.pointer.filter(|_| !self.popup_open()) else {
+            return Cursor::Default;
+        };
+        let stage = Stage {
+            surface: &self.surface,
+            scene: &self.scene,
+        };
+        self.state.pointer.cursor(&stage, x.into(), y.into())
     }
 
     /// The caret of the focused field, which places the IME candidate window.
@@ -1041,11 +1185,95 @@ mod tests {
         assert!(near(scroller.viewport.w, list.w / 2.0));
         let before = host.scene.target("toggle-1").unwrap().rect.y;
         host.pointer_moved(list.x + 20.0, list.y + 20.0);
-        assert!(host.wheel(-10.0));
+        assert!(host.wheel(0.0, -10.0));
         // Ten stage pixels of wheel move the painted content ten stage pixels.
         assert_eq!(host.state.scroll.get("list"), Some(&20.0));
         let after = host.scene.target("toggle-1").unwrap().rect.y;
         assert!(near(before - after, 10.0), "{before} {after}");
+    }
+
+    fn tasks(titles: &[&str]) -> Host {
+        let mut host = host();
+        for title in titles {
+            host.dispatch(&quaui::action("add").param("value", *title));
+        }
+        host
+    }
+
+    fn order(host: &Host) -> Vec<&str> {
+        host.app.items.iter().map(|todo| todo.title.as_str()).collect()
+    }
+
+    fn move_to(host: &mut Host, id: &str) {
+        let bounds = host.node(id).expect("the node is shown").bounds;
+        let (x, y) = (bounds.x + bounds.width / 2.0, bounds.y + bounds.height / 2.0);
+        host.pointer_moved(x as f32, y as f32);
+    }
+
+    #[test]
+    fn dragging_a_handle_reorders_tasks() {
+        let mut host = tasks(&["Milk", "Plants", "Dentist"]);
+        move_to(&mut host, "grip-1");
+        assert_eq!(host.cursor(), Cursor::Grab);
+        host.pointer_down();
+        move_to(&mut host, "task-3");
+        assert_eq!(host.cursor(), Cursor::Grabbing);
+        assert_eq!(
+            host.app.drag,
+            Some(quaui_todo::Lifted { id: 1, over: Some(3) })
+        );
+        // Nothing else is hovered, also outside the window.
+        assert_eq!(host.state.hover.as_deref(), Some("grip-1"));
+        assert!(!host.pointer_left());
+        host.pointer_up();
+        assert_eq!(order(&host), ["Plants", "Dentist", "Milk"]);
+        assert_eq!(host.app.drag, None);
+
+        // Escape puts it back, and the release that follows does nothing.
+        move_to(&mut host, "grip-3");
+        host.pointer_down();
+        move_to(&mut host, "title-2");
+        assert!(host.key(Key::Escape));
+        assert_eq!(host.app.drag, None);
+        host.pointer_up();
+        assert_eq!(order(&host), ["Plants", "Dentist", "Milk"]);
+        assert!(host.app.items.iter().all(|todo| !todo.done));
+        // So does another window taking over.
+        move_to(&mut host, "grip-3");
+        host.pointer_down();
+        move_to(&mut host, "task-2");
+        host.window_blurred();
+        assert_eq!((host.app.drag, order(&host)[0]), (None, "Plants"));
+    }
+
+    #[test]
+    fn a_right_press_or_the_menu_key_opens_the_menu_of_a_task() {
+        let mut host = tasks(&["Milk", "Plants"]);
+        move_to(&mut host, "title-2");
+        host.pointer_menu();
+        let menu = host.node("menu").expect("the menu is open").bounds;
+        let (x, y) = host.pointer.unwrap();
+        assert_eq!((menu.x as f32, menu.y as f32), (x, y));
+        assert!(host.app.items.iter().all(|todo| !todo.done), "a right press clicks nothing");
+        assert_eq!(host.state.focus.current(), Some("menu-toggle"));
+        click(&mut host, "menu-up");
+        assert_eq!(order(&host), ["Plants", "Milk"]);
+        assert!(host.node("menu").is_none());
+
+        // From the keyboard it opens at the row and gives focus back.
+        host.keyboard_focus("remove-1");
+        assert!(host.key(Key::Menu));
+        assert_eq!(host.app.menu.unwrap().id, 1);
+        assert!(host.key(Key::Escape));
+        assert_eq!(host.state.focus.current(), Some("remove-1"));
+
+        // A press beside the menu only closes it.
+        host.key(Key::Menu);
+        host.pointer_moved(5.0, 5.0);
+        host.pointer_down();
+        host.pointer_up();
+        assert!(host.app.menu.is_none());
+        assert_eq!(host.app.items.len(), 2);
     }
 
     #[test]
@@ -1117,13 +1345,13 @@ mod tests {
         let before = host.scene.target("toggle-1").expect("painted").rect.y;
         let list = host.scene.scroller("list").expect("list scrolls").viewport;
         host.pointer_moved(list.x + 20.0, list.y + 20.0);
-        assert!(host.wheel(-10_000.0));
+        assert!(host.wheel(0.0, -10_000.0));
         let max = host.scene.scroller("list").expect("list scrolls").max;
         assert!(max > 0.0);
         assert_eq!(host.state.scroll.get("list"), Some(&max));
         let after = host.scene.target("toggle-1").expect("painted").rect.y;
         assert_eq!(before - after, max);
-        assert!(!host.wheel(-10.0), "already at the end");
+        assert!(!host.wheel(0.0, -10.0), "already at the end");
 
         // The offset survives a recompile and clamps when content shrinks.
         host.dispatch(&quaui::action("clear-done"));
@@ -1202,7 +1430,7 @@ mod tests {
         host.key(Key::Left);
         let list = host.scene.scroller("list").unwrap().viewport;
         host.pointer_moved(list.x + 20., list.y + 20.);
-        assert!(host.wheel(-90.));
+        assert!(host.wheel(0.0, -90.));
         for (width, height) in [(320.5, 568.25), (640., 288.), (480., 640.)] {
             host.resize(width, height);
             assert_eq!(host.state.focus.current(), Some("draft"));

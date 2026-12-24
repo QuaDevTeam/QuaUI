@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { mountTodo } from '../src/app.js'
-import { initialTodos, update } from '../src/model.js'
+import { initialTodos, update, type Todos } from '../src/model.js'
 
 describe('todo app', () => {
   it('adds trimmed titles, keeps ids unique and ignores blank or unknown input', () => {
@@ -15,7 +15,20 @@ describe('todo app', () => {
     todos = update(todos, intent('filter', { filter: 'later' }))
     todos = update(todos, intent('sort', { sort: 'later' }))
     expect(update(todos, intent('unknown'))).toBe(todos)
-    expect(todos).toEqual({ draft: '', filter: 'all', sort: 'oldest', nextId: 4, items: [{ id: 2, title: 'Cake', done: false }, { id: 3, title: 'Jam', done: false }] })
+    expect(todos).toEqual({ draft: '', filter: 'all', sort: 'manual', menu: undefined, nextId: 4, items: [{ id: 2, title: 'Cake', done: false }, { id: 3, title: 'Jam', done: false }] })
+  })
+
+  it('reorders tasks among those listed', () => {
+    const items = [1, 2, 3, 4].map(id => ({ id, title: `Task ${id}`, done: id === 2 }))
+    const send = (todos: Todos, name: string, metadata: Record<string, string | number>) => update(todos, { event: 'ui/intent', action: name, metadata })
+    const ids = (todos: Todos) => todos.items.map(todo => todo.id)
+    const todos: Todos = { ...initialTodos(), items }
+    expect(ids(send(todos, 'drop', { id: 3, data: '1' }))).toEqual([2, 3, 1, 4])
+    expect(ids(send(todos, 'drop', { id: 1, data: '4' }))).toEqual([4, 1, 2, 3])
+    expect(ids(send(todos, 'drop', { id: 1, data: '9' }))).toEqual([1, 2, 3, 4])
+    // The hidden second task does not count as a step.
+    expect(ids(send({ ...todos, filter: 'active' }, 'shift', { id: 3, by: -1 }))).toEqual([3, 1, 2, 4])
+    expect(ids(send(todos, 'shift', { id: 1, by: -1 }))).toEqual([1, 2, 3, 4])
   })
 
   it('runs in the DOM: type, submit with Enter, toggle, filter and persist', () => {
@@ -52,7 +65,7 @@ describe('todo app', () => {
     expect(check.checked).toBe(true)
     const sort = byId<HTMLSelectElement>('sort')!
     expect([sort.tagName, sort.getAttribute('aria-label'), [...sort.options].map(option => option.text)])
-      .toEqual(['SELECT', 'Order', ['Oldest first', 'Newest first', 'Open first']])
+      .toEqual(['SELECT', 'Order', ['My order', 'Newest first', 'Open first']])
     sort.value = '2'
     sort.dispatchEvent(new Event('input'))
     byId('filter-active')!.click()

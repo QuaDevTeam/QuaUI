@@ -1,4 +1,5 @@
 //! Host-owned winit event loop. Route each OS event to exactly one surface.
+use quaui::UiSurfaceCursor as Cursor;
 use quaui_desktop::gpu::WindowSurface;
 use quaui_desktop::winit::{
     application::ApplicationHandler,
@@ -16,7 +17,7 @@ use quaui_todo::Todos;
 use std::error::Error;
 use std::time::Instant;
 
-use super::input::{Cursor, Host, Key, LINE_HEIGHT};
+use super::input::{Host, Key, LINE_HEIGHT};
 use super::render::Renderer;
 
 pub fn run(windows: Vec<WindowOptions>) -> Result<(), Box<dyn Error>> {
@@ -245,10 +246,21 @@ impl Pane {
                 }
                 true
             }
-            WindowEvent::MouseWheel { delta, .. } => self.host.wheel(match delta {
-                MouseScrollDelta::LineDelta(_, lines) => lines * LINE_HEIGHT,
-                MouseScrollDelta::PixelDelta(pixels) => pixels.to_logical::<f32>(scale).y,
-            }),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } => {
+                self.host.pointer_menu();
+                true
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (x, y) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x * LINE_HEIGHT, y * LINE_HEIGHT),
+                    MouseScrollDelta::PixelDelta(pixels) => pixels.to_logical::<f32>(scale).into(),
+                };
+                self.host.wheel(x, y)
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers.state();
                 false
@@ -321,6 +333,7 @@ impl Pane {
             Logical::Named(NamedKey::End) => Some(Key::End),
             Logical::Named(NamedKey::Backspace) => Some(Key::Backspace),
             Logical::Named(NamedKey::Delete) => Some(Key::Delete),
+            Logical::Named(NamedKey::ContextMenu) => Some(Key::Menu),
             _ => None,
         };
         if let Some(key) = key {
@@ -343,6 +356,12 @@ impl Pane {
                 Cursor::Default => CursorIcon::Default,
                 Cursor::Pointer => CursorIcon::Pointer,
                 Cursor::Text => CursorIcon::Text,
+                Cursor::Grab => CursorIcon::Grab,
+                Cursor::Grabbing => CursorIcon::Grabbing,
+                Cursor::Move => CursorIcon::Move,
+                Cursor::ColResize => CursorIcon::ColResize,
+                Cursor::RowResize => CursorIcon::RowResize,
+                Cursor::NotAllowed => CursorIcon::NotAllowed,
             });
         }
         let editing = self.host.editing();

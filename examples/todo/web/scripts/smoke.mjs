@@ -46,20 +46,62 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/list.png` })
 
   // The browser lays out the resolved boxes. A 520 x 700 window gives a
-  // 488 x 668 stage: padding 24, list border 1, inset 8, row padding 12.
+  // 488 x 668 stage: padding 24, list border 1, inset 8, row padding 12,
+  // handle 16.
   const box = await node('title-2').boundingBox()
   const stage = await page.locator('#stage').boundingBox()
   const listTop = 24 + 40 + 16 + 44 + 16 + 36 + 16 + 6 + 16
   assert.deepEqual([box.x - stage.x, box.y - stage.y, box.width, box.height],
-    [24 + 1 + 8 + 12 + 28 + 12, listTop + 1 + 8 + 52 + 6, 488 - 48 - 2 - 16 - 104, 52])
+    [24 + 1 + 8 + 12 + 16 + 12 + 28 + 12, listTop + 1 + 8 + 52 + 6, 488 - 48 - 2 - 16 - 132, 52])
 
   // The order is a real <select>.
   const top = async id => (await node(id).boundingBox()).y
   await node('sort').selectOption('Newest first')
   assert(await top('title-4') < await top('title-1'))
   if (shots) await page.screenshot({ path: `${shots}/sorted.png` })
-  await node('sort').selectOption('Oldest first')
+  assert.equal(await node('grip-1').count(), 0)
+  await node('sort').selectOption('My order')
   assert(await top('title-1') < await top('title-4'))
+
+  // Drag the last task to the top by its handle. Escape would have put it back.
+  const middle = async (id) => {
+    const { x, y, width, height } = await node(id).boundingBox()
+    return [x + width / 2, y + height / 2]
+  }
+  const tasks = () => page.locator('[data-qui-id^="title-"]').allTextContents()
+  const carry = async (from, to) => {
+    await page.mouse.move(...await middle(from))
+    await page.mouse.down()
+    await page.mouse.move(...await middle(to), { steps: 6 })
+  }
+  await carry('grip-4', 'title-1')
+  if (shots) await page.screenshot({ path: `${shots}/dragging.png` })
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  assert.deepEqual(await tasks(), ['Buy oat milk', 'Water the plants', 'Book the dentist', 'Call grandma'])
+  await carry('grip-4', 'title-1')
+  await page.mouse.up()
+  assert.deepEqual(await tasks(), ['Call grandma', 'Buy oat milk', 'Water the plants', 'Book the dentist'])
+  assert.equal(await node('toggle-1').isChecked(), false)
+
+  // The menu opens where it was asked for, takes focus and gives it back.
+  await node('title-4').click({ button: 'right', position: { x: 30, y: 20 } })
+  const label = await node('title-4').boundingBox(), menu = await node('menu').boundingBox()
+  assert.deepEqual([menu.x - label.x, menu.y - label.y], [30, 20])
+  if (shots) await page.screenshot({ path: `${shots}/menu.png` })
+  const focused = () => page.evaluate(() => document.activeElement.dataset.quiId)
+  assert.equal(await focused(), 'menu-toggle')
+  await page.mouse.click(5, 5)
+  assert.equal(await node('menu').count(), 1, 'the page around the stage is not the app')
+  await page.mouse.click(stage.x + 5, stage.y + 5)
+  assert.equal(await node('menu').count(), 0)
+  await node('remove-4').focus()
+  await page.keyboard.press('ContextMenu')
+  await page.keyboard.press('Tab')
+  assert.equal(await focused(), 'menu-down')
+  await page.keyboard.press('Enter')
+  assert.deepEqual((await tasks()).slice(0, 2), ['Buy oat milk', 'Call grandma'])
+  assert.equal(await focused(), 'remove-4')
 
   await node('filter-done').click()
   assert.equal(await node('title-2').textContent(), 'Water the plants')

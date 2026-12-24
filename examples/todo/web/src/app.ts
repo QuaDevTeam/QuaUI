@@ -1,6 +1,6 @@
 import type { NativeUiSurfaceIntentProjection as Intent } from '@quajs/quaui/runtime'
 import { createDomSurface, observeDomViewport } from '@quajs/quaui/web'
-import { initialTodos, update, type Todos } from './model.js'
+import { initialTodos, sorts, update, type Todos } from './model.js'
 import { HEIGHT, todoSurface, WIDTH } from './view.js'
 
 export interface MountOptions {
@@ -15,8 +15,16 @@ const KEY = 'quaui-todo'
 function restore(storage: MountOptions['storage']): Todos {
   try {
     const saved = JSON.parse(storage?.getItem(KEY) ?? 'null') as Partial<Todos> | null
-    if (saved && Array.isArray(saved.items))
-      return { ...initialTodos(), ...saved, draft: typeof saved.draft === 'string' ? saved.draft : '' }
+    if (saved && Array.isArray(saved.items)) {
+      const fresh = initialTodos()
+      return {
+        ...fresh, ...saved,
+        draft: typeof saved.draft === 'string' ? saved.draft : '',
+        sort: sorts.find(([key]) => key === saved.sort)?.[0] ?? fresh.sort,
+        // Nothing is open or held after a reload.
+        menu: undefined, drag: undefined,
+      }
+    }
   }
   catch { /* Start over when saved state is unreadable. */ }
   return initialTodos()
