@@ -32,6 +32,7 @@ pub mod prelude {
     pub use crate::{
         action, Actions, ImageLoading, KeyModifiers, LayerShader, Surface,
         UiIntentProjection as Intent, UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+        UiSurfaceCursor as Cursor, UiSurfaceDragProjection as Drag,
         UiSurfaceCanvasPaint as CanvasPaint, UiSurfaceCanvasProjection as CanvasDrawing,
         UiSurfaceCanvasStroke as CanvasStroke, UiSurfaceCanvasTextAlign as CanvasTextAlign,
         UiSurfaceCanvasTextBaseline as CanvasTextBaseline, UiSurfaceDrawCommand as DrawCommand,
@@ -51,6 +52,7 @@ mod intent;
 pub mod lifecycle;
 pub mod motion;
 pub mod paint;
+pub mod pointer;
 pub mod renderer;
 mod space;
 #[cfg(feature = "wgpu")]

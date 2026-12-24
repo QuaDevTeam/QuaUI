@@ -12,6 +12,7 @@ import type {
   NativeUiRange,
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
+  NativeUiSurfaceDragProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceNodeKind,
   NativeUiSurfaceProjection,
@@ -34,7 +35,7 @@ import { prepareStylesheet, resolveStyleForNodeWithCascade, type NativeQuiPartOw
 import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
 import { placeNode, transformRect } from './flow.js'
 import { resolveSticky } from './sticky.js'
-import { gridArea, nestCells, rowBox, tableFromNode, type TableRowPlace } from './table.js'
+import { gridArea, nestCells, resizeHandle, resizeHandleStyle, rowBox, tableFromNode, type TableRowPlace } from './table.js'
 import { DEFAULT_FONT_SIZE, estimateTextSize, type NativeUiTextMeasure } from './text-measure.js'
 
 // Custom JSX factories may also supply a component kind for fallback projection.
@@ -378,6 +379,20 @@ function bindingNames<K extends string>(names: readonly K[]) {
   return names.map(name => [name, `on${name[0].toUpperCase()}${name.slice(1)}`] as const)
 }
 
+/** A size changes along one axis. */
+function dragFromProps({ drag }: Readonly<Record<string, unknown>>): NativeUiSurfaceDragProjection | undefined {
+  if (typeof drag !== 'object' || !drag) return undefined
+  const { axis, data, size } = drag as { axis?: unknown, data?: unknown, size?: { value?: unknown, min?: unknown, max?: unknown } }
+  const sized = finite(size?.value)
+    ? { value: size.value, ...(finite(size.min) ? { min: size.min } : {}), ...(finite(size.max) ? { max: size.max } : {}) }
+    : undefined
+  return {
+    ...(axis === 'x' || axis === 'y' ? { axis } : sized ? { axis: 'x' as const } : {}),
+    ...(typeof data === 'string' ? { data } : {}),
+    ...(sized ? { size: sized } : {}),
+  }
+}
+
 const eventProps = bindingNames(nativeUiSurfaceEvents)
 const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'ariaSort', 'ariaRowCount', 'ariaRowIndex', 'disabled'] as const
 const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
@@ -703,7 +718,7 @@ function surfaceNodeFromQuiNode(
   const astAdapter = makeAstAdapter(node)
   const indeterminate = (node.kind === 'Checkbox' && node.props.indeterminate === true)
     || (node.kind === 'Progress' && node.props.value === undefined)
-  const { resolved: resolvedStyle, variables: nodeVariables, effectiveFontSize, lineHeightRatio } = resolveStyleForNodeWithCascade({
+  const { resolved: ownStyle, variables: nodeVariables, effectiveFontSize, lineHeightRatio } = resolveStyleForNodeWithCascade({
     node: astAdapter,
     ancestors,
     disabled: node.props.disabled === true,
@@ -717,6 +732,7 @@ function surfaceNodeFromQuiNode(
     rootFontSize: cascade.rootFontSize,
     variables: cascade.variables,
   }, sheet, node.props.style)
+  const resolvedStyle = constraint.resizes === undefined ? ownStyle : resizeHandleStyle(ownStyle)
   const rootFontSize = ancestors.length === 0
     ? (resolvedStyle.style?.fontSize ?? DEFAULT_FONT_SIZE)
     : (cascade.rootFontSize ?? DEFAULT_FONT_SIZE)
@@ -745,8 +761,13 @@ function surfaceNodeFromQuiNode(
     if (constraint.tableRow) {
       const { cells, constraint: cellConstraint, line, paddingBox: box, row } = constraint.tableRow
       const header = node.props.header === true
-      for (const { node: cell, column, span } of row.cells)
-        cells.push(...compile([cell], { ...cellConstraint, header, gridArea: gridArea(line, column, span) }, box))
+      for (const { node: cell, column, span } of row.cells) {
+        const area = { ...cellConstraint, header, gridArea: gridArea(line, column, span) }
+        const [item] = compile([cell], area, box)
+        cells.push(item)
+        if (cell.props.onResize !== undefined)
+          cells.push(...compile([resizeHandle(cell, item)], { ...area, header: undefined, resizes: column - 1 }, box))
+      }
       // A row that is not displayed takes its cells with it.
       if (!visible && resolvedStyle.layout?.displayNone) {
         for (const cell of cells) {
@@ -843,6 +864,9 @@ function surfaceNodeFromQuiNode(
   const events = props.disabled === true || resolvedStyle.interactive === false
     ? undefined
     : bindingsFromProps(props, eventProps, id, 'event', state.actions)
+  if (constraint.resizes !== undefined && events?.drag)
+    events.drag = { ...events.drag, metadata: { ...events.drag.metadata, column: constraint.resizes } }
+  const drag = props.disabled === true || resolvedStyle.interactive === false ? undefined : dragFromProps(props)
   const lifecycle = bindingsFromProps(props, lifecycleProps, id, 'lifecycle', state.actions)
   const control = controlFromQuiProps(node.kind, node.props, id, state.actions)
 
@@ -903,6 +927,7 @@ function surfaceNodeFromQuiNode(
     ...(audio ? { audio } : {}),
     ...(intent ? { intent } : {}),
     ...(events ? { events } : {}),
+    ...(drag ? { drag } : {}),
     ...(lifecycle ? { lifecycle } : {}),
     ...(control ? { control } : {}),
     ...(canvas ? { canvas } : {}),
@@ -922,6 +947,7 @@ function surfaceNodeFromQuiNode(
   }
   surfaceNode.intrinsic = {
     ...laid.intrinsic,
+    ...(constraint.resizes !== undefined ? { resizes: constraint.resizes } : {}),
     relayout: memoizeRelayout(({ width, height, parentBounds: box }) => {
       const resume = state.fallbackCounter
       state.fallbackCounter = counterStart

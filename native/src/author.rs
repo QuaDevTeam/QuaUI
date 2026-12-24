@@ -55,6 +55,8 @@ pub struct Element {
     /// Paint from [`checked`](Element::checked), applied when compiled if the
     /// checkbox or radio is checked, as CSS `:checked`.
     checked_paint: Option<Box<crate::UiSurfaceResolvedStyle>>,
+    /// The handle that resizes the column of a table cell, from [`on_resize`](Element::on_resize).
+    handle: Option<Box<Element>>,
     /// Stage position, transforms and the authored kind name; boxed because
     /// most elements set none of them.
     placement: Option<Box<Placement>>,
@@ -76,6 +78,8 @@ pub(crate) struct Placement {
     pub sticky: Option<sticky::StickyStyle>,
     /// Which part of a table this is.
     pub table: Option<table::TablePart>,
+    /// The handle that resizes the column of the cell before it, with that column from 0.
+    pub resizes: Option<usize>,
     /// CSS `pointer-events: none`: input passes through, so no intents are sent.
     pub pointer_events_none: bool,
 }
@@ -141,6 +145,7 @@ impl Element {
             children: Vec::new(),
             spans: Vec::new(),
             checked_paint: None,
+            handle: None,
             placement: None,
         }
     }
@@ -452,10 +457,12 @@ impl Element {
         {
             self.node.intent = None;
             self.node.events = Default::default();
+            self.node.drag = None;
         }
         if self.node.accessibility.as_ref().is_some_and(|a| a.disabled) {
             self.node.intent = None;
             self.node.events = Default::default();
+            self.node.drag = None;
             self.node.state_styles.clear();
         }
         let mut style = self.layout;
@@ -684,9 +691,17 @@ fn resolve(
     };
     let view = sticky::viewport_of(&node, view);
     let mut stuck = Vec::new();
+    let resizes = |child: &InsertedNode| placements[child.index].as_ref()?.resizes;
+    let mut cell_width = 0.0;
     node.children.reserve_exact(inserted.children.len());
     for (index, child) in inserted.children.iter().enumerate() {
-        let (child_node, child_box) = resolve(tree, nodes, placements, child, origin, view)?;
+        let (mut child_node, child_box) = resolve(tree, nodes, placements, child, origin, view)?;
+        if let Some(column) = resizes(child) {
+            if let Some(cell) = node.children.last() {
+                table::finish_handle(&mut child_node, column, cell, cell_width);
+            }
+        }
+        cell_width = child_box.width;
         node.children.push(child_node);
         if let Some(style) = placements[child.index].as_ref().and_then(|p| p.sticky.as_ref()) {
             stuck.push(sticky::StickyChild {
@@ -699,6 +714,12 @@ fn resolve(
     }
     if let Some(view) = view.filter(|_| !stuck.is_empty()) {
         sticky::resolve_sticky(&mut node, view, is_row, &stuck);
+        for (index, child) in inserted.children.iter().enumerate().skip(1) {
+            if resizes(child).is_some() {
+                let (cells, handles) = node.children.split_at_mut(index);
+                sticky::follow(&mut handles[0], &cells[index - 1]);
+            }
+        }
     }
     Ok((node, layout_box))
 }

@@ -2,8 +2,12 @@
 //! wide as its widest cell. Taffy has no `subgrid`: each row is laid out as an
 //! empty item behind its cells, which then move into it. Mirrors
 //! `src/compiler/projection/table.ts`.
-use super::{text, Element, InsertedNode, Kind, Placement};
-use crate::UiSurfaceSortProjection;
+use super::{text, Element, InsertedNode, Kind, Placement, Styled};
+use crate::{
+    UiIntentProjection, UiSurfaceDragProjection, UiSurfaceEvent, UiSurfaceNodeProjection,
+    UiSurfaceSortProjection,
+};
+use std::ops::RangeBounds;
 use taffy::prelude::*;
 use taffy::style::{GridTemplateComponent, RepetitionCount};
 use taffy::style_helpers::span;
@@ -111,6 +115,50 @@ impl Element {
             .accessibility
             .get_or_insert_with(Default::default)
             .row_index = (index > 0).then_some(index);
+        self
+    }
+
+    /// Let this [`table_cell`] resize its column, from a handle at its right
+    /// edge. The intent has the new width as
+    /// [`drag_size`](UiIntentProjection::drag_size) and the
+    /// [`column`](UiIntentProjection::column) from 0. Pass the width back to
+    /// [`grid_template_cols`](Element::grid_template_cols). A cell that covers
+    /// several columns has no handle.
+    ///
+    /// ```
+    /// use quaui::prelude::*;
+    ///
+    /// let name = table_cell("Name")
+    ///     .on_resize("resize-column")
+    ///     .resize(80..=400)
+    ///     .resize_handle(|handle| handle.hover(|s| s.bg(rgb(0x3b82f6))));
+    /// # let _ = name;
+    /// ```
+    pub fn on_resize(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.resize_handle(|handle| handle.on_drag(intent))
+    }
+
+    /// The smallest and largest width of [`on_resize`](Self::on_resize), such
+    /// as `80..=400` or `80..`.
+    pub fn resize<T: Copy + Into<f64>>(self, limits: impl RangeBounds<T>) -> Self {
+        self.resize_handle(|handle| {
+            handle.drag(UiSurfaceDragProjection::new().size(0).limits(limits))
+        })
+    }
+
+    /// Style the handle of [`on_resize`](Self::on_resize), which is 8 pixels
+    /// wide and paints nothing by itself. TSX gives it the class `resize-handle`.
+    pub fn resize_handle(mut self, style: impl FnOnce(Element) -> Element) -> Self {
+        let handle = self.handle.take().map_or_else(
+            || {
+                Element::new(Kind::Box)
+                    .drag(UiSurfaceDragProjection::new().size(0))
+                    .w(8)
+                    .cursor_col_resize()
+            },
+            |handle| *handle,
+        );
+        self.handle = Some(Box::new(style(handle)));
         self
     }
 
@@ -237,7 +285,27 @@ pub(super) fn insert_rows(
             cell.node
                 .role
                 .get_or_insert_with(|| if header { "columnheader" } else { "cell" }.into());
+            let handle = cell
+                .handle
+                .take()
+                .filter(|handle| columns == 1 && handle.node.events.drag.is_some());
+            let disabled = cell.node.accessibility.as_ref().is_some_and(|a| a.disabled);
             cells.push(insert(cell)?);
+            if let Some(handle) = handle {
+                let mut handle = *handle;
+                if disabled {
+                    handle = handle.disabled(true);
+                }
+                handle.node.id = HANDLE_ID.into();
+                if hidden {
+                    handle.layout.display = Display::None;
+                }
+                handle.layout.align_self.get_or_insert(AlignSelf::Stretch);
+                handle.layout.justify_self.get_or_insert(JustifySelf::End);
+                handle.place(row_line, column - 1, 1);
+                handle.placement_mut().resizes = Some(column as usize - 2);
+                cells.push(insert(handle)?);
+            }
         }
         row.layout = row_layout(&row);
         if let Some(placement) = row.placement.as_deref_mut() {
@@ -254,6 +322,37 @@ pub(super) fn insert_rows(
         }
     }
     Ok((items, inserted))
+}
+
+/// Replaced once the id of the cell is known.
+const HANDLE_ID: &str = "resize";
+
+/// The width a handle changes and its name come from its cell, once that is laid out.
+pub(super) fn finish_handle(
+    handle: &mut UiSurfaceNodeProjection,
+    column: usize,
+    cell: &UiSurfaceNodeProjection,
+    width: f64,
+) {
+    handle.id = format!("{}:resize", cell.id);
+    if let Some(size) = handle.drag.as_mut().and_then(|drag| drag.size.as_mut()) {
+        size.value = width;
+    }
+    if let Some(mut intent) = handle.events.get(UiSurfaceEvent::Drag).cloned() {
+        intent.metadata.insert("column".into(), column.into());
+        handle.events.set(UiSurfaceEvent::Drag, Some(intent));
+    }
+    let label = cell.accessibility.as_ref().and_then(|a| a.label.as_ref());
+    if let Some(label) = label.or(cell.text.as_ref()) {
+        handle
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .label = Some(label.clone());
+    }
+    handle.visible &= cell.visible;
+    if handle.z_index == 0 {
+        handle.z_index = cell.z_index;
+    }
 }
 
 impl Placement {

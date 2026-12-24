@@ -16,6 +16,22 @@ pub enum UiSurfaceTextAlignProjection {
     Justify,
 }
 
+/// A CSS `cursor`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UiSurfaceCursor {
+    #[default]
+    Default,
+    Pointer,
+    Text,
+    Grab,
+    Grabbing,
+    Move,
+    ColResize,
+    RowResize,
+    NotAllowed,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UiSurfaceTextDecorationProjection {
@@ -396,6 +412,9 @@ paint_properties! {
     background_repeat: UiSurfaceBackgroundRepeatProjection,
     background_size: UiSurfaceObjectFitProjection,
     color: String,
+    /// The pointer shape over the node and everything in it. See
+    /// [`Pointer::cursor`](crate::pointer::Pointer::cursor).
+    cursor: UiSurfaceCursor,
     filter: UiSurfaceFilterProjection,
     backdrop_filter: UiSurfaceBackdropFilterProjection,
     border_radius: f64,
@@ -433,6 +452,8 @@ paint_properties! {
     padding: UiSurfaceEdgeInsetsProjection,
     rotate_deg: f64,
     scale: UiSurfaceScaleProjection,
+    /// What a `Scroll` keeps free at its edges when it brings a node into view.
+    scroll_padding: UiSurfaceEdgeInsetsProjection,
     /// The point `scale` and `rotate_deg` apply about, as fractions of the box,
     /// when it is not the center. `bounds` already accounts for it, so a host
     /// turns the painted box about its own center.

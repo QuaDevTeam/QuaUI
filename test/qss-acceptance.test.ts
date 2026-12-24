@@ -448,6 +448,11 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     invalidDeclaration: 'column-gap: -4px',
     expected: { layout: { columnGap: 16 }, style: {} },
   },
+  'cursor': {
+    validDeclarations: ['cursor: col-resize'],
+    invalidDeclaration: 'cursor: wait',
+    expected: { style: { cursor: 'col-resize' } },
+  },
   'display': {
     validDeclarations: ['display: none'],
     invalidDeclaration: 'display: table',
@@ -661,6 +666,31 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     validDeclarations: ['row-gap: 8px'],
     invalidDeclaration: 'row-gap: -1px',
     expected: { layout: { rowGap: 8 }, style: {} },
+  },
+  'scroll-padding': {
+    validDeclarations: ['scroll-padding: 1px 2px 3px'],
+    invalidDeclaration: 'scroll-padding: 10%',
+    expected: { style: { scrollPadding: { top: 1, right: 2, bottom: 3, left: 2 } } },
+  },
+  'scroll-padding-bottom': {
+    validDeclarations: ['scroll-padding-bottom: 7px'],
+    invalidDeclaration: 'scroll-padding-bottom: auto',
+    expected: { style: { scrollPadding: { top: 0, right: 0, bottom: 7, left: 0 } } },
+  },
+  'scroll-padding-left': {
+    validDeclarations: ['scroll-padding-left: 7px'],
+    invalidDeclaration: 'scroll-padding-left: auto',
+    expected: { style: { scrollPadding: { top: 0, right: 0, bottom: 0, left: 7 } } },
+  },
+  'scroll-padding-right': {
+    validDeclarations: ['scroll-padding-right: 7px'],
+    invalidDeclaration: 'scroll-padding-right: auto',
+    expected: { style: { scrollPadding: { top: 0, right: 7, bottom: 0, left: 0 } } },
+  },
+  'scroll-padding-top': {
+    validDeclarations: ['scroll-padding-top: 7px'],
+    invalidDeclaration: 'scroll-padding-top: auto',
+    expected: { style: { scrollPadding: { top: 7, right: 0, bottom: 0, left: 0 } } },
   },
   'text-align': {
     validDeclarations: ['text-align: justify'],

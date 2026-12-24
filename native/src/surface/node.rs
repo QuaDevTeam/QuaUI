@@ -339,6 +339,9 @@ pub struct UiSurfaceNodeProjection {
         skip_serializing_if = "super::UiSurfaceEventsProjection::is_empty"
     )]
     pub events: super::UiSurfaceEventsProjection,
+    /// How the node is dragged. See [`crate::pointer`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drag: Option<Box<super::UiSurfaceDragProjection>>,
     /// Take focus when the node is first shown. See [`crate::focus`].
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto_focus: bool,
@@ -455,6 +458,7 @@ impl UiSurfaceNodeProjection {
             intent: None,
             lifecycle: None,
             events: Default::default(),
+            drag: None,
             auto_focus: false,
             modal: false,
             label_for: None,

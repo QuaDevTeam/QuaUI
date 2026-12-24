@@ -46,7 +46,7 @@ function isFocusable(node: Node): boolean {
   if (node.modal || node.accessibility?.disabled) return false
   if (node.control) return node.control.kind !== 'progress'
   if (node.kind === 'Backdrop') return false
-  return !!node.intent || !!node.events?.keyDown || node.kind === 'Scroll'
+  return !!node.intent || !!node.drag?.size || !!node.events?.keyDown || node.kind === 'Scroll'
     || (node.kind === 'Button' && !!node.events && Object.values(node.events).some(Boolean))
 }
 

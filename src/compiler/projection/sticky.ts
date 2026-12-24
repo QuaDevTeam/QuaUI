@@ -1,4 +1,4 @@
-import type { NativeUiSurfaceRect as Rect, NativeUiSurfaceStickyProjection } from '../model/surface.js'
+import type { NativeUiSurfaceNodeProjection, NativeUiSurfaceRect as Rect, NativeUiSurfaceStickyProjection } from '../model/surface.js'
 import type { NativeUiCompilerSurfaceNodeProjection as Node } from './layout.js'
 import { nativeUiNodeScrollMetrics } from '../shared/query.js'
 import { contentBox } from '../shared/space.js'
@@ -14,7 +14,11 @@ export function resolveSticky(node: Node, viewport?: Rect): void {
   const view = node.kind === 'Scroll' ? contentBox(node.bounds, node.style)
     : node.clipChildren || node.kind === 'SafeArea' ? undefined : viewport
   let area: Rect | undefined
-  for (const child of (node.children ?? []) as Node[]) {
+  for (const [index, child] of ((node.children ?? []) as Node[]).entries()) {
+    if (child.intrinsic?.resizes !== undefined) {
+      follow(child, node.children![index - 1])
+      continue
+    }
     const insets = view && child.intrinsic?.sticky?.(view)
     if (insets && Object.values(insets).some(inset => inset !== undefined)) {
       area ??= containingArea(node)
@@ -26,6 +30,22 @@ export function resolveSticky(node: Node, viewport?: Rect): void {
     }
     resolveSticky(child, view)
   }
+}
+
+/** The handle of a sticky cell moves with it. */
+function follow(handle: Node, cell: NativeUiSurfaceNodeProjection) {
+  if (!cell.sticky) return
+  const { bottom, left, right, top, within } = cell.sticky
+  const x = handle.bounds.x - cell.bounds.x, y = handle.bounds.y - cell.bounds.y
+  const endX = x + handle.bounds.width - cell.bounds.width, endY = y + handle.bounds.height - cell.bounds.height
+  handle.sticky = {
+    ...(top !== undefined ? { top: top + y } : {}),
+    ...(right !== undefined ? { right: right - endX } : {}),
+    ...(bottom !== undefined ? { bottom: bottom - endY } : {}),
+    ...(left !== undefined ? { left: left + x } : {}),
+    within: { x: within.x + x, y: within.y + y, width: within.width + endX - x, height: within.height + endY - y },
+  }
+  handle.zIndex ??= cell.zIndex
 }
 
 /** Where the children of a node may stick: its content box, or all the content of a viewport. */

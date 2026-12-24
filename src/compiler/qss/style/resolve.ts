@@ -73,6 +73,7 @@ import {
   parseNativeQssBoxShadow,
   parseNativeQssBoxSizing,
   parseNativeQssColor,
+  parseNativeQssCursor,
   parseNativeQssDisplay,
   parseNativeQssEdgeInsets,
   parseNativeQssFilter,
@@ -96,6 +97,7 @@ import {
   parseNativeQssPosition,
   parseNativeQssRotate,
   parseNativeQssScale,
+  parseNativeQssScrollPadding,
   parseNativeQssTextAlign,
   parseNativeQssTextDecoration,
   parseNativeQssTextOverflow,
@@ -125,6 +127,7 @@ export {
   parseNativeQssBoxShadow,
   parseNativeQssBoxSizing,
   parseNativeQssColor,
+  parseNativeQssCursor,
   parseNativeQssCoordinateNumber,
   parseNativeQssDisplay,
   parseNativeQssEdgeInsets,
@@ -149,6 +152,7 @@ export {
   parseNativeQssPosition,
   parseNativeQssRotate,
   parseNativeQssScale,
+  parseNativeQssScrollPadding,
   parseNativeQssTextAlign,
   parseNativeQssTextDecoration,
   parseNativeQssTextOverflow,
@@ -943,6 +947,25 @@ export function resolveNativeQssDeclarations(
       case 'overflow':
         resolved.clipChildren = parseNativeQssOverflow(value)
         break
+      case 'cursor':
+        resolved.style.cursor = parseNativeQssCursor(value)
+        break
+      case 'scroll-padding':
+        resolved.style.scrollPadding = parseNativeQssScrollPadding(value, unitCtx)
+        break
+      case 'scroll-padding-bottom':
+      case 'scroll-padding-left':
+      case 'scroll-padding-right':
+      case 'scroll-padding-top': {
+        const length = parseNativeQssLogicalNumber(value, unitCtx)
+        if (length !== undefined) {
+          resolved.style.scrollPadding = {
+            ...resolved.style.scrollPadding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+            [declaration.name.slice('scroll-padding-'.length)]: length,
+          }
+        }
+        break
+      }
       case 'pointer-events':
         resolved.interactive = parseNativeQssPointerEvents(value)
         break

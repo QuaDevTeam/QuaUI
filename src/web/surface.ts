@@ -18,9 +18,11 @@ import { contentBox, placementBox } from '../compiler/shared/space.js'
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
+import { createDomPointer, type DomPointer } from './pointer.js'
 import { paintDomCanvas } from './canvas.js'
 import { createDomRuns } from './runs.js'
 
+export { createDomPointer, type DomPointer } from './pointer.js'
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
 export { paintDomCanvas } from './canvas.js'
 
@@ -81,6 +83,8 @@ export interface DomSurfaceOptions {
   embeds?: Readonly<Record<string, DomEmbedBinding>>
   /** Optional fallback resolver when an `<Embed>` node's `src`, `id`, or `type` is not statically registered in `embeds`. */
   resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
+  /** Shared by surfaces that nodes can be dragged between. A surface without one drags within itself. */
+  pointer?: DomPointer
   /** Receives unbound actions and custom events. */
   onIntent?: (intent: Intent) => void
   /** Optional observer notified when `setShaders` or `updateShader` mutates a node's layer shaders in place. */
@@ -121,6 +125,18 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
   const lifecycle = new SurfaceLifecycle(deliver)
   const focus = createDomFocus({ container: options.container, element: id => entries.get(id)?.element ?? runElement(id), deliver })
+  const pointer = (options.pointer ?? createDomPointer()).attach({
+    container: options.container,
+    root: () => lastRoot,
+    mounted: id => entries.get(id),
+    setPressed(id, pressed) {
+      const entry = entries.get(id)
+      if (!entry || entry.pressed === pressed) return
+      entry.pressed = pressed
+      paintEntry(entry)
+    },
+    deliver,
+  })
   /** Links and named spans live in their text's element. */
   const runOwners = new Map<string, Entry>()
   function runElement(id: string) {
@@ -144,6 +160,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
     element.dataset.quiId = node.id
     element.dataset.quaInputIgnore = ''
     const entry = {
+      /** Listen only for what the node binds. */
+      syncEvents: undefined as (() => void) | undefined,
       id: node.id, kind: node.kind, controlKind: node.control?.kind, tag,
       element,
       node,
@@ -184,7 +202,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (intent && !disposed && entries.get(entry.id) === entry) deliver(intent)
     }
     const paint = () => paintEntry(entry)
-    bindSurfaceEvents(element, entry, dispatch)
+    entry.syncEvents = bindSurfaceEvents(element, entry, options.container, dispatch)
     element.onpointerenter = () => {
       entry.hover = true
       paint()
@@ -371,16 +389,17 @@ export function createDomSurface(options: DomSurfaceOptions) {
       display: entry.effectiveVisible ? 'block' : 'none',
       zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
       isolation: node.stackingContext || !!node.shaders?.length || node.kind === 'Layer' || entry.isRoot ? 'isolate' : 'auto',
+      cursor: 'inherit',
       overflow: node.kind === 'Scroll' ? 'auto' : node.clipChildren ? 'hidden' : 'visible',
     }
     applyQuiStyle(properties, { ...style, opacity })
     const button = element.tagName === 'BUTTON' ? element as HTMLButtonElement : undefined
     if (button)
-      Object.assign(properties, { cursor: node.intent ? 'pointer' : 'default', pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
+      Object.assign(properties, { cursor: style.cursor ?? (node.intent ? 'pointer' : 'default'), pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
     if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel')
       properties.pointerEvents = 'auto'
     if (node.intent || node.control)
-      properties.cursor = node.accessibility?.disabled ? 'default' : 'pointer'
+      properties.cursor = style.cursor ?? (node.accessibility?.disabled ? 'default' : 'pointer')
     properties.transition = transitionList(node.transitions)
     const host = outerElement(entry).parentElement
     const insetX = borderInset(host, 'Left'), insetY = borderInset(host, 'Top')
@@ -391,7 +410,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     layoutStickyArea(entry, insetX, insetY)
     boxes.paint(element, properties, left, top, bounds.width, bounds.height)
     if (button) {
-      button.disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
+      button.disabled = (!node.intent && !node.control && !node.events && !node.drag) || node.accessibility?.disabled === true
       button.type = 'button'
     }
     if (node.kind === 'Scroll' && !node.accessibility?.disabled)
@@ -432,7 +451,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (node.control.maxLength === undefined) input.removeAttribute('maxlength')
       else input.maxLength = node.control.maxLength
       input.autocomplete = 'off'
-      Object.assign(element.style, { pointerEvents: 'auto', cursor: node.accessibility?.disabled ? 'default' : 'text' })
+      Object.assign(element.style, { pointerEvents: 'auto', cursor: style.cursor ?? (node.accessibility?.disabled ? 'default' : 'text') })
     }
     if (node.control?.kind === 'checkbox' || node.control?.kind === 'radio') {
       const input = element as HTMLInputElement
@@ -442,7 +461,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       input.checked = node.control.checked
       input.indeterminate = node.control.kind === 'checkbox' && node.control.indeterminate === true
       // The author's style is the whole look, as with CSS `appearance: none`.
-      Object.assign(element.style, { appearance: 'none', pointerEvents: 'auto', cursor: node.accessibility?.disabled ? 'default' : 'pointer' })
+      Object.assign(element.style, { appearance: 'none', pointerEvents: 'auto', cursor: style.cursor ?? (node.accessibility?.disabled ? 'default' : 'pointer') })
     }
     const mark = nativeUiSurfaceIndicator(node, bounds, { ...style, scale: undefined })
     if (mark && mark.kind !== 'fill') {
@@ -477,7 +496,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       else fill?.remove()
     }
     if (node.labelFor)
-      Object.assign(element.style, { pointerEvents: 'auto', cursor: 'default' })
+      Object.assign(element.style, { pointerEvents: 'auto', cursor: style.cursor ?? 'default' })
     if (node.control && ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName))
       (element as HTMLInputElement | HTMLSelectElement).disabled = node.accessibility?.disabled === true
     if (node.control?.kind === 'range') {
@@ -932,6 +951,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const errors: unknown[] = []
     focus.quietly(() => reconcile(root, errors))
     lastRoot = root
+    pointer.changed()
     const focused = focus.commit(root)
     if (errors.length) {
       release(() => lifecycle.commit(root, focused), errors)
@@ -965,9 +985,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.parentY = parentY
       const element = entry.element
       if (reused) {
-        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'aria-sort', 'aria-rowcount', 'aria-rowindex', 'aria-colspan', 'tabindex'])
+        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'aria-sort', 'aria-rowcount', 'aria-rowindex', 'aria-colspan', 'aria-orientation', 'aria-valuenow', 'aria-valuemin', 'aria-valuemax', 'tabindex'])
           element.removeAttribute(name)
       }
+      entry.syncEvents?.()
       syncSticky(entry, parent)
       if (outerElement(entry).parentElement !== parent)
         placeElement(parent, outerElement(entry), null)
@@ -1194,6 +1215,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       const errors: unknown[] = []
       focus.quietly(() => { for (const entry of entries.values()) removeEntry(entry, errors) })
       entries.clear()
+      pointer.dispose()
       focus.dispose()
       release(() => lifecycle.dispose(), errors)
       reportCleanup(errors)

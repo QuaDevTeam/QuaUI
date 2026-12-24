@@ -265,6 +265,65 @@ fn trees() -> Vec<(&'static str, Element)> {
                 ),
         ),
         (
+            "resize",
+            scroll().id("scroll").size(200, 60).child(
+                table()
+                    .id("table")
+                    .grid_template_cols([
+                        px(60.0).into(),
+                        fr(1),
+                        auto().into(),
+                        px(90.0).into(),
+                        px(90.0).into(),
+                    ])
+                    .gap_x(4)
+                    .child(
+                        table_row()
+                            .id("head")
+                            .header()
+                            .sticky()
+                            .top(0)
+                            .child(
+                                cell("name", sized("name-box", 20, 10))
+                                    .label("File name")
+                                    .on_resize("resize")
+                                    .resize(40..=90)
+                                    .sticky()
+                                    .left(3)
+                                    .h(20),
+                            )
+                            .child(
+                                cell("size", sized("size-box", 70, 26))
+                                    .on_resize(action("resize").param("table", "files"))
+                                    .z_index(3),
+                            )
+                            .child(
+                                cell("kind", sized("kind-box", 30, 10))
+                                    .resize(10..)
+                                    .on_resize("resize")
+                                    .disabled(true),
+                            )
+                            .child(cell("date", sized("date-box", 30, 10)).resize(10..))
+                            .child(
+                                cell("owner", sized("owner-box", 30, 10))
+                                    .on_resize("resize")
+                                    .invisible()
+                                    .scale(2),
+                            ),
+                    )
+                    .child(
+                        table_row().id("gone").hidden().child(
+                            cell("gone-cell", sized("gone-box", 20, 10)).on_resize("resize"),
+                        ),
+                    )
+                    .child(
+                        table_row()
+                            .id("row")
+                            .child(cell("wide", sized("wide-box", 20, 100)).col_span(2)),
+                    ),
+            ),
+        ),
+        (
             "textTable",
             column()
                 .w(300)
@@ -275,7 +334,7 @@ fn trees() -> Vec<(&'static str, Element)> {
                         .child(
                             table_row()
                                 .header()
-                                .child(table_cell("Name"))
+                                .child(table_cell("Name").on_resize("resize"))
                                 .child(table_cell("Size")),
                         )
                         .child(
@@ -328,6 +387,28 @@ fn only_rows_and_cells_belong_in_a_table() {
         .unwrap();
     assert!(surface.node("lost").is_none());
     assert!(surface.node("row").is_some());
+}
+
+#[test]
+fn a_column_handle_takes_a_style() {
+    let cell = table_cell("Name")
+        .id("name")
+        .on_resize("resize")
+        .resize_handle(|handle| handle.w(12).bg("#ff0000").hover(|s| s.cursor_grab()));
+    // A cell over several columns has none.
+    let wide = table_cell("Size")
+        .id("size")
+        .on_resize("resize")
+        .col_span(2);
+    let surface = table()
+        .w(100)
+        .child(table_row().child(cell).child(wide))
+        .compile()
+        .unwrap();
+    let handle = surface.node("name:resize").unwrap();
+    assert_eq!(handle.bounds.width, 12.0);
+    assert_eq!(handle.style.background_color.as_deref(), Some("#ff0000"));
+    assert!(surface.node("size:resize").is_none());
 }
 
 #[test]

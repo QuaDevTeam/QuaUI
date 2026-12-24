@@ -15,7 +15,7 @@ export { isSafeNativeAssetType, isSafePackageAssetName, isSvgAssetReference, lit
 export { CHECK_MARK_POINTS, MARK_STROKE, nativeUiSurfaceIndicator } from './shared/indicator.js'
 export type { NativeUiSurfaceIndicator } from './shared/indicator.js'
 /** Read layout, scroll metrics, hit tests and layout changes from a compiled surface. */
-export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiLocalPoint, nativeUiNodeAt, nativeUiPaintOrder, nativeUiScrollAt, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode, nativeUiSurfaceRun } from './shared/query.js'
+export { nativeUiClientRect, nativeUiLayoutChanges, nativeUiLocalPoint, nativeUiNodeAt, nativeUiPaintOrder, nativeUiPointerTarget, nativeUiScrollAt, nativeUiScrollIntoView, nativeUiScrollMetrics, nativeUiSurfaceNode, nativeUiSurfaceRun, nativeUiTakesPointer } from './shared/query.js'
 export type { NativeUiLayoutChange, NativeUiPaintSpan, NativeUiScrollAlign, NativeUiScrollMetrics } from './shared/query.js'
 /** How far a `position: sticky` node is from its `bounds` for the part of its viewport in view. */
 export { nativeUiScrolledView, nativeUiStickyShift } from './shared/space.js'
@@ -52,6 +52,9 @@ export type { SelectPopupLayout } from './shared/controls.js'
 /** Keyboard focus, modals and `autoFocus` for hosts that own focus themselves. */
 export { SurfaceFocus } from './shared/focus.js'
 export type { SurfaceFocusRoot, SurfaceNodeIntent } from './shared/focus.js'
+/** Double-clicks, context menus, the wheel and drags for hosts that receive pointer input themselves. */
+export { nativeUiPointerHost, SurfacePointer } from './shared/pointer.js'
+export type { SurfaceKeyModifiers, SurfacePointerHost, SurfacePointerInput, SurfaceWheelInput } from './shared/pointer.js'
 export { nativeUiLifecycleIntents, SurfaceLifecycle } from './shared/lifecycle.js'
 export type { LifecycleBindings, LifecyclePhase } from './shared/lifecycle.js'
 export { floatingWindow, resolveWindowOptions, WindowRegistry } from './shared/windows.js'

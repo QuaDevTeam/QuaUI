@@ -124,6 +124,16 @@ export interface LayerShader {
   data?: readonly number[]
 }
 
+/** How a node is dragged. */
+export interface DragOptions {
+  /** The only direction it is dragged in. Defaults to `'x'` with a `size`, and to any direction otherwise. */
+  axis?: 'x' | 'y'
+  /** What a drop target receives as `data`. */
+  data?: string
+  /** Change a size along `axis`, as a splitter does. Arrow keys, Home and End change it too. */
+  size?: { value: number, min?: number, max?: number }
+}
+
 export interface QuiBaseProps {
   style?: UiStyle
   shaders?: readonly LayerShader[]
@@ -169,12 +179,30 @@ export interface QuiBaseProps {
   onMount?: ActionBinding
   onUpdate?: ActionBinding
   onUnmount?: ActionBinding
-  /** Pointer input over this node; metadata has `x`, `y` (relative to the node) and `button`. */
+  /** Pointer input over this node; metadata has `x`, `y` (relative to the node), `stageX`, `stageY` and `button`. */
   onPointerDown?: ActionBinding
   onPointerUp?: ActionBinding
   onPointerMove?: ActionBinding
   onPointerEnter?: ActionBinding
   onPointerLeave?: ActionBinding
+  /** The wheel turned over this node, instead of scrolling; metadata has `deltaX`, `deltaY` and modifiers. */
+  onWheel?: ActionBinding
+  /** A right press, long press or the menu key. Place a menu with `x={stageX}` and `y={stageY}`. */
+  onContextMenu?: ActionBinding
+  /** The second of two quick clicks, after their `onClick`. */
+  onDoubleClick?: ActionBinding
+  /** How this node is dragged. A node with one of the next three events can be dragged without it. */
+  drag?: DragOptions
+  /** A drag of this node; metadata has `dx`, `dy` and, with `drag.size`, `size`. */
+  onDragStart?: ActionBinding
+  onDrag?: ActionBinding
+  /** The drag ended, after the target's `onDrop`; metadata also has `cancelled`. */
+  onDragEnd?: ActionBinding
+  /** Something can be dropped on this node; metadata has the dragged node's id as `source` and its `data`. */
+  onDrop?: ActionBinding
+  /** A dragged node came over this drop target, or left it without a drop. */
+  onDragEnter?: ActionBinding
+  onDragLeave?: ActionBinding
   /** The host scrolled this Scroll viewport; metadata has `scrollX` and `scrollY`. */
   onScroll?: ActionBinding
   /** This node gained focus; metadata has `focusVisible`. Focus inside a child is not reported. */
@@ -232,6 +260,14 @@ export interface TableRowProps extends QuiBaseProps {
 export interface TableCellProps extends QuiBaseProps {
   /** Columns it covers. Defaults to 1. */
   colSpan?: number
+  /**
+   * The new width of this cell's column as `size`, with its `column` from 0,
+   * from a handle at the cell's right edge. Style the handle through the class
+   * `resize-handle`, and pass the width back in the table's `columns`.
+   */
+  onResize?: ActionBinding
+  /** The limits of `onResize`. */
+  resize?: { min?: number, max?: number }
   onClick?: ActionBinding
   disabled?: boolean
   children?: TextChildren

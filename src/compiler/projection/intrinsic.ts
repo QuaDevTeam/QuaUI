@@ -34,6 +34,8 @@ export interface TsxLayoutConstraint extends NativeUiLayoutConstraint {
   gridArea?: Pick<NativeQssResolvedLayout, 'gridColumn' | 'gridRow'>
   /** Set on a `TableRow`. */
   tableRow?: TableRowPlace
+  /** Set for the handle that resizes a table column, with that column from 0. */
+  resizes?: number
   /** Set on a `TableCell`: whether its row is a header. */
   header?: boolean
 }

@@ -6,7 +6,7 @@
       "x": 0,
       "y": 0,
       "width": 200,
-      "height": 260
+      "height": 300
     },
     "visible": true,
     "events": {
@@ -142,6 +142,145 @@
         }
       },
       {
+        "id": "card",
+        "kind": "Box",
+        "bounds": {
+          "x": 0,
+          "y": 148.796875,
+          "width": 200,
+          "height": 20
+        },
+        "visible": true,
+        "events": {
+          "wheel": {
+            "event": "ui/intent",
+            "action": "zoom"
+          },
+          "contextMenu": {
+            "event": "ui/intent",
+            "action": "open-menu"
+          },
+          "doubleClick": {
+            "event": "ui/intent",
+            "action": "rename"
+          },
+          "dragStart": {
+            "event": "ui/intent",
+            "action": "lift-card"
+          },
+          "drag": {
+            "event": "ui/intent",
+            "action": "carry"
+          },
+          "dragEnd": {
+            "event": "ui/intent",
+            "action": "put-down",
+            "metadata": {
+              "list": 1
+            }
+          },
+          "dragEnter": {
+            "event": "ui/intent",
+            "action": "over"
+          },
+          "dragLeave": {
+            "event": "ui/intent",
+            "action": "out"
+          },
+          "drop": {
+            "event": "ui/intent",
+            "action": "receive"
+          }
+        },
+        "drag": {
+          "axis": "y",
+          "data": "card-1"
+        },
+        "style": {
+          "cursor": "grab"
+        },
+        "stateStyles": {
+          "active": {
+            "bounds": {
+              "x": 0,
+              "y": 148.796875,
+              "width": 200,
+              "height": 20
+            },
+            "style": {
+              "cursor": "grabbing"
+            }
+          }
+        }
+      },
+      {
+        "id": "split",
+        "kind": "Box",
+        "bounds": {
+          "x": 0,
+          "y": 168.796875,
+          "width": 200,
+          "height": 8
+        },
+        "visible": true,
+        "events": {
+          "drag": {
+            "event": "ui/intent",
+            "action": "resize"
+          }
+        },
+        "drag": {
+          "axis": "y",
+          "size": {
+            "value": 120,
+            "min": 80
+          }
+        },
+        "style": {
+          "cursor": "row-resize"
+        }
+      },
+      {
+        "id": "rows",
+        "kind": "Scroll",
+        "bounds": {
+          "x": 0,
+          "y": 176.796875,
+          "width": 200,
+          "height": 10
+        },
+        "visible": true,
+        "drag": {
+          "axis": "x",
+          "size": {
+            "value": 10,
+            "max": 40
+          }
+        },
+        "style": {
+          "scrollPadding": {
+            "top": 24,
+            "right": 6,
+            "bottom": 4,
+            "left": 6
+          }
+        }
+      },
+      {
+        "id": "stuck",
+        "kind": "Box",
+        "accessibility": {
+          "disabled": true
+        },
+        "bounds": {
+          "x": 0,
+          "y": 186.796875,
+          "width": 200,
+          "height": 0
+        },
+        "visible": true
+      },
+      {
         "id": "menu",
         "kind": "Panel",
         "role": "menu",
@@ -152,7 +291,7 @@
         },
         "bounds": {
           "x": 0,
-          "y": 148.796875,
+          "y": 186.796875,
           "width": 200,
           "height": 28.796875
         },
@@ -167,7 +306,7 @@
             },
             "bounds": {
               "x": 0,
-              "y": 148.796875,
+              "y": 186.796875,
               "width": 200,
               "height": 28.796875
             },

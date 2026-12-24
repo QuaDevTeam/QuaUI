@@ -80,6 +80,18 @@ const pointerEventsValues = [
   value('none', 'Render this node while omitting its own pointer intent from the resolved projection.'),
 ] as const
 
+const cursorValues = [
+  value('default', 'The arrow.'),
+  value('pointer', 'A hand, for links and buttons.'),
+  value('text', 'A text caret.'),
+  value('grab', 'Something that can be dragged.'),
+  value('grabbing', 'Something being dragged.'),
+  value('move', 'Something that can be moved.'),
+  value('col-resize', 'A column edge or vertical splitter.'),
+  value('row-resize', 'A row edge or horizontal splitter.'),
+  value('not-allowed', 'An action that is not available.'),
+] as const
+
 export const nativeQssProperties = [
   property('align-content', 'p1', true, 'Multi-line flex and grid track distribution along the cross/block axis.', justifyContentValues),
   property('align-items', 'p1', true, 'Static Row / Column / Grid cross-axis child alignment consumed by native UI projection compilation.', alignItemsValues),
@@ -113,6 +125,7 @@ export const nativeQssProperties = [
   property('border-bottom-width', 'p0', true, 'Bottom edge border width in logical stage pixels; overrides border-width for that side.'),
   property('border-left-width', 'p0', true, 'Left edge border width in logical stage pixels; overrides border-width for that side.'),
   property('color', 'p0', true, 'Text foreground color.'),
+  property('cursor', 'p1', true, 'Pointer shape over this box and everything in it.', cursorValues),
   property('font-family', 'p0', true, 'Font family name resolved by native font assets.'),
   property('font-size', 'p0', true, 'Font size in logical stage pixels.'),
   property('font-weight', 'p0', true, 'Font weight numeric or keyword value.', [
@@ -228,6 +241,11 @@ export const nativeQssProperties = [
     value('visible', 'Allow child nodes to paint outside this node bounds.'),
     value('hidden', 'Clip child nodes to this node bounds.'),
   ]),
+  property('scroll-padding', 'p1', true, 'Space a Scroll keeps free at its edges when it brings a node into view, such as the height of a sticky header.'),
+  property('scroll-padding-top', 'p1', true, 'Top edge of scroll-padding.'),
+  property('scroll-padding-right', 'p1', true, 'Right edge of scroll-padding.'),
+  property('scroll-padding-bottom', 'p1', true, 'Bottom edge of scroll-padding.'),
+  property('scroll-padding-left', 'p1', true, 'Left edge of scroll-padding.'),
   property('pointer-events', 'p1', true, 'Node-local pointer hit-test participation compiled into native UI intent projection.', pointerEventsValues),
   property('z-index', 'p1', true, 'Node z ordering emitted as resolved native UI projection metadata.'),
   property('opacity', 'p0', true, 'Surface opacity for native UI surface style IR.', [
@@ -360,7 +378,7 @@ export const inlineStateProperties = [
   'text-align', 'text-transform', 'text-overflow', 'white-space',
   'box-shadow', 'text-shadow', 'filter', 'backdrop-filter',
   'background-image', 'background-size', 'background-position', 'background-repeat', 'object-fit', 'object-position',
-  'transform', 'translate', 'scale', 'rotate', 'transform-origin',
+  'transform', 'translate', 'scale', 'rotate', 'transform-origin', 'cursor',
 ] as const satisfies readonly SupportedQssProperty[]
 
 function property<Name extends string, Supported extends boolean>(

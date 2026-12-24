@@ -72,6 +72,7 @@ export const surfaces: Record<string, Node> = {
     </Page>,
   ),
   linksHidden: surface(<Page><Item id="open" /><Text id="note" show={false}>See <Span id="docs" onClick="docs">docs</Span></Text><Item id="more" /></Page>),
+  splitter: surface(<Page><Box id="card" drag={{ data: 'card' }} onDrag="carry" /><Box id="split" drag={{ size: { value: 10 } }} onDrag="resize" /></Page>),
   hud: surface(<Page><Item id="menu" /><Item id="skip" /></Page>),
   overlay: surface(<Page over={<Ask />} />),
 }
@@ -245,6 +246,10 @@ export const sequences: Record<string, Step[]> = {
     { press: 'docs', current: 'docs', visible: false },
     { focus: 'off', current: 'docs' },
     { show: 'linksHidden', current: null, order: ['open', 'more'] },
+  ],
+  'a size that keys change is a stop': [
+    { show: 'splitter', order: ['split'] },
+    { press: 'split', current: 'split', visible: false },
   ],
   'surfaces shown together share one focus': [
     { show: { 'hud/': 'hud' }, order: ['hud/menu', 'hud/skip'] },

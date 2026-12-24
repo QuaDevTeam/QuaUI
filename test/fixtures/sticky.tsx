@@ -2,7 +2,7 @@
 // Sticky boxes and tables. native/tests/sticky.rs builds the same trees and
 // must resolve identical surfaces, rects and hits at every scroll offset;
 // test/chromium/sticky.mjs compares them with independently written CSS.
-import { Box, Button, Column, Grid, Scroll, Span, Table, TableCell, TableRow } from '../../src/jsx/index.js'
+import { action, Box, Button, Column, Grid, Scroll, Span, Table, TableCell, TableRow } from '../../src/jsx/index.js'
 import type { QuiNode, UiStyle } from '../../src/jsx/types.js'
 import { compileQuiTsxProjection, nativeUiClientRect, nativeUiNodeAt, nativeUiScrollMetrics } from '../../src/compiler/runtime.js'
 import type { NativeUiSurfaceNodeProjection } from '../../src/compiler/runtime.js'
@@ -161,12 +161,31 @@ export const cases: Record<string, Case> = {
       </Table>
     ),
   },
+  // Column handles cover the right edge of their cell, and stick with it.
+  resize: {
+    tree: (
+      <Scroll id="scroll" style={{ width: 200, height: 60 }}>
+        <Table id="table" columns="60px 1fr auto 90px 90px" columnGap={4}>
+          <TableRow id="head" header style={sticky({ top: 0 })}>
+            <TableCell id="name" ariaLabel="File name" onResize="resize" resize={{ min: 40, max: 90 }} style={sticky({ left: 3, height: 20 })}>{box('name-box', 20, 10)}</TableCell>
+            <TableCell id="size" onResize={action('resize', { table: 'files' })} style={{ zIndex: 3 }}>{box('size-box', 70, 26)}</TableCell>
+            <TableCell id="kind" disabled onResize="resize" resize={{ min: 10 }}>{box('kind-box', 30, 10)}</TableCell>
+            <TableCell id="date" resize={{ min: 10 }}>{box('date-box', 30, 10)}</TableCell>
+            <TableCell id="owner" show={false} onResize="resize" style={{ scale: 2 }}>{box('owner-box', 30, 10)}</TableCell>
+          </TableRow>
+          <TableRow id="gone" style={{ display: 'none' }}><TableCell id="gone-cell" onResize="resize">{box('gone-box', 20, 10)}</TableCell></TableRow>
+          <TableRow id="row"><TableCell id="wide" colSpan={2}>{box('wide-box', 20, 100)}</TableCell></TableRow>
+        </Table>
+      </Scroll>
+    ),
+    scroll: [[0, 0], [100, 30], [999, 999]].map(([x, y]) => ({ scroll: [x, y] })),
+  },
   // Sizes from the shared text estimate, so only the two compilers compare these.
   textTable: {
     tree: (
       <Column style={{ width: 300, fontSize: 16 }}>
         <Table gap={2}>
-          <TableRow header><TableCell>Name</TableCell><TableCell>Size</TableCell></TableRow>
+          <TableRow header><TableCell onResize="resize">Name</TableCell><TableCell>Size</TableCell></TableRow>
           <TableRow><TableCell>a rather <Span style={{ color: '#ff0000' }}>long</Span> file name that wraps</TableCell><TableCell style={{ padding: 4, textAlign: 'right' }}>{12}</TableCell></TableRow>
           <TableRow ariaSelected style={{ position: 'relative', left: 3, transform: 'translate(2px, 4px)' }}><TableCell colSpan={2}><Button>Open</Button></TableCell><TableCell role="gridcell">extra</TableCell></TableRow>
         </Table>

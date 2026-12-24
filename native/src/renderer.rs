@@ -64,6 +64,7 @@ impl<C> PaintNode<'_, C> {
                     || !node.state_styles.is_empty()
                     || node.intent.is_some()
                     || !node.events.is_empty()
+                    || node.drag.is_some()
                     || node.sticky.is_some()
             }
             _ => true,

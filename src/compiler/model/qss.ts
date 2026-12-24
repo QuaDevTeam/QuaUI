@@ -442,6 +442,17 @@ export interface NativeQssBorderImageValue {
   fill?: boolean
 }
 
+export type NativeQssCursorValue
+  = | 'default'
+    | 'pointer'
+    | 'text'
+    | 'grab'
+    | 'grabbing'
+    | 'move'
+    | 'col-resize'
+    | 'row-resize'
+    | 'not-allowed'
+
 export interface NativeQssResolvedStyle {
   backdropFilter?: NativeQssBackdropFilterValue
   backgroundColor?: string
@@ -469,6 +480,7 @@ export interface NativeQssResolvedStyle {
   borderTopWidth?: number
   boxShadow?: NativeQssShadowValue
   color?: string
+  cursor?: NativeQssCursorValue
   filter?: NativeQssFilterValue
   fontFamily?: string[]
   fontSize?: number
@@ -483,6 +495,8 @@ export interface NativeQssResolvedStyle {
   rotateDeg?: number
   /** Absent when the node is not scaled. */
   scale?: NativeQssScaleValue
+  /** What a `Scroll` keeps free at its edges when it brings a node into view. */
+  scrollPadding?: NativeQssEdgeInsetsValue
   /**
    * The point `scale` and `rotateDeg` apply about, as fractions of the box,
    * when it is not the center. `bounds` already accounts for it, so a host

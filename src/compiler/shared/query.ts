@@ -3,6 +3,7 @@
 // implements the same functions for Rust surfaces; the shared fixture in
 // `test/fixtures/query.json` keeps them equal.
 import type { NativeUiSurfaceNodeProjection as Node, NativeUiSurfaceProjection as Surface, NativeUiSurfaceRect as Rect, NativeUiSurfaceTextRunProjection as Run } from '../model/surface.js'
+import { nativeUiSurfaceEvents } from './surface-events.js'
 import { type Affine, boxAround, childFrame, contentSpace, descend, type Frame, paddingBox, pointIn, ROOT_FRAME, scrolledSpace, stuckFrame, turnedSpace, UPRIGHT } from './space.js'
 
 /** A scroll viewport's position and extent, in logical pixels. */
@@ -139,7 +140,7 @@ function align(current: number, start: number, size: number, viewStart: number, 
 
 /**
  * The `{ x, y }` offset that brings `target`, a descendant of the viewport
- * `scroll`, into view. A sticky target counts at its place in the layout. Pass
+ * `scroll`, into view, inside its `scroll-padding`. A sticky target counts at its place in the layout. Pass
  * it as `scrollX`/`scrollY` on the next surface.
  */
 export function nativeUiScrollIntoView(surface: Surface, scroll: string, target: string, how: NativeUiScrollAlign = 'nearest'): { x: number, y: number } | undefined {
@@ -153,9 +154,10 @@ export function nativeUiScrollIntoView(surface: Surface, scroll: string, target:
   const m = nativeUiNodeScrollMetrics(viewport)
   const at = boxAround(turnedSpace(ancestors.slice(1).reduce(descend, scrolledSpace(UPRIGHT, viewport)), node), node.bounds)
   const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max)
+  const { bottom, left, right, top } = viewport.style?.scrollPadding ?? { top: 0, right: 0, bottom: 0, left: 0 }
   return {
-    x: clamp(align(m.scrollX, at.x, at.width, m.viewport.x, m.viewport.width, how), m.maxScrollX),
-    y: clamp(align(m.scrollY, at.y, at.height, m.viewport.y, m.viewport.height, how), m.maxScrollY),
+    x: clamp(align(m.scrollX, at.x, at.width, m.viewport.x + left, Math.max(0, m.viewport.width - left - right), how), m.maxScrollX),
+    y: clamp(align(m.scrollY, at.y, at.height, m.viewport.y + top, Math.max(0, m.viewport.height - top - bottom), how), m.maxScrollY),
   }
 }
 
@@ -251,6 +253,19 @@ export function nativeUiNodeAt(surface: Surface, x: number, y: number): Node | u
  */
 export function nativeUiScrollAt(surface: Surface, x: number, y: number): Node | undefined {
   return topmost(surface, x, y, node => node.kind === 'Scroll')
+}
+
+const pointerEvents = nativeUiSurfaceEvents.filter(name => !['keyDown', 'scroll', 'focus', 'blur'].includes(name))
+
+/** Whether a node takes the pointer from what is painted below it, as `pointer-events: auto` does in the DOM backend. */
+export function nativeUiTakesPointer(node: Node): boolean {
+  return ['Button', 'Panel', 'Scroll'].includes(node.kind) || !!node.intent || !!node.control || !!node.labelFor || !!node.sticky || !!node.drag
+    || !!node.runs?.some(run => run.intent) || (!!node.events && pointerEvents.some(name => node.events![name]))
+}
+
+/** The topmost node at the stage point that takes the pointer, leaving out the ids that `skip` accepts. */
+export function nativeUiPointerTarget(surface: Surface, x: number, y: number, skip?: (id: string) => boolean): Node | undefined {
+  return topmost(surface, x, y, node => nativeUiTakesPointer(node) && !skip?.(node.id))
 }
 
 /**

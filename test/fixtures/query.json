@@ -637,6 +637,10 @@
       "height": 60
      },
      "visible": true,
+     "intent": {
+      "event": "ui/intent",
+      "action": "overlay"
+     },
      "children": [
       {
        "id": "under",
@@ -660,6 +664,61 @@
         "height": 50
        },
        "visible": true
+      },
+      {
+       "id": "padded",
+       "kind": "Scroll",
+       "bounds": {
+        "x": 170,
+        "y": 220,
+        "width": 30,
+        "height": 60
+       },
+       "visible": true,
+       "scrollOffsetY": 20,
+       "style": {
+        "scrollPadding": {
+         "top": 12,
+         "right": 0,
+         "bottom": 4,
+         "left": 5
+        }
+       },
+       "children": [
+        {
+         "id": "padded-top",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 220,
+          "width": 30,
+          "height": 25
+         },
+         "visible": true
+        },
+        {
+         "id": "padded-row",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 245,
+          "width": 30,
+          "height": 20
+         },
+         "visible": true
+        },
+        {
+         "id": "padded-rest",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 265,
+          "width": 80,
+          "height": 100
+         },
+         "visible": true
+        }
+       ]
       },
       {
        "id": "faded",
@@ -1406,6 +1465,10 @@
       "height": 60
      },
      "visible": true,
+     "intent": {
+      "event": "ui/intent",
+      "action": "overlay"
+     },
      "children": [
       {
        "id": "under",
@@ -1429,6 +1492,61 @@
         "height": 50
        },
        "visible": true
+      },
+      {
+       "id": "padded",
+       "kind": "Scroll",
+       "bounds": {
+        "x": 170,
+        "y": 220,
+        "width": 30,
+        "height": 60
+       },
+       "visible": true,
+       "scrollOffsetY": 20,
+       "style": {
+        "scrollPadding": {
+         "top": 12,
+         "right": 0,
+         "bottom": 4,
+         "left": 5
+        }
+       },
+       "children": [
+        {
+         "id": "padded-top",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 220,
+          "width": 30,
+          "height": 25
+         },
+         "visible": true
+        },
+        {
+         "id": "padded-row",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 245,
+          "width": 30,
+          "height": 20
+         },
+         "visible": true
+        },
+        {
+         "id": "padded-rest",
+         "kind": "Box",
+         "bounds": {
+          "x": 170,
+          "y": 265,
+          "width": 80,
+          "height": 100
+         },
+         "visible": true
+        }
+       ]
       },
       {
        "id": "faded",
@@ -1826,6 +1944,51 @@
     "target": "b",
     "how": "start",
     "offset": null
+   },
+   {
+    "scroll": "padded",
+    "target": "padded-row",
+    "how": "start",
+    "offset": {
+     "x": 0,
+     "y": 13
+    }
+   },
+   {
+    "scroll": "padded",
+    "target": "padded-row",
+    "how": "nearest",
+    "offset": {
+     "x": 0,
+     "y": 13
+    }
+   },
+   {
+    "scroll": "padded",
+    "target": "padded-row",
+    "how": "end",
+    "offset": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "scroll": "padded",
+    "target": "padded-row",
+    "how": "center",
+    "offset": {
+     "x": 0,
+     "y": 1
+    }
+   },
+   {
+    "scroll": "padded",
+    "target": "padded-top",
+    "how": "nearest",
+    "offset": {
+     "x": 0,
+     "y": 0
+    }
    }
   ],
   "nodeAt": [
@@ -1935,6 +2098,62 @@
     "id": "overlay"
    }
   ],
+  "pointerTarget": [
+   {
+    "x": 15,
+    "y": 15,
+    "skip": null,
+    "id": "a"
+   },
+   {
+    "x": 205,
+    "y": 15,
+    "skip": null,
+    "id": "b"
+   },
+   {
+    "x": 20,
+    "y": 82,
+    "skip": null,
+    "id": "list"
+   },
+   {
+    "x": 215,
+    "y": 165,
+    "skip": null,
+    "id": "inner"
+   },
+   {
+    "x": 60,
+    "y": 230,
+    "skip": null,
+    "id": "overlay"
+   },
+   {
+    "x": 390,
+    "y": 290,
+    "skip": null,
+    "id": null
+   },
+   {
+    "x": 322,
+    "y": 281,
+    "skip": null,
+    "id": null
+   },
+   {
+    "x": 60,
+    "y": 230,
+    "skip": "overlay",
+    "id": null
+   },
+   {
+    "x": 15,
+    "y": 15,
+    "skip": "a",
+    "id": null
+   }
+  ],
   "scrollAt": [
    {
     "x": 15,
@@ -2040,9 +2259,9 @@
    "inner": 46,
    "deep": 49,
    "overlay": 51,
-   "under": 61,
+   "under": 65,
    "over": 52,
-   "faded": 53
+   "faded": 57
   },
   "layoutChanges": [
    {

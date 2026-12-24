@@ -2317,6 +2317,75 @@
         }
       ]
     },
+    "splitter": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "card",
+              "kind": "Box",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 0
+              },
+              "visible": true,
+              "events": {
+                "drag": {
+                  "event": "ui/intent",
+                  "action": "carry"
+                }
+              },
+              "drag": {
+                "data": "card"
+              }
+            },
+            {
+              "id": "split",
+              "kind": "Box",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 0
+              },
+              "visible": true,
+              "events": {
+                "drag": {
+                  "event": "ui/intent",
+                  "action": "resize"
+                }
+              },
+              "drag": {
+                "axis": "x",
+                "size": {
+                  "value": 10
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     "hud": {
       "id": "root",
       "kind": "Stack",
@@ -3231,6 +3300,19 @@
           "open",
           "more"
         ]
+      }
+    ],
+    "a size that keys change is a stop": [
+      {
+        "show": "splitter",
+        "order": [
+          "split"
+        ]
+      },
+      {
+        "press": "split",
+        "current": "split",
+        "visible": false
       }
     ],
     "surfaces shown together share one focus": [

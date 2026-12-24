@@ -61,6 +61,15 @@ fn layout_queries_match_the_typescript_answers() {
             "node_at({x}, {y})"
         );
     }
+    for case in answers["pointerTarget"].as_array().unwrap() {
+        let (x, y) = (case["x"].as_f64().unwrap(), case["y"].as_f64().unwrap());
+        let target = surface.pointer_target(x, y, |id| Some(id) == case["skip"].as_str());
+        assert_eq!(
+            n(json!(target.map(|n| &n.id))),
+            n(case["id"].clone()),
+            "pointer_target({x}, {y})"
+        );
+    }
     for case in answers["scrollAt"].as_array().unwrap() {
         let (x, y) = (case["x"].as_f64().unwrap(), case["y"].as_f64().unwrap());
         assert_eq!(

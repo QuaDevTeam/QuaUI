@@ -8698,6 +8698,1184 @@
    }
   ]
  },
+ "resize": {
+  "root": {
+   "id": "scroll",
+   "kind": "Scroll",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 60
+   },
+   "visible": true,
+   "children": [
+    {
+     "id": "table",
+     "kind": "Grid",
+     "role": "table",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 126
+     },
+     "visible": true,
+     "stackingContext": true,
+     "children": [
+      {
+       "id": "head",
+       "kind": "Row",
+       "role": "row",
+       "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 356,
+        "height": 26
+       },
+       "visible": true,
+       "sticky": {
+        "top": 0,
+        "within": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 126
+        }
+       },
+       "zIndex": 1,
+       "stackingContext": true,
+       "children": [
+        {
+         "id": "name",
+         "kind": "Box",
+         "role": "columnheader",
+         "accessibility": {
+          "label": "File name"
+         },
+         "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 60,
+          "height": 20
+         },
+         "visible": true,
+         "sticky": {
+          "left": 3,
+          "within": {
+           "x": 0,
+           "y": 0,
+           "width": 356,
+           "height": 26
+          }
+         },
+         "zIndex": 1,
+         "children": [
+          {
+           "id": "name-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 20,
+            "height": 10
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "name:resize",
+         "kind": "Box",
+         "bounds": {
+          "x": 52,
+          "y": 0,
+          "width": 8,
+          "height": 26
+         },
+         "visible": true,
+         "events": {
+          "drag": {
+           "event": "ui/intent",
+           "action": "resize",
+           "metadata": {
+            "column": 0
+           }
+          }
+         },
+         "drag": {
+          "axis": "x",
+          "size": {
+           "value": 60,
+           "min": 40,
+           "max": 90
+          }
+         },
+         "style": {
+          "cursor": "col-resize"
+         },
+         "accessibility": {
+          "label": "File name"
+         },
+         "zIndex": 1,
+         "sticky": {
+          "left": 55,
+          "within": {
+           "x": 52,
+           "y": 0,
+           "width": 304,
+           "height": 32
+          }
+         }
+        },
+        {
+         "id": "size",
+         "kind": "Box",
+         "role": "columnheader",
+         "bounds": {
+          "x": 64,
+          "y": 0,
+          "width": 70,
+          "height": 26
+         },
+         "visible": true,
+         "zIndex": 3,
+         "children": [
+          {
+           "id": "size-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 64,
+            "y": 0,
+            "width": 70,
+            "height": 26
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "size:resize",
+         "kind": "Box",
+         "bounds": {
+          "x": 126,
+          "y": 0,
+          "width": 8,
+          "height": 26
+         },
+         "visible": true,
+         "events": {
+          "drag": {
+           "event": "ui/intent",
+           "action": "resize",
+           "metadata": {
+            "table": "files",
+            "column": 1
+           }
+          }
+         },
+         "drag": {
+          "axis": "x",
+          "size": {
+           "value": 70
+          }
+         },
+         "style": {
+          "cursor": "col-resize"
+         },
+         "zIndex": 3
+        },
+        {
+         "id": "kind",
+         "kind": "Box",
+         "role": "columnheader",
+         "accessibility": {
+          "disabled": true
+         },
+         "bounds": {
+          "x": 138,
+          "y": 0,
+          "width": 30,
+          "height": 26
+         },
+         "visible": true,
+         "children": [
+          {
+           "id": "kind-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 138,
+            "y": 0,
+            "width": 30,
+            "height": 10
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "kind:resize",
+         "kind": "Box",
+         "accessibility": {
+          "disabled": true
+         },
+         "bounds": {
+          "x": 160,
+          "y": 0,
+          "width": 8,
+          "height": 26
+         },
+         "visible": true,
+         "style": {
+          "cursor": "col-resize"
+         }
+        },
+        {
+         "id": "date",
+         "kind": "Box",
+         "role": "columnheader",
+         "bounds": {
+          "x": 172,
+          "y": 0,
+          "width": 90,
+          "height": 26
+         },
+         "visible": true,
+         "children": [
+          {
+           "id": "date-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 172,
+            "y": 0,
+            "width": 30,
+            "height": 10
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "owner",
+         "kind": "Box",
+         "role": "columnheader",
+         "bounds": {
+          "x": 221,
+          "y": -13,
+          "width": 180,
+          "height": 52
+         },
+         "visible": false,
+         "stackingContext": true,
+         "style": {
+          "scale": {
+           "x": 2,
+           "y": 2
+          }
+         },
+         "children": [
+          {
+           "id": "owner-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 221,
+            "y": -13,
+            "width": 30,
+            "height": 10
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "owner:resize",
+         "kind": "Box",
+         "bounds": {
+          "x": 348,
+          "y": 0,
+          "width": 8,
+          "height": 26
+         },
+         "visible": false,
+         "events": {
+          "drag": {
+           "event": "ui/intent",
+           "action": "resize",
+           "metadata": {
+            "column": 4
+           }
+          }
+         },
+         "drag": {
+          "axis": "x",
+          "size": {
+           "value": 90
+          }
+         },
+         "style": {
+          "cursor": "col-resize"
+         }
+        }
+       ]
+      },
+      {
+       "id": "gone",
+       "kind": "Row",
+       "role": "row",
+       "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0
+       },
+       "visible": false,
+       "children": [
+        {
+         "id": "gone-cell",
+         "kind": "Box",
+         "role": "cell",
+         "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+         },
+         "visible": false,
+         "children": [
+          {
+           "id": "gone-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+           },
+           "visible": true
+          }
+         ]
+        },
+        {
+         "id": "gone-cell:resize",
+         "kind": "Box",
+         "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+         },
+         "visible": false,
+         "events": {
+          "drag": {
+           "event": "ui/intent",
+           "action": "resize",
+           "metadata": {
+            "column": 0
+           }
+          }
+         },
+         "drag": {
+          "axis": "x",
+          "size": {
+           "value": 0
+          }
+         },
+         "style": {
+          "cursor": "col-resize"
+         }
+        }
+       ]
+      },
+      {
+       "id": "row",
+       "kind": "Row",
+       "role": "row",
+       "bounds": {
+        "x": 0,
+        "y": 26,
+        "width": 356,
+        "height": 100
+       },
+       "visible": true,
+       "children": [
+        {
+         "id": "wide",
+         "kind": "Box",
+         "role": "cell",
+         "accessibility": {
+          "colSpan": 2
+         },
+         "bounds": {
+          "x": 0,
+          "y": 26,
+          "width": 134,
+          "height": 100
+         },
+         "visible": true,
+         "children": [
+          {
+           "id": "wide-box",
+           "kind": "Box",
+           "bounds": {
+            "x": 0,
+            "y": 26,
+            "width": 20,
+            "height": 100
+           },
+           "visible": true
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "views": [
+   {
+    "scroll": {
+     "scroll": [
+      0,
+      0
+     ]
+    },
+    "rects": {
+     "scroll": [
+      0,
+      0,
+      200,
+      60
+     ],
+     "table": [
+      0,
+      0,
+      200,
+      126
+     ],
+     "head": [
+      0,
+      0,
+      356,
+      26
+     ],
+     "name": [
+      3,
+      0,
+      60,
+      20
+     ],
+     "name-box": [
+      3,
+      0,
+      20,
+      10
+     ],
+     "name:resize": [
+      55,
+      0,
+      8,
+      26
+     ],
+     "size": [
+      64,
+      0,
+      70,
+      26
+     ],
+     "size-box": [
+      64,
+      0,
+      70,
+      26
+     ],
+     "size:resize": [
+      126,
+      0,
+      8,
+      26
+     ],
+     "kind": [
+      138,
+      0,
+      30,
+      26
+     ],
+     "kind-box": [
+      138,
+      0,
+      30,
+      10
+     ],
+     "kind:resize": [
+      160,
+      0,
+      8,
+      26
+     ],
+     "date": [
+      172,
+      0,
+      90,
+      26
+     ],
+     "date-box": [
+      172,
+      0,
+      30,
+      10
+     ],
+     "owner": [
+      221,
+      -13,
+      180,
+      52
+     ],
+     "owner-box": [
+      221,
+      -13,
+      60,
+      20
+     ],
+     "owner:resize": [
+      348,
+      0,
+      8,
+      26
+     ],
+     "gone": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gone-cell": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gone-box": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gone-cell:resize": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "row": [
+      0,
+      26,
+      356,
+      100
+     ],
+     "wide": [
+      0,
+      26,
+      134,
+      100
+     ],
+     "wide-box": [
+      0,
+      26,
+      20,
+      100
+     ]
+    },
+    "hits": [
+     "name-box",
+     "name",
+     "name",
+     "size-box",
+     "size-box",
+     "size-box",
+     "size-box",
+     "kind-box",
+     "kind:resize",
+     "date-box",
+     "",
+     "",
+     "",
+     "head",
+     "head",
+     "head",
+     "size-box",
+     "size-box",
+     "size-box",
+     "size-box",
+     "kind",
+     "kind:resize",
+     "date",
+     "",
+     "",
+     "",
+     "wide-box",
+     "wide",
+     "wide",
+     "wide",
+     "wide",
+     "wide",
+     "wide",
+     "row",
+     "row",
+     "row",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "scroll": {
+     "scroll": [
+      100,
+      30
+     ]
+    },
+    "rects": {
+     "scroll": [
+      0,
+      0,
+      200,
+      60
+     ],
+     "table": [
+      -100,
+      -30,
+      200,
+      126
+     ],
+     "head": [
+      -100,
+      0,
+      356,
+      26
+     ],
+     "name": [
+      3,
+      0,
+      60,
+      20
+     ],
+     "name-box": [
+      3,
+      0,
+      20,
+      10
+     ],
+     "name:resize": [
+      55,
+      0,
+      8,
+      26
+     ],
+     "size": [
+      -36,
+      0,
+      70,
+      26
+     ],
+     "size-box": [
+      -36,
+      0,
+      70,
+      26
+     ],
+     "size:resize": [
+      26,
+      0,
+      8,
+      26
+     ],
+     "kind": [
+      38,
+      0,
+      30,
+      26
+     ],
+     "kind-box": [
+      38,
+      0,
+      30,
+      10
+     ],
+     "kind:resize": [
+      60,
+      0,
+      8,
+      26
+     ],
+     "date": [
+      72,
+      0,
+      90,
+      26
+     ],
+     "date-box": [
+      72,
+      0,
+      30,
+      10
+     ],
+     "owner": [
+      121,
+      -13,
+      180,
+      52
+     ],
+     "owner-box": [
+      121,
+      -13,
+      60,
+      20
+     ],
+     "owner:resize": [
+      248,
+      0,
+      8,
+      26
+     ],
+     "gone": [
+      -100,
+      -30,
+      0,
+      0
+     ],
+     "gone-cell": [
+      -100,
+      -30,
+      0,
+      0
+     ],
+     "gone-box": [
+      -100,
+      -30,
+      0,
+      0
+     ],
+     "gone-cell:resize": [
+      -100,
+      -30,
+      0,
+      0
+     ],
+     "row": [
+      -100,
+      -4,
+      356,
+      100
+     ],
+     "wide": [
+      -100,
+      -4,
+      134,
+      100
+     ],
+     "wide-box": [
+      -100,
+      -4,
+      20,
+      100
+     ]
+    },
+    "hits": [
+     "size-box",
+     "size-box",
+     "name",
+     "kind:resize",
+     "date-box",
+     "date",
+     "date",
+     "date",
+     "head",
+     "head",
+     "",
+     "",
+     "",
+     "size-box",
+     "size-box",
+     "kind",
+     "kind:resize",
+     "date",
+     "date",
+     "date",
+     "date",
+     "head",
+     "head",
+     "",
+     "",
+     "",
+     "wide",
+     "wide",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   },
+   {
+    "scroll": {
+     "scroll": [
+      156,
+      66
+     ]
+    },
+    "rects": {
+     "scroll": [
+      0,
+      0,
+      200,
+      60
+     ],
+     "table": [
+      -156,
+      -66,
+      200,
+      126
+     ],
+     "head": [
+      -156,
+      0,
+      356,
+      26
+     ],
+     "name": [
+      3,
+      0,
+      60,
+      20
+     ],
+     "name-box": [
+      3,
+      0,
+      20,
+      10
+     ],
+     "name:resize": [
+      55,
+      0,
+      8,
+      26
+     ],
+     "size": [
+      -92,
+      0,
+      70,
+      26
+     ],
+     "size-box": [
+      -92,
+      0,
+      70,
+      26
+     ],
+     "size:resize": [
+      -30,
+      0,
+      8,
+      26
+     ],
+     "kind": [
+      -18,
+      0,
+      30,
+      26
+     ],
+     "kind-box": [
+      -18,
+      0,
+      30,
+      10
+     ],
+     "kind:resize": [
+      4,
+      0,
+      8,
+      26
+     ],
+     "date": [
+      16,
+      0,
+      90,
+      26
+     ],
+     "date-box": [
+      16,
+      0,
+      30,
+      10
+     ],
+     "owner": [
+      65,
+      -13,
+      180,
+      52
+     ],
+     "owner-box": [
+      65,
+      -13,
+      60,
+      20
+     ],
+     "owner:resize": [
+      192,
+      0,
+      8,
+      26
+     ],
+     "gone": [
+      -156,
+      -66,
+      0,
+      0
+     ],
+     "gone-cell": [
+      -156,
+      -66,
+      0,
+      0
+     ],
+     "gone-box": [
+      -156,
+      -66,
+      0,
+      0
+     ],
+     "gone-cell:resize": [
+      -156,
+      -66,
+      0,
+      0
+     ],
+     "row": [
+      -156,
+      -40,
+      356,
+      100
+     ],
+     "wide": [
+      -156,
+      -40,
+      134,
+      100
+     ],
+     "wide-box": [
+      -156,
+      -40,
+      20,
+      100
+     ]
+    },
+    "hits": [
+     "name-box",
+     "name",
+     "name",
+     "date",
+     "date",
+     "date",
+     "head",
+     "head",
+     "head",
+     "head",
+     "",
+     "",
+     "",
+     "kind:resize",
+     "date",
+     "date",
+     "date",
+     "date",
+     "date",
+     "head",
+     "head",
+     "head",
+     "head",
+     "",
+     "",
+     "",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "row",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   }
+  ]
+ },
  "textTable": {
   "root": {
    "id": "Column:18",
@@ -8749,6 +9927,38 @@
          },
          "visible": true,
          "text": "Name"
+        },
+        {
+         "id": "TableCell:1:resize",
+         "kind": "Box",
+         "bounds": {
+          "x": 180,
+          "y": 0,
+          "width": 8,
+          "height": 28.796875
+         },
+         "visible": true,
+         "events": {
+          "drag": {
+           "event": "ui/intent",
+           "action": "resize",
+           "metadata": {
+            "column": 0
+           }
+          }
+         },
+         "drag": {
+          "axis": "x",
+          "size": {
+           "value": 188
+          }
+         },
+         "style": {
+          "cursor": "col-resize"
+         },
+         "accessibility": {
+          "label": "Name"
+         }
         },
         {
          "id": "TableCell:2",
@@ -9011,6 +10221,12 @@
       188,
       28.796875
      ],
+     "TableCell:1:resize": [
+      180,
+      0,
+      8,
+      28.796875
+     ],
      "TableCell:2": [
       190,
       0,
@@ -9112,7 +10328,7 @@
      "TableCell:1",
      "TableCell:1",
      "TableCell:1",
-     "TableCell:1",
+     "TableCell:1:resize",
      "TableCell:2",
      "TableCell:2",
      "TableRow:3",
@@ -9125,7 +10341,7 @@
      "TableCell:1",
      "TableCell:1",
      "TableCell:1",
-     "TableCell:1",
+     "TableCell:1:resize",
      "TableCell:2",
      "TableCell:2",
      "TableRow:3",

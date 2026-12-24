@@ -52,6 +52,8 @@ export interface FlowItem {
   sticky?: (viewport: { width: number, height: number }) => { top?: number, right?: number, bottom?: number, left?: number }
   /** A `TableRow`, whose cells the grid of its table places. */
   tableRow?: boolean
+  /** The handle that resizes the column of the cell before it, with that column from 0. */
+  resizes?: number
   /** Placed at stage coordinates by the `x` / `y` props; ancestors do not move it. */
   stage?: boolean
   /** Sizes a parent imposed on this layout; later resizes keep them. */

@@ -2,7 +2,7 @@
 //! data to the intent's metadata; read it with `intent.key()`,
 //! `intent.pointer()`, `intent.scroll_offset()` or `intent.focus_visible()`.
 use super::Element;
-use crate::{Actions, UiIntentProjection, UiSurfaceEvent};
+use crate::{Actions, UiIntentProjection, UiSurfaceDragProjection, UiSurfaceEvent};
 
 impl Element {
     /// Emit an intent for `event`. A string names a `ui/intent` action.
@@ -68,6 +68,65 @@ impl Element {
     /// This element lost focus. A removed or disabled element does not report it.
     pub fn on_blur(self, intent: impl Into<UiIntentProjection>) -> Self {
         self.on(UiSurfaceEvent::Blur, intent)
+    }
+
+    /// The wheel turned over this element, which then takes it from the
+    /// viewports around it.
+    pub fn on_wheel(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::Wheel, intent)
+    }
+
+    /// A right press, a long press or the menu key. Place a menu with
+    /// [`at`](Self::at) the intent's
+    /// [`stage_point`](UiIntentProjection::stage_point).
+    pub fn on_context_menu(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::ContextMenu, intent)
+    }
+
+    /// The second of two quick clicks, after their `on_click`.
+    pub fn on_double_click(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::DoubleClick, intent)
+    }
+
+    /// This element started to be dragged. Any of the three drag events makes
+    /// it draggable; [`drag`](Self::drag) says how.
+    pub fn on_drag_start(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::DragStart, intent)
+    }
+
+    /// It moved, with its
+    /// [`drag_distance`](UiIntentProjection::drag_distance) since the press.
+    pub fn on_drag(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::Drag, intent)
+    }
+
+    /// The drag ended, after the target's [`on_drop`](Self::on_drop), or was
+    /// [cancelled](UiIntentProjection::drag_cancelled).
+    pub fn on_drag_end(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::DragEnd, intent)
+    }
+
+    /// A dragged element came over this drop target.
+    pub fn on_drag_enter(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::DragEnter, intent)
+    }
+
+    /// It left this drop target without a drop.
+    pub fn on_drag_leave(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::DragLeave, intent)
+    }
+
+    /// Something can be dropped on this element. The intent has the id and
+    /// `data` of what was.
+    pub fn on_drop(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::Drop, intent)
+    }
+
+    /// How this element is dragged: along one axis, with `data` for the drop
+    /// target, or to change a size.
+    pub fn drag(mut self, drag: UiSurfaceDragProjection) -> Self {
+        self.node.drag = Some(Box::new(drag));
+        self
     }
 
     /// Take focus when this element is first shown.

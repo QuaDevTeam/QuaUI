@@ -173,6 +173,21 @@ fn align(
     }
 }
 
+impl Node {
+    /// Whether this node takes the pointer from what is painted below it, as
+    /// `pointer-events: auto` does in the DOM backend.
+    pub fn takes_pointer(&self) -> bool {
+        matches!(self.kind, Kind::Button | Kind::Panel | Kind::Scroll)
+            || self.intent.is_some()
+            || self.control.is_some()
+            || self.label_for.is_some()
+            || self.sticky.is_some()
+            || self.drag.is_some()
+            || self.runs.iter().any(|run| run.intent.is_some())
+            || self.events.wants_pointer()
+    }
+}
+
 impl Surface {
     /// The first node with this id in document order.
     pub fn node(&self, id: &str) -> Option<&Node> {
@@ -229,7 +244,7 @@ impl Surface {
     }
 
     /// The `(x, y)` offset that brings `target`, a descendant of the viewport
-    /// `scroll`, into view. Set it with `scroll_x`/`scroll_y` (`scrollX`/`scrollY`
+    /// `scroll`, into view, inside its `scroll-padding`. Set it with `scroll_x`/`scroll_y` (`scrollX`/`scrollY`
     /// in TSX) on the next surface. The result stays within the scroll range.
     /// A sticky target counts at its place in the layout.
     pub fn scroll_into_view(
@@ -249,6 +264,8 @@ impl Surface {
         let space = within(Affine::UPRIGHT.scrolled(viewport), &ancestors[1..]);
         let at = space.turned(node).box_around(node.bounds);
         let view = m.viewport;
+        let pad = viewport.style.scroll_padding.unwrap_or_default();
+        let view = view.inset(pad.left, pad.top, pad.right, pad.bottom);
         let x = align(m.scroll_x, at.x, at.width, view.x, view.width, how);
         let y = align(m.scroll_y, at.y, at.height, view.y, view.height, how);
         Some((x.clamp(0.0, m.max_scroll_x), y.clamp(0.0, m.max_scroll_y)))
@@ -266,6 +283,13 @@ impl Surface {
     /// do not hide it.
     pub fn scroll_at(&self, x: f64, y: f64) -> Option<&Node> {
         self.topmost(x, y, |node| node.kind == Kind::Scroll)
+    }
+
+    /// The topmost node at the stage point that
+    /// [takes the pointer](Node::takes_pointer), leaving out the ids that
+    /// `skip` accepts.
+    pub fn pointer_target(&self, x: f64, y: f64, skip: impl Fn(&str) -> bool) -> Option<&Node> {
+        self.topmost(x, y, |node| node.takes_pointer() && !skip(&node.id))
     }
 
     /// Where a stage point falls in a node: logical pixels from its top left

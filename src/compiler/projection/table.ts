@@ -1,7 +1,8 @@
-import type { NativeQssGridTrack, NativeQssResolvedBounds, NativeQssResolvedLayout } from '../model/qss.js'
+import type { NativeQssGridTrack, NativeQssResolvedBounds, NativeQssResolvedLayout, NativeQssResolvedNodeStyle } from '../model/qss.js'
 import type { NativeUiSurfaceRect } from '../model/surface.js'
 import type { NativeUiCompilerSurfaceNodeProjection as Node } from './layout.js'
 import type { QuiNode } from './tsx-compiler.js'
+import { layoutBox } from '../shared/space.js'
 import { shift } from './flow.js'
 import { gridLayout, type TsxLayoutConstraint } from './intrinsic.js'
 
@@ -52,6 +53,7 @@ export function tableFromNode(node: QuiNode, authored: NativeQssResolvedLayout |
       const { colSpan } = cell.props
       if (cell.props.rowSpan !== undefined) throw new TypeError(`${named(cell)} cannot have rowSpan`)
       const span = Number.isInteger(colSpan) ? Math.max(1, Number(colSpan)) : 1
+      if (span > 1 && cell.props.onResize !== undefined) throw new TypeError(`${named(cell)} cannot have both colSpan and onResize`)
       column += span
       return { node: cell, column: column - span, span }
     })
@@ -110,6 +112,42 @@ export function nestCells(items: readonly Node[]): Node[] {
     const row = rows.at(-1)!, { box } = row.intrinsic!
     ;(row.children ??= []).push(shift(item, row.bounds.x - box.x, row.bounds.y - box.y))
   }
-  for (const row of rows) if (!row.children) delete row.children
+  for (const row of rows) {
+    if (row.children) row.children.forEach((handle, index, cells) => finishResizeHandle(handle, cells[index - 1]))
+    else delete row.children
+  }
   return rows
+}
+
+/** The handle that `onResize` puts over the right edge of a cell, as the next item of the same grid area. */
+export function resizeHandle({ props }: QuiNode, cell: Node): QuiNode {
+  const range = typeof props.resize === 'object' && props.resize ? props.resize : {}
+  return {
+    kind: 'Box',
+    id: `${cell.id}:resize`,
+    key: null,
+    classes: ['resize-handle'],
+    props: { drag: { axis: 'x', size: { ...range, value: 0 } }, onDrag: props.onResize, disabled: props.disabled, show: props.show },
+    children: [],
+  }
+}
+
+/** Its style without rules for the class `resize-handle`. */
+export function resizeHandleStyle({ bounds, layout, style, ...resolved }: NativeQssResolvedNodeStyle): NativeQssResolvedNodeStyle {
+  return {
+    ...resolved,
+    bounds: { ...layout?.percent?.width === undefined && layout?.calc?.width === undefined ? { width: 8 } : {}, ...bounds },
+    layout: { justifySelf: 'end', alignSelf: 'stretch', ...layout },
+    style: { cursor: 'col-resize', ...style },
+  }
+}
+
+/** The width it changes and its name come from its cell, once that is laid out. */
+function finishResizeHandle(handle: Node, cell: Node | undefined) {
+  if (handle.intrinsic?.resizes === undefined || !cell) return
+  if (handle.drag?.size) handle.drag = { ...handle.drag, size: { ...handle.drag.size, value: layoutBox(cell.bounds, cell.style).width } }
+  const label = cell.accessibility?.label ?? cell.text
+  if (label) handle.accessibility = { ...handle.accessibility, label }
+  if (cell.visible === false) handle.visible = false
+  handle.zIndex ??= cell.zIndex
 }

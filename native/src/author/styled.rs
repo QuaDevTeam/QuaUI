@@ -3,7 +3,7 @@ use crate::{
     FontFamilyProjection, FontWeightProjection, UiSurfaceBackdropFilterProjection,
     UiSurfaceBackgroundPositionProjection as Position,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat, UiSurfaceBorderImageProjection,
-    UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceFilterFunction as Filter,
+    UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceCursor, UiSurfaceFilterFunction as Filter,
     UiSurfaceFontStyleProjection as FontStyle, UiSurfaceGradientProjection,
     UiSurfaceImageProjection, UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint, UiSurfaceShadowProjection,
@@ -49,6 +49,48 @@ pub trait Styled: Sized {
     fn text_color(mut self, color: impl Into<String>) -> Self {
         self.paint_mut().color = Some(color.into());
         self
+    }
+
+    /// The pointer shape over this box and everything in it, as CSS `cursor`.
+    fn cursor(mut self, cursor: UiSurfaceCursor) -> Self {
+        self.paint_mut().cursor = Some(cursor);
+        self
+    }
+
+    fn cursor_default(self) -> Self {
+        self.cursor(UiSurfaceCursor::Default)
+    }
+
+    fn cursor_pointer(self) -> Self {
+        self.cursor(UiSurfaceCursor::Pointer)
+    }
+
+    fn cursor_text(self) -> Self {
+        self.cursor(UiSurfaceCursor::Text)
+    }
+
+    fn cursor_grab(self) -> Self {
+        self.cursor(UiSurfaceCursor::Grab)
+    }
+
+    fn cursor_grabbing(self) -> Self {
+        self.cursor(UiSurfaceCursor::Grabbing)
+    }
+
+    fn cursor_move(self) -> Self {
+        self.cursor(UiSurfaceCursor::Move)
+    }
+
+    fn cursor_col_resize(self) -> Self {
+        self.cursor(UiSurfaceCursor::ColResize)
+    }
+
+    fn cursor_row_resize(self) -> Self {
+        self.cursor(UiSurfaceCursor::RowResize)
+    }
+
+    fn cursor_not_allowed(self) -> Self {
+        self.cursor(UiSurfaceCursor::NotAllowed)
     }
 
     fn border_color(mut self, color: impl Into<String>) -> Self {

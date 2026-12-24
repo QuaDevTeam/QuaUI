@@ -138,6 +138,33 @@ pub(super) fn resolve_sticky(node: &mut Node, view: Rect, is_row: bool, children
     }
 }
 
+/// The handle that resizes the column of a sticky cell moves with it.
+pub(super) fn follow(handle: &mut Node, cell: &Node) {
+    let Some(sticky) = cell.sticky.as_deref() else {
+        return;
+    };
+    let (bounds, around) = (handle.bounds, cell.bounds);
+    let (x, y) = (bounds.x - around.x, bounds.y - around.y);
+    let end_x = x + bounds.width - around.width;
+    let end_y = y + bounds.height - around.height;
+    let within = sticky.within;
+    handle.sticky = Some(Box::new(Sticky {
+        top: sticky.top.map(|v| v + y),
+        right: sticky.right.map(|v| v - end_x),
+        bottom: sticky.bottom.map(|v| v - end_y),
+        left: sticky.left.map(|v| v + x),
+        within: Rect {
+            x: within.x + x,
+            y: within.y + y,
+            width: within.width + end_x - x,
+            height: within.height + end_y - y,
+        },
+    }));
+    if handle.z_index == 0 {
+        handle.z_index = cell.z_index;
+    }
+}
+
 /// Where the children of a node may stick: its content box, or all the content of a viewport.
 fn containing_area(node: &Node, is_row: bool) -> Rect {
     // Cells cover their row, whatever its padding.

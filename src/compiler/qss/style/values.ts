@@ -5,6 +5,7 @@ import type {
   NativeQssBackgroundPositionValue,
   NativeQssBorderStyleValue,
   NativeQssBoxSizingValue,
+  NativeQssCursorValue,
   NativeQssDisplayValue,
   NativeQssEdgeInsetsValue,
   NativeQssFilterFunction,
@@ -44,6 +45,7 @@ import {
   parseNativeQssInteger,
   parseNativeQssLogicalNumber,
   parsePercentUnitInterval,
+  splitTopLevelWhitespace,
 } from './primitives.js'
 import type { NativeQssTransformFunction, NativeQssTransformParts, NativeQssTranslateAxis } from './transform.js'
 
@@ -67,6 +69,7 @@ const TEXT_TRANSFORM_VALUES = new Set<NativeQssTextTransformValue>(['capitalize'
 const WHITE_SPACE_VALUES = new Set<NativeQssWhiteSpaceValue>(['normal', 'nowrap', 'pre', 'pre-line', 'pre-wrap'])
 const BORDER_STYLE_VALUES = new Set<NativeQssBorderStyleValue>(['none', 'solid', 'dashed'])
 const BOX_SIZING_VALUES = new Set<NativeQssBoxSizingValue>(['border-box', 'content-box'])
+const CURSOR_VALUES = new Set<NativeQssCursorValue>(['col-resize', 'default', 'grab', 'grabbing', 'move', 'not-allowed', 'pointer', 'row-resize', 'text'])
 const FONT_STYLE_VALUES = new Set<NativeQssFontStyleValue>(['italic', 'normal'])
 const POSITION_VALUES = new Set<NativeQssPositionValue>(['absolute', 'fixed', 'relative', 'sticky'])
 const POINTER_EVENTS_VALUES = new Set<NativeQssPointerEventsValue>(['auto', 'none'])
@@ -983,6 +986,20 @@ export function parseNativeQssPosition(value: string): NativeQssPositionValue | 
   return POSITION_VALUES.has(normalized as NativeQssPositionValue)
     ? normalized as NativeQssPositionValue
     : undefined
+}
+
+export function parseNativeQssCursor(value: string): NativeQssCursorValue | undefined {
+  const normalized = value.trim().toLowerCase() as NativeQssCursorValue
+  return CURSOR_VALUES.has(normalized) ? normalized : undefined
+}
+
+/** `scroll-padding`, in top, right, bottom, left order like `padding`, without percentages. */
+export function parseNativeQssScrollPadding(value: string, context?: NativeQssUnitContext): NativeQssEdgeInsetsValue | undefined {
+  const [top, right = top, bottom = top, left = right, ...rest] = splitTopLevelWhitespace(value)
+    .map(part => parseNativeQssLogicalNumber(part, context))
+  return top === undefined || right === undefined || bottom === undefined || left === undefined || rest.length
+    ? undefined
+    : { top, right, bottom, left }
 }
 
 export function parseNativeQssPointerEvents(value: string): boolean | undefined {

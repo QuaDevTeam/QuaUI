@@ -48,6 +48,10 @@ export function applyQuiStyle(css: Partial<CSSStyleDeclaration>, style: Style) {
   const origin = cssTransformOrigin(style)
   if (origin)
     css.transformOrigin = origin
+  if (style.cursor)
+    css.cursor = style.cursor
+  if (style.scrollPadding)
+    css.scrollPadding = `${style.scrollPadding.top}px ${style.scrollPadding.right}px ${style.scrollPadding.bottom}px ${style.scrollPadding.left}px`
   if (style.padding)
     css.padding = `${style.padding.top}px ${style.padding.right}px ${style.padding.bottom}px ${style.padding.left}px`
   if (style.boxShadow) {

@@ -976,6 +976,48 @@ impl Element {
         self
     }
 
+    /// Space this [`scroll`] keeps free at its edges when it brings an element
+    /// into view, as CSS `scroll-padding`.
+    pub fn scroll_p(self, inset: impl Into<f64>) -> Self {
+        let inset = inset.into();
+        self.scroll_px(inset).scroll_py(inset)
+    }
+
+    pub fn scroll_px(self, inset: impl Into<f64>) -> Self {
+        let inset = inset.into();
+        self.scroll_pl(inset).scroll_pr(inset)
+    }
+
+    pub fn scroll_py(self, inset: impl Into<f64>) -> Self {
+        let inset = inset.into();
+        self.scroll_pt(inset).scroll_pb(inset)
+    }
+
+    /// Space kept free at the top edge, such as the height of a sticky header.
+    pub fn scroll_pt(mut self, inset: impl Into<f64>) -> Self {
+        let padding = &mut self.node.style.scroll_padding;
+        padding.get_or_insert_with(Default::default).top = inset.into();
+        self
+    }
+
+    pub fn scroll_pr(mut self, inset: impl Into<f64>) -> Self {
+        let padding = &mut self.node.style.scroll_padding;
+        padding.get_or_insert_with(Default::default).right = inset.into();
+        self
+    }
+
+    pub fn scroll_pb(mut self, inset: impl Into<f64>) -> Self {
+        let padding = &mut self.node.style.scroll_padding;
+        padding.get_or_insert_with(Default::default).bottom = inset.into();
+        self
+    }
+
+    pub fn scroll_pl(mut self, inset: impl Into<f64>) -> Self {
+        let padding = &mut self.node.style.scroll_padding;
+        padding.get_or_insert_with(Default::default).left = inset.into();
+        self
+    }
+
     /// Clip descendants to the padding box.
     pub fn overflow_hidden(mut self) -> Self {
         self.node.clip_children = true;

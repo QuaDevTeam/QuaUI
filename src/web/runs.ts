@@ -29,7 +29,7 @@ export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | u
     applyRunStyle(element, { ...run.style, ...state && run.stateStyles?.[state] })
     if (run.intent || run.accessibility?.disabled || run.stateStyles) {
       element.style.pointerEvents = 'auto'
-      element.style.cursor = run.intent ? 'pointer' : 'inherit'
+      element.style.cursor = run.accessibility?.disabled ? 'default' : run.intent ? 'pointer' : 'inherit'
     }
     if (focused && state !== 'focus' && state !== 'focus-visible')
       element.style.outline = '2px solid currentColor'

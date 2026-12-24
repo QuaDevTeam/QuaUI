@@ -78,6 +78,7 @@ export type {
   ColumnProps,
   ContainerProps,
   DividerProps,
+  DragOptions,
   EmbedComponentProps,
   EmbedProps,
   GridProps,

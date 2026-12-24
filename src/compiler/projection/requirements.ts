@@ -41,6 +41,7 @@ const QSS_FEATURE_BY_STYLE_FIELD: Record<keyof NativeQssResolvedStyle, string> =
   borderTopWidth: 'border-top-width',
   boxShadow: 'box-shadow',
   color: 'color',
+  cursor: 'cursor',
   fontFamily: 'font-family',
   filter: 'filter',
   fontSize: 'font-size',
@@ -54,6 +55,7 @@ const QSS_FEATURE_BY_STYLE_FIELD: Record<keyof NativeQssResolvedStyle, string> =
   padding: 'padding',
   rotateDeg: 'transform',
   scale: 'transform',
+  scrollPadding: 'scroll-padding',
   transformOrigin: 'transform-origin',
   textAlign: 'text-align',
   textDecoration: 'text-decoration',
@@ -144,6 +146,14 @@ function collectNativeUiSurfaceNodeRequirements(
     if (node.intent.choiceId !== undefined)
       requirements.projectionFields.add('choiceId')
   }
+  if (node.events) {
+    requirements.projectionFields.add('events')
+    for (const intent of Object.values(node.events)) {
+      if (intent) requirements.intentEvents.add(intent.event)
+    }
+  }
+  if (node.drag)
+    requirements.projectionFields.add('drag')
   if (node.lifecycle) {
     requirements.projectionFields.add('lifecycle')
     for (const intent of Object.values(node.lifecycle)) {

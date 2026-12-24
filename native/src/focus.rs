@@ -174,7 +174,11 @@ fn is_focusable(node: &Node) -> bool {
         Kind::Backdrop => false,
         Kind::Scroll => true,
         Kind::Button if !node.events.is_empty() => true,
-        _ => node.intent.is_some() || node.events.key_down.is_some(),
+        _ => {
+            node.intent.is_some()
+                || node.events.key_down.is_some()
+                || node.drag.as_ref().is_some_and(|drag| drag.size.is_some())
+        }
     }
 }
 

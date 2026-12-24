@@ -19,6 +19,7 @@ import {
   parseNativeQssBoxShadow,
   parseNativeQssBoxSizing,
   parseNativeQssColor,
+  parseNativeQssCursor,
   parseNativeQssDisplay,
   parseNativeQssFilter,
   parseNativeQssFlexDirection,
@@ -40,6 +41,7 @@ import {
   parseNativeQssPosition,
   parseNativeQssRotate,
   parseNativeQssScale,
+  parseNativeQssScrollPadding,
   parseNativeQssTextAlign,
   parseNativeQssTextDecoration,
   parseNativeQssTextOverflow,
@@ -440,6 +442,21 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
       return parseNativeQssOverflow(value) !== undefined
         ? undefined
         : 'overflow supports visible, hidden, or clip.'
+    case 'cursor':
+      return parseNativeQssCursor(value) !== undefined
+        ? undefined
+        : 'cursor supports default, pointer, text, grab, grabbing, move, col-resize, row-resize, or not-allowed.'
+    case 'scroll-padding':
+      return parseNativeQssScrollPadding(value) !== undefined
+        ? undefined
+        : 'scroll-padding supports one to four non-negative lengths.'
+    case 'scroll-padding-bottom':
+    case 'scroll-padding-left':
+    case 'scroll-padding-right':
+    case 'scroll-padding-top':
+      return parseNativeQssLogicalNumber(value) !== undefined
+        ? undefined
+        : `${declaration.name} must be a non-negative length.`
     case 'pointer-events':
       return parseNativeQssPointerEvents(value) !== undefined
         ? undefined

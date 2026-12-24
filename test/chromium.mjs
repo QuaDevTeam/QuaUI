@@ -9,6 +9,7 @@ import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
 import { checkMotion } from './chromium/motion.mjs'
 import { checkFilterSteps, checkPaint, checkTransformedPointer, checkTransformOrder } from './chromium/paint.mjs'
+import { checkPointer } from './chromium/pointer.mjs'
 import { checkSticky } from './chromium/sticky.mjs'
 import { checkSvgImages } from './chromium/svg.mjs'
 import { checkText } from './chromium/text.mjs'
@@ -263,6 +264,7 @@ try {
   await checkComponentLifetime(page)
   await checkControls(page)
   await checkFocus(page)
+  const dragged = await checkPointer(page)
   const stuck = await checkSticky(page)
   const placed = await checkText(page)
   const painted = await checkPaint(page)
@@ -271,7 +273,7 @@ try {
   const ordered = await checkTransformOrder(page)
   const motionFrames = await checkMotion(page)
   await checkViewportDensity(page.url())
-  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. ${painted} boxes painted the same pixels as CSS, and ${filtered} filtered colors matched the native color matrices. ${ordered} transform lists placed boxes where CSS does. ${motionFrames} transition frames matched the browser's own. Resized paint and hit tests matched CSS at five display densities. Sticky boxes and tables matched CSS at ${stuck} places. Focus followed the shared sequences and returned from modals. ${placed} characters of mixed text sat where the browser put them, and links took real input. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. ${painted} boxes painted the same pixels as CSS, and ${filtered} filtered colors matched the native color matrices. ${ordered} transform lists placed boxes where CSS does. ${motionFrames} transition frames matched the browser's own. Resized paint and hit tests matched CSS at five display densities. Sticky boxes and tables matched CSS at ${stuck} places. Focus followed the shared sequences and returned from modals. ${dragged} pointer steps took real mouse, wheel and key input, and touch drags left scrolling alone. ${placed} characters of mixed text sat where the browser put them, and links took real input. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

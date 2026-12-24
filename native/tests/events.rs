@@ -4,7 +4,7 @@ use quaui::prelude::*;
 fn editor() -> Element {
     column()
         .id("editor")
-        .size(200, 260)
+        .size(200, 300)
         .on_key_down("shortcut")
         .child(
             div()
@@ -41,6 +41,47 @@ fn editor() -> Element {
                 .on_blur("check"),
         )
         .child(
+            div()
+                .id("card")
+                .h(20)
+                .cursor_grab()
+                .active(|s| s.cursor(Cursor::Grabbing))
+                .drag(Drag::new().axis_y().data("card-1"))
+                .on_wheel("zoom")
+                .on_context_menu("open-menu")
+                .on_double_click("rename")
+                .on_drag_start("lift-card")
+                .on_drag("carry")
+                .on_drag_end(action("put-down").param("list", 1))
+                .on_drag_enter("over")
+                .on_drag_leave("out")
+                .on_drop("receive"),
+        )
+        .child(
+            div()
+                .id("split")
+                .h(8)
+                .cursor_row_resize()
+                .drag(Drag::new().axis_y().size(120).limits(80..))
+                .on_drag("resize"),
+        )
+        .child(
+            scroll()
+                .id("rows")
+                .h(10)
+                .scroll_py(4)
+                .scroll_px(6)
+                .scroll_pt(24)
+                .drag(Drag::new().size(10).limits(..=40)),
+        )
+        .child(
+            div()
+                .id("stuck")
+                .drag(Drag::new().data("x"))
+                .on_drag("ignored")
+                .disabled(true),
+        )
+        .child(
             panel()
                 .id("menu")
                 .modal(true)
@@ -65,6 +106,8 @@ fn rust_and_tsx_bind_the_same_events() {
     assert!(root.children[0].events.wants_pointer());
     // A disabled control sends no input intents.
     assert!(root.children[2].events.is_empty());
+    let stuck = &root.children[7];
+    assert!(stuck.id == "stuck" && stuck.drag.is_none() && stuck.events.is_empty());
 }
 
 #[test]
@@ -98,7 +141,12 @@ fn bind_callbacks_and_read_event_data() {
     assert!(actions.dispatch(&key.with_key("s", "KeyS", ctrl, false)));
     let press = root.children[0].events.pointer_down.clone().unwrap();
     assert_eq!(press.action.as_deref(), Some("action:1:pointerDown"));
-    assert!(actions.dispatch(&press.with_pointer(12.5, 4.0, 0)));
+    let press = press.with_pointer(12.5, 4.0, 0).with_stage_point(30.0, 8.0);
+    assert_eq!(
+        (press.stage_point(), press.button()),
+        (Some((30.0, 8.0)), Some(0))
+    );
+    assert!(actions.dispatch(&press));
     let scrolled = action("log").with_scroll(0.0, 120.0);
     assert_eq!(scrolled.scroll_offset(), Some((0.0, 120.0)));
     drop(actions);

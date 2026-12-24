@@ -226,10 +226,11 @@ export type NativeUiSurfaceControlProjection
  * Intents a host sends for input on a node, with the event's data in
  * `metadata`. Key events carry `key`, `code`, `shift`, `ctrl`, `alt`, `meta`
  * and `repeat` and go to the innermost focused node with a binding. Pointer
- * events carry `x` and `y` relative to the node's border box and `button`.
- * Scroll carries a scroll viewport's `scrollX` and `scrollY`. Focus and blur go
- * to that exact node; focus carries `focusVisible`. A disabled node sends none
- * of them. Mirrors Rust `UiSurfaceEventsProjection`.
+ * events carry `x` and `y` relative to the node's border box, `stageX` and
+ * `stageY` on the stage, and `button`. Scroll carries a scroll viewport's
+ * `scrollX` and `scrollY`. Focus and blur go to that exact node; focus carries
+ * `focusVisible`. A disabled node sends none of them. `SurfacePointer` decides
+ * the events from `wheel` on. Mirrors Rust `UiSurfaceEventsProjection`.
  */
 export interface NativeUiSurfaceEventsProjection {
   keyDown?: NativeUiSurfaceIntentProjection
@@ -241,6 +242,37 @@ export interface NativeUiSurfaceEventsProjection {
   scroll?: NativeUiSurfaceIntentProjection
   focus?: NativeUiSurfaceIntentProjection
   blur?: NativeUiSurfaceIntentProjection
+  /** The wheel turned over the node, which takes it from the viewports around it: `deltaX`, `deltaY` and modifiers. */
+  wheel?: NativeUiSurfaceIntentProjection
+  /** A right press, a long press or the menu key, whose `button` is -1. */
+  contextMenu?: NativeUiSurfaceIntentProjection
+  doubleClick?: NativeUiSurfaceIntentProjection
+  /** The three drag events of a dragged node carry `dx`, `dy` and, for a resized one, `size`. */
+  dragStart?: NativeUiSurfaceIntentProjection
+  drag?: NativeUiSurfaceIntentProjection
+  /** Also carries `cancelled`. */
+  dragEnd?: NativeUiSurfaceIntentProjection
+  /** The three events of a drop target carry the `source` id and its `data`. */
+  dragEnter?: NativeUiSurfaceIntentProjection
+  dragLeave?: NativeUiSurfaceIntentProjection
+  drop?: NativeUiSurfaceIntentProjection
+}
+
+/** How a node is dragged. One with a drag event and without this moves freely. */
+export interface NativeUiSurfaceDragProjection {
+  /** The only direction it is dragged in. */
+  axis?: 'x' | 'y'
+  /** What a drop target receives as `data`. */
+  data?: string
+  /** A size the drag changes along its `axis`, which then has no drop targets. Arrow keys change it too. */
+  size?: NativeUiSurfaceDragSizeProjection
+}
+
+export interface NativeUiSurfaceDragSizeProjection {
+  value: number
+  /** Defaults to 0. */
+  min?: number
+  max?: number
 }
 
 /** What assistive technology is told about a node. Unset fields are omitted. */
@@ -308,6 +340,7 @@ export interface NativeUiSurfaceNodeProjection {
   lifecycle?: import('../shared/lifecycle.js').LifecycleBindings
   /** Keyboard, pointer, scroll and focus intents beyond activation. */
   events?: NativeUiSurfaceEventsProjection
+  drag?: NativeUiSurfaceDragProjection
   kind: NativeUiSurfaceNodeKind
   /** A Label's target, like `<label for>`. Activating the label activates or focuses that node. */
   labelFor?: string

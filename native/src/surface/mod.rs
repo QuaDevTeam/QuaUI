@@ -15,7 +15,10 @@ pub use control::{
     UiSurfaceSelectControlPartsProjection, UiSurfaceSwitchControlPartsProjection,
     UiSurfaceTextFieldType,
 };
-pub use events::{KeyModifiers, UiSurfaceEvent, UiSurfaceEventsProjection};
+pub use events::{
+    KeyModifiers, UiSurfaceDragAxis, UiSurfaceDragProjection, UiSurfaceDragSizeProjection,
+    UiSurfaceEvent, UiSurfaceEventsProjection,
+};
 pub use node::{
     is_svg_asset_name, ImageLoading, UiSurfaceAccessibilityProjection, UiSurfaceEmbedProjection,
     UiSurfaceImageProjection, UiSurfaceMedia, UiSurfaceNodeKind, UiSurfaceNodeProjection,
@@ -25,7 +28,7 @@ pub use node::{
 pub use style::{
     UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection,
     UiSurfaceBackgroundRepeatProjection, UiSurfaceBorderImageProjection,
-    UiSurfaceBorderStyleProjection, UiSurfaceEdgeInsetsProjection, UiSurfaceFilterFunction, UiSurfaceFilterProjection,
+    UiSurfaceBorderStyleProjection, UiSurfaceCursor, UiSurfaceEdgeInsetsProjection, UiSurfaceFilterFunction, UiSurfaceFilterProjection,
     UiSurfaceFontStyleProjection, UiSurfaceGradientKindProjection, UiSurfaceGradientProjection,
     UiSurfaceGradientStopProjection, UiSurfaceObjectFitProjection,
     UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceScaleProjection,
