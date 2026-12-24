@@ -1,9 +1,11 @@
-//! Host-owned interaction state: hover, press, focus, the focused field's
-//! edit buffer and scroll offsets. The application only ever sees intents.
+//! Host-owned interaction state: hover, press, the focused field's edit buffer
+//! and scroll offsets. QuaUI's [`Focus`] session decides which node has focus.
+//! The application only ever sees intents.
 //! Behavior mirrors the DOM backend in `src/web/surface.ts`.
 use std::collections::HashMap;
 use std::ops::Range;
 
+use quaui::focus::{Focus, NodeIntent, Step};
 use quaui::motion::Motion;
 use quaui::{
     Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
@@ -88,9 +90,7 @@ impl Edit {
 pub struct Interaction {
     pub hover: Option<String>,
     pub pressed: Option<String>,
-    pub focus: Option<String>,
-    /// Focus arrived from the keyboard, so `:focus-visible` matches.
-    pub focus_visible: bool,
+    pub focus: Focus,
     pub edit: Option<Edit>,
     /// CSS transitions between committed surfaces and interaction states.
     pub motion: Motion,
@@ -230,8 +230,10 @@ impl Host {
                         Some(quaui::prelude::rgb(quaui_todo::PAPER).alpha(0.88).into());
                 }
             }
-            let intents = next.lifecycle_intents(&self.surface);
+            let mut intents = next.lifecycle_intents(&self.surface);
             self.surface = next;
+            let focus = self.state.focus.commit(&self.surface);
+            intents.extend(focus.into_iter().map(|change| change.intent));
             let mut changed = false;
             for intent in intents {
                 changed |= self.app.update(&intent);
@@ -241,25 +243,7 @@ impl Host {
             }
             self.model_changed = true;
         }
-        // Focus and the edit buffer follow node ids across frames.
-        if let Some(focus) = self.state.focus.clone() {
-            match self
-                .node(&focus)
-                .map(|node| (disabled(node), field_value(node)))
-            {
-                Some((false, value)) => {
-                    if let (Some(edit), Some(value)) = (self.state.edit.as_mut(), value) {
-                        // The application decided a different value, e.g. it
-                        // cleared the draft after a submit.
-                        if edit.text != value {
-                            edit.text = value;
-                            edit.caret = edit.caret.min(edit.len());
-                        }
-                    }
-                }
-                _ => self.blur(),
-            }
-        }
+        self.follow_focus();
         self.adopt_requested_scroll();
         self.apply_scroll();
         self.rebuild();
@@ -364,25 +348,21 @@ impl Host {
 
     pub fn pointer_down(&mut self) {
         let Some((x, y)) = self.pointer else { return };
-        let target = self.scene.target_at(x, y).map(|target| {
-            (
-                target.id.clone(),
-                target.disabled,
-                target.field,
-                target.focusable,
-            )
-        });
-        match target {
-            Some((id, false, field, focusable)) => {
-                self.state.pressed = Some(id.clone());
-                // Like Chrome, a click focuses the control without `:focus-visible`.
-                // A label leaves focus to the control it activates.
-                self.focus(focusable.then(|| id.clone()), false);
-                if field {
-                    self.place_caret(&id, x);
-                }
+        let target = self
+            .scene
+            .target_at(x, y)
+            .map(|target| (target.id.clone(), target.disabled, target.field));
+        // A press beside the controls of a list focuses the list, to scroll it
+        // with the keyboard.
+        let id = target.as_ref().map(|(id, ..)| id.as_str());
+        let around = self.scene.scroller_at(x, y).map(|list| list.id.as_str());
+        let intents = self.state.focus.press(id.or(around));
+        self.report(intents);
+        if let Some((id, false, field)) = target {
+            if field {
+                self.place_caret(&id, x);
             }
-            _ => self.focus(None, false),
+            self.state.pressed = Some(id);
         }
         self.rebuild();
     }
@@ -421,6 +401,7 @@ impl Host {
 
     /// Handle a key. Returns false when the key means nothing in this state.
     pub fn key(&mut self, key: Key) -> bool {
+        self.state.focus.set_keyboard(true);
         if let Key::Tab { back } = key {
             self.cycle_focus(back);
             return true;
@@ -428,7 +409,12 @@ impl Host {
         if self.state.edit.is_some() {
             return self.edit_key(key);
         }
-        match (key, self.state.focus.clone()) {
+        match (key, self.state.focus.current().map(str::to_owned)) {
+            (Key::Up | Key::Down | Key::Home | Key::End, Some(focus))
+                if self.scene.scroller(&focus).is_some() =>
+            {
+                self.scroll_list(&focus, key)
+            }
             // Arrow keys move the selection within a radio group, as in browsers.
             (Key::Left | Key::Up | Key::Right | Key::Down, Some(focus)) => {
                 self.step_radio(&focus, matches!(key, Key::Right | Key::Down))
@@ -438,7 +424,7 @@ impl Host {
                 true
             }
             (Key::Escape, Some(_)) => {
-                self.focus(None, false);
+                self.focus(None);
                 self.rebuild();
                 true
             }
@@ -519,26 +505,44 @@ impl Host {
 
     /// Focus a node as Tab would, showing `:focus-visible`.
     pub fn keyboard_focus(&mut self, id: &str) {
-        self.focus(Some(id.to_owned()), true);
+        self.state.focus.set_keyboard(true);
+        self.focus(Some(id));
         self.rebuild();
     }
 
     /// Move focus, starting or ending a text edit as needed.
-    fn focus(&mut self, id: Option<String>, visible: bool) {
-        if self.state.focus != id {
-            self.state.edit = id.as_deref().and_then(|id| {
-                let value = field_value(self.node(id)?)?;
-                Some(Edit::new(id.to_owned(), value))
-            });
-            self.state.focus = id;
-        }
-        self.state.focus_visible = visible && self.state.focus.is_some();
+    fn focus(&mut self, id: Option<&str>) {
+        let intents = self.state.focus.focus(id);
+        self.report(intents);
     }
 
-    fn blur(&mut self) {
-        self.state.focus = None;
-        self.state.focus_visible = false;
-        self.state.edit = None;
+    /// Tell the application where focus went. The session has already moved it.
+    fn report(&mut self, changes: Vec<NodeIntent>) {
+        self.follow_focus();
+        for change in changes {
+            self.dispatch(&change.intent);
+        }
+    }
+
+    /// Edit the text of the focused field. Focus and the edit buffer follow
+    /// node ids across frames.
+    fn follow_focus(&mut self) {
+        let field = self
+            .state
+            .focus
+            .current()
+            .and_then(|id| Some((id.to_owned(), field_value(self.node(id)?)?)));
+        match (field, self.state.edit.as_mut()) {
+            (Some((id, value)), Some(edit)) if edit.id == id => {
+                // The application decided a different value, e.g. it cleared
+                // the draft after a submit.
+                if edit.text != value {
+                    edit.text = value;
+                    edit.caret = edit.caret.min(edit.len());
+                }
+            }
+            (field, _) => self.state.edit = field.map(|(id, value)| Edit::new(id, value)),
+        }
     }
 
     fn activate(&mut self, id: &str) {
@@ -551,7 +555,7 @@ impl Host {
                 .node(&target)
                 .is_some_and(|node| field_value(node).is_some());
             if field {
-                self.focus(Some(target), false);
+                self.focus(Some(&target));
                 return self.rebuild();
             }
             return self.activate(&target);
@@ -589,39 +593,45 @@ impl Host {
         };
         let next =
             radios[(index + if forward { 1 } else { radios.len() - 1 }) % radios.len()].clone();
-        self.focus(Some(next.clone()), true);
+        self.focus(Some(&next));
         self.activate(&next);
         self.reveal(&next);
         true
     }
 
-    /// Tab order is paint order over enabled interactive nodes.
+    /// Tab order is document order, as in the DOM backend.
     fn cycle_focus(&mut self, back: bool) {
-        let order: Vec<String> = self
-            .scene
-            .targets
-            .iter()
-            .filter(|target| !target.disabled && target.focusable)
-            .map(|target| target.id.clone())
-            .collect();
-        if order.is_empty() {
-            return;
-        }
-        let current = self
+        let intents = self
             .state
             .focus
-            .as_ref()
-            .and_then(|focus| order.iter().position(|id| id == focus));
-        let next = match (current, back) {
-            (None, false) => 0,
-            (None, true) => order.len() - 1,
-            (Some(index), false) => (index + 1) % order.len(),
-            (Some(index), true) => (index + order.len() - 1) % order.len(),
-        };
-        let id = order[next].clone();
-        self.focus(Some(id.clone()), true);
+            .step(if back { Step::Previous } else { Step::Next });
+        self.report(intents);
         self.rebuild();
-        self.reveal(&id);
+        if let Some(id) = self.state.focus.current().map(str::to_owned) {
+            self.reveal(&id);
+        }
+    }
+
+    /// Scroll the focused list with the keyboard. Returns false at its ends.
+    fn scroll_list(&mut self, id: &str, key: Key) -> bool {
+        let Some(scroller) = self.scene.scroller(id) else {
+            return false;
+        };
+        let current = self.state.scroll.get(id).copied().unwrap_or(0.0);
+        let next = match key {
+            Key::Up => current - LINE_HEIGHT,
+            Key::Down => current + LINE_HEIGHT,
+            Key::Home => 0.0,
+            _ => scroller.max,
+        }
+        .clamp(0.0, scroller.max);
+        if next == current {
+            return false;
+        }
+        self.state.scroll.insert(id.to_owned(), next);
+        self.apply_scroll();
+        self.rebuild();
+        true
     }
 
     /// Scroll the nearest scroll container so a focused node is fully visible.
@@ -666,7 +676,7 @@ impl Host {
                 return true;
             }
             Key::Escape => {
-                self.focus(None, false);
+                self.focus(None);
             }
             Key::Left => edit.caret = edit.caret.saturating_sub(1),
             Key::Right => edit.caret = (edit.caret + 1).min(len),
@@ -790,10 +800,11 @@ mod tests {
         host.key(Key::Enter);
         click(&mut host, "toggle-1");
         assert!(host.app.items[0].done);
-        // The title is a label for the checkbox and does not keep focus itself.
+        // The title is a label for the checkbox and does not take focus itself,
+        // so the press focuses the list around it.
         click(&mut host, "title-1");
         assert!(!host.app.items[0].done);
-        assert_eq!(host.state.focus, None);
+        assert_eq!(host.state.focus.current(), Some("list"));
         host.keyboard_focus("toggle-1");
         host.key(Key::Space);
         assert!(host.app.items[0].done);
@@ -934,8 +945,11 @@ mod tests {
         );
 
         click(&mut host, "draft");
-        assert_eq!(host.state.focus.as_deref(), Some("draft"));
-        assert!(!host.state.focus_visible);
+        assert_eq!(host.state.focus.current(), Some("draft"));
+        assert!(
+            host.state.focus.focus_visible(),
+            "text fields always show focus"
+        );
         host.insert("Milk");
         click(&mut host, "add");
         assert_eq!(host.app.items.len(), 1);
@@ -945,22 +959,25 @@ mod tests {
         click(&mut host, "toggle-1");
         assert!(host.app.items[0].done);
         assert_eq!(host.cursor(), Cursor::Pointer);
-        assert_eq!(host.state.focus.as_deref(), Some("toggle-1"));
+        assert_eq!(host.state.focus.current(), Some("toggle-1"));
     }
 
     #[test]
-    fn tab_cycles_enabled_targets_in_paint_order() {
+    fn tab_cycles_enabled_stops_in_document_order() {
         let mut host = host();
         host.key(Key::Tab { back: false });
         // "Complete all" is disabled while the list is empty.
-        assert_eq!(host.state.focus.as_deref(), Some("draft"));
+        assert_eq!(host.state.focus.current(), Some("draft"));
         host.key(Key::Tab { back: false });
-        assert_eq!(host.state.focus.as_deref(), Some("filter-all"));
+        assert_eq!(host.state.focus.current(), Some("filter-all"));
         assert!(host.state.edit.is_none());
         host.key(Key::Tab { back: true });
         host.key(Key::Tab { back: true });
-        assert_eq!(host.state.focus.as_deref(), Some("filter-done"));
-        assert!(host.state.focus_visible);
+        // The list is a stop so that keys can scroll it, as in the DOM backend.
+        assert_eq!(host.state.focus.current(), Some("list"));
+        host.key(Key::Tab { back: true });
+        assert_eq!(host.state.focus.current(), Some("filter-done"));
+        assert!(host.state.focus.focus_visible());
         host.key(Key::Enter);
         assert_eq!(host.app.filter, quaui_todo::Filter::Done);
     }
@@ -1017,6 +1034,23 @@ mod tests {
     }
 
     #[test]
+    fn keys_scroll_a_focused_list() {
+        let mut host = host();
+        for index in 0..12 {
+            host.dispatch(&quaui::action("add").param("value", format!("Task {index}")));
+        }
+        host.keyboard_focus("list");
+        assert!(host.key(Key::Down));
+        assert_eq!(host.state.scroll.get("list"), Some(&LINE_HEIGHT));
+        assert!(host.key(Key::End));
+        let max = host.scene.scroller("list").unwrap().max;
+        assert_eq!(host.state.scroll.get("list"), Some(&max));
+        assert!(!host.key(Key::Down), "already at the end");
+        assert!(host.key(Key::Home));
+        assert_eq!(host.state.scroll.get("list"), None);
+    }
+
+    #[test]
     fn keyboard_focus_reveals_scrolled_out_rows() {
         let mut host = host();
         for index in 0..12 {
@@ -1025,7 +1059,7 @@ mod tests {
         host.keyboard_focus("clear-done");
         // Back from the footer lands on the last row's remove button.
         host.key(Key::Tab { back: true });
-        assert_eq!(host.state.focus.as_deref(), Some("remove-12"));
+        assert_eq!(host.state.focus.current(), Some("remove-12"));
         let target = host.scene.target("remove-12").expect("painted");
         let list = host.scene.scroller("list").expect("list scrolls").viewport;
         assert!(target.rect.bottom() <= list.bottom());
@@ -1045,7 +1079,7 @@ mod tests {
         assert!(host.wheel(-90.));
         for (width, height) in [(320.5, 568.25), (640., 288.), (480., 640.)] {
             host.resize(width, height);
-            assert_eq!(host.state.focus.as_deref(), Some("draft"));
+            assert_eq!(host.state.focus.current(), Some("draft"));
             let edit = host.state.edit.as_ref().unwrap();
             assert_eq!((edit.text.as_str(), edit.caret), ("abc", 2));
             assert_eq!(host.state.scroll.get("list"), Some(&90.));

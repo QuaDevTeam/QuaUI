@@ -163,7 +163,6 @@ pub struct Target {
     pub disabled: bool,
     pub field: bool,
     pub button: bool,
-    pub focusable: bool,
     /// The nearest scrolling ancestor, so keyboard focus can reveal the node.
     pub scroller: Option<String>,
 }
@@ -338,8 +337,6 @@ impl NativePaintHost for Builder<'_> {
                 disabled: disabled(node) || (!field && !toggle && !label && node.intent.is_none()),
                 field,
                 button: !field && !label,
-                // A label forwards activation but never takes focus itself.
-                focusable: !label,
                 scroller: self.scrollers.last().cloned(),
             });
         }
@@ -642,14 +639,14 @@ impl Zoom {
 
 /// What the pointer and keyboard are doing to a node.
 fn pointing(state: &Interaction, node: &Node) -> Pointing {
-    let is = |id: &Option<String>| id.as_deref() == Some(node.id.as_str());
-    let hovered = !disabled(node) && is(&state.hover);
-    let focused = is(&state.focus);
+    let is = |id: Option<&str>| id == Some(node.id.as_str());
+    let hovered = !disabled(node) && is(state.hover.as_deref());
+    let focused = is(state.focus.current());
     Pointing {
         hovered,
-        pressed: hovered && is(&state.pressed),
+        pressed: hovered && is(state.pressed.as_deref()),
         focused,
-        focus_visible: focused && state.focus_visible,
+        focus_visible: focused && state.focus.focus_visible(),
     }
 }
 
