@@ -60,12 +60,43 @@ impl Filter {
     }
 }
 
+/// The order tasks are listed in. They are kept in the order they were added.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    #[default]
+    Oldest,
+    Newest,
+    Open,
+}
+
+impl Sort {
+    pub const ALL: [(Sort, &'static str, &'static str); 3] = [
+        (Sort::Oldest, "oldest", "Oldest first"),
+        (Sort::Newest, "newest", "Newest first"),
+        (Sort::Open, "open", "Open first"),
+    ];
+
+    fn parse(key: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|(_, name, _)| *name == key).map(|(sort, ..)| sort)
+    }
+
+    fn apply(self, todos: &mut [&Todo]) {
+        match self {
+            Sort::Oldest => {}
+            Sort::Newest => todos.reverse(),
+            Sort::Open => todos.sort_by_key(|todo| todo.done),
+        }
+    }
+}
+
 /// Application state. Hosts keep focus, caret and scroll positions themselves.
 #[derive(Clone, Debug)]
 pub struct Todos {
     pub items: Vec<Todo>,
     pub draft: String,
     pub filter: Filter,
+    pub sort: Sort,
     next_id: u64,
 }
 
@@ -75,6 +106,7 @@ impl Default for Todos {
             items: Vec::new(),
             draft: String::new(),
             filter: Filter::All,
+            sort: Sort::Oldest,
             next_id: 1,
         }
     }
@@ -128,6 +160,12 @@ impl Todos {
                     self.filter = filter;
                 }
             }
+            Some("sort") => {
+                let key = intent.metadata.get("sort").and_then(Value::as_str);
+                if let Some(sort) = key.and_then(Sort::parse) {
+                    self.sort = sort;
+                }
+            }
             Some("toggle-all") => {
                 let done = !self.all_done();
                 self.items.iter_mut().for_each(|todo| todo.done = done);
@@ -157,6 +195,7 @@ impl Todos {
         let gap = if height < 480.0 { 8.0 } else { 16.0 };
         let content = width - 2.0 * padding;
         let filter_width = ((content - 16.0) / 3.0).floor().min(84.0);
+        let sort_room = content - 3.0 * filter_width - 24.0;
         let add_width = if width < 360.0 { 64.0 } else { 96.0 };
         let field_width = content - add_width - 8.0;
         let clear_width = if width < 360.0 { 128.0 } else { 150.0 };
@@ -262,13 +301,18 @@ impl Todos {
                     .when(!selected, |e| e.text_color(rgb(MUTED)))
                     .pressed(selected)
                     .on_click(action("filter").param("filter", filter.key()))
-            }));
+            }))
+            // Narrow stages have no room for the order.
+            .when(sort_room >= SORT, |e| {
+                e.child(sort_by(self.sort, sort_room - SORT))
+            });
 
-        let visible: Vec<_> = self
+        let mut visible: Vec<_> = self
             .items
             .iter()
             .filter(|todo| self.filter.admits(todo))
             .collect();
+        self.sort.apply(&mut visible);
         let inner = content - 2.0;
         let body = if visible.is_empty() {
             let message = match (self.filter, self.items.is_empty()) {
@@ -365,6 +409,54 @@ impl Todos {
     }
 }
 
+/// The order as a drop-down. A host that draws it opens its own list; browsers
+/// use a `<select>` styled after the value.
+fn sort_by(sort: Sort, space: f32) -> Element {
+    let selected = Sort::ALL.iter().position(|(order, ..)| *order == sort);
+    let selected = selected.unwrap_or_default();
+    select(
+        selected,
+        Sort::ALL.map(|(_, key, label)| (label, action("sort").param("sort", key))),
+    )
+    .id("sort")
+    .part("value", "sort-value")
+    .part("chevron", "sort-chevron")
+    .label("Order")
+    .ml(space)
+    .size(SORT, FILTERS)
+    .rounded(18)
+    .bg(rgb(CHIP))
+    .hover(|s| s.bg(rgb(CHIP_HOVER)))
+    .focus_visible(|s| s.bg(rgb(CHIP_HOVER)))
+    .class(eased)
+    .child(
+        text(Sort::ALL[selected].2)
+            .id("sort-value")
+            .absolute()
+            .left(16)
+            .top(0)
+            .size(SORT - 40.0, FILTERS)
+            .class(type_face)
+            .text_sm()
+            .font_semibold()
+            .line_height(FILTERS)
+            .text_color(rgb(MUTED)),
+    )
+    .child(
+        text("▾")
+            .id("sort-chevron")
+            .absolute()
+            .left(SORT - 26.0)
+            .top(0)
+            .size(14, FILTERS)
+            .class(type_face)
+            .text_sm()
+            .line_height(FILTERS)
+            .text_center()
+            .text_color(rgb(MUTED)),
+    )
+}
+
 fn item(todo: &Todo, width: f32) -> Element {
     // A round checkbox: the padding sizes the check, painted in the text color.
     let toggle = format!("toggle-{}", todo.id);
@@ -455,6 +547,7 @@ const PROGRESS: f32 = 6.0;
 const ROW: f32 = 52.0;
 const ROW_GAP: f32 = 6.0;
 const ITEM_INSET: f32 = 8.0;
+const SORT: f32 = 136.0;
 
 pub const PAPER: u32 = 0xf6f1ec;
 const CARD: u32 = 0xffffff;

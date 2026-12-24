@@ -1,6 +1,6 @@
-import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Text, TextField, type UiStyle } from '@quajs/quaui'
+import { action, Button, Checkbox, Column, Label, Progress, Row, Scroll, Select, Text, TextField, type UiStyle } from '@quajs/quaui'
 import { compileQuiTsxProjection } from '@quajs/quaui/runtime'
-import { admits, allDone, filters, MAX_TITLE, remaining, type Todo, type Todos } from './model.js'
+import { allDone, filters, listed, MAX_TITLE, remaining, sorts, type Sort, type Todo, type Todos } from './model.js'
 
 /** The stage shared with the Rust version and the parity fixture, in logical pixels. */
 export const WIDTH = 480
@@ -9,7 +9,7 @@ export const MIN_WIDTH = 240
 export const MIN_HEIGHT = 256
 
 const HEADER = 40, ENTRY = 44, FILTERS = 36, FOOTER = 36, PROGRESS = 6
-const ROW = 52, ROW_GAP = 6, ITEM_INSET = 8
+const ROW = 52, ROW_GAP = 6, ITEM_INSET = 8, SORT = 136
 
 const PAPER = '#f6f1ec', CARD = '#ffffff', ROW_BG = '#faf6f8', INK = '#3b2a33', MUTED = '#8a7480'
 const FAINT = '#b3a1aa', DONE = '#a8979f', LINE = '#eadfe4', CHECK = '#cdbcc4', CHIP = '#efe6ea'
@@ -40,6 +40,7 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
   const gap = height < 480 ? 8 : 16
   const content = width - 2 * padding
   const filterWidth = Math.min(84, Math.floor((content - 16) / 3))
+  const sortRoom = content - 3 * filterWidth - 24
   const addWidth = width < 360 ? 64 : 96
   const fieldWidth = content - addWidth - 8
   const clearWidth = width < 360 ? 128 : 150
@@ -47,7 +48,7 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
   const emptyDraft = !todos.draft.trim()
   const left = remaining(todos)
   const done = todos.items.length - left
-  const visible = todos.items.filter(todo => admits(todos.filter, todo))
+  const visible = listed(todos)
   const inner = content - 2
 
   return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding, gap, backgroundColor: PAPER }}>
@@ -87,6 +88,8 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
             : { color: MUTED }),
         }}>{label}</Button>
       })}
+      {/* Narrow stages have no room for the order. */}
+      {sortRoom >= SORT && sortBy(todos.sort, sortRoom - SORT)}
     </Row>
 
     <Progress id="progress" value={done} max={Math.max(1, todos.items.length)} ariaLabel={`${done} of ${todos.items.length} done`}
@@ -110,6 +113,21 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
       <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
     </Row>
   </Column>
+}
+
+/** The order as a drop-down. The browser uses a `<select>` styled after the value; other hosts draw the parts. */
+function sortBy(sort: Sort, space: number) {
+  const selected = Math.max(0, sorts.findIndex(([key]) => key === sort))
+  const line = { ...typeFace, position: 'absolute', top: 0, height: FILTERS, fontSize: 14, lineHeight: FILTERS, color: MUTED } satisfies UiStyle
+  return <Select id="sort" selectedIndex={selected} ariaLabel="Order" parts={{ value: 'sort-value', chevron: 'sort-chevron' }}
+    options={sorts.map(([key, label]) => ({ label, intent: action('sort', { sort: key }) }))}
+    style={{
+      ...eased, marginLeft: space, width: SORT, height: FILTERS, borderRadius: 18, backgroundColor: CHIP,
+      ':hover': { backgroundColor: CHIP_HOVER }, ':focus-visible': { backgroundColor: CHIP_HOVER },
+    }}>
+    <Text id="sort-value" style={{ ...line, left: 16, width: SORT - 40, fontWeight: 600 }}>{sorts[selected]![1]}</Text>
+    <Text id="sort-chevron" style={{ ...line, left: SORT - 26, width: 14, textAlign: 'center' }}>▾</Text>
+  </Select>
 }
 
 function item(todo: Todo, width: number) {

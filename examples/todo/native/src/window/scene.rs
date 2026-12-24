@@ -13,6 +13,7 @@ use quaui::{
     UiSurfaceWhiteSpaceProjection as WhiteSpace,
 };
 
+use super::controls::PopupView;
 use super::input::Interaction;
 use super::text::{self, Line, Text};
 
@@ -201,6 +202,8 @@ pub struct Scene {
     pub targets: Vec<Target>,
     pub scrollers: Vec<Scroller>,
     pub field: Option<Field>,
+    /// The open select, painted over everything.
+    pub popup: Option<PopupView>,
 }
 
 impl Scene {
@@ -220,6 +223,7 @@ impl Scene {
             scrollers: Vec::new(),
         };
         surface.paint(&mut builder);
+        builder.paint_popup(surface);
         let Builder {
             mut items,
             mut scene,
@@ -326,15 +330,20 @@ impl NativePaintHost for Builder<'_> {
         let field = is_field(node);
         let toggle = is_toggle(node);
         let label = node.label_for.is_some();
+        let control = toggle
+            || matches!(
+                node.control,
+                Some(Control::Range { .. } | Control::Select { .. })
+            );
         // A button without an intent, such as a disabled one, still takes the
         // pointer like a DOM button, so clicks do not fall through it.
-        if node.intent.is_some() || field || toggle || label || node.kind == Kind::Button {
+        if node.intent.is_some() || field || control || label || node.kind == Kind::Button {
             self.scene.targets.push(Target {
                 id: node.id.clone(),
                 rect: Rect::from(entry.offset.rect(node.bounds)),
                 clip,
                 rank,
-                disabled: disabled(node) || (!field && !toggle && !label && node.intent.is_none()),
+                disabled: disabled(node) || (!field && !control && !label && node.intent.is_none()),
                 field,
                 button: !field && !label,
                 scroller: self.scrollers.last().cloned(),
@@ -362,6 +371,69 @@ impl NativePaintHost for Builder<'_> {
 }
 
 impl Builder<'_> {
+    /// The options of the open select, in the style of the field and its value.
+    fn paint_popup(&mut self, surface: &Surface) {
+        let popup = &mut self.state.controls.popup;
+        let Some(id) = popup.id().map(str::to_owned) else {
+            return;
+        };
+        let anchor = self.scene.targets.iter().find(|target| target.id == id);
+        let (Some(anchor), Some(node)) = (anchor, surface.node(&id)) else {
+            return;
+        };
+        let Some(Control::Select { options, parts, .. }) = &node.control else {
+            return;
+        };
+        let value = surface.node(&parts.value).unwrap_or(node);
+        let mut font = self.text.font(&value.style);
+        font.line_height = (font.size * 1.2 + 12.0).ceil();
+        let row_height = f64::from(font.line_height);
+        let Some(layout) = popup.layout(anchor.rect.into(), self.stage.into(), row_height) else {
+            return;
+        };
+        let highlighted = popup.highlighted();
+        let ink = color(value.style.color.as_deref()).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        let back = color(node.style.background_color.as_deref()).filter(|fill| fill[3] == 1.0);
+        let bounds = Rect::from(layout.bounds);
+        let clip = self.stage;
+        let line = Line {
+            width: None,
+            align: text::align(&Style::default()),
+            wrap: false,
+            ellipsis: false,
+        };
+        let mut items = vec![Item::Quad(Quad {
+            border: 1.0,
+            stroke: with_alpha(ink, 0.25),
+            ..Quad::rounded(bounds, 8.0, back.unwrap_or([1.0; 4]), clip)
+        })];
+        let mut rows = Vec::new();
+        for (index, rect) in layout.rows {
+            let rect = Rect::from(rect);
+            if index == highlighted {
+                items.push(Item::Quad(Quad::rounded(
+                    rect,
+                    5.0,
+                    with_alpha(ink, 0.12),
+                    clip,
+                )));
+            }
+            items.push(Item::Text(TextRun {
+                buffer: self.text.layout(&options[index].label, &font, line),
+                x: rect.x + 8.0,
+                y: rect.y,
+                scale: 1.0,
+                color: ink,
+                clip: rect.intersect(clip),
+            }));
+            rows.push((index, rect));
+        }
+        // Above every painted node.
+        self.items
+            .extend(items.into_iter().map(|item| (usize::MAX, item)));
+        self.scene.popup = Some(PopupView { bounds, rows });
+    }
+
     /// Keyboard focus on a node without a state style gets a default outline,
     /// as a browser would draw.
     fn focus_ring(&self, node: &Node) -> bool {
@@ -451,17 +523,18 @@ impl Builder<'_> {
             .filter(|edit| edit.id == node.id && is_field(node));
         let (string, caret, preedit, placeholder) = match editing {
             Some(edit) => {
-                let display = edit.display();
+                let mut display = edit.display();
+                display.hide_as(node.control.as_ref());
                 match node.painted_text() {
                     // An empty field without composition still shows its placeholder.
                     Some((hint, true)) if display.text.is_empty() => {
-                        (hint.to_owned(), Some(display.caret), None, true)
+                        (hint.into_owned(), Some(display.caret), None, true)
                     }
                     _ => (display.text, Some(display.caret), display.preedit, false),
                 }
             }
             None => match node.painted_text() {
-                Some((text, placeholder)) => (text.to_owned(), None, None, placeholder),
+                Some((text, placeholder)) => (text.into_owned(), None, None, placeholder),
                 None => return,
             },
         };
@@ -515,10 +588,10 @@ impl Builder<'_> {
             let stops = if placeholder || edit.preedit.is_some() {
                 Vec::new()
             } else {
-                edit.text
+                string
                     .char_indices()
                     .map(|(index, _)| index)
-                    .chain([edit.text.len()])
+                    .chain([string.len()])
                     .map(|index| zoom.x(x + text::caret_x(&buffer, index)))
                     .collect()
             };
@@ -663,11 +736,11 @@ fn is_field(node: &Node) -> bool {
     matches!(node.control, Some(Control::TextField { .. }))
 }
 
-/// A checkbox or radio, activated through its control rather than an intent.
-pub fn is_toggle(node: &Node) -> bool {
+/// A checkbox, radio or switch, activated through its control rather than an intent.
+fn is_toggle(node: &Node) -> bool {
     matches!(
         node.control,
-        Some(Control::Checkbox { .. } | Control::Radio { .. })
+        Some(Control::Checkbox { .. } | Control::Radio { .. } | Control::Switch { .. })
     )
 }
 

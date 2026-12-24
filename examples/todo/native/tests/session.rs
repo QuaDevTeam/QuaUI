@@ -56,7 +56,7 @@ fn rust_and_tsx_render_the_same_session() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 8, "every recorded snapshot is compared");
+    assert_eq!(checked, 10, "every recorded snapshot is compared");
 }
 
 #[test]

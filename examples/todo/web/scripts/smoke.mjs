@@ -53,6 +53,14 @@ try {
   assert.deepEqual([box.x - stage.x, box.y - stage.y, box.width, box.height],
     [24 + 1 + 8 + 12 + 28 + 12, listTop + 1 + 8 + 52 + 6, 488 - 48 - 2 - 16 - 104, 52])
 
+  // The order is a real <select>.
+  const top = async id => (await node(id).boundingBox()).y
+  await node('sort').selectOption('Newest first')
+  assert(await top('title-4') < await top('title-1'))
+  if (shots) await page.screenshot({ path: `${shots}/sorted.png` })
+  await node('sort').selectOption('Oldest first')
+  assert(await top('title-1') < await top('title-4'))
+
   await node('filter-done').click()
   assert.equal(await node('title-2').textContent(), 'Water the plants')
   assert.equal(await node('title-1').count(), 0)

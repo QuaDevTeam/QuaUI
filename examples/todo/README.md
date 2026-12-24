@@ -8,7 +8,7 @@ A complete todo list built only on QuaUI. It is authored twice, once in TSX for 
 | View | [web/src/view.tsx](web/src/view.tsx) | [native/src/lib.rs](native/src/lib.rs) `Todos::view` |
 | Host | DOM backend, [web/src/app.ts](web/src/app.ts) | wgpu window, [native/src/main.rs](native/src/main.rs) |
 
-The app adds tasks from a `TextField` (Enter or the Add button), toggles them with a round `Checkbox` whose title is its `Label`, deletes them, filters by state, completes or reopens all tasks, and clears completed ones. A `Progress` bar shows how many are done, and a long list scrolls inside its card. Every control's look is authored in the view; none uses a platform widget. The browser version saves to `localStorage`.
+The app adds tasks from a `TextField` (Enter or the Add button), toggles them with a round `Checkbox` whose title is its `Label`, deletes them, filters by state, orders them with a `Select`, completes or reopens all tasks, and clears completed ones. A `Progress` bar shows how many are done, and a long list scrolls inside its card. Every control's look is authored in the view; none uses a platform widget. The browser version saves to `localStorage`.
 
 ## Run in the browser
 

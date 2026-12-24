@@ -2,6 +2,7 @@
 //! wgpu for boxes and glyphon for text. The application only describes
 //! surfaces and applies intents; everything here is host-owned.
 mod app;
+mod controls;
 mod input;
 mod render;
 mod scene;

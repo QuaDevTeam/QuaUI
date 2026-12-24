@@ -10,10 +10,12 @@ use quaui::motion::Motion;
 use quaui::{
     Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
+    UiSurfaceTextFieldType as InputType,
 };
 use quaui_todo::Todos;
 
-use super::scene::{disabled, is_toggle, scroll_extent, Rect, Scene};
+use super::controls::Controls;
+use super::scene::{disabled, scroll_extent, Rect, Scene};
 use super::text::Text;
 
 /// Pixels per wheel line, close to what browsers scroll.
@@ -40,6 +42,24 @@ pub struct Display {
     pub caret: usize,
     /// Byte range of the composition in `text`.
     pub preedit: Option<Range<usize>>,
+}
+
+impl Display {
+    /// Paint a password as marks. The caret keeps its character.
+    pub fn hide_as(&mut self, control: Option<&Control>) {
+        let Some(
+            hidden @ Control::TextField {
+                input_type: InputType::Password,
+                ..
+            },
+        ) = control
+        else {
+            return;
+        };
+        self.caret = hidden.field_text(&self.text[..self.caret]).len();
+        self.text = hidden.field_text(&self.text).into_owned();
+        self.preedit = None;
+    }
 }
 
 impl Edit {
@@ -92,6 +112,7 @@ pub struct Interaction {
     pub pressed: Option<String>,
     pub focus: Focus,
     pub edit: Option<Edit>,
+    pub controls: Controls,
     /// CSS transitions between committed surfaces and interaction states.
     pub motion: Motion,
     /// The host clock in milliseconds.
@@ -117,6 +138,8 @@ pub enum Key {
     Down,
     Home,
     End,
+    PageUp,
+    PageDown,
     Backspace,
     Delete,
 }
@@ -128,27 +151,39 @@ pub enum Cursor {
     Text,
 }
 
-pub struct Host {
-    app: Todos,
+/// What the host shows: it describes each frame and handles every intent.
+pub trait App {
+    fn surface(&self, width: f32, height: f32) -> Surface;
+    /// Returns false for an unknown action.
+    fn update(&mut self, intent: &Intent) -> bool;
+}
+
+impl App for Todos {
+    fn surface(&self, width: f32, height: f32) -> Surface {
+        Todos::surface(self, width, height)
+    }
+
+    fn update(&mut self, intent: &Intent) -> bool {
+        Todos::update(self, intent)
+    }
+}
+
+pub struct Host<A: App = Todos> {
+    app: A,
     transparent: bool,
     pub model_changed: bool,
     text: Text,
     size: (f32, f32),
     surface: Surface,
-    scene: Scene,
-    state: Interaction,
-    pointer: Option<(f32, f32)>,
+    pub(super) scene: Scene,
+    pub(super) state: Interaction,
+    pub(super) pointer: Option<(f32, f32)>,
     /// The scene shows a transition in progress.
     animating: bool,
 }
 
-impl Host {
-    pub fn new(
-        app: Todos,
-        width: f32,
-        height: f32,
-        transparent: bool,
-    ) -> Result<Self, &'static str> {
+impl<A: App> Host<A> {
+    pub fn new(app: A, width: f32, height: f32, transparent: bool) -> Result<Self, &'static str> {
         let mut host = Self {
             app,
             transparent,
@@ -211,11 +246,16 @@ impl Host {
         }
     }
 
-    pub fn model(&self) -> &Todos {
+    pub fn model(&self) -> &A {
         &self.app
     }
 
-    pub fn adopt(&mut self, model: Todos) {
+    #[cfg(test)]
+    pub(super) fn app_mut(&mut self) -> &mut A {
+        &mut self.app
+    }
+
+    pub fn adopt(&mut self, model: A) {
         self.app = model;
         self.recompile();
     }
@@ -244,6 +284,7 @@ impl Host {
             self.model_changed = true;
         }
         self.follow_focus();
+        self.follow_controls();
         self.adopt_requested_scroll();
         self.apply_scroll();
         self.rebuild();
@@ -300,11 +341,13 @@ impl Host {
 
     /// Repaint for the current state. Hover depends on the painted geometry,
     /// so a changed hover target paints once more with its variant.
-    fn rebuild(&mut self) {
+    pub(super) fn rebuild(&mut self) {
         let stage = Rect::new(0.0, 0.0, self.size.0, self.size.1);
         self.scene = Scene::build(&self.surface, &mut self.state, &mut self.text, stage);
+        // An open popup keeps the pointer from what is behind it.
         let hover = self
             .pointer
+            .filter(|_| !self.popup_open())
             .and_then(|(x, y)| self.scene.target_at(x, y))
             .map(|target| target.id.clone());
         if hover != self.state.hover {
@@ -314,7 +357,7 @@ impl Host {
         self.animating = self.state.motion.is_active(self.state.now);
     }
 
-    fn node(&self, id: &str) -> Option<&Node> {
+    pub(super) fn node(&self, id: &str) -> Option<&Node> {
         fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
             if !node.visible {
                 return None;
@@ -330,6 +373,13 @@ impl Host {
     /// Returns whether the hovered node changed, which needs a repaint.
     pub fn pointer_moved(&mut self, x: f32, y: f32) -> bool {
         self.pointer = Some((x, y));
+        if self.drag_to_pointer() {
+            self.rebuild();
+            return true;
+        }
+        if self.popup_open() {
+            return self.hover_popup(x, y);
+        }
         let hover = self.scene.target_at(x, y).map(|target| target.id.as_str());
         if hover == self.state.hover.as_deref() {
             return false;
@@ -348,6 +398,9 @@ impl Host {
 
     pub fn pointer_down(&mut self) {
         let Some((x, y)) = self.pointer else { return };
+        if self.press_popup() {
+            return;
+        }
         let target = self
             .scene
             .target_at(x, y)
@@ -362,12 +415,17 @@ impl Host {
             if field {
                 self.place_caret(&id, x);
             }
+            self.start_drag(&id);
             self.state.pressed = Some(id);
         }
         self.rebuild();
     }
 
     pub fn pointer_up(&mut self) {
+        if self.release_popup() {
+            return;
+        }
+        self.end_drag();
         let Some(pressed) = self.state.pressed.take() else {
             return;
         };
@@ -381,6 +439,9 @@ impl Host {
     /// Scroll the topmost scroll container under the pointer. Positive `dy`
     /// moves the content down, as winit reports it.
     pub fn wheel(&mut self, dy: f32) -> bool {
+        if self.popup_open() {
+            return self.wheel_popup(dy);
+        }
         let Some((x, y)) = self.pointer else {
             return false;
         };
@@ -402,6 +463,9 @@ impl Host {
     /// Handle a key. Returns false when the key means nothing in this state.
     pub fn key(&mut self, key: Key) -> bool {
         self.state.focus.set_keyboard(true);
+        if self.popup_key(key) {
+            return true;
+        }
         if let Key::Tab { back } = key {
             self.cycle_focus(back);
             return true;
@@ -410,11 +474,11 @@ impl Host {
             return self.edit_key(key);
         }
         match (key, self.state.focus.current().map(str::to_owned)) {
-            (Key::Up | Key::Down | Key::Home | Key::End, Some(focus))
-                if self.scene.scroller(&focus).is_some() =>
-            {
-                self.scroll_list(&focus, key)
-            }
+            (_, Some(focus)) if self.control_key(&focus, key) => true,
+            (
+                Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown,
+                Some(focus),
+            ) if self.scene.scroller(&focus).is_some() => self.scroll_list(&focus, key),
             // Arrow keys move the selection within a radio group, as in browsers.
             (Key::Left | Key::Up | Key::Right | Key::Down, Some(focus)) => {
                 self.step_radio(&focus, matches!(key, Key::Right | Key::Down))
@@ -434,40 +498,43 @@ impl Host {
 
     /// Insert committed text at the caret of the focused field.
     pub fn insert(&mut self, text: &str) -> bool {
-        let max = self
-            .state
-            .edit
-            .as_ref()
-            .and_then(|edit| self.node(&edit.id))
-            .and_then(|node| match &node.control {
-                Some(Control::TextField { max_length, .. }) => *max_length,
-                _ => None,
-            })
-            .map_or(usize::MAX, |max| max as usize);
         let Some(edit) = self.state.edit.as_mut() else {
             return false;
         };
         edit.preedit = None;
-        let room = max.saturating_sub(edit.len());
-        let accepted: String = text
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(room)
-            .collect();
-        if accepted.is_empty() {
+        let edited = self.edit_with(|control, edit| {
+            control.insert_text(&edit.text, edit.caret, edit.caret, text)
+        });
+        if !edited {
             self.rebuild();
-            return false;
         }
-        let at = edit.byte(edit.caret);
-        edit.text.insert_str(at, &accepted);
-        edit.caret += accepted.chars().count();
+        edited
+    }
+
+    /// Apply a change the field accepts and report it.
+    fn edit_with(
+        &mut self,
+        change: impl FnOnce(&Control, &Edit) -> Option<(String, usize)>,
+    ) -> bool {
+        let changed = self.state.edit.as_ref().and_then(|edit| {
+            let control = self.enabled_control(&edit.id)?;
+            change(control, edit)
+        });
+        let (Some((text, caret)), Some(edit)) = (changed, self.state.edit.as_mut()) else {
+            return false;
+        };
+        edit.text = text;
+        edit.caret = caret;
         self.send(false);
         true
     }
 
     /// Show an uncommitted IME composition at the caret.
     pub fn preedit(&mut self, text: String, cursor: Option<usize>) -> bool {
-        let Some(edit) = self.state.edit.as_mut() else {
+        let edit = self.state.edit.as_ref();
+        let control = edit.and_then(|edit| self.enabled_control(&edit.id));
+        let editable = control.is_some_and(Control::is_editable);
+        let Some(edit) = self.state.edit.as_mut().filter(|_| editable) else {
             return false;
         };
         edit.preedit = (!text.is_empty()).then_some((text, cursor));
@@ -549,20 +616,22 @@ impl Host {
         let Some(node) = self.node(id).filter(|node| !disabled(node)) else {
             return self.rebuild();
         };
-        // A label activates its control, or focuses a text entry, like `<label for>`.
+        // A label activates its control, or focuses one that takes a value, like `<label for>`.
         if let Some(target) = node.label_for.clone() {
-            let field = self
-                .node(&target)
-                .is_some_and(|node| field_value(node).is_some());
-            if field {
+            let entry = matches!(
+                self.enabled_control(&target),
+                Some(Control::TextField { .. } | Control::Range { .. } | Control::Select { .. })
+            );
+            if entry {
                 self.focus(Some(&target));
                 return self.rebuild();
             }
             return self.activate(&target);
         }
         let intent = match &node.control {
-            Some(control) if is_toggle(node) => control.toggle_intent(),
-            _ => node.intent.clone(),
+            Some(Control::Select { .. }) => return self.toggle_popup(id),
+            Some(control) => control.toggle_intent(),
+            None => node.intent.clone(),
         };
         match intent {
             Some(intent) => self.dispatch(&intent),
@@ -618,9 +687,13 @@ impl Host {
             return false;
         };
         let current = self.state.scroll.get(id).copied().unwrap_or(0.0);
+        // Browsers keep an eighth of the view when they page.
+        let page = scroller.viewport.h / scroller.scale * 0.875;
         let next = match key {
             Key::Up => current - LINE_HEIGHT,
             Key::Down => current + LINE_HEIGHT,
+            Key::PageUp => current - page,
+            Key::PageDown => current + page,
             Key::Home => 0.0,
             _ => scroller.max,
         }
@@ -683,17 +756,21 @@ impl Host {
             Key::Home => edit.caret = 0,
             Key::End => edit.caret = len,
             Key::Backspace if edit.caret > 0 => {
-                let at = edit.byte(edit.caret - 1);
-                edit.text.remove(at);
-                edit.caret -= 1;
-                self.send(false);
-                return true;
+                return self.edit_with(|control, edit| {
+                    control.delete_text(&edit.text, edit.caret - 1, edit.caret)
+                });
             }
-            Key::Delete if edit.caret < len => {
-                let at = edit.byte(edit.caret);
-                edit.text.remove(at);
-                self.send(false);
-                return true;
+            Key::Delete => {
+                return self.edit_with(|control, edit| {
+                    control.delete_text(&edit.text, edit.caret, edit.caret + 1)
+                });
+            }
+            Key::Up | Key::Down => {
+                return self.edit_with(|control, edit| {
+                    let text = control.step_number(&edit.text, key == Key::Up)?;
+                    let caret = text.chars().count();
+                    Some((text, caret))
+                });
             }
             // Space arrives as text; other keys at the ends do nothing.
             _ => return false,
@@ -739,7 +816,7 @@ fn field_value(node: &Node) -> Option<String> {
     }
 }
 
-impl Drop for Host {
+impl<A: App> Drop for Host<A> {
     fn drop(&mut self) {
         for intent in Surface::default().lifecycle_intents(&self.surface) {
             self.app.update(&intent);
@@ -975,6 +1052,8 @@ mod tests {
         host.key(Key::Tab { back: true });
         // The list is a stop so that keys can scroll it, as in the DOM backend.
         assert_eq!(host.state.focus.current(), Some("list"));
+        host.key(Key::Tab { back: true });
+        assert_eq!(host.state.focus.current(), Some("sort"));
         host.key(Key::Tab { back: true });
         assert_eq!(host.state.focus.current(), Some("filter-done"));
         assert!(host.state.focus.focus_visible());

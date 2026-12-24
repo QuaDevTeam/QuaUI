@@ -13,8 +13,9 @@ describe('todo app', () => {
     todos = update(todos, intent('remove', { id: 1 }))
     todos = update(todos, intent('add', { value: 'Jam' }))
     todos = update(todos, intent('filter', { filter: 'later' }))
+    todos = update(todos, intent('sort', { sort: 'later' }))
     expect(update(todos, intent('unknown'))).toBe(todos)
-    expect(todos).toEqual({ draft: '', filter: 'all', nextId: 4, items: [{ id: 2, title: 'Cake', done: false }, { id: 3, title: 'Jam', done: false }] })
+    expect(todos).toEqual({ draft: '', filter: 'all', sort: 'oldest', nextId: 4, items: [{ id: 2, title: 'Cake', done: false }, { id: 3, title: 'Jam', done: false }] })
   })
 
   it('runs in the DOM: type, submit with Enter, toggle, filter and persist', () => {
@@ -49,13 +50,18 @@ describe('todo app', () => {
     expect(check.checked).toBe(false)
     byId('title-1')!.click()
     expect(check.checked).toBe(true)
+    const sort = byId<HTMLSelectElement>('sort')!
+    expect([sort.tagName, sort.getAttribute('aria-label'), [...sort.options].map(option => option.text)])
+      .toEqual(['SELECT', 'Order', ['Oldest first', 'Newest first', 'Open first']])
+    sort.value = '2'
+    sort.dispatchEvent(new Event('input'))
     byId('filter-active')!.click()
     expect(byId('empty')?.textContent).toBe('All caught up.')
     app.dispose()
 
     // A new mount restores the saved list and filter.
     const again = mountTodo(container, { storage, stage: () => ({ width: 480, height: 640 }) })
-    expect(again.state()).toMatchObject({ filter: 'active', items: [{ id: 1, title: 'Buy oat milk', done: true }] })
+    expect(again.state()).toMatchObject({ filter: 'active', sort: 'open', items: [{ id: 1, title: 'Buy oat milk', done: true }] })
     again.dispose()
     container.remove()
   })

@@ -203,7 +203,8 @@ impl Pane {
             }
             WindowEvent::Focused(false) => {
                 self.modifiers = ModifiersState::empty();
-                false
+                self.host.window_blurred();
+                true
             }
             WindowEvent::KeyboardInput { ref event, .. }
                 if event.state.is_pressed()
@@ -314,6 +315,8 @@ impl Pane {
             Logical::Named(NamedKey::ArrowRight) => Some(Key::Right),
             Logical::Named(NamedKey::ArrowUp) => Some(Key::Up),
             Logical::Named(NamedKey::ArrowDown) => Some(Key::Down),
+            Logical::Named(NamedKey::PageUp) => Some(Key::PageUp),
+            Logical::Named(NamedKey::PageDown) => Some(Key::PageDown),
             Logical::Named(NamedKey::Home) => Some(Key::Home),
             Logical::Named(NamedKey::End) => Some(Key::End),
             Logical::Named(NamedKey::Backspace) => Some(Key::Backspace),
