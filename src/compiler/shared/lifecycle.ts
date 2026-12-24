@@ -77,7 +77,8 @@ export class SurfaceLifecycle {
     return root => { if (revision === this.revision) this.commit(root) }
   }
 
-  commit(root?: Node): void {
+  /** Adopt a surface. `after` follows its lifecycle intents, as focus changes do. */
+  commit(root?: Node, after: readonly Intent[] = []): void {
     if (this.disposed) return
     this.revision++
     const observed = !!root && hasBindings(root)
@@ -94,7 +95,7 @@ export class SurfaceLifecycle {
     if (root && !observed) visit(root, node => { this.unobserved.set(node.id, componentType(node)) })
     // Callers can mutate their projection between commits or from inside a callback.
     this.root = observed ? copyValue(root) as Node : undefined
-    this.deliver(intents)
+    this.deliver([...intents, ...after])
   }
 
   dispose(): void {
@@ -106,7 +107,7 @@ export class SurfaceLifecycle {
     this.deliver(intents)
   }
 
-  private deliver(intents: Intent[]) {
+  private deliver(intents: readonly Intent[]) {
     if (!intents.length) return
     for (const intent of intents) this.pending.push(intent)
     if (this.delivering) return

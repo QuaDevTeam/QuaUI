@@ -42,6 +42,7 @@ pub mod prelude {
 }
 pub mod canvas;
 mod common;
+pub mod focus;
 mod intent;
 pub mod lifecycle;
 pub mod motion;

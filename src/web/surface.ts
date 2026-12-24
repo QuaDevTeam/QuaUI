@@ -10,11 +10,13 @@ import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { nativeUiSurfaceCanvasHitTest, sanitizeCanvasProjection } from '../compiler/shared/canvas.js'
 import { nativeQssContentBounds, nativeQssPaddingBounds } from '../compiler/projection/layout.js'
 import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
+import { isAriaRole } from '../compiler/shared/roles.js'
 export { observeDomViewport, type DomViewport } from './viewport.js'
 import { nativeUiInteractionState } from '../compiler/shared/motion.js'
 import { contentBox, placementBox } from '../compiler/shared/space.js'
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents } from './events.js'
+import { createDomFocus } from './focus.js'
 import { paintDomCanvas } from './canvas.js'
 
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
@@ -116,6 +118,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     options.onIntent?.(intent)
   }
   const lifecycle = new SurfaceLifecycle(deliver)
+  const focus = createDomFocus({ container: options.container, element: id => entries.get(id)?.element, deliver })
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
      node.control?.kind === 'select' ? 'select' : node.control?.kind === 'textField' && node.control.multiline ? 'textarea'
        : ['range', 'textField', 'checkbox', 'radio'].includes(node.control?.kind ?? '') ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
@@ -189,7 +192,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
       paint()
     }
     element.onfocus = () => {
-      entry.focused = true
+      // A modal's container holds focus without looking focused.
+      entry.focused = !entry.node.modal
       paint()
     }
     element.onblur = () => {
@@ -214,7 +218,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         dispatch(entry.node.intent)
       }
     }
-    if (tag === 'div') {
+    if (!['button', 'input', 'select', 'textarea'].includes(tag)) {
       element.onkeydown = (event) => {
         if (event.target === element && (entry.node.intent || entry.node.control?.kind === 'switch') && ['Enter', ' '].includes(event.key)) {
           event.preventDefault()
@@ -296,13 +300,15 @@ export function createDomSurface(options: DomSurfaceOptions) {
       button.disabled = (!node.intent && !node.control && !node.events) || node.accessibility?.disabled === true
       button.type = 'button'
     }
-    if (node.kind === 'Scroll')
+    if (node.kind === 'Scroll' && !node.accessibility?.disabled)
       element.tabIndex = 0
     exposeSurfaceEvents(element, node)
-    if (node.intent && element.tagName === 'DIV' && node.kind !== 'Backdrop') {
-      element.tabIndex = 0
-      element.setAttribute('role', 'button')
+    if (node.intent && !button && !node.control && !node.modal && node.kind !== 'Backdrop') {
+      if (!node.accessibility?.disabled) element.tabIndex = 0
+      if (!isAriaRole(node.role)) element.setAttribute('role', 'button')
     }
+    if (node.modal)
+      element.tabIndex = -1
     if (node.control?.kind === 'switch') {
       element.tabIndex = node.accessibility?.disabled ? -1 : 0
       element.setAttribute('role', 'switch')
@@ -750,6 +756,19 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function update(root: Node | undefined) {
     if (disposed)
       return
+    const errors: unknown[] = []
+    focus.quietly(() => reconcile(root, errors))
+    lastRoot = root
+    const focused = focus.commit(root)
+    if (errors.length) {
+      release(() => lifecycle.commit(root, focused), errors)
+      reportCleanup(errors)
+    }
+    else {
+      lifecycle.commit(root, focused)
+    }
+  }
+  function reconcile(root: Node | undefined, errors: unknown[]) {
     const seen = new Set<string>()
     const order = new Map<HTMLElement, HTMLElement[]>()
     const visit = (node: Node, parent: HTMLElement, parentX: number, parentY: number, inheritedProvenance?: Node['provenance'], parentVisible = true) => {
@@ -773,25 +792,31 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.parentY = parentY
       const element = entry.element
       if (reused) {
-        element.removeAttribute('role')
-        element.removeAttribute('aria-level')
-        element.removeAttribute('aria-disabled')
-        element.removeAttribute('aria-label')
-        element.removeAttribute('tabindex')
+        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'tabindex'])
+          element.removeAttribute(name)
       }
       if (element.parentElement !== parent)
         placeElement(parent, element, null)
       // Preserve DOM identities and focus across projection updates.
       if (element.getAttribute('data-qui-kind') !== node.kind)
         element.dataset.quiKind = node.kind
-      if (node.role === 'heading') {
-        element.setAttribute('role', 'heading')
-        element.setAttribute('aria-level', '2')
-      }
-      if (node.role === 'button') {
-        element.setAttribute('role', 'button')
-        element.setAttribute('aria-disabled', String((!node.intent && !node.control) || node.accessibility?.disabled === true))
-      }
+      // Form controls keep the role of the element that implements them.
+      if (isAriaRole(node.role) && !node.control)
+        element.setAttribute('role', node.role)
+      const level = node.accessibility?.level ?? (node.role === 'heading' ? 2 : undefined)
+      if (level !== undefined)
+        element.setAttribute('aria-level', String(level))
+      if (node.role === 'button' && !node.intent && !node.control)
+        element.setAttribute('aria-disabled', 'true')
+      if (node.modal && (node.role === 'dialog' || node.role === 'alertdialog'))
+        element.setAttribute('aria-modal', 'true')
+      if (node.accessibility?.expanded !== undefined)
+        element.setAttribute('aria-expanded', String(node.accessibility.expanded))
+      if (node.accessibility?.selected !== undefined)
+        element.setAttribute('aria-selected', String(node.accessibility.selected))
+      // What a controller can activate or adjust, whatever its role.
+      element.toggleAttribute('data-qui-control', !node.accessibility?.disabled && !node.modal && node.kind !== 'Backdrop'
+        && (node.control ? node.control.kind !== 'progress' : !!node.intent || (node.kind === 'Button' && !!node.events)))
       if (node.accessibility?.disabled)
         element.setAttribute('aria-disabled', 'true')
       if (node.accessibility?.label)
@@ -867,19 +892,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
           placeElement(parent, child, before)
       }
     }
-    const errors: unknown[] = []
     for (const [id, entry] of entries) {
       if (!seen.has(id)) {
         removeEntry(entry, errors)
       }
-    }
-    lastRoot = root
-    if (errors.length) {
-      release(() => lifecycle.commit(root), errors)
-      reportCleanup(errors)
-    }
-    else {
-      lifecycle.commit(root)
     }
   }
   return {
@@ -888,6 +904,14 @@ export function createDomSurface(options: DomSurfaceOptions) {
       const element = entries.get(nodeId)?.element
       if (element)
         element.scrollTop = edge === 'start' ? 0 : element.scrollHeight
+    },
+    /** Focus a node. Returns false when it cannot take focus now, for example behind an open modal. */
+    focus(nodeId: string): boolean {
+      return !disposed && focus.focus(nodeId)
+    },
+    /** Take focus out of this surface. */
+    blur() {
+      if (!disposed) focus.blur()
     },
     refreshAssets() {
       revision++
@@ -973,8 +997,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       imageObserver?.disconnect()
       boxes.dispose()
       const errors: unknown[] = []
-      for (const entry of entries.values()) removeEntry(entry, errors)
+      focus.quietly(() => { for (const entry of entries.values()) removeEntry(entry, errors) })
       entries.clear()
+      focus.dispose()
       release(() => lifecycle.dispose(), errors)
       reportCleanup(errors)
     },

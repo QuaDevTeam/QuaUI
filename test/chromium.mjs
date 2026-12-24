@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { checkCanvasRendering } from './chromium/canvas.mjs'
+import { checkFocus } from './chromium/focus.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
 import { checkMotion } from './chromium/motion.mjs'
@@ -257,13 +258,14 @@ try {
   await checkSvgImages(page)
   await checkLazyImages(page)
   await checkComponentLifetime(page)
+  await checkFocus(page)
   const painted = await checkPaint(page)
   const filtered = await checkFilterSteps(page)
   await checkTransformedPointer(page)
   const ordered = await checkTransformOrder(page)
   const motionFrames = await checkMotion(page)
   await checkViewportDensity(page.url())
-  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. ${painted} boxes painted the same pixels as CSS, and ${filtered} filtered colors matched the native color matrices. ${ordered} transform lists placed boxes where CSS does. ${motionFrames} transition frames matched the browser's own. Resized paint and hit tests matched CSS at five display densities. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
+  console.log(`Chromium ${browser.version()} matched ${bounds.length + borderBoxes.length + contentBoxes.boxes.length} CSS boxes and ${samples.length} paint samples. ${painted} boxes painted the same pixels as CSS, and ${filtered} filtered colors matched the native color matrices. ${ordered} transform lists placed boxes where CSS does. ${motionFrames} transition frames matched the browser's own. Resized paint and hit tests matched CSS at five display densities. Focus followed the shared sequences and returned from modals. Lazy image requests, package leases, image decode, audio/video playback and teardown passed.`)
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

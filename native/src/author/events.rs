@@ -1,6 +1,6 @@
-//! Keyboard, pointer and scroll bindings. The host adds the event's data to
-//! the intent's metadata; read it with `intent.key()`, `intent.pointer()` or
-//! `intent.scroll_offset()`.
+//! Keyboard, pointer, scroll and focus bindings. The host adds the event's
+//! data to the intent's metadata; read it with `intent.key()`,
+//! `intent.pointer()`, `intent.scroll_offset()` or `intent.focus_visible()`.
 use super::Element;
 use crate::{Actions, UiIntentProjection, UiSurfaceEvent};
 
@@ -58,5 +58,29 @@ impl Element {
     /// The host scrolled this [`scroll`](super::scroll) viewport, with its new offsets.
     pub fn on_scroll(self, intent: impl Into<UiIntentProjection>) -> Self {
         self.on(UiSurfaceEvent::Scroll, intent)
+    }
+
+    /// This element gained keyboard focus. Focus inside a child is not reported.
+    pub fn on_focus(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::Focus, intent)
+    }
+
+    /// This element lost focus. A removed or disabled element does not report it.
+    pub fn on_blur(self, intent: impl Into<UiIntentProjection>) -> Self {
+        self.on(UiSurfaceEvent::Blur, intent)
+    }
+
+    /// Take focus when this element is first shown.
+    pub fn auto_focus(mut self, auto_focus: bool) -> Self {
+        self.node.auto_focus = auto_focus;
+        self
+    }
+
+    /// Keep focus inside this container while it is shown, and give it back
+    /// when it closes. Put it on the element that contains the dialog's
+    /// [`backdrop`](super::backdrop).
+    pub fn modal(mut self, modal: bool) -> Self {
+        self.node.modal = modal;
+        self
     }
 }

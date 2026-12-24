@@ -1,4 +1,4 @@
-//! Keyboard, pointer and scroll intents a node asks its host to send.
+//! Keyboard, pointer, scroll and focus intents a node asks its host to send.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -20,10 +20,15 @@ pub enum UiSurfaceEvent {
     PointerLeave,
     /// The host scrolled a scroll viewport. Metadata: `scrollX`, `scrollY`.
     Scroll,
+    /// This node gained keyboard focus. Metadata: `focusVisible`. Focus and
+    /// blur go to the exact node, not its ancestors. See [`crate::focus`].
+    Focus,
+    /// This node lost focus. A removed or disabled node does not send it.
+    Blur,
 }
 
 impl UiSurfaceEvent {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::KeyDown,
         Self::PointerDown,
         Self::PointerUp,
@@ -31,6 +36,8 @@ impl UiSurfaceEvent {
         Self::PointerEnter,
         Self::PointerLeave,
         Self::Scroll,
+        Self::Focus,
+        Self::Blur,
     ];
 
     /// The wire and TSX name without the `on` prefix, such as `"keyDown"`.
@@ -43,6 +50,8 @@ impl UiSurfaceEvent {
             Self::PointerEnter => "pointerEnter",
             Self::PointerLeave => "pointerLeave",
             Self::Scroll => "scroll",
+            Self::Focus => "focus",
+            Self::Blur => "blur",
         }
     }
 }
@@ -66,6 +75,10 @@ pub struct UiSurfaceEventsProjection {
     pub pointer_leave: Option<UiIntentProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scroll: Option<UiIntentProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<UiIntentProjection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blur: Option<UiIntentProjection>,
 }
 
 impl UiSurfaceEventsProjection {
@@ -101,6 +114,8 @@ impl UiSurfaceEventsProjection {
             UiSurfaceEvent::PointerEnter => &self.pointer_enter,
             UiSurfaceEvent::PointerLeave => &self.pointer_leave,
             UiSurfaceEvent::Scroll => &self.scroll,
+            UiSurfaceEvent::Focus => &self.focus,
+            UiSurfaceEvent::Blur => &self.blur,
         }
     }
 
@@ -113,6 +128,8 @@ impl UiSurfaceEventsProjection {
             UiSurfaceEvent::PointerEnter => &mut self.pointer_enter,
             UiSurfaceEvent::PointerLeave => &mut self.pointer_leave,
             UiSurfaceEvent::Scroll => &mut self.scroll,
+            UiSurfaceEvent::Focus => &mut self.focus,
+            UiSurfaceEvent::Blur => &mut self.blur,
         }
     }
 }
@@ -165,6 +182,17 @@ impl UiIntentProjection {
         self.metadata.insert("scrollX".into(), x.into());
         self.metadata.insert("scrollY".into(), y.into());
         self
+    }
+
+    /// Whether focus arrived in a way that shows a focus ring.
+    pub fn with_focus_visible(mut self, visible: bool) -> Self {
+        self.metadata.insert("focusVisible".into(), visible.into());
+        self
+    }
+
+    /// Whether a focus event shows a focus ring, as CSS `:focus-visible`.
+    pub fn focus_visible(&self) -> Option<bool> {
+        self.metadata.get("focusVisible").and_then(Value::as_bool)
     }
 
     /// The `KeyboardEvent.key` value of a key event.

@@ -12,8 +12,8 @@ fn transition_ms(ms: impl Into<f64>) -> f64 {
 
 /// Semantics and transitions.
 impl Element {
-    /// A semantic role such as `"heading"`, as the TSX `role` prop. It is
-    /// projection metadata, independent of the platform widget.
+    /// An ARIA role such as `"dialog"`, as the TSX `role` prop, or a `ui-*`
+    /// hint for the host. The DOM backend outputs only known ARIA roles.
     pub fn role(mut self, role: impl Into<String>) -> Self {
         self.node.role = Some(role.into());
         self

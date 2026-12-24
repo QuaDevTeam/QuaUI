@@ -1,11 +1,11 @@
 /** @jsxImportSource @quajs/quaui */
-// Keyboard, pointer and scroll bindings. native/tests/events.rs builds the
+// Keyboard, pointer, scroll and focus bindings, and accessibility state. native/tests/events.rs builds the
 // same tree with the Rust builder and must produce an identical surface.
-import { action, Box, Button, Column, Scroll, Text } from '../../src/jsx/index.js'
+import { action, Box, Button, Column, Panel, Scroll, Text, TextField } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 export const tree = (
-  <Column id="editor" style={{ width: 200, height: 160 }} onKeyDown="shortcut">
+  <Column id="editor" style={{ width: 200, height: 260 }} onKeyDown="shortcut">
     <Box
       id="canvas"
       style={{ height: 60 }}
@@ -18,7 +18,11 @@ export const tree = (
     <Scroll id="log" style={{ height: 60 }} onScroll="log-scrolled">
       <Text>Saved</Text>
     </Scroll>
-    <Button id="locked" disabled onMount="setup" onUpdate="changed" onUnmount="cleanup" onPointerDown="ignored">Locked</Button>
+    <Button id="locked" disabled onMount="setup" onUpdate="changed" onUnmount="cleanup" onPointerDown="ignored" onFocus="ignored">Locked</Button>
+    <TextField id="title" value="Plan" autoFocus onFocus={action('edit', { field: 'title' })} onBlur="check" />
+    <Panel id="menu" modal role="menu" ariaExpanded ariaSelected={false}>
+      <Text id="heading" role="heading" ariaLevel={3}>Menu</Text>
+    </Panel>
   </Column>
 )
 

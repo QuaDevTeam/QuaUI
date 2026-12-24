@@ -120,10 +120,23 @@ export interface QuiBaseProps {
   height?: number
   id?: string
   class?: string
-  /** Semantic role; projection metadata, independent of the platform widget. */
-  role?: string
+  /** An ARIA role for assistive technology, or a `ui-*` hint for the host. */
+  role?: import('../compiler/shared/roles.js').AriaRole | `ui-${string}`
   ariaLabel?: string
   ariaPressed?: boolean
+  /** Whether what this node opens, such as a menu, is shown. */
+  ariaExpanded?: boolean
+  /** Whether this tab, option, row or cell is the selected one. */
+  ariaSelected?: boolean
+  /** The level of a `heading` role, from 1. Defaults to 2. */
+  ariaLevel?: number
+  /** Take focus when this node is first shown. */
+  autoFocus?: boolean
+  /**
+   * Keep focus inside this container while it is shown, and give it back when
+   * it closes. Put it on the element that contains the dialog's `Backdrop`.
+   */
+  modal?: boolean
   show?: boolean
   opacity?: number
   /** Horizontal scroll offset in pixels (layout via QSS, offset via prop). */
@@ -144,6 +157,10 @@ export interface QuiBaseProps {
   onPointerLeave?: ActionBinding
   /** The host scrolled this Scroll viewport; metadata has `scrollX` and `scrollY`. */
   onScroll?: ActionBinding
+  /** This node gained focus; metadata has `focusVisible`. Focus inside a child is not reported. */
+  onFocus?: ActionBinding
+  /** This node lost focus. A removed or disabled node does not report it. */
+  onBlur?: ActionBinding
 }
 
 // ─── Per-component prop types ───────────────────────────────────────────────

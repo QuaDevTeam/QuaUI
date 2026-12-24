@@ -6,7 +6,7 @@
       "x": 0,
       "y": 0,
       "width": 200,
-      "height": 160
+      "height": 260
     },
     "visible": true,
     "events": {
@@ -111,6 +111,70 @@
             "action": "cleanup"
           }
         }
+      },
+      {
+        "id": "title",
+        "kind": "TextField",
+        "autoFocus": true,
+        "bounds": {
+          "x": 0,
+          "y": 148.796875,
+          "width": 200,
+          "height": 0
+        },
+        "visible": true,
+        "events": {
+          "focus": {
+            "event": "ui/intent",
+            "action": "edit",
+            "metadata": {
+              "field": "title"
+            }
+          },
+          "blur": {
+            "event": "ui/intent",
+            "action": "check"
+          }
+        },
+        "control": {
+          "kind": "textField",
+          "value": "Plan"
+        }
+      },
+      {
+        "id": "menu",
+        "kind": "Panel",
+        "role": "menu",
+        "modal": true,
+        "accessibility": {
+          "expanded": true,
+          "selected": false
+        },
+        "bounds": {
+          "x": 0,
+          "y": 148.796875,
+          "width": 200,
+          "height": 28.796875
+        },
+        "visible": true,
+        "children": [
+          {
+            "id": "heading",
+            "kind": "Text",
+            "role": "heading",
+            "accessibility": {
+              "level": 3
+            },
+            "bounds": {
+              "x": 0,
+              "y": 148.796875,
+              "width": 200,
+              "height": 28.796875
+            },
+            "visible": true,
+            "text": "Menu"
+          }
+        ]
       }
     ]
   }

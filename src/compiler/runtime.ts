@@ -23,6 +23,9 @@ export type { NativeUiInteraction, NativeUiMotionFrame } from './shared/motion.j
 /** The ordered color matrices and blurs of a CSS `filter`, for hosts that paint surfaces themselves. */
 export { nativeUiFilterSteps } from './shared/filter.js'
 export type { NativeUiColorMatrix, NativeUiFilterStep } from './shared/filter.js'
+/** Keyboard focus, modals and `autoFocus` for hosts that own focus themselves. */
+export { SurfaceFocus } from './shared/focus.js'
+export type { SurfaceFocusRoot, SurfaceNodeIntent } from './shared/focus.js'
 export { nativeUiLifecycleIntents, SurfaceLifecycle } from './shared/lifecycle.js'
 export type { LifecycleBindings, LifecyclePhase } from './shared/lifecycle.js'
 export { floatingWindow, resolveWindowOptions, WindowRegistry } from './shared/windows.js'

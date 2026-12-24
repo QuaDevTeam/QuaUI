@@ -233,6 +233,14 @@ pub struct UiSurfaceAccessibilityProjection {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressed: Option<bool>,
+    /// Whether what this node opens, such as a menu, is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+    /// A heading's level. Headings without one are level 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub disabled: bool,
 }
@@ -277,12 +285,18 @@ pub struct UiSurfaceNodeProjection {
     pub intent: Option<UiIntentProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle: Option<Box<crate::lifecycle::LifecycleBindings>>,
-    /// Keyboard, pointer and scroll intents beyond activation.
+    /// Keyboard, pointer, scroll and focus intents beyond activation.
     #[serde(
         default,
         skip_serializing_if = "super::UiSurfaceEventsProjection::is_empty"
     )]
     pub events: super::UiSurfaceEventsProjection,
+    /// Take focus when the node is first shown. See [`crate::focus`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_focus: bool,
+    /// Keep focus inside this container while it is shown. See [`crate::focus`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub modal: bool,
     /// A label's target, like `<label for>`. Activating the label activates or
     /// focuses the node with this id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,6 +307,7 @@ pub struct UiSurfaceNodeProjection {
     pub canvas: Option<super::UiSurfaceCanvasProjection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<UiSurfaceEmbedProjection>,
+    /// An ARIA role, or a `ui-*` paint hint that only the host reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     #[serde(default)]
@@ -345,6 +360,8 @@ impl UiSurfaceNodeProjection {
             intent: None,
             lifecycle: None,
             events: Default::default(),
+            auto_focus: false,
+            modal: false,
             label_for: None,
             control: None,
             canvas: None,

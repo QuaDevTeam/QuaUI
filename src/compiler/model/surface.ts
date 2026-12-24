@@ -171,8 +171,9 @@ export type NativeUiSurfaceControlProjection
  * `metadata`. Key events carry `key`, `code`, `shift`, `ctrl`, `alt`, `meta`
  * and `repeat` and go to the innermost focused node with a binding. Pointer
  * events carry `x` and `y` relative to the node's border box and `button`.
- * Scroll carries a scroll viewport's `scrollX` and `scrollY`. A disabled node
- * sends none of them. Mirrors Rust `UiSurfaceEventsProjection`.
+ * Scroll carries a scroll viewport's `scrollX` and `scrollY`. Focus and blur go
+ * to that exact node; focus carries `focusVisible`. A disabled node sends none
+ * of them. Mirrors Rust `UiSurfaceEventsProjection`.
  */
 export interface NativeUiSurfaceEventsProjection {
   keyDown?: NativeUiSurfaceIntentProjection
@@ -182,6 +183,19 @@ export interface NativeUiSurfaceEventsProjection {
   pointerEnter?: NativeUiSurfaceIntentProjection
   pointerLeave?: NativeUiSurfaceIntentProjection
   scroll?: NativeUiSurfaceIntentProjection
+  focus?: NativeUiSurfaceIntentProjection
+  blur?: NativeUiSurfaceIntentProjection
+}
+
+/** What assistive technology is told about a node. Unset fields are omitted. */
+export interface NativeUiSurfaceAccessibilityProjection {
+  label?: string
+  pressed?: boolean
+  expanded?: boolean
+  selected?: boolean
+  /** A heading's level. Headings without one are level 2. */
+  level?: number
+  disabled?: boolean
 }
 
 /** Host-resolved media asset and declarative playback properties. */
@@ -213,7 +227,9 @@ export interface NativeUiSurfaceNodeProjection {
   audio?: NativeUiSurfaceMediaProjection
   /** An explicit zero z-index or a resolved transform establishes a stacking context. */
   stackingContext?: boolean
-  accessibility?: { label?: string, pressed?: boolean, disabled?: boolean }
+  accessibility?: NativeUiSurfaceAccessibilityProjection
+  /** Take focus when the node is first shown. See `SurfaceFocus`. */
+  autoFocus?: true
   bounds: NativeUiSurfaceRect
   children?: NativeUiSurfaceNodeProjection[]
   clipChildren?: boolean
@@ -226,13 +242,16 @@ export interface NativeUiSurfaceNodeProjection {
   imageLoading?: ImageLoading
   intent?: NativeUiSurfaceIntentProjection
   lifecycle?: import('../shared/lifecycle.js').LifecycleBindings
-  /** Keyboard, pointer and scroll intents beyond activation. */
+  /** Keyboard, pointer, scroll and focus intents beyond activation. */
   events?: NativeUiSurfaceEventsProjection
   kind: NativeUiSurfaceNodeKind
   /** A Label's target, like `<label for>`. Activating the label activates or focuses that node. */
   labelFor?: string
+  /** Keep focus inside this container while it is shown. See `SurfaceFocus`. */
+  modal?: true
   opacity?: number
   provenance?: NativePackageProvenance
+  /** An ARIA role, or a `ui-*` paint hint that only the host reads. */
   role?: string
   scrollOffsetX?: number
   scrollOffsetY?: number

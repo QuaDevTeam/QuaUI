@@ -1,0 +1,2999 @@
+{
+  "surfaces": {
+    "form": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "form",
+              "kind": "Column",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 167.984375
+              },
+              "visible": true,
+              "events": {
+                "keyDown": {
+                  "event": "ui/intent",
+                  "action": "form-key"
+                }
+              },
+              "children": [
+                {
+                  "id": "save",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 400,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "save",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "save"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+save"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-save"
+                    }
+                  }
+                },
+                {
+                  "id": "title",
+                  "kind": "Text",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 400,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "Title"
+                },
+                {
+                  "id": "name",
+                  "kind": "TextField",
+                  "bounds": {
+                    "x": 0,
+                    "y": 57.59375,
+                    "width": 120,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+name"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-name"
+                    }
+                  },
+                  "control": {
+                    "kind": "textField",
+                    "value": "Ada"
+                  }
+                },
+                {
+                  "id": "locked",
+                  "kind": "Button",
+                  "accessibility": {
+                    "disabled": true
+                  },
+                  "bounds": {
+                    "x": 0,
+                    "y": 81.59375,
+                    "width": 400,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "locked"
+                },
+                {
+                  "id": "small",
+                  "kind": "Radio",
+                  "bounds": {
+                    "x": 0,
+                    "y": 110.390625,
+                    "width": 400,
+                    "height": 0
+                  },
+                  "visible": true,
+                  "control": {
+                    "kind": "radio",
+                    "checked": false,
+                    "name": "size",
+                    "change": {
+                      "event": "ui/intent",
+                      "action": "size"
+                    }
+                  }
+                },
+                {
+                  "id": "medium",
+                  "kind": "Radio",
+                  "bounds": {
+                    "x": 0,
+                    "y": 110.390625,
+                    "width": 400,
+                    "height": 0
+                  },
+                  "visible": true,
+                  "control": {
+                    "kind": "radio",
+                    "checked": true,
+                    "name": "size",
+                    "change": {
+                      "event": "ui/intent",
+                      "action": "size"
+                    }
+                  }
+                },
+                {
+                  "id": "large",
+                  "kind": "Radio",
+                  "bounds": {
+                    "x": 0,
+                    "y": 110.390625,
+                    "width": 400,
+                    "height": 0
+                  },
+                  "visible": true,
+                  "control": {
+                    "kind": "radio",
+                    "checked": false,
+                    "name": "size",
+                    "change": {
+                      "event": "ui/intent",
+                      "action": "size"
+                    }
+                  }
+                },
+                {
+                  "id": "progress",
+                  "kind": "Progress",
+                  "bounds": {
+                    "x": 0,
+                    "y": 110.390625,
+                    "width": 400,
+                    "height": 0
+                  },
+                  "visible": true,
+                  "control": {
+                    "kind": "progress",
+                    "max": 1,
+                    "value": 0.5
+                  }
+                },
+                {
+                  "id": "hidden",
+                  "kind": "Box",
+                  "bounds": {
+                    "x": 0,
+                    "y": 110.390625,
+                    "width": 400,
+                    "height": 28.796875
+                  },
+                  "visible": false,
+                  "children": [
+                    {
+                      "id": "unseen",
+                      "kind": "Button",
+                      "bounds": {
+                        "x": 0,
+                        "y": 110.390625,
+                        "width": 400,
+                        "height": 28.796875
+                      },
+                      "visible": true,
+                      "text": "unseen",
+                      "intent": {
+                        "event": "ui/intent",
+                        "action": "unseen"
+                      },
+                      "events": {
+                        "focus": {
+                          "event": "ui/intent",
+                          "action": "+unseen"
+                        },
+                        "blur": {
+                          "event": "ui/intent",
+                          "action": "-unseen"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "map",
+                  "kind": "Embed",
+                  "bounds": {
+                    "x": 0,
+                    "y": 139.1875,
+                    "width": 400,
+                    "height": 0
+                  },
+                  "visible": true,
+                  "embed": {
+                    "type": "map"
+                  }
+                },
+                {
+                  "id": "log",
+                  "kind": "Scroll",
+                  "bounds": {
+                    "x": 0,
+                    "y": 139.1875,
+                    "width": 400,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "children": [
+                    {
+                      "id": "card",
+                      "kind": "Box",
+                      "bounds": {
+                        "x": 0,
+                        "y": 139.1875,
+                        "width": 400,
+                        "height": 28.796875
+                      },
+                      "visible": true,
+                      "intent": {
+                        "event": "ui/intent",
+                        "action": "card"
+                      },
+                      "children": [
+                        {
+                          "id": "label",
+                          "kind": "Text",
+                          "bounds": {
+                            "x": 0,
+                            "y": 139.1875,
+                            "width": 400,
+                            "height": 28.796875
+                          },
+                          "visible": true,
+                          "text": "Card"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "page": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageDisabled": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "accessibility": {
+                "disabled": true
+              },
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open"
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageHidden": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": false,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageWithoutOpen": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageReplaced": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "TextField",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 0
+              },
+              "visible": true,
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              },
+              "control": {
+                "kind": "textField",
+                "value": ""
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageAuto": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "autoFocus": true,
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pageAutoHidden": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "autoFocus": true,
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": false,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dialog": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "dialogWithoutNo": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "dialogWithoutOpen": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "dialogPageAuto": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "extra",
+              "kind": "Button",
+              "autoFocus": true,
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "extra",
+              "intent": {
+                "event": "ui/intent",
+                "action": "extra"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+extra"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-extra"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "message",
+                  "kind": "Text",
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "Wait"
+                },
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 57.59375,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "plainDialog": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "message",
+                  "kind": "Text",
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "Wait"
+                },
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 57.59375,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "nested": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sure",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "sure-key"
+            }
+          },
+          "children": [
+            {
+              "id": "sure-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "sure-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "really",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "really",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "really"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+really"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-really"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "nestedOnly": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "open",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "open",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+open"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-open"
+                }
+              }
+            },
+            {
+              "id": "more",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "more",
+              "intent": {
+                "event": "ui/intent",
+                "action": "more"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+more"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-more"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "sure",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "sure-key"
+            }
+          },
+          "children": [
+            {
+              "id": "sure-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "sure-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "really",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "really",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "really"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+really"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-really"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "hud": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "menu",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "menu",
+              "intent": {
+                "event": "ui/intent",
+                "action": "menu"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+menu"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-menu"
+                }
+              }
+            },
+            {
+              "id": "skip",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 400,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "skip",
+              "intent": {
+                "event": "ui/intent",
+                "action": "skip"
+              },
+              "events": {
+                "focus": {
+                  "event": "ui/intent",
+                  "action": "+skip"
+                },
+                "blur": {
+                  "event": "ui/intent",
+                  "action": "-skip"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "overlay": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "page",
+          "kind": "Column",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true
+        },
+        {
+          "id": "ask",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "visible": true,
+          "events": {
+            "keyDown": {
+              "event": "ui/intent",
+              "action": "ask-key"
+            }
+          },
+          "children": [
+            {
+              "id": "ask-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 300
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "dismiss"
+              }
+            },
+            {
+              "id": "ask-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "no",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "no",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "no"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+no"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-no"
+                    }
+                  }
+                },
+                {
+                  "id": "yes",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 200,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "yes",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "yes"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+yes"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-yes"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "sequences": {
+    "stops follow document order and wrap": [
+      {
+        "show": "form",
+        "current": null,
+        "holder": null,
+        "key": null,
+        "order": [
+          "form",
+          "save",
+          "name",
+          "medium",
+          "log",
+          "card"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "form",
+        "visible": true
+      },
+      {
+        "step": "next",
+        "current": "save",
+        "sent": [
+          "+save!"
+        ],
+        "key": [
+          "form",
+          "form-key"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "name",
+        "sent": [
+          "-save",
+          "+name!"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "medium",
+        "sent": [
+          "-name"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "log"
+      },
+      {
+        "step": "next",
+        "current": "card"
+      },
+      {
+        "step": "next",
+        "current": "form"
+      },
+      {
+        "step": "previous",
+        "current": "card"
+      }
+    ],
+    "an unselected radio leaves its group in either direction": [
+      {
+        "show": "form"
+      },
+      {
+        "focus": "small",
+        "current": "small"
+      },
+      {
+        "step": "next",
+        "current": "log"
+      },
+      {
+        "focus": "large",
+        "current": "large"
+      },
+      {
+        "step": "previous",
+        "current": "name",
+        "sent": [
+          "+name!"
+        ]
+      }
+    ],
+    "a press focuses the nearest stop": [
+      {
+        "show": "form"
+      },
+      {
+        "press": "label",
+        "current": "card",
+        "visible": false
+      },
+      {
+        "press": "locked",
+        "current": "form"
+      },
+      {
+        "press": "name",
+        "current": "name",
+        "visible": true,
+        "sent": [
+          "+name!"
+        ]
+      },
+      {
+        "press": "save",
+        "current": "save",
+        "visible": false,
+        "sent": [
+          "-name",
+          "+save"
+        ]
+      },
+      {
+        "keyboard": true,
+        "current": "save",
+        "visible": true
+      },
+      {
+        "press": "save",
+        "current": "save",
+        "visible": true
+      },
+      {
+        "press": null,
+        "current": null,
+        "holder": null,
+        "key": null,
+        "sent": [
+          "-save"
+        ]
+      }
+    ],
+    "nodes that cannot take focus change nothing": [
+      {
+        "show": "form"
+      },
+      {
+        "focus": "save",
+        "sent": [
+          "+save!"
+        ]
+      },
+      {
+        "focus": "locked",
+        "current": "save"
+      },
+      {
+        "focus": "unseen",
+        "current": "save"
+      },
+      {
+        "focus": "title",
+        "current": "save"
+      },
+      {
+        "focus": "missing",
+        "current": "save"
+      },
+      {
+        "focus": "map",
+        "current": "map",
+        "sent": [
+          "-save"
+        ]
+      },
+      {
+        "focus": null,
+        "current": null,
+        "holder": null
+      }
+    ],
+    "autoFocus applies when a node is first shown": [
+      {
+        "show": "pageAutoHidden",
+        "current": null
+      },
+      {
+        "show": "pageAuto",
+        "current": "more",
+        "sent": [
+          "+more!"
+        ]
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "-more",
+          "+open!"
+        ]
+      },
+      {
+        "show": "pageAuto",
+        "current": "open"
+      },
+      {
+        "show": "page",
+        "current": "open"
+      },
+      {
+        "show": "pageAuto",
+        "current": "open"
+      },
+      {
+        "show": null,
+        "current": null,
+        "holder": null
+      },
+      {
+        "show": "pageAuto",
+        "current": "more",
+        "sent": [
+          "+more!"
+        ]
+      }
+    ],
+    "a hidden node reports blur, a removed, disabled or replaced one does not": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "pageHidden",
+        "current": null,
+        "holder": null,
+        "sent": [
+          "-open"
+        ]
+      },
+      {
+        "show": "page",
+        "current": null
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "pageDisabled",
+        "current": null
+      },
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "pageWithoutOpen",
+        "current": null
+      },
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "pageReplaced",
+        "current": null
+      }
+    ],
+    "a modal keeps focus and gives it back": [
+      {
+        "show": "page"
+      },
+      {
+        "press": "open",
+        "sent": [
+          "+open"
+        ]
+      },
+      {
+        "show": "dialog",
+        "current": "no",
+        "scope": "ask",
+        "visible": false,
+        "order": [
+          "no",
+          "yes"
+        ],
+        "key": [
+          "ask",
+          "ask-key"
+        ],
+        "sent": [
+          "-open",
+          "+no"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "yes",
+        "visible": true,
+        "sent": [
+          "-no",
+          "+yes!"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "no",
+        "sent": [
+          "-yes",
+          "+no!"
+        ]
+      },
+      {
+        "step": "previous",
+        "current": "yes",
+        "sent": [
+          "-no",
+          "+yes!"
+        ]
+      },
+      {
+        "focus": "more",
+        "current": "yes"
+      },
+      {
+        "press": "more",
+        "current": "yes"
+      },
+      {
+        "press": null,
+        "current": "yes"
+      },
+      {
+        "press": "ask-backdrop",
+        "current": null,
+        "holder": "ask",
+        "visible": false,
+        "key": [
+          "ask",
+          "ask-key"
+        ],
+        "sent": [
+          "-yes"
+        ]
+      },
+      {
+        "step": "previous",
+        "current": "yes",
+        "sent": [
+          "+yes!"
+        ]
+      },
+      {
+        "show": "page",
+        "current": "open",
+        "scope": null,
+        "sent": [
+          "+open!"
+        ]
+      }
+    ],
+    "a modal without autoFocus focuses its container": [
+      {
+        "show": "plainDialog",
+        "current": null,
+        "holder": "ask",
+        "scope": "ask",
+        "visible": false
+      },
+      {
+        "step": "next",
+        "current": "no",
+        "sent": [
+          "+no!"
+        ]
+      },
+      {
+        "focus": null,
+        "current": null,
+        "holder": "ask",
+        "sent": [
+          "-no"
+        ]
+      },
+      {
+        "step": "previous",
+        "current": "yes",
+        "sent": [
+          "+yes!"
+        ]
+      },
+      {
+        "show": "page",
+        "current": null,
+        "holder": null
+      }
+    ],
+    "losing the focused node inside a modal falls back to its container": [
+      {
+        "show": "dialog",
+        "current": "no",
+        "sent": [
+          "+no!"
+        ]
+      },
+      {
+        "show": "dialogWithoutNo",
+        "current": null,
+        "holder": "ask"
+      }
+    ],
+    "autoFocus behind a modal is ignored": [
+      {
+        "show": "plainDialog",
+        "holder": "ask"
+      },
+      {
+        "show": "dialogPageAuto",
+        "current": null,
+        "holder": "ask"
+      }
+    ],
+    "nested modals return one level at a time": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "more",
+        "sent": [
+          "+more!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "current": "no",
+        "sent": [
+          "-more",
+          "+no!"
+        ]
+      },
+      {
+        "step": "next",
+        "current": "yes",
+        "sent": [
+          "-no",
+          "+yes!"
+        ]
+      },
+      {
+        "show": "nested",
+        "current": "really",
+        "scope": "sure",
+        "order": [
+          "really"
+        ],
+        "sent": [
+          "-yes",
+          "+really!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "current": "yes",
+        "scope": "ask",
+        "sent": [
+          "+yes!"
+        ]
+      },
+      {
+        "show": "page",
+        "current": "more",
+        "scope": null,
+        "sent": [
+          "+more!"
+        ]
+      }
+    ],
+    "nested modals closed together return to the first opener": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "more",
+        "sent": [
+          "+more!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "sent": [
+          "-more",
+          "+no!"
+        ]
+      },
+      {
+        "show": "nested",
+        "sent": [
+          "-no",
+          "+really!"
+        ]
+      },
+      {
+        "show": "page",
+        "current": "more",
+        "sent": [
+          "+more!"
+        ]
+      }
+    ],
+    "a modal that outlives the one below returns past it": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "sent": [
+          "-open",
+          "+no!"
+        ]
+      },
+      {
+        "show": "nested",
+        "sent": [
+          "-no",
+          "+really!"
+        ]
+      },
+      {
+        "show": "nestedOnly",
+        "current": "really",
+        "scope": "sure"
+      },
+      {
+        "show": "page",
+        "current": "open",
+        "sent": [
+          "+open!"
+        ]
+      }
+    ],
+    "a modal that replaces another returns to its opener": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "sent": [
+          "-open",
+          "+no!"
+        ]
+      },
+      {
+        "show": "nestedOnly",
+        "current": "really",
+        "sent": [
+          "+really!"
+        ]
+      },
+      {
+        "show": "page",
+        "current": "open",
+        "sent": [
+          "+open!"
+        ]
+      }
+    ],
+    "an opener that is gone gets nothing back": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "sent": [
+          "-open",
+          "+no!"
+        ]
+      },
+      {
+        "show": "dialogWithoutOpen",
+        "current": "no"
+      },
+      {
+        "show": "pageWithoutOpen",
+        "current": null,
+        "holder": null
+      }
+    ],
+    "focus that left the surface is not taken back": [
+      {
+        "show": "page"
+      },
+      {
+        "focus": "open",
+        "sent": [
+          "+open!"
+        ]
+      },
+      {
+        "show": "dialog",
+        "sent": [
+          "-open",
+          "+no!"
+        ]
+      },
+      {
+        "release": true,
+        "current": null,
+        "holder": null,
+        "scope": "ask",
+        "key": null,
+        "sent": [
+          "-no"
+        ]
+      },
+      {
+        "show": "dialogWithoutNo",
+        "current": null,
+        "holder": null
+      },
+      {
+        "show": "page",
+        "current": null,
+        "holder": null
+      }
+    ],
+    "surfaces shown together share one focus": [
+      {
+        "show": {
+          "hud/": "hud"
+        },
+        "order": [
+          "hud/menu",
+          "hud/skip"
+        ]
+      },
+      {
+        "focus": "hud/skip",
+        "sent": [
+          "+skip!"
+        ]
+      },
+      {
+        "show": {
+          "hud/": "hud",
+          "pause/": "overlay"
+        },
+        "current": "pause/no",
+        "scope": "pause/ask",
+        "order": [
+          "pause/no",
+          "pause/yes"
+        ],
+        "key": [
+          "pause/ask",
+          "ask-key"
+        ],
+        "sent": [
+          "-skip",
+          "+no!"
+        ]
+      },
+      {
+        "press": "hud/menu",
+        "current": "pause/no"
+      },
+      {
+        "show": {
+          "hud/": "hud"
+        },
+        "current": "hud/skip",
+        "sent": [
+          "+skip!"
+        ]
+      }
+    ]
+  }
+}

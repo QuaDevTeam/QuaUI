@@ -47,8 +47,9 @@ function positionIn(element: HTMLElement, { width, height }: Rect, clientX: numb
 
 /**
  * Send a node's keyboard, pointer and scroll intents with the event's data in
- * `metadata`. Pointer positions are logical pixels from the node's corner, before
- * its own or an ancestor's `scale` and `rotate`.
+ * `metadata`. Pointer positions are logical pixels from the node's corner,
+ * before its own or an ancestor's `scale` and `rotate`. `createDomFocus` sends
+ * the focus intents.
  */
 export function bindSurfaceEvents(element: HTMLElement, target: EventTarget, dispatch: (intent: Intent | undefined) => void) {
   const binding = (event: Event, name: keyof NonNullable<Node['events']>) => {
@@ -100,7 +101,7 @@ export function exposeSurfaceEvents(element: HTMLElement, node: Node) {
   const events = node.events
   if (!events || node.accessibility?.disabled)
     return
-  const { keyDown, scroll: _scroll, ...pointer } = events
+  const { keyDown, scroll: _scroll, focus: _focus, blur: _blur, ...pointer } = events
   if (Object.values(pointer).some(Boolean))
     element.style.pointerEvents = 'auto'
   if (keyDown && element.tabIndex < 0)

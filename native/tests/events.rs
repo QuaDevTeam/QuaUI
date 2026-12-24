@@ -1,10 +1,10 @@
-//! Keyboard, pointer and scroll bindings, checked against the TSX fixture.
+//! Keyboard, pointer, scroll and focus bindings and accessibility state, checked against the TSX fixture.
 use quaui::prelude::*;
 
 fn editor() -> Element {
     column()
         .id("editor")
-        .size(200, 160)
+        .size(200, 260)
         .on_key_down("shortcut")
         .child(
             div()
@@ -30,7 +30,24 @@ fn editor() -> Element {
                 .on_mount("setup")
                 .on_update("changed")
                 .on_unmount("cleanup")
-                .on_pointer_down("ignored"),
+                .on_pointer_down("ignored")
+                .on_focus("ignored"),
+        )
+        .child(
+            text_field("Plan")
+                .id("title")
+                .auto_focus(true)
+                .on_focus(action("edit").param("field", "title"))
+                .on_blur("check"),
+        )
+        .child(
+            panel()
+                .id("menu")
+                .modal(true)
+                .role("menu")
+                .expanded(true)
+                .selected(false)
+                .child(text("Menu").id("heading").role("heading").level(3)),
         )
 }
 

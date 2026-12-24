@@ -237,6 +237,33 @@ impl Element {
         self
     }
 
+    /// Whether what this element opens, such as a menu, is shown, as `aria-expanded`.
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .expanded = Some(expanded);
+        self
+    }
+
+    /// Whether this tab, option, row or cell is the selected one, as `aria-selected`.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .selected = Some(selected);
+        self
+    }
+
+    /// The level of a `heading` role, from 1, as `aria-level`. Defaults to 2.
+    pub fn level(mut self, level: u32) -> Self {
+        self.node
+            .accessibility
+            .get_or_insert_with(Default::default)
+            .level = (level > 0).then_some(level);
+        self
+    }
+
     /// Keep the layout but skip activation and interactive styles.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.node

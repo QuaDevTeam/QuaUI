@@ -341,12 +341,13 @@ function baseControlFromQuiProps(
   return undefined
 }
 
-/** `onKeyDown`, `onPointerDown`, … become the node's keyboard, pointer and scroll intents. */
+/** `onKeyDown`, `onPointerDown`, … become the node's keyboard, pointer, scroll and focus intents. */
 function bindingNames<K extends string>(names: readonly K[]) {
   return names.map(name => [name, `on${name[0].toUpperCase()}${name.slice(1)}`] as const)
 }
 
 const eventProps = bindingNames(nativeUiSurfaceEvents)
+const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'disabled'] as const
 const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
 
 function bindingsFromProps<K extends string>(
@@ -694,11 +695,16 @@ function surfaceNodeFromQuiNode(
     ...(node.kind === 'Label' && typeof props.labelFor === 'string' && props.labelFor ? { labelFor: props.labelFor } : {}),
     ...(props.shaders !== undefined ? { shaders: layerShaders(props.shaders) } : {}),
     ...(typeof props.role === 'string' ? { role: props.role } : {}),
-    ...(props.alt !== undefined || props.ariaLabel !== undefined || props.ariaPressed !== undefined || props.disabled !== undefined
+    ...(props.autoFocus === true ? { autoFocus: true as const } : {}),
+    ...(props.modal === true ? { modal: true as const } : {}),
+    ...(accessibilityProps.some(name => props[name] !== undefined)
       ? { accessibility: {
           ...(typeof props.alt === 'string' ? { label: props.alt } : {}),
           ...(typeof props.ariaLabel === 'string' ? { label: props.ariaLabel } : {}),
           ...(typeof props.ariaPressed === 'boolean' ? { pressed: props.ariaPressed } : {}),
+          ...(typeof props.ariaExpanded === 'boolean' ? { expanded: props.ariaExpanded } : {}),
+          ...(typeof props.ariaSelected === 'boolean' ? { selected: props.ariaSelected } : {}),
+          ...(Number.isInteger(props.ariaLevel) && Number(props.ariaLevel) > 0 ? { level: Number(props.ariaLevel) } : {}),
           ...(typeof props.disabled === 'boolean' ? { disabled: props.disabled } : {}),
         } }
       : {}),
