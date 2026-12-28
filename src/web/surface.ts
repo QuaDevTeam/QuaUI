@@ -100,6 +100,32 @@ export interface DomSurfaceOptions {
   ) => { dispose: () => void }
 }
 
+// Opacity on a shared ancestor makes it a backdrop root. Fade the backdrop
+// and its siblings separately through transparent layout wrappers so the
+// backdrop can keep sampling the page underneath throughout the transition.
+function pageLayers(root: Node): Set<string> {
+  const layers = new Set<string>()
+  function visit(node: Node): boolean {
+    if (node.style?.backdropFilter) {
+      layers.add(node.id)
+      return true
+    }
+    const { style } = node
+    if (!node.children?.length || node.text || (node.opacity ?? 1) < 1 || (style?.opacity ?? 1) < 1
+      || style?.backgroundImage || (style?.backgroundColor && style.backgroundColor !== 'transparent'))
+      return false
+    const siblings = node.children.filter(child => !visit(child))
+    if (siblings.length === node.children.length)
+      return false
+    for (const child of siblings)
+      layers.add(child.id)
+    return true
+  }
+  if (!visit(root))
+    layers.add(root.id)
+  return layers
+}
+
 /** Mount and reconcile a resolved surface in logical CSS pixels. */
 export function createDomSurface(options: DomSurfaceOptions) {
   type Entry = ReturnType<typeof createEntry>
@@ -111,6 +137,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
   let disposed = false
   let revision = 0
   let lastRoot: Node | undefined
+  let layers: Set<string> | undefined
+  let pageOpacity = 1
   // Radio names are scoped to this surface so separate mounts never share a group.
   const radioScope = `qui-${Math.random().toString(36).slice(2)}`
   const deliver = (intent: Intent) => {
@@ -389,7 +417,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     entry.paintBounds = bounds
     entry.paintStyle = style
     entry.contentBounds = contentBox(painted, style)
-    const opacity = (node.opacity ?? 1) * (style.opacity ?? 1)
+    const opacity = (node.opacity ?? 1) * (style.opacity ?? 1) * (layers?.has(node.id) ? pageOpacity : 1)
     const properties: Partial<CSSStyleDeclaration> = {
       display: entry.effectiveVisible ? 'block' : 'none',
       zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
@@ -996,6 +1024,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (disposed)
       return
     const errors: unknown[] = []
+    layers = root && pageOpacity !== 1 ? pageLayers(root) : undefined
     focus.quietly(() => reconcile(root, errors))
     lastRoot = root
     pointer.changed()
@@ -1173,6 +1202,23 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
   return {
     update,
+    /** Paint a page transition without changing its tree or replaying lifecycle events. */
+    setPageOpacity(value: number) {
+      const next = Number.isFinite(value) ? Math.max(0, Math.min(value, 1)) : 1
+      if (disposed || next === pageOpacity)
+        return
+      pageOpacity = next
+      if (!lastRoot)
+        return
+      layers ??= pageLayers(lastRoot)
+      for (const id of layers) {
+        const entry = entries.get(id)
+        if (entry)
+          paintEntry(entry)
+      }
+      if (next === 1)
+        layers = undefined
+    },
     scrollToEdge(nodeId: string, edge: 'start' | 'end') {
       const element = entries.get(nodeId)?.element
       if (element)

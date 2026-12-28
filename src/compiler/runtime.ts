@@ -24,6 +24,8 @@ export { nativeUiNodeTextLayout, nativeUiRunAt, nativeUiRunStyle, nativeUiTextLa
 export type { NativeUiTextFragment, NativeUiTextLayout } from './shared/text-layout.js'
 /** Transitions for hosts that paint surfaces themselves. The host supplies the clock. */
 export { easeTransition, nativeUiInteractionState, SurfaceMotion } from './shared/motion.js'
+export { PageTransition } from './shared/page.js'
+export type { PageTransitionSpec } from './shared/page.js'
 export type { NativeUiInteraction, NativeUiMotionFrame } from './shared/motion.js'
 /** The ordered color matrices and blurs of a CSS `filter`, for hosts that paint surfaces themselves. */
 export { nativeUiFilterSteps } from './shared/filter.js'

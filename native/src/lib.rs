@@ -51,6 +51,7 @@ pub mod focus;
 mod intent;
 pub mod lifecycle;
 pub mod motion;
+pub mod page;
 pub mod paint;
 pub mod pointer;
 pub mod renderer;

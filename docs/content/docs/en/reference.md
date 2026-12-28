@@ -125,6 +125,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | State styles | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | Transitions | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
 | Transition engine for native and scene hosts | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
+| Reversible page fades in milliseconds | `quaui::page::{PageTransition, PageTransitionSpec}` | `PageTransition`, `PageTransitionSpec` (`@quajs/quaui/runtime`) and `setPageOpacity(value)` on DOM surfaces |
 | Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `class` and QSS selectors |
 | Media fit and lazy load | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 

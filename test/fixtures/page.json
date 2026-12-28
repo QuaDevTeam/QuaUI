@@ -1,0 +1,12 @@
+[
+  ["enter", 10, 200, 0, false],
+  ["sample", 60, 200, 0.15625, false],
+  ["reverse", 60, 200, 0.15625, false],
+  ["sample", 110, 200, 0, true],
+  ["exit", 200, 200, 1, false],
+  ["sample", 250, 200, 0.84375, false],
+  ["reverse", 250, 200, 0.84375, false],
+  ["sample", 300, 200, 1, true],
+  ["enter", 400, 0, 1, true],
+  ["exit", 400, 0, 0, true]
+]

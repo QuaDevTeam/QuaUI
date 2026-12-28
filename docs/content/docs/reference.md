@@ -125,6 +125,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 交互伪态 | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | 过渡 | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
 | 自绘宿主的过渡引擎 | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
+| 可反向的页面淡入淡出，时间单位为毫秒 | `quaui::page::{PageTransition, PageTransitionSpec}` | `@quajs/quaui/runtime` 的 `PageTransition`、`PageTransitionSpec` 和 DOM 表面的 `setPageOpacity(value)` |
 | 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `class` 与 QSS 类选择器 |
 | 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |
 
