@@ -163,6 +163,19 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-qui-id="todo-app"]')?.getBoundingClientRect().width === 240)
   assert.equal(await field.getAttribute('placeholder'), 'New task')
   assert(await node('empty').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
+  await field.fill('Milk')
+  await field.press('Enter')
+  const row = await node('task-1').boundingBox()
+  const viewport = await list.boundingBox()
+  assert(row.y >= viewport.y && row.y + row.height <= viewport.y + viewport.height)
+  for (const id of ['title', 'toggle-all', 'clear-done']) {
+    assert(await node(id).evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), id)
+  }
+  if (shots) await page.screenshot({ path: `${shots}/minimum.png` })
+  await node('filter-done').click()
+  assert(await node('empty').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
+  await node('show-all').click()
+  assert(await node('task-1').isVisible())
   assert.deepEqual(errors, [])
   console.log('todo smoke test passed')
 }

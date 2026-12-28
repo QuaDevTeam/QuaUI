@@ -389,6 +389,12 @@ pub trait NativePaintHost {
     fn viewport(&self) -> Option<UiSurfaceNodeRect> { None }
     fn accepts(&self, _node: &UiSurfaceNodeProjection, _offset: Offset) -> bool { true }
     fn clip(&self, bounds: UiSurfaceNodeRect) -> Self::Clip;
+    fn motion(&self) -> Option<(&quaui::motion::Motion, f64)> { None }
+    fn painted_box(&self, node: &UiSurfaceNodeProjection) -> PaintedBox {
+        self.motion().map_or_else(|| PaintedBox::of(node), |(motion, now)| {
+            motion.frame(node, now).painted_box()
+        })
+    }
     fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) -> Self::Mark;
     fn finish(&mut self, _entry: &PaintNode<'_, Self::Clip>, _mark: Self::Mark) {}
 }
@@ -400,6 +406,8 @@ pub trait NativePaintHost {
 | `PaintedBox` | `struct PaintedBox { pub bounds, pub scale }`、`new(bounds, style)`、`of(node)` | 当前要绘制的盒子与缩放。节点处于悬停或过渡中时，由 `NativePaintHost::painted_box` 返回 |
 | `PaintNode<'a, C>` | `node`、`image`、`offset`、`painted: PaintedBox`、`span: PaintSpan`、`clips: &'a [C]`、`provenance` | 传给 `NativePaintHost::paint` / `finish`；提供 `paints_box()`、舞台矩形 `bounds()`、用于 `style.magnified(...)` 的 `magnification()`，以及用于 `padding_box()` / `content_box()` 的 `content_offset()` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | 带起始偏移遍历整棵树（每次调用重新计算层叠顺序） |
+| `NativePaintHost::motion` | `fn motion(&self) -> Option<(&Motion, f64)>` | 返回当前动画状态与毫秒时钟，供绘制几何和层叠排序共同使用 |
+| `batch_draws` | `fn batch_draws<K: Eq, T>(commands: impl IntoIterator<Item = (K, Ink, T)>) -> Vec<(K, Vec<T>)>` | 将按绘制顺序提供的图元合批，保留重叠区域的先后顺序 |
 | `PreparedSurface` | `new`、`with_ink`、`surface`、`into_surface`、`scroll_offset`、`set_scroll_offset`、`canvas`、`canvas_revision`、`set_canvas`、`update_canvas`、`canvas_hit_test`、`shaders`、`set_shaders`、`update_shader`、`paint`、`paint_visible` | 预处理层叠序号与子树边界 `Ink`，支持滚动、画布与着色器免重排原地更新 |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`、常量 `EMPTY` / `UNBOUNDED` / `INK_MARGIN = 4.0` | 方法：`rect`、`union`、`intersect`、`overlaps`、`outset` |
 

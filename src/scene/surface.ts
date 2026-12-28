@@ -6,7 +6,7 @@ import { nativeUiNodeTextLayout, nativeUiRunStyle, type NativeUiTextLayout } fro
 import type { NativeUiTextMeasure } from '../compiler/projection/text-measure.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { applyColorMatrices, mergeColorMatrices, nativeUiFilterSteps, type NativeUiColorMatrix } from '../compiler/shared/filter.js'
-import { establishesStackingContext, nativeUiNodeScrollMetrics, nativeUiPaintOrder } from '../compiler/shared/query.js'
+import { establishesStackingContext, nativeUiNodeScrollMetrics, paintOrderFor } from '../compiler/shared/query.js'
 
 import type { NativeUiMotionFrame, SurfaceMotion } from '../compiler/shared/motion.js'
 import { contentBox, insideNode, layoutBox, nativeUiScrolledView, nativeUiStickyShift, onStage, paddingBox, paintedRotation, paintedScale, rotatePoint, scrolledBy, STAGE, type Space } from '../compiler/shared/space.js'
@@ -52,7 +52,6 @@ export interface ScenePaintHost<Handle> {
     align: string
     letterSpacing?: number
     fontWeight?: Style['fontWeight']
-    /** Set for texts with `runs` only. */
     fontStyle?: Style['fontStyle']
     padding?: Style['padding']
     verticalAlign: 'center' | 'top'
@@ -75,7 +74,9 @@ export interface SceneSurfaceHost<Handle, Image extends ImageSize> extends Scene
 
 function sceneVariant(node: Node, state?: ScenePaintState) {
   const variants = node.stateStyles
-  return state === 'focus-visible' ? variants?.['focus-visible'] || variants?.focus || variants?.hover : state ? variants?.[state] : undefined
+  if (state === 'focus-visible') return variants?.['focus-visible'] ?? variants?.focus
+  if (state === 'active') return variants?.active ?? variants?.hover
+  return state ? variants?.[state] : undefined
 }
 
 const NO_FILTER: readonly NativeUiColorMatrix[] = []
@@ -87,8 +88,19 @@ const NO_FILTER: readonly NativeUiColorMatrix[] = []
  * layers overlap and one of them clips.
  */
 export function sceneColorFilter(style: Style | undefined, outer: readonly NativeUiColorMatrix[] = NO_FILTER): readonly NativeUiColorMatrix[] {
-  const own = nativeUiFilterSteps(style).flatMap(step => step.kind === 'color' ? [step.matrix] : [])
-  return own.length ? mergeColorMatrices([...own, ...outer]) : outer
+  return sceneEffects(style, outer).color
+}
+
+function sceneEffects(style: Style | undefined, outer: readonly NativeUiColorMatrix[]) {
+  if (!style?.filter?.length) return { color: outer, blur: 0 }
+  const own: NativeUiColorMatrix[] = []
+  let blur = 0
+  for (const step of nativeUiFilterSteps(style)) {
+    if (step.kind === 'color') own.push(step.matrix)
+    // Consecutive Gaussian blurs add their variances.
+    else blur = Math.hypot(blur, step.radius)
+  }
+  return { color: own.length ? mergeColorMatrices([...own, ...outer]) : outer, blur }
 }
 
 /** Everything in a style or a draw list that is a color. */
@@ -100,7 +112,8 @@ function mapColors<T>(value: T, tint: (color: string) => string): T {
 }
 
 function authoredStyle(node: Node, state?: ScenePaintState, frame?: NativeUiMotionFrame): Style {
-  return frame?.style ?? { ...node.style, ...sceneVariant(node, state)?.style }
+  // Variants contain the resolved cascade, including properties reset to none.
+  return frame?.style ?? sceneVariant(node, state)?.style ?? node.style ?? {}
 }
 
 /**
@@ -131,17 +144,23 @@ export function paintSceneNode<Handle>(
   /** The {@link sceneColorFilter} of the parent. */
   outerFilter: readonly NativeUiColorMatrix[] = NO_FILTER,
 ): Style {
+  return paintEntry(nodes, node, handle, origin, state, paintZ, frame, outerFilter).style
+}
+
+function paintEntry<Handle>(
+  nodes: ScenePaintHost<Handle>, node: Node, handle: Handle, origin: Point, state: ScenePaintState | undefined,
+  paintZ: number, frame: NativeUiMotionFrame | undefined, outerFilter: readonly NativeUiColorMatrix[],
+) {
   const variant = sceneVariant(node, state)
-  const { filter, ...authored } = authoredStyle(node, state, frame)
+  const resolved = frame?.style ?? variant?.style ?? node.style ?? {}
+  const { filter, ...authored } = resolved
   if (state === 'focus-visible' && !variant) {
     authored.borderColor = authored.color || '#ffffff'
     authored.borderWidth = Math.max(2, authored.borderWidth || 0)
   }
-  const color = sceneColorFilter({ filter }, outerFilter)
+  const { color, blur } = sceneEffects(resolved, outerFilter)
   const tint = (value: string) => applyColorMatrices(value, color)
   const style: Style = color.length ? mapColors(authored, tint) : authored
-  // Consecutive blurs add their variances.
-  const blur = filter?.length ? Math.hypot(...nativeUiFilterSteps({ filter }).map(step => step.kind === 'blur' ? step.radius : 0)) : 0
   const bounds = frame?.bounds ?? variant?.bounds ?? node.bounds
   const placement = sceneNodePlacement(bounds, style, origin)
   nodes.setNodeTransform(handle, { ...placement, zIndex: paintZ, opacity: frame?.opacity ?? (node.opacity ?? 1) * (style.opacity ?? 1), blur })
@@ -162,6 +181,7 @@ export function paintSceneNode<Handle>(
       align: style.textAlign ?? 'left',
       letterSpacing: style.letterSpacing,
       fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
       padding: style.padding,
       verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (placement.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
       ...(placeholder ? { placeholder } : {}),
@@ -178,7 +198,7 @@ export function paintSceneNode<Handle>(
     const content = contentBox(bounds, style)
     nodes.setNodeCanvas(handle, color.length ? mapColors(node.canvas, tint) : node.canvas, { ...content, x: content.x - bounds.x, y: content.y - bounds.y })
   }
-  return style
+  return { style, bounds, authored: resolved, filter: color, blur }
 }
 
 /** The mounted fragments of a node with `runs`. */
@@ -205,7 +225,7 @@ export function mountSceneText<Handle>(
   const mounted = layout.fragments.map((fragment, index) => {
     const handle = nodes.createNode('Span', { parent, name: node.runs![fragment.run]!.id ?? `${node.id}:text:${index}` })
     nodes.setNodeTransform(handle, { x: fragment.x, y: fragment.top, width: fragment.width, height: fragment.height, zIndex: 0 })
-    return { fragment, handle, line: undefined as Handle | undefined }
+    return { index, fragment, handle, line: undefined as Handle | undefined }
   })
   return {
     layout,
@@ -216,7 +236,8 @@ export function mountSceneText<Handle>(
         const { fragment, handle } = item
         const run = node.runs![fragment.run]!
         const state = stateFor?.(fragment.run)
-        const variant = state === 'focus-visible' && !run.stateStyles?.['focus-visible'] ? 'focus' : state
+        const variant = state === 'focus-visible' && !run.stateStyles?.['focus-visible'] ? 'focus'
+          : state === 'active' && !run.stateStyles?.active ? 'hover' : state
         const own = nativeUiRunStyle(undefined, run, variant)
         const text = nativeUiRunStyle(style, run, variant)
         const color = own.color ? tint(own.color) : style.color ?? tint('#ffffff')
@@ -243,9 +264,10 @@ export function mountSceneText<Handle>(
         if (decoration === 'underline' || decoration === 'line-through') {
           const height = Math.max(1, fontSize / 16)
           const y = fragment.baseline - fragment.top + (decoration === 'underline' ? fontSize * 0.1 : -fontSize * 0.3)
-          item.line ??= nodes.createNode('Span', { parent: handle, name: `${node.id}:line:${mounted.indexOf(item)}` })
+          item.line ??= nodes.createNode('Span', { parent: handle, name: `${node.id}:line:${item.index}` })
           nodes.setNodeTransform(item.line, { x: 0, y, width: fragment.width, height, opacity: 1 })
-          nodes.setNodeColor?.(item.line, color)
+          if (nodes.setNodeColor) nodes.setNodeColor(item.line, color)
+          else nodes.setNodeBoxStyle?.(item.line, { backgroundColor: color })
         }
         else if (item.line !== undefined) nodes.setNodeTransform(item.line, { opacity: 0 })
       }
@@ -282,10 +304,6 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   /** An image drawn for a node. Call `repaint` when its {@link sceneColorFilter} changes between surfaces. */
   onSprite?: (node: Node, handle: Handle, repaint: (filter: readonly NativeUiColorMatrix[]) => void) => void
   scrollOffset?: (node: Node, extent: Point) => Point
-}
-
-function createsContext(node: Node) {
-  return establishesStackingContext(node)
 }
 
 type ImageArea = { left: number, top: number, right: number, bottom: number }
@@ -363,7 +381,20 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
 ): Promise<void> {
   const commit = options.lifecycle?.begin()
   const { nodes } = options
-  const ranks = nativeUiPaintOrder(root)
+  // An interaction can start or end a stacking context. Sample each parent
+  // once, so its rank and the actual owner of its children always agree.
+  const sample = (node: Node) => ({
+    state: options.stateFor?.(node),
+    frame: options.motion?.frame(node, options.now ?? 0),
+  })
+  const parents = new Map<Node, ReturnType<typeof sample>>()
+  const ranks = paintOrderFor(root, node => {
+    if (!node.children?.length || (!options.motion && !options.stateFor))
+      return establishesStackingContext(node)
+    const current = parents.get(node) ?? sample(node)
+    parents.set(node, current)
+    return establishesStackingContext(node, authoredStyle(node, current.state, current.frame), current.frame?.opacity)
+  })
   type Level = { handle: Handle, screen: Point, rank: number, imageArea?: ImageArea }
   // A neutral ancestor cannot trap an explicitly stacked descendant. Move its
   // paint handle to the owning context and carry over ancestor overflow clips.
@@ -399,30 +430,33 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     const origin = { x: parentScreen.x + scroll.x, y: parentScreen.y + scroll.y }
     const handle = nodes.createNode(node.kind, { parent: physicalParent, name: node.id })
     const z = rank - parentRank
-    const state = options.stateFor?.(node)
-    const frame = options.motion?.frame(node, options.now ?? 0)
-    const style = paintSceneNode(nodes, node, handle, origin, state, z, frame, outerFilter)
-    const bounds = frame?.bounds ?? sceneVariant(node, state)?.bounds ?? node.bounds
-    const filter = sceneColorFilter(authoredStyle(node, state, frame), outerFilter)
-    const box = layoutBox(bounds, style)
+    const { state, frame } = parents.get(node) ?? sample(node)
+    const { style, bounds, authored, filter, blur } = paintEntry(nodes, node, handle, origin, state, z, frame, outerFilter)
     options.onNode?.(node, handle, parent.handle, origin, style, { z, lifted, logicalOrigin: { x: parent.screen.x + scroll.x, y: parent.screen.y + scroll.y }, filter })
 
+    // Plain leaves are complete. Avoid a second pass over box geometry and
+    // an asynchronous asset lookup for each label in a long list.
+    const overflow = node.clipChildren || node.kind === 'Scroll' || node.kind === 'SafeArea'
+    if (!node.children?.length && !overflow && !node.runs?.length && !node.image && !style.backgroundImage
+      && !node.video && !node.audio && node.kind !== 'Embed' && !style.backdropFilter?.blurRadius)
+      return
+
+    const box = layoutBox(bounds, style)
     const drawSprite = (draw: (filter: readonly NativeUiColorMatrix[]) => void) => {
       draw(filter)
       options.onSprite?.(node, handle, draw)
     }
-    if (node.style?.backdropFilter?.blurRadius && options.captureBackdrop) {
+    if (style.backdropFilter?.blurRadius && options.captureBackdrop) {
       nodes.setNodeBoxStyle?.(handle, { ...style, backgroundColor: 'transparent' })
       const backdrop = await options.captureBackdrop()
       const image = nodes.createNode('backdrop-image', { parent: handle })
       nodes.setNodeTransform(image, { width: box.width, height: box.height })
-      const { blurRadius } = node.style.backdropFilter
+      const { blurRadius } = style.backdropFilter
       drawSprite(filter => nodes.setNodeSprite(image, backdrop, { mode: 'sprite', filter: { blur: blurRadius, ...spriteFilter(filter).filter } }))
       const tint = nodes.createNode('backdrop-tint', { parent: handle })
       nodes.setNodeTransform(tint, { width: box.width, height: box.height })
       nodes.setNodeColor?.(tint, style.backgroundColor)
     }
-    const overflow = node.clipChildren || node.kind === 'Scroll' || node.kind === 'SafeArea'
     const padding = paddingBox(bounds, style)
     const local = { ...padding, x: padding.x - bounds.x, y: padding.y - bounds.y }
     if (overflow)
@@ -431,30 +465,44 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
       if (!image || !options.resolveImage) return
       const resource = await options.resolveImage(image, node, provenance)
       if (!resource) return
-      const media = sceneMediaBox(node, resource, background)
-      if (!node.image && media.rect === media.clip && media.rect.x === 0 && media.rect.y === 0
+      const media = sceneMediaBox({ ...node, style, bounds }, resource, background)
+      const single = !style.backdropFilter && (!node.image
+        || (!background && !style.backgroundImage && !style.backgroundColor && !style.backgroundGradient))
+      if (single && media.rect === media.clip && media.rect.x === 0 && media.rect.y === 0
         && media.rect.width === box.width && media.rect.height === box.height) {
         drawSprite(filter => nodes.setNodeSprite(handle, resource, { mode: 'sprite', ...spriteFilter(filter) }))
         return
       }
-      const mask = nodes.createNode('clip', { parent: handle })
-      nodes.setNodeTransform(mask, { ...media.clip, clip: { ...media.clip, x: 0, y: 0 } })
-      const imageNode = nodes.createNode('image', { parent: mask, name: `${node.id}:${background ? 'background' : 'image'}` })
       const tiled = media.repeatX || media.repeatY
       const rect = tiled ? sceneTiledRect(media) : media.rect
-      nodes.setNodeTransform(imageNode, { ...rect, x: rect.x - media.clip.x, y: rect.y - media.clip.y })
+      const { clip } = media
+      const cropped = rect.x < clip.x || rect.y < clip.y
+        || rect.x + rect.width > clip.x + clip.width || rect.y + rect.height > clip.y + clip.height
+      const owner = cropped ? nodes.createNode('clip', { parent: handle }) : handle
+      if (cropped) nodes.setNodeTransform(owner, { ...clip, clip: { ...clip, x: 0, y: 0 } })
+      const imageNode = nodes.createNode('image', { parent: owner, name: `${node.id}:${background ? 'background' : 'image'}` })
+      nodes.setNodeTransform(imageNode, cropped ? { ...rect, x: rect.x - clip.x, y: rect.y - clip.y } : rect)
       drawSprite(filter => nodes.setNodeSprite(imageNode, resource, {
         ...(tiled ? { mode: 'tiled', tile: { width: media.rect.width, height: media.rect.height } } : { mode: 'sprite' }),
         ...spriteFilter(filter),
       }))
     }
-    await paintImage(node.style?.backgroundImage, true)
+    if (style.backgroundImage) await paintImage(style.backgroundImage, true)
     const text = mountSceneText(nodes, node, handle, bounds, style, options.measureText)
     if (text) {
       text.repaint(style, run => options.runStateFor?.(node, run), filter)
       options.onText?.(node, handle, text)
     }
-    if (node.image && (node.imageLoading !== 'lazy' || !parent.imageArea || imageInRange(onStage(space, bounds), parent.imageArea, style.rotateDeg)))
+    const inside = insideNode(space, node, bounds, style)
+    // Blur can bring pixels inside an ancestor's clip. Widen its search
+    // area before applying any local (pre-filter) clip to the children.
+    let imageArea = parent.imageArea
+    if (imageArea && blur > 0) {
+      const margin = 3 * blur
+      const x = margin * inside.scale.x, y = margin * inside.scale.y
+      imageArea = { left: imageArea.left - x, top: imageArea.top - y, right: imageArea.right + x, bottom: imageArea.bottom + y }
+    }
+    if (node.image && (node.imageLoading !== 'lazy' || !imageArea || imageInRange(onStage(space, bounds), imageArea, style.rotateDeg)))
       await paintImage(node.image, false)
     const media = node.video || node.audio
     if (media) {
@@ -474,19 +522,19 @@ export async function renderSceneSurface<Handle, Image extends ImageSize>(
     // Logical clips also apply across stacking contexts and lifted handles.
     // A host may move the entire subtree in an interaction state.
     const moved = (style.rotateDeg ?? 0) % 360 !== 0 || (['x', 'y', 'width', 'height'] as const).some(key => bounds[key] !== node.bounds[key])
-    const inside = insideNode(space, node, bounds, style)
-    let imageArea = moved ? undefined : parent.imageArea
+    if (moved) imageArea = undefined
     if (overflow && options.viewport)
       imageArea = clipImageArea(onStage(insideNode(space, { ...node, bounds }, bounds, style), padding), node.kind === 'Scroll' ? LAZY_IMAGE_MARGIN : 0, imageArea)
     const level = { handle, screen: { x: node.bounds.x - scroll.x, y: node.bounds.y - scroll.y }, rank, imageArea }
-    const childContext = node === root || createsContext(node) ? level : context
+    const childContext = node === root || establishesStackingContext(node, authored, frame?.opacity) ? level : context
     let childClips = childContext === level ? [] : clips
     if (overflow)
       childClips = [...childClips, { ...local, x: local.x + node.bounds.x - scroll.x, y: local.y + node.bounds.y - scroll.y }]
     const childScroll = { x: scroll.x + offset.x, y: scroll.y + offset.y }
     const childView = node.kind === 'Scroll' ? nativeUiScrolledView(node, offset.x, offset.y) : view
+    const childSpace = offset.x || offset.y ? scrolledBy(inside, offset.x, offset.y) : inside
     for (const child of node.children || [])
-      await visit(child, level, childContext, scrolledBy(inside, offset.x, offset.y), childScroll, childClips, childView, filter, provenance)
+      await visit(child, level, childContext, childSpace, childScroll, childClips, childView, filter, provenance)
   }
   const imageArea = options.viewport && clipImageArea({ ...options.viewport, x: options.viewport.x + origin.x, y: options.viewport.y + origin.y }, LAZY_IMAGE_MARGIN)
   const stage = { handle: parent, screen: origin, rank: 0, imageArea }

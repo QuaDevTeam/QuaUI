@@ -227,6 +227,17 @@ impl ParsedSvg {
         let size = tree.size();
         let mut scene = Scene::new();
         let mut unsupported_nodes = 0usize;
+        // Replaced SVG images have their own viewport. The host clip alone
+        // cannot keep oversized paths out of letterboxes or adjacent tiles.
+        let ink = tree.root().abs_layer_bounding_box();
+        let overflows = ink.left() < 0.0
+            || ink.top() < 0.0
+            || ink.right() > size.width()
+            || ink.bottom() > size.height();
+        if overflows {
+            let viewport = Rect::new(0., 0., size.width().into(), size.height().into());
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &viewport);
+        }
         if ignore_unsupported {
             vello_svg::append_tree_with(&mut scene, tree, &mut |_scene, _node| {
                 unsupported_nodes += 1;
@@ -236,6 +247,9 @@ impl ParsedSvg {
                 unsupported_nodes += 1;
                 vello_svg::util::default_error_handler(scene, node);
             });
+        }
+        if overflows {
+            scene.pop_layer();
         }
         Self {
             width: f64::from(size.width()),
@@ -301,15 +315,6 @@ impl ParsedSvg {
         media_box: MediaBox,
         scale_factor: f64,
     ) {
-        if self.width <= 0.0
-            || self.height <= 0.0
-            || media_box.clip.width <= 0.0
-            || media_box.clip.height <= 0.0
-            || !scale_factor.is_finite()
-            || scale_factor <= 0.0
-        {
-            return;
-        }
         self.append_tiles(target, media_box, stage_origin, (scale_factor, scale_factor));
     }
 
@@ -328,7 +333,16 @@ impl ParsedSvg {
             )
         };
         let (clip, tile) = (place(media_box.clip), place(media_box.rect));
+        if ![clip, tile]
+            .into_iter()
+            .all(|r| r.is_finite() && r.width() > 0.0 && r.height() > 0.0)
+        {
+            return;
+        }
         let area = place(media_box.tiled_rect());
+        if !area.is_finite() || area.intersect(clip).is_zero_area() {
+            return;
+        }
         let (sx, sy) = (tile.width() / self.width, tile.height() / self.height);
         let needs_clip = area.x0 < clip.x0 - 1e-3
             || area.y0 < clip.y0 - 1e-3

@@ -170,3 +170,21 @@ it('detects SVG image assets and routes them through Image without a separate co
   })
   expect(resolved).toEqual(['ui/bg.svg:svg', 'icons/star.svg:svg'])
 })
+
+it('requests lazy images whose blur reaches a clip without requesting distant siblings', async () => {
+  const root = compileQuiTsxProjection(<Box width={100} height={100} style={{ overflow: 'hidden' }}>
+    <Box width={100} height={100} style={{ filter: 'blur(10px)' }}>
+      <Image x={107} y={10} width={10} height={10} src="group.png" loading="lazy" />
+      <Image x={250} y={10} width={10} height={10} src="outside.png" loading="lazy" />
+    </Box>
+    <Image x={107} y={10} width={10} height={10} src="self.png" loading="lazy" style={{ filter: 'blur(10px)' }} />
+    <Image x={107} y={10} width={10} height={10} src="clipped.png" loading="lazy" />
+  </Box>).root!
+  const requests: string[] = []
+  await renderSceneSurface(root, 0, {
+    nodes: { createNode: () => 1, setNodeTransform() {}, setNodeText() {}, setNodeSprite() {} },
+    viewport: { x: 0, y: 0, width: 100, height: 100 },
+    resolveImage: async image => { requests.push(image.assetName); return { width: 10, height: 10 } },
+  })
+  expect(requests).toEqual(['group.png', 'self.png'])
+})

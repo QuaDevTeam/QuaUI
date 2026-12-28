@@ -80,6 +80,8 @@ let icon = image("icons/badge.svg")
 - **场景图后端**：通过 `isSvgAssetReference(asset.assetName)` 识别 SVG 资产并按 `sceneMediaBox` 对齐布局。
 - **原生 Rust (`wgpu 30`)**：使用 `entry.image.is_svg()`（或 `quaui_vector::is_svg_asset` 内容嗅探）识别 SVG，并交给可选 crate `vector/`（`quaui-vector`，基于 `wgpu 30` 与 `vello 0.12` / `vello_svg 0.12`）执行 GPU 实时矢量渲染；同一 `VectorRenderer` 同时提供 L1 预编码解析缓存、受显存预算约束的 L2 静态纹理缓存（输出与解码位图一致的直通 alpha `Rgba8Unorm` 纹理）、L3 批量直出以及 `Canvas` 矢量画布渲染，并暴露 `VectorFrameStats` 便于观测与按需优化。
 
+为每个资源设置包含包标识的稳定键。内容变化时调用 `invalidate_asset`。SVG 平移后可复用相同裁剪区域的纹理，裁剪内容、平铺位置或输出尺寸变化时会生成新纹理。`Canvas` 指令变化时要递增 `revision`。GPU 缓存还会核对逻辑尺寸与物理尺寸，版本号为零时跳过纹理缓存。请分别统计 `gpu_renders` 和合成纹理产生的 draw call。
+
 ## 延后加载画廊图片
 
 大图库列表可以把屏幕外的缩略图标记为 `loading="lazy"`（Rust 为 `.loading(ImageLoading::Lazy)`），避免在初次编译或首帧渲染时解码暂时看不到的图片；默认值为 `eager`：
@@ -158,6 +160,8 @@ let chart = canvas()
 ```
 
 矢量指令绘制并裁剪在 `content_box()` 内；子节点（如悬浮 Tooltip、标题标签）按普通 QuaUI 节点叠加在画布上方。DOM 后端自动挂载按 DPR 缩放的 HTML `<canvas>`，场景图后端通过 `setNodeCanvas` 转发，原生 Rust 宿主在 `NativePaintHost::paint` 中读取 `entry.node.canvas`（含缓存版本号 `revision`），并可用 `quaui::canvas::{hit_test, canvas_bounds, flatten_path}` 复用纯数学几何与命中计算。
+
+DOM 画布根据设备像素比、节点和祖先的缩放与旋转，分别计算两个方向需要的像素数。放大时每个方向最多提升至 8192 像素，原本按设备像素比就超过此值的尺寸会保留。隐藏的画布在重新显示时绘制。绘制指令和画布尺寸不变时，重复更新会跳过重绘。
 
 ## 嵌入任意上屏内容
 

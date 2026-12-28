@@ -55,7 +55,8 @@ export const session: readonly (Omit<SessionStep, 'surface'> & { snapshot?: true
   { intent: intent('filter', { filter: 'done' }), snapshot: true },
   { intent: intent('toggle-all') },
   { intent: intent('filter', { filter: 'all' }) },
-  // A fractional compact stage, followed by a larger one on the same session.
+  // Minimum, fractional compact and large stages in the same session.
+  { stage: { width: 240, height: 256 }, snapshot: true },
   { stage: { width: 300.5, height: 400.25 }, snapshot: true },
   { stage: { width: 720, height: 900 }, snapshot: true },
   { intent: intent('toggle-all') },

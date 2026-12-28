@@ -10,7 +10,19 @@ use quaui_vector::{
 use vello::peniko::Color;
 use vello::Scene;
 
+#[track_caller]
 fn gpu_context() -> Option<(wgpu::Device, wgpu::Queue)> {
+    let context = try_gpu_context();
+    if std::env::var_os("QUAUI_TEST_GPU").is_some() {
+        assert!(
+            context.is_some(),
+            "QUAUI_TEST_GPU requires a non-GL adapter with compute shader support"
+        );
+    }
+    context
+}
+
+fn try_gpu_context() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::LowPower,
@@ -38,6 +50,7 @@ fn gpu_context() -> Option<(wgpu::Device, wgpu::Queue)> {
     }
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+    eprintln!("vector tests using {:?}", adapter.get_info().backend);
     Some((device, queue))
 }
 
@@ -362,4 +375,203 @@ fn renders_quaui_canvas_and_batched_live_scene_on_same_pipeline() {
     assert_eq!(pixel(&stage_px, 180, 30, 30), [250, 204, 21, 255]);
     // Canvas circle at 60 + 75 = 135, 10 + 30 = 40 -> #38bdf8 (56, 189, 248).
     assert_eq!(pixel(&stage_px, 180, 135, 40), [56, 189, 248, 255]);
+}
+
+#[test]
+fn canvas_cache_distinguishes_logical_extents_at_the_same_pixel_size() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    let mut builder = CanvasBuilder::new();
+    builder.revision(1).fill_rect(0., 0., 20., 20., "#ff0000");
+    let drawing = builder.build();
+    let render = |renderer: &mut VectorRenderer, side, scale| {
+        renderer
+            .render_canvas_texture(&device, &queue, "tile", &drawing, side, side, scale)
+            .unwrap()
+            .unwrap()
+    };
+    let small = render(&mut renderer, 64., 1.);
+    let large = render(&mut renderer, 32., 2.);
+    assert_eq!(
+        pixel(&readback_rgba(&device, &queue, &small), 64, 30, 30),
+        [0; 4]
+    );
+    assert_eq!(
+        pixel(&readback_rgba(&device, &queue, &large), 64, 30, 30),
+        [255, 0, 0, 255]
+    );
+    assert_eq!(large.intrinsic_size, (32., 32.));
+    assert!(Arc::ptr_eq(&small, &render(&mut renderer, 64., 1.)));
+    assert!(Arc::ptr_eq(&large, &render(&mut renderer, 32., 2.)));
+    assert_eq!(renderer.stats().gpu_renders, 2);
+    assert_eq!(renderer.stats().l2_hits, 2);
+}
+
+#[test]
+fn canvas_restore_without_save_preserves_the_clip_and_fills_to_rounded_edges() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    let mut builder = CanvasBuilder::new();
+    builder
+        .clip_rect(5., 0., 25., 20.)
+        .restore()
+        .fill_rect(0., 0., 30., 20., "#123456");
+    let tex = renderer
+        .render_canvas_texture(&device, &queue, "clip", &builder.build(), 30., 20., 1.25)
+        .unwrap()
+        .unwrap();
+    assert_eq!((tex.width, tex.height), (38, 25));
+    let rgba = readback_rgba(&device, &queue, &tex);
+    assert_eq!(pixel(&rgba, 38, 2, 10), [0; 4]);
+    assert_eq!(pixel(&rgba, 38, 37, 10), [0x12, 0x34, 0x56, 255]);
+}
+
+#[test]
+fn translated_svg_clips_share_pixels_but_different_crops_stay_distinct() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+      <rect width="20" height="20" fill="red"/><rect x="20" width="20" height="20" fill="blue"/>
+    </svg>"##;
+    let render = |renderer: &mut VectorRenderer, x: f64, offset: f64| {
+        let clip = quaui::UiSurfaceNodeRect {
+            x,
+            y: x * 2.,
+            width: 20.,
+            height: 20.,
+        };
+        let media = quaui::paint::MediaBox {
+            clip,
+            rect: quaui::UiSurfaceNodeRect {
+                x: x - offset,
+                width: 40.,
+                ..clip
+            },
+            repeat_x: false,
+            repeat_y: false,
+        };
+        renderer
+            .render_svg_texture(
+                &device,
+                &queue,
+                "two.svg",
+                svg,
+                SvgRenderRequest::new(20, 20).media_box(media),
+            )
+            .unwrap()
+    };
+    let red = render(&mut renderer, 0., 0.);
+    let blue = render(&mut renderer, 12., 20.);
+    assert_eq!(
+        pixel(&readback_rgba(&device, &queue, &red), 20, 10, 10),
+        [255, 0, 0, 255]
+    );
+    assert_eq!(
+        pixel(&readback_rgba(&device, &queue, &blue), 20, 10, 10),
+        [0, 0, 255, 255]
+    );
+    for x in 1..=32 {
+        let moved = render(&mut renderer, f64::from(x), 0.);
+        assert!(Arc::ptr_eq(&red, &moved), "same pixels at x={x}");
+    }
+    assert_eq!(renderer.stats().gpu_renders, 2);
+    assert_eq!(renderer.stats().l2_hits, 32);
+}
+
+#[test]
+fn overflowing_svg_artwork_stays_inside_its_intrinsic_viewport() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+      <rect x="-10" width="40" height="20" fill="red"/>
+    </svg>"##;
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    let tex = renderer
+        .render_svg_texture(
+            &device,
+            &queue,
+            "overflow",
+            svg,
+            SvgRenderRequest::new(40, 20).object_fit(ObjectFit::Contain),
+        )
+        .unwrap();
+    let rgba = readback_rgba(&device, &queue, &tex);
+    assert_eq!(pixel(&rgba, 40, 20, 10), [255, 0, 0, 255]);
+    assert_eq!(pixel(&rgba, 40, 5, 10), [0; 4]);
+    assert_eq!(pixel(&rgba, 40, 32, 10), [0; 4]);
+}
+
+#[test]
+fn repeated_image_nodes_can_hit_the_gpu_cache_without_an_svg_parse_cache() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let options = VectorRendererOptions {
+        cache: VectorCacheConfig {
+            max_parsed_svgs: 0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut renderer = VectorRenderer::new(&device, options).unwrap();
+    let surface = image("badge")
+        .size(60, 40)
+        .object_fit(ObjectFit::Contain)
+        .compile()
+        .unwrap();
+    let node = surface.root.as_ref().unwrap();
+    let svg = include_bytes!("../../test/fixtures/media/badge.svg");
+    for _ in 0..8 {
+        renderer
+            .render_image_node_svg(&device, &queue, node, "badge", svg, 1., false)
+            .unwrap()
+            .unwrap();
+    }
+    let stats = renderer.stats();
+    assert_eq!(stats.l1_entries, 0);
+    assert_eq!(stats.gpu_renders, 1);
+    assert_eq!(stats.l2_hits, 7);
+    assert_eq!(stats.svg_parses, 1);
+}
+
+#[test]
+fn rejects_oversize_targets_before_allocating_or_parsing() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    let large = device.limits().max_texture_dimension_2d + 1;
+    let svg = renderer.render_svg_texture(
+        &device,
+        &queue,
+        "huge",
+        &[],
+        SvgRenderRequest::new(large, 1),
+    );
+    assert!(matches!(
+        svg,
+        Err(quaui_vector::VectorError::InvalidDimensions { .. })
+    ));
+    let canvas = renderer.render_canvas_texture(
+        &device,
+        &queue,
+        "huge",
+        &CanvasBuilder::new().build(),
+        1.,
+        f64::from(large),
+        1.,
+    );
+    assert!(matches!(
+        canvas,
+        Err(quaui_vector::VectorError::InvalidDimensions { .. })
+    ));
+    assert_eq!(renderer.stats().gpu_renders, 0);
+    assert_eq!(renderer.stats().l1_misses, 0);
 }

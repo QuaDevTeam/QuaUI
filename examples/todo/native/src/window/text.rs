@@ -2,13 +2,15 @@
 //! rasterizes each run at the window scale so glyphs stay crisp on HiDPI.
 use std::collections::HashMap;
 
-use glyphon::cosmic_text::{Align, Ellipsize, EllipsizeHeightLimit};
+use glyphon::cosmic_text::{
+    fontdb, Align, Ellipsize, EllipsizeHeightLimit, Fallback, PlatformFallback,
+};
 use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style as Slant, Weight, Wrap};
 use quaui::paint::{resolve_font_size, resolve_line_height};
 use quaui::text::{TextMeasure, TextSize};
 use quaui::{
-    FontWeightProjection, UiSurfaceFontStyleProjection as FontStyle, UiSurfaceResolvedStyle as Style,
-    UiSurfaceTextAlignProjection as TextAlign,
+    FontWeightProjection, UiSurfaceFontStyleProjection as FontStyle,
+    UiSurfaceResolvedStyle as Style, UiSurfaceTextAlignProjection as TextAlign,
 };
 
 /// CSS `line-height: normal` is font dependent; 1.2 is the common approximation.
@@ -30,7 +32,12 @@ pub struct Font {
 pub struct Text {
     pub fonts: FontSystem,
     /// Font stacks resolve once; the database does not change while running.
-    families: HashMap<Vec<String>, Option<String>>,
+    families: HashMap<Vec<String>, ResolvedFamily>,
+}
+
+struct ResolvedFamily {
+    name: Option<String>,
+    weights: HashMap<(u16, bool), u16>,
 }
 
 impl Text {
@@ -55,38 +62,66 @@ impl Text {
             Some(FontWeightProjection::Keyword(keyword)) if keyword == "bold" => 700,
             _ => 400,
         };
-        let family = style
+        let italic = style.font_style == Some(FontStyle::Italic);
+        let stack = style
             .font_family
             .as_ref()
-            .and_then(|stack| self.resolve_family(&stack.families));
+            .map_or(&[][..], |stack| stack.families.as_slice());
+        let (family, weight) = self.resolve_face(stack, weight, italic);
         Font {
             size,
             line_height,
             weight,
-            italic: style.font_style == Some(FontStyle::Italic),
+            italic,
             family,
         }
     }
 
-    /// Pick the first installed family. Missing names would otherwise fall
-    /// through to cosmic-text's per-script fallback, which can pick an odd face.
-    fn resolve_family(&mut self, stack: &[String]) -> Option<String> {
-        if let Some(found) = self.families.get(stack) {
-            return found.clone();
-        }
-        let db = self.fonts.db();
-        let found = stack
-            .iter()
-            .find(|name| {
-                db.faces().any(|face| {
-                    face.families
+    /// Resolve the family before the weight. An unavailable exact weight can
+    /// otherwise switch families mid-label, even using an emoji face for spaces.
+    fn resolve_face(
+        &mut self,
+        stack: &[String],
+        weight: u16,
+        italic: bool,
+    ) -> (Option<String>, u16) {
+        let family = if let Some(family) = self.families.get_mut(stack) {
+            family
+        } else {
+            let db = self.fonts.db();
+            let fallback = PlatformFallback;
+            let name = stack
+                .iter()
+                .map(String::as_str)
+                .chain([db.family_name(&Family::SansSerif)])
+                .chain(
+                    fallback
+                        .common_fallback()
                         .iter()
-                        .any(|(family, _)| family.eq_ignore_ascii_case(name))
+                        .copied()
+                        .filter(|name| !name.contains("Emoji") && !name.contains("Symbols")),
+                )
+                .chain(["Liberation Sans", "Roboto", "Ubuntu", "Arial"])
+                .find_map(|name| {
+                    db.faces()
+                        .flat_map(|face| &face.families)
+                        .find(|(family, _)| family.eq_ignore_ascii_case(name))
+                        .map(|(family, _)| family.clone())
+                });
+            self.families
+                .entry(stack.to_vec())
+                .or_insert_with(|| ResolvedFamily {
+                    name,
+                    weights: HashMap::new(),
                 })
-            })
-            .cloned();
-        self.families.insert(stack.to_vec(), found.clone());
-        found
+        };
+        let Some(name) = &family.name else {
+            return (None, weight);
+        };
+        let selected = family.weights.entry((weight, italic)).or_insert_with(|| {
+            face_weight(&mut self.fonts, name, weight, italic).unwrap_or(weight)
+        });
+        (Some(name.clone()), *selected)
     }
 
     /// Shape one line. With a width, the line aligns inside it and an
@@ -122,6 +157,31 @@ impl Text {
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
     }
+}
+
+/// Use fontdb's CSS weight match for a static family. A variable face can
+/// also supply weights between its named instances.
+fn face_weight(fonts: &mut FontSystem, name: &str, weight: u16, italic: bool) -> Option<u16> {
+    let id = fonts.db().query(&fontdb::Query {
+        families: &[Family::Name(name)],
+        weight: Weight(weight),
+        style: if italic { Slant::Italic } else { Slant::Normal },
+        ..Default::default()
+    })?;
+    let matched = fonts.db().face(id)?.weight.0;
+    if matched == weight {
+        return Some(weight);
+    }
+    let font = fonts.get_font(id, Weight(weight))?;
+    let axis = font
+        .as_swash()
+        .variations()
+        .find(|axis| axis.tag() == u32::from_be_bytes(*b"wght"));
+    Some(axis.map_or(matched, |axis| {
+        f32::from(weight)
+            .clamp(axis.min_value(), axis.max_value())
+            .round() as u16
+    }))
 }
 
 /// Lets QuaUI break mixed text into the lines this host draws.
@@ -180,16 +240,16 @@ pub fn align(style: &Style) -> Align {
     }
 }
 
-/// The horizontal extent of the painted glyphs, including any ellipsis.
-pub fn ink_span(buffer: &Buffer) -> Option<(f32, f32)> {
-    let mut span: Option<(f32, f32)> = None;
-    for run in buffer.layout_runs() {
-        for glyph in run.glyphs {
-            let (start, end) = span.unwrap_or((glyph.x, glyph.x + glyph.w));
-            span = Some((start.min(glyph.x), end.max(glyph.x + glyph.w)));
-        }
-    }
-    span
+/// Baseline and horizontal advance range for each nonempty decorated line.
+pub fn line_spans(buffer: &Buffer) -> impl Iterator<Item = (f32, f32, f32)> + '_ {
+    buffer.layout_runs().filter_map(|run| {
+        let (start, end) = run
+            .glyphs
+            .iter()
+            .map(|glyph| (glyph.x, glyph.x + glyph.w))
+            .reduce(|(left, right), (x, end)| (left.min(x), right.max(end)))?;
+        Some((run.line_y, start, end))
+    })
 }
 
 /// The width of a single unaligned line.

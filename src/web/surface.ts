@@ -14,12 +14,12 @@ import { SurfaceLifecycle } from '../compiler/shared/lifecycle.js'
 import { isAriaRole } from '../compiler/shared/roles.js'
 export { observeDomViewport, type DomViewport } from './viewport.js'
 import { nativeUiInteractionState } from '../compiler/shared/motion.js'
-import { contentBox, placementBox } from '../compiler/shared/space.js'
+import { contentBox, paintedRotation, paintedScale, placementBox, rotatePoint } from '../compiler/shared/space.js'
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
 import { createDomPointer, type DomPointer } from './pointer.js'
-import { paintDomCanvas } from './canvas.js'
+import { canvasPixels, paintCanvasPixels } from './canvas.js'
 import { createDomRuns } from './runs.js'
 
 export { createDomPointer, type DomPointer } from './pointer.js'
@@ -104,6 +104,7 @@ export interface DomSurfaceOptions {
 export function createDomSurface(options: DomSurfaceOptions) {
   type Entry = ReturnType<typeof createEntry>
   const entries = new Map<string, Entry>()
+  const emptyCanvas: NativeUiSurfaceCanvasProjection = { commands: [] }
   const boxes = createBoxPainter(options.container.ownerDocument)
   let imageObserver: IntersectionObserver | undefined
   const embedBindings = new Map<string, DomEmbedBinding>(Object.entries(options.embeds ?? {}))
@@ -167,6 +168,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       node,
       /** The element's box in its parent's coordinates. CSS `scale` applies to it. */
       paintBounds: node.bounds,
+      paintStyle: node.style,
       contentBounds: node.bounds,
       parentX: 0,
       parentY: 0,
@@ -182,6 +184,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       requestedScrollX: undefined as number | undefined,
       requestedScrollY: undefined as number | undefined,
       provenance: undefined as Node['provenance'],
+      plainText: undefined as Text | undefined,
       runs: undefined as ReturnType<typeof createDomRuns> | undefined,
       /** The element around a sticky one, which is as large as the area it may move in. */
       stickyArea: undefined as HTMLElement | undefined,
@@ -194,7 +197,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
         top: number
         width: number
         height: number
-        dpr: number
       } | undefined,
       embedMount: undefined as { binding: DomEmbedBinding, key: string, host: HTMLElement, element?: DomEmbedTarget, handle?: DomEmbedHandle } | undefined,
     }
@@ -369,20 +371,23 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     return entry
   }
-  function paintEntry(entry: Entry) {
+  function paintEntry(entry: Entry, visitingChildren = false) {
     const { element, node } = entry
     const state = nativeUiInteractionState(node, {
       hovered: entry.hover, pressed: entry.pressed, focused: entry.focused,
       focusVisible: entry.focused && element.matches(':focus-visible'),
     })
     const variant = state && node.stateStyles?.[state]
-    // An interaction state may show its own background asset.
-    bindAsset(entry, 'background', variant?.style?.backgroundImage ?? node.style?.backgroundImage, entry.provenance)
-    bindAsset(entry, 'borderImage', (variant?.style ?? node.style)?.borderImage?.source, entry.provenance)
-    const style = { ...node.style, ...variant?.style }
+    // Bind only the resolved state. A reset such as background-image: none
+    // must release the previous lease without reacquiring the resting image.
+    const style = variant?.style ?? node.style ?? {}
+    bindAsset(entry, 'background', style.backgroundImage, entry.provenance)
+    bindAsset(entry, 'borderImage', style.borderImage?.source, entry.provenance)
     const painted = variant?.bounds || node.bounds
     const bounds = placementBox(painted, style)
+    const previous = entry.paintStyle
     entry.paintBounds = bounds
+    entry.paintStyle = style
     entry.contentBounds = contentBox(painted, style)
     const opacity = (node.opacity ?? 1) * (style.opacity ?? 1)
     const properties: Partial<CSSStyleDeclaration> = {
@@ -393,6 +398,24 @@ export function createDomSurface(options: DomSurfaceOptions) {
       overflow: node.kind === 'Scroll' ? 'auto' : node.clipChildren ? 'hidden' : 'visible',
     }
     applyQuiStyle(properties, { ...style, opacity })
+    if (entry.background.url)
+      properties.backgroundImage = `url(${JSON.stringify(entry.background.url)})`
+    if (style.borderImage && entry.borderImage.url)
+      properties.borderImage = borderImageCss(style.borderImage, entry.borderImage.url)
+    const mark = nativeUiSurfaceIndicator(node, bounds, { ...style, scale: undefined })
+    if (mark && mark.kind !== 'fill') {
+      // A control's mark sits above its authored image or gradient. Keep
+      // both layers in the painter's cache so a retained frame is a no-op.
+      const under = properties.backgroundImage
+      const layers = (top: string, bottom: string) => under ? `${top}, ${bottom}` : top
+      const image = indicatorImage(mark, bounds, bounds.width, bounds.height, style.color ?? '#ffffff')
+      properties.backgroundImage = layers(image, under ?? 'none')
+      properties.backgroundOrigin = layers('border-box', 'padding-box')
+      properties.backgroundClip = 'border-box'
+      properties.backgroundSize = layers('100% 100%', properties.backgroundSize ?? 'auto')
+      properties.backgroundRepeat = layers('no-repeat', properties.backgroundRepeat ?? 'repeat')
+      properties.backgroundPosition = layers('0% 0%', properties.backgroundPosition ?? '0% 0%')
+    }
     const button = element.tagName === 'BUTTON' ? element as HTMLButtonElement : undefined
     if (button)
       Object.assign(properties, { cursor: style.cursor ?? (node.intent ? 'pointer' : 'default'), pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
@@ -462,13 +485,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
       input.indeterminate = node.control.kind === 'checkbox' && node.control.indeterminate === true
       // The author's style is the whole look, as with CSS `appearance: none`.
       Object.assign(element.style, { appearance: 'none', pointerEvents: 'auto', cursor: style.cursor ?? (node.accessibility?.disabled ? 'default' : 'pointer') })
-    }
-    const mark = nativeUiSurfaceIndicator(node, bounds, { ...style, scale: undefined })
-    if (mark && mark.kind !== 'fill') {
-      Object.assign(element.style, {
-        backgroundImage: indicatorImage(mark, bounds, bounds.width, bounds.height, style.color ?? '#ffffff'),
-        backgroundOrigin: 'border-box', backgroundClip: 'border-box', backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat',
-      })
     }
     if (node.control?.kind === 'progress') {
       const { value, max } = node.control
@@ -545,10 +561,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (entry.focused && node.control?.kind !== 'range' && !variant)
       element.style.outline = '2px solid currentColor'
-    if (entry.background.url)
-      element.style.backgroundImage = `url(${JSON.stringify(entry.background.url)})`
-    if (style.borderImage && entry.borderImage.url)
-      element.style.borderImage = borderImageCss(style.borderImage, entry.borderImage.url)
     const media = node.audio || node.video
     if (media) {
       const target = element as HTMLMediaElement
@@ -584,8 +596,18 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     // CSS absolute positioning begins inside the parent's border. QUI bounds
     // are already authored stage positions, including during hover paint.
-    if (entry.canvasMount)
-      syncCanvas(entry, false, bounds, style)
+    if (node.kind === 'Canvas')
+      syncCanvas(entry)
+    // A pointer/focus repaint does not otherwise visit the descendants.
+    // During reconciliation each canvas will already be visited once.
+    if (!visitingChildren && node.children?.length && (previous?.scale?.x !== style.scale?.x
+      || previous?.scale?.y !== style.scale?.y || previous?.rotateDeg !== style.rotateDeg)) {
+      for (const canvas of element.querySelectorAll<HTMLCanvasElement>('canvas[data-qui-canvas-for]')) {
+        const descendant = entries.get(canvas.dataset.quiCanvasFor!)
+        if (descendant && descendant !== entry && descendant.canvasMount?.element === canvas)
+          syncCanvas(descendant)
+      }
+    }
     if (entry.embedMount) {
       layoutEmbedHost(entry.embedMount.host, bounds, style)
       if (entry.embedMount.element)
@@ -693,11 +715,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
       ? `${style.objectPosition.x * 100}% ${style.objectPosition.y * 100}%`
       : ''
   }
+  function embedRadius(style: Node['style']) {
+    const p = style?.padding
+    return p && (p.left > 0 || p.right > 0 || p.top > 0 || p.bottom > 0) ? '0px' : 'inherit'
+  }
   function layoutEmbedHost(host: HTMLElement, bounds: Node['bounds'], style: Node['style']) {
     const paddingBox = nativeQssPaddingBounds(bounds, style)
     const contentBox = nativeQssContentBounds(bounds, style)
-    const padding = style?.padding
-    const hasPadding = !!(padding && (padding.left > 0 || padding.right > 0 || padding.top > 0 || padding.bottom > 0))
     Object.assign(host.style, {
       position: 'absolute',
       left: `${contentBox.x - paddingBox.x}px`,
@@ -706,7 +730,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       height: `${contentBox.height}px`,
       overflow: 'hidden',
       pointerEvents: 'none',
-      borderRadius: hasPadding ? '0' : 'inherit',
+      borderRadius: embedRadius(style),
     })
   }
   function disposeCanvasMount(entry: Entry) {
@@ -715,24 +739,42 @@ export function createDomSurface(options: DomSurfaceOptions) {
     entry.canvasMount.element.remove()
     entry.canvasMount = undefined
   }
-  function syncCanvas(entry: Entry, force = false, bounds = entry.paintBounds, style = entry.node.style) {
-    const { element, node } = entry
-    if (node.kind !== 'Canvas') {
-      disposeCanvasMount(entry)
-      return
+  /** Physical lengths of the canvas axes after the resolved transforms. Read
+   * retained styles so resizing a backing store never forces DOM layout. */
+  function canvasResolution(entry: Entry, width: number, height: number) {
+    const dpr = options.container.ownerDocument.defaultView?.devicePixelRatio || 1
+    let right: [number, number] = [dpr, 0], down: [number, number] = [0, dpr]
+    for (let at: HTMLElement | null = entry.element; at && at !== options.container; at = at.parentElement) {
+      const owner = entries.get(at.dataset.quiId ?? '')
+      if (!owner || owner.element !== at) continue
+      const style = owner.paintStyle
+      if (!style?.scale && !style?.rotateDeg) continue
+      const { x, y } = paintedScale(style)
+      const angle = paintedRotation(style)
+      right = rotatePoint(right[0] * x, right[1] * y, angle)
+      down = rotatePoint(down[0] * x, down[1] * y, angle)
     }
+    // A large CSS zoom must not request an arbitrarily large bitmap. Limit
+    // additional resolution without shrinking an existing unscaled DPR size.
+    const pixels = (length: number, axis: [number, number]) => {
+      const normal = canvasPixels(length, dpr)
+      const scaled = canvasPixels(length, Math.hypot(...axis))
+      return Number.isFinite(scaled) ? Math.min(scaled, Math.max(normal, 8192)) : normal
+    }
+    return [pixels(width, right), pixels(height, down)] as const
+  }
+  function syncCanvas(entry: Entry, force = false) {
+    const { element, node, paintBounds: bounds, paintStyle: style } = entry
     const paddingBox = nativeQssPaddingBounds(bounds, style)
     const contentBounds = nativeQssContentBounds(bounds, style)
     const left = contentBounds.x - paddingBox.x
     const top = contentBounds.y - paddingBox.y
-    const dpr = options.container.ownerDocument.defaultView?.devicePixelRatio || 1
-    const drawing = node.canvas ?? { commands: [] }
+    const drawing = node.canvas ?? emptyCanvas
     const rev = drawing.revision ?? 0
     if (!entry.canvasMount) {
       const canvasEl = options.container.ownerDocument.createElement('canvas')
       canvasEl.className = 'qui-canvas-surface'
       canvasEl.dataset.quiCanvasFor = node.id
-      layoutEmbedHost(canvasEl, bounds, style)
       element.prepend(canvasEl)
       entry.canvasMount = {
         element: canvasEl,
@@ -742,24 +784,26 @@ export function createDomSurface(options: DomSurfaceOptions) {
         top,
         width: -1,
         height: -1,
-        dpr: -1,
       }
     }
+    // Keep CSS size and the last painted dimensions in sync. A hidden resize
+    // can be undone before reveal, in which case neither needs to change.
+    if (!entry.effectiveVisible) return
     const mount = entry.canvasMount
-    const boxChanged = mount.left !== left || mount.top !== top
-      || mount.width !== contentBounds.width || mount.height !== contentBounds.height
-    if (boxChanged)
+    const resized = mount.width !== contentBounds.width || mount.height !== contentBounds.height
+    if (resized || mount.left !== left || mount.top !== top || mount.element.style.borderRadius !== embedRadius(style))
       layoutEmbedHost(mount.element, bounds, style)
-    if (!force && mount.canvas === drawing && mount.revision === rev && !boxChanged && mount.dpr === dpr)
-      return
-    paintDomCanvas(mount.element, drawing, contentBounds, dpr)
-    mount.canvas = drawing
-    mount.revision = rev
     mount.left = left
     mount.top = top
+    const [width, height] = canvasResolution(entry, contentBounds.width, contentBounds.height)
+    if (!force && mount.canvas === drawing && mount.revision === rev && !resized
+      && mount.element.width === width && mount.element.height === height)
+      return
+    paintCanvasPixels(mount.element, drawing, contentBounds, width, height)
+    mount.canvas = drawing
+    mount.revision = rev
     mount.width = contentBounds.width
     mount.height = contentBounds.height
-    mount.dpr = dpr
   }
   function resolveEmbedBinding(embed: NonNullable<Node['embed']>, node: Node, context: DomEmbedMountContext): DomEmbedBinding | undefined {
     return (embed.src ? embedBindings.get(embed.src) : undefined)
@@ -895,11 +939,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
       return
     }
     const isCurrent = () => !disposed && entry[name] === slot && entries.get(entry.id) === entry
+    // Synchronous leases are already visible to the paint binding them.
+    let binding = true
     const start = () => {
       const lease = acquire(asset, provenance, revision, (url, error) => {
         if (!isCurrent()) return
         slot.url = url
-        paintEntry(entry)
+        if (!binding) paintEntry(entry)
         if (error) options.onError?.(error)
       })
       if (isCurrent()) slot.lease = lease
@@ -915,6 +961,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       observer.observe(entry.element)
     }
     else start()
+    binding = false
   }
   function release(run: () => void, errors: unknown[]) {
     try { run() }
@@ -1023,6 +1070,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         element.setAttribute('aria-pressed', String(node.accessibility.pressed))
       else element.removeAttribute('aria-pressed')
       if (node.runs?.length) {
+        entry.plainText = undefined
         for (const { id } of node.runs) {
           if (id === undefined) continue
           if (seen.has(id)) throw new Error(`Duplicate QUI node id: ${id}`)
@@ -1035,9 +1083,20 @@ export function createDomSurface(options: DomSurfaceOptions) {
         })
         entry.runs.update(node.runs)
       }
-      else if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas' && node.text !== undefined && (entry.runs || element.textContent !== node.text)) {
+      else if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas') {
+        // Own only the text node. Clearing textContent would detach retained
+        // children and can take focus from a nested control.
+        entry.runs?.update([])
         entry.runs = undefined
-        element.textContent = node.text
+        if (node.text === undefined || node.text === '') {
+          entry.plainText?.remove()
+          entry.plainText = undefined
+        }
+        else if (!entry.plainText) {
+          entry.plainText = element.ownerDocument.createTextNode(node.text)
+          element.prepend(entry.plainText)
+        }
+        else if (entry.plainText.data !== node.text) entry.plainText.data = node.text
       }
       // Only a new surface sets the field's text, so repaints keep in-progress edits.
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
@@ -1049,9 +1108,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         else element.removeAttribute('loading')
       }
       bindAsset(entry, 'source', node.audio || node.video || node.image, provenance, element.tagName === 'IMG' && node.imageLoading === 'lazy')
-      bindAsset(entry, 'background', node.style?.backgroundImage, provenance)
-      paintEntry(entry)
-      syncCanvas(entry)
+      paintEntry(entry, true)
       syncEmbed(entry, provenance)
       const siblings = order.get(parent) || []
       siblings.push(outerElement(entry))

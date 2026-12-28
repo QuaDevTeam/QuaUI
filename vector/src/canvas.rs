@@ -1,5 +1,5 @@
 //! Encode QuaUI [`UiSurfaceCanvasProjection`] 2D vector draw lists into a [`vello::Scene`].
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 use quaui::canvas::{normalized_arc_sweep_deg, CanvasTransform};
 use quaui::{
@@ -27,15 +27,25 @@ pub fn append_canvas_to_scene(
     content_box: UiSurfaceNodeRect,
     scale_factor: f64,
 ) {
-    if content_box.width <= 0.0
-        || content_box.height <= 0.0
-        || !scale_factor.is_finite()
-        || scale_factor <= 0.0
+    append_scaled_canvas(scene, drawing, content_box, (scale_factor, scale_factor));
+}
+
+/// Standalone textures round each dimension to whole pixels. Fit both edges
+/// to that backing size, as paintDomCanvas does, without changing live scenes.
+pub(crate) fn append_scaled_canvas(
+    scene: &mut Scene,
+    drawing: &UiSurfaceCanvasProjection,
+    content_box: UiSurfaceNodeRect,
+    scale: (f64, f64),
+) {
+    if ![content_box.width, content_box.height, scale.0, scale.1]
+        .into_iter()
+        .all(|v| v.is_finite() && v > 0.0)
     {
         return;
     }
 
-    let base_scale = Affine::scale(scale_factor);
+    let base_scale = Affine::scale_non_uniform(scale.0, scale.1);
     let content_origin = Affine::translate((content_box.x, content_box.y));
     let vb = CanvasTransform::for_view_box(
         drawing.view_box,
@@ -50,11 +60,8 @@ pub fn append_canvas_to_scene(
 
     // Clip all vector draw commands to the node's content box, matching DOM canvas behavior.
     let clip_rect = Rect::from_origin_size(
-        (content_box.x * scale_factor, content_box.y * scale_factor),
-        (
-            content_box.width * scale_factor,
-            content_box.height * scale_factor,
-        ),
+        (content_box.x * scale.0, content_box.y * scale.1),
+        (content_box.width * scale.0, content_box.height * scale.1),
     );
     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
 
@@ -267,15 +274,14 @@ pub fn append_canvas_to_scene(
                 current_clip_layers = 0;
             }
             UiSurfaceDrawCommand::Restore => {
-                for _ in 0..current_clip_layers {
-                    scene.pop_layer();
-                }
+                // Restoring an empty stack leaves the current clip in place.
                 if let Some(prev) = stack.pop() {
+                    for _ in 0..current_clip_layers {
+                        scene.pop_layer();
+                    }
                     current_transform = prev.transform;
                     current_opacity = prev.opacity;
                     current_clip_layers = prev.clip_layers;
-                } else {
-                    current_clip_layers = 0;
                 }
             }
             UiSurfaceDrawCommand::Opacity { value } => {
@@ -606,122 +612,19 @@ fn build_bez_path(commands: &[UiSurfacePathCommand]) -> BezPath {
             }
         }
     }
-    let _ = (PI, Point::ZERO);
     path
 }
 
 /// Parse common CSS color strings (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
 /// `rgb(...)`, `rgba(...)`, `transparent`, and standard named colors).
 pub fn parse_css_color(input: &str) -> Option<Color> {
-    let s = input.trim();
-    if s.eq_ignore_ascii_case("transparent") {
-        return Some(Color::TRANSPARENT);
-    }
-    if let Some(hex) = s.strip_prefix('#') {
-        return parse_hex_color(hex);
-    }
-    if let Some(inner) = strip_ascii_func(s, "rgba").or_else(|| strip_ascii_func(s, "rgb")) {
-        return parse_rgb_func(inner);
-    }
-    match s.to_ascii_lowercase().as_str() {
-        "black" => Some(Color::from_rgba8(0, 0, 0, 255)),
-        "white" => Some(Color::from_rgba8(255, 255, 255, 255)),
-        "red" => Some(Color::from_rgba8(255, 0, 0, 255)),
-        "green" => Some(Color::from_rgba8(0, 128, 0, 255)),
-        "lime" => Some(Color::from_rgba8(0, 255, 0, 255)),
-        "blue" => Some(Color::from_rgba8(0, 0, 255, 255)),
-        "yellow" => Some(Color::from_rgba8(255, 255, 0, 255)),
-        "cyan" | "aqua" => Some(Color::from_rgba8(0, 255, 255, 255)),
-        "magenta" | "fuchsia" => Some(Color::from_rgba8(255, 0, 255, 255)),
-        "orange" => Some(Color::from_rgba8(255, 165, 0, 255)),
-        "purple" => Some(Color::from_rgba8(128, 0, 128, 255)),
-        "gray" | "grey" => Some(Color::from_rgba8(128, 128, 128, 255)),
-        "silver" => Some(Color::from_rgba8(192, 192, 192, 255)),
-        _ => None,
-    }
-}
-
-fn strip_ascii_func<'a>(s: &'a str, name: &str) -> Option<&'a str> {
-    let bytes = s.as_bytes();
-    if bytes.len() < name.len() + 2 {
-        return None;
-    }
-    if !bytes[..name.len()].eq_ignore_ascii_case(name.as_bytes()) {
-        return None;
-    }
-    let rest = s[name.len()..].trim_start();
-    rest.strip_prefix('(')?.strip_suffix(')')
-}
-
-fn parse_hex_color(hex: &str) -> Option<Color> {
-    let bytes = hex.as_bytes();
-    let hex_nibble = |b: u8| -> Option<u8> {
-        match b {
-            b'0'..=b'9' => Some(b - b'0'),
-            b'a'..=b'f' => Some(b - b'a' + 10),
-            b'A'..=b'F' => Some(b - b'A' + 10),
-            _ => None,
-        }
-    };
-    let byte = |hi: u8, lo: u8| Some((hex_nibble(hi)? << 4) | hex_nibble(lo)?);
-    match bytes.len() {
-        3 => Some(Color::from_rgba8(
-            hex_nibble(bytes[0])? * 17,
-            hex_nibble(bytes[1])? * 17,
-            hex_nibble(bytes[2])? * 17,
-            255,
-        )),
-        4 => Some(Color::from_rgba8(
-            hex_nibble(bytes[0])? * 17,
-            hex_nibble(bytes[1])? * 17,
-            hex_nibble(bytes[2])? * 17,
-            hex_nibble(bytes[3])? * 17,
-        )),
-        6 => Some(Color::from_rgba8(
-            byte(bytes[0], bytes[1])?,
-            byte(bytes[2], bytes[3])?,
-            byte(bytes[4], bytes[5])?,
-            255,
-        )),
-        8 => Some(Color::from_rgba8(
-            byte(bytes[0], bytes[1])?,
-            byte(bytes[2], bytes[3])?,
-            byte(bytes[4], bytes[5])?,
-            byte(bytes[6], bytes[7])?,
-        )),
-        _ => None,
-    }
-}
-
-fn parse_rgb_func(inner: &str) -> Option<Color> {
-    let normalized = inner.replace('/', " ").replace(',', " ");
-    let parts: Vec<&str> = normalized.split_whitespace().collect();
-    if parts.len() != 3 && parts.len() != 4 {
-        return None;
-    }
-    let channel = |token: &str| -> Option<u8> {
-        if let Some(pct) = token.strip_suffix('%') {
-            let v: f32 = pct.parse().ok()?;
-            Some((v.clamp(0.0, 100.0) * 2.55).round() as u8)
-        } else {
-            let v: f32 = token.parse().ok()?;
-            Some(v.clamp(0.0, 255.0).round() as u8)
-        }
-    };
-    let r = channel(parts[0])?;
-    let g = channel(parts[1])?;
-    let b = channel(parts[2])?;
-    let a = if let Some(alpha_tok) = parts.get(3) {
-        if let Some(pct) = alpha_tok.strip_suffix('%') {
-            let v: f32 = pct.parse().ok()?;
-            (v.clamp(0.0, 100.0) * 2.55).round() as u8
-        } else {
-            let v: f32 = alpha_tok.parse().ok()?;
-            (v.clamp(0.0, 1.0) * 255.0).round() as u8
-        }
+    let input = input.trim();
+    let css = if input.eq_ignore_ascii_case("grey") {
+        "gray"
     } else {
-        255
+        input
     };
+    let [r, g, b, a] = quaui::paint::parse_color(css)?.map(|v| (v * 255.).round() as u8);
     Some(Color::from_rgba8(r, g, b, a))
 }
 
@@ -742,5 +645,9 @@ mod tests {
             Some(Color::from_rgba8(255, 0, 0, 128))
         );
         assert_eq!(parse_css_color("transparent"), Some(Color::TRANSPARENT));
+        for name in ["navy", "maroon", "olive", "teal", "grey", "gray"] {
+            assert!(parse_css_color(name).is_some(), "{name}");
+        }
+        assert_eq!(parse_css_color("rgb(NaN 0 0)"), None);
     }
 }

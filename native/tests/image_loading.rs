@@ -83,3 +83,43 @@ fn lazy_requests_follow_the_stage_and_clipped_scroll_positions() {
     );
     assert_eq!(host.requests, ["far", "eager"]);
 }
+
+#[test]
+fn lazy_requests_include_blur_reaching_the_parent_clip() {
+    let photo = |id: &str, x| {
+        image(id)
+            .id(id)
+            .at(x, 10)
+            .size(10, 10)
+            .loading(ImageLoading::Lazy)
+    };
+    let mut surface = div()
+        .size(100, 100)
+        .overflow_hidden()
+        .child(
+            div()
+                .size(100, 100)
+                .blur(10)
+                .child(photo("group.png", 107))
+                .child(photo("outside.png", 250)),
+        )
+        .child(photo("self.png", 107).blur(10))
+        .child(photo("clipped.png", 107))
+        .compile()
+        .unwrap();
+    surface.root.as_mut().unwrap().provenance.content_package_id = Some("album".into());
+    let viewport = Rect {
+        width: 100.,
+        height: 100.,
+        ..Rect::default()
+    };
+    let mut host = GalleryHost {
+        viewport,
+        ..Default::default()
+    };
+    surface.paint(&mut host);
+    assert_eq!(host.requests, ["group.png", "self.png"]);
+    host.requests.clear();
+    PreparedSurface::new(surface).paint_visible(viewport, &mut host);
+    assert_eq!(host.requests, ["group.png", "self.png"]);
+}

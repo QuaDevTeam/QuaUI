@@ -320,3 +320,77 @@ fn a_hovered_scale_magnifies_descendants_clips_and_culling() {
         None
     );
 }
+
+#[test]
+fn animated_contexts_keep_paint_and_hit_ranks_together_until_the_fade_ends() {
+    #[derive(Default)]
+    struct Host {
+        motion: Motion,
+        now: f64,
+        order: Vec<(usize, String)>,
+    }
+    impl NativePaintHost for Host {
+        type Clip = ();
+        type Mark = ();
+        fn clip(&self, _: Rect) {}
+        fn motion(&self) -> Option<(&Motion, f64)> {
+            Some((&self.motion, self.now))
+        }
+        fn paint(&mut self, entry: &PaintNode<'_, ()>) {
+            self.order.push((entry.span.start, entry.node.id.clone()));
+        }
+    }
+
+    let surface = div()
+        .id("root")
+        .size(200, 100)
+        .child(
+            div()
+                .id("group")
+                .size(100, 60)
+                .transition(TransitionProperty::Opacity, 100, Easing::Linear)
+                .hover(|s| s.opacity(0.5))
+                .child(div().id("low").size(40, 10).z_index(-3))
+                .child(div().id("high").size(40, 10).z_index(9)),
+        )
+        .child(div().id("peer").size(40, 10).z_index(1))
+        .compile()
+        .unwrap();
+    let prepared = PreparedSurface::new(surface);
+    let mut host = Host::default();
+    let neutral = ["root", "low", "group", "peer", "high"];
+    let isolated = ["root", "group", "low", "high", "peer"];
+    let viewport = Rect {
+        x: 0.,
+        y: 0.,
+        width: 200.,
+        height: 100.,
+    };
+    for (now, hover, expected) in [
+        (0., false, neutral),
+        (10., true, neutral),
+        (60., true, isolated),
+        (112., true, isolated),
+        (120., false, isolated),
+        (170., false, isolated),
+        (221., false, neutral),
+    ] {
+        host.now = now;
+        host.motion
+            .update(prepared.surface(), now, |node| Interaction {
+                hovered: hover && node.id == "group",
+                ..Default::default()
+            });
+        for mode in 0..3 {
+            host.order.clear();
+            match mode {
+                0 => prepared.surface().paint(&mut host),
+                1 => prepared.paint(&mut host),
+                _ => prepared.paint_visible(viewport, &mut host),
+            }
+            host.order.sort();
+            let ids: Vec<_> = host.order.iter().map(|(_, id)| id.as_str()).collect();
+            assert_eq!(ids, expected, "mode={mode} at {now}");
+        }
+    }
+}

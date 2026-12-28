@@ -15,7 +15,7 @@ use vello::peniko::Color;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 
 use crate::cache::{CachedTexture, GpuTextureKey, VectorCacheConfig, VectorCaches};
-use crate::canvas::append_canvas_to_scene;
+use crate::canvas::append_scaled_canvas;
 use crate::svg::{ParsedSvg, SvgError, SvgLoadOptions};
 
 /// Creation options for [`VectorRenderer`].
@@ -109,34 +109,62 @@ impl SvgRenderRequest {
         self
     }
 
-    fn variant_hash(&self) -> u64 {
+    fn variant_hash(&self, node: Option<(&UiSurfaceNodeProjection, bool)>) -> u64 {
         let mut hasher = DefaultHasher::new();
         0x5356_4701_u32.hash(&mut hasher);
-        std::mem::discriminant(&self.object_fit).hash(&mut hasher);
-        self.object_position.x.to_bits().hash(&mut hasher);
-        self.object_position.y.to_bits().hash(&mut hasher);
-        if let Some(MediaBox {
+        node.is_some().hash(&mut hasher);
+        self.media_box.is_some().hash(&mut hasher);
+        if let Some((node, background)) = node {
+            // Hash the inputs to media_box so a cache hit needs neither the
+            // parsed SVG nor its intrinsic size. The asset key fixes the latter.
+            let style = &node.style;
+            let (bounds, fit, position) = if background {
+                style.background_repeat.map(|r| r as u8).hash(&mut hasher);
+                (
+                    node.padding_box(),
+                    style.background_size,
+                    style.background_position,
+                )
+            } else {
+                let fit = style.object_fit.or_else(|| node.video.as_ref()?.object_fit);
+                (node.content_box(), fit, style.object_position)
+            };
+            background.hash(&mut hasher);
+            bounds.width.to_bits().hash(&mut hasher);
+            bounds.height.to_bits().hash(&mut hasher);
+            fit.map(|f| f as u8).hash(&mut hasher);
+            position
+                .map(|p| (p.x.to_bits(), p.y.to_bits()))
+                .hash(&mut hasher);
+        } else if let Some(MediaBox {
             clip,
             rect,
             repeat_x,
             repeat_y,
         }) = self.media_box
         {
+            // A texture is local to its clip. Only the relative tile origin
+            // affects its pixels. The media box already includes fit and position.
             for v in [
-                clip.x,
-                clip.y,
                 clip.width,
                 clip.height,
-                rect.x,
-                rect.y,
+                rect.x - clip.x,
+                rect.y - clip.y,
                 rect.width,
                 rect.height,
             ] {
                 v.to_bits().hash(&mut hasher);
             }
             (repeat_x, repeat_y).hash(&mut hasher);
+        } else {
+            std::mem::discriminant(&self.object_fit).hash(&mut hasher);
+            self.object_position.x.to_bits().hash(&mut hasher);
+            self.object_position.y.to_bits().hash(&mut hasher);
         }
-        self.base_color.to_rgba8().to_u32().hash(&mut hasher);
+        self.base_color
+            .components
+            .map(f32::to_bits)
+            .hash(&mut hasher);
         hasher.finish()
     }
 }
@@ -169,7 +197,7 @@ impl fmt::Display for VectorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidDimensions { width, height } => {
-                write!(f, "vector render dimensions must be non-zero, got {width}x{height}")
+                write!(f, "invalid vector render dimensions {width}x{height}")
             }
             Self::Svg(err) => write!(f, "{err}"),
             Self::Vello(err) => write!(f, "vello renderer error: {err}"),
@@ -211,6 +239,7 @@ pub struct VectorRenderer {
     svg_options: SvgLoadOptions,
     caches: VectorCaches,
     stats: VectorFrameStats,
+    max_dimension: u32,
 }
 
 impl VectorRenderer {
@@ -235,6 +264,7 @@ impl VectorRenderer {
             svg_options: options.svg,
             caches: VectorCaches::new(options.cache),
             stats: VectorFrameStats::default(),
+            max_dimension: device.limits().max_texture_dimension_2d,
         })
     }
 
@@ -268,15 +298,29 @@ impl VectorRenderer {
         bytes: &[u8],
         request: SvgRenderRequest,
     ) -> Result<Arc<CachedTexture>, VectorError> {
-        if request.width == 0 || request.height == 0 {
-            return Err(VectorError::InvalidDimensions {
-                width: request.width,
-                height: request.height,
-            });
+        self.svg_texture(device, queue, cache_key, bytes, request, None)
+    }
+
+    fn check_size(&self, width: u32, height: u32) -> Result<(), VectorError> {
+        if width == 0 || height == 0 || width.max(height) > self.max_dimension {
+            return Err(VectorError::InvalidDimensions { width, height });
         }
+        Ok(())
+    }
+
+    fn svg_texture(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        cache_key: &str,
+        bytes: &[u8],
+        request: SvgRenderRequest,
+        node: Option<(&UiSurfaceNodeProjection, bool)>,
+    ) -> Result<Arc<CachedTexture>, VectorError> {
+        self.check_size(request.width, request.height)?;
         let gpu_key = GpuTextureKey {
             asset_key: cache_key.to_string(),
-            variant: request.variant_hash(),
+            variant: request.variant_hash(node),
             width: request.width,
             height: request.height,
         };
@@ -291,7 +335,11 @@ impl VectorRenderer {
         let parsed = self.parse_or_get_svg(cache_key, bytes)?;
         self.scratch_scene.reset();
         let (width, height) = (f64::from(request.width), f64::from(request.height));
-        match request.media_box {
+        let placement = node.map(|(node, background)| {
+            let (w, h) = parsed.intrinsic_size();
+            media_box(node, w, h, background)
+        });
+        match placement.or(request.media_box) {
             Some(media_box) => {
                 let clip = media_box.clip;
                 parsed.append_tiles(
@@ -366,26 +414,28 @@ impl VectorRenderer {
         } else {
             node.content_box()
         };
-        if box_bounds.width <= 0.0 || box_bounds.height <= 0.0 {
+        if !box_bounds.width.is_finite()
+            || !box_bounds.height.is_finite()
+            || box_bounds.width <= 0.0
+            || box_bounds.height <= 0.0
+        {
             return Ok(None);
         }
         let physical_w = (box_bounds.width * scale_factor).round().max(1.0) as u32;
         let physical_h = (box_bounds.height * scale_factor).round().max(1.0) as u32;
-        let (width, height) = self.parse_or_get_svg(cache_key, bytes)?.intrinsic_size();
-
-        let texture = self.render_svg_texture(
+        let texture = self.svg_texture(
             device,
             queue,
             cache_key,
             bytes,
-            SvgRenderRequest::new(physical_w, physical_h)
-                .media_box(media_box(node, width, height, background)),
+            SvgRenderRequest::new(physical_w, physical_h),
+            Some((node, background)),
         )?;
         Ok(Some(texture))
     }
 
     /// Render a QuaUI `Canvas` node's vector drawing into an `Rgba8Unorm` GPU texture,
-    /// cached in L2 by `(cache_key, drawing.revision, physical_w, physical_h)`.
+    /// cached in L2 by asset key, revision, logical size and physical size.
     #[allow(clippy::too_many_arguments)]
     pub fn render_canvas_texture(
         &mut self,
@@ -397,7 +447,9 @@ impl VectorRenderer {
         logical_height: f64,
         scale_factor: f64,
     ) -> Result<Option<Arc<CachedTexture>>, VectorError> {
-        if logical_width <= 0.0
+        if !logical_width.is_finite()
+            || !logical_height.is_finite()
+            || logical_width <= 0.0
             || logical_height <= 0.0
             || !scale_factor.is_finite()
             || scale_factor <= 0.0
@@ -406,9 +458,12 @@ impl VectorRenderer {
         }
         let width = (logical_width * scale_factor).round().max(1.0) as u32;
         let height = (logical_height * scale_factor).round().max(1.0) as u32;
+        self.check_size(width, height)?;
         let mut hasher = DefaultHasher::new();
         0x4341_4E56_u32.hash(&mut hasher);
         drawing.revision.hash(&mut hasher);
+        logical_width.to_bits().hash(&mut hasher);
+        logical_height.to_bits().hash(&mut hasher);
         let gpu_key = GpuTextureKey {
             asset_key: cache_key.to_string(),
             variant: hasher.finish(),
@@ -424,7 +479,7 @@ impl VectorRenderer {
         }
 
         self.scratch_scene.reset();
-        append_canvas_to_scene(
+        append_scaled_canvas(
             &mut self.scratch_scene,
             drawing,
             UiSurfaceNodeRect {
@@ -433,7 +488,10 @@ impl VectorRenderer {
                 width: logical_width,
                 height: logical_height,
             },
-            scale_factor,
+            (
+                f64::from(width) / logical_width,
+                f64::from(height) / logical_height,
+            ),
         );
         let target = Arc::new(CachedTexture::new(
             device,
@@ -478,9 +536,7 @@ impl VectorRenderer {
         height: u32,
         base_color: Color,
     ) -> Result<(), VectorError> {
-        if width == 0 || height == 0 {
-            return Err(VectorError::InvalidDimensions { width, height });
-        }
+        self.check_size(width, height)?;
         let started = Instant::now();
         self.renderer.render_to_texture(
             device,

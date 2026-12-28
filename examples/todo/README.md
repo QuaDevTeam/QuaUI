@@ -39,19 +39,25 @@ Pass these options after Cargo's `--` separator.
 
 Use Ctrl+N or Cmd+N to open another window, Ctrl+W or Cmd+W to close the active window, and Ctrl+M or Cmd+M to minimize when enabled. Closing the final window ends the app. Frameless resizable windows can be resized from the outer six logical pixels. A Wayland compositor chooses window placement and stacking.
 
-`QUAUI_TODO_SCREENSHOT=out.png` also selects offscreen output. Set `QUAUI_TODO_SCREENSHOT_FOCUS=<node id>` to show keyboard focus. The native example shapes text using installed fonts.
+`QUAUI_TODO_SCREENSHOT=out.png` also selects offscreen output. Set `QUAUI_TODO_SCREENSHOT_FOCUS=<node id>` to show keyboard focus. The native example shapes text using installed fonts. Headless output reports UI draw calls, quad and glyph counts, and the separate window composite. A rounded or transparent window adds one composite draw.
 
-The layout fits a 240 × 256 logical stage and uses tighter spacing on short or narrow windows. The browser observes the mounted card, so resizing just its container updates the view. On a machine with a GPU adapter and fonts, the following regression checks border coverage, glyph sharpness, fractional scaling and a resize round trip using GPU pixels.
+The layout fits a 240 × 256 logical stage and uses tighter spacing on short or narrow windows. The browser observes the mounted card, so resizing just its container updates the view.
+
+The offscreen tests require a wgpu adapter and fonts. CI uses Mesa software Vulkan with DejaVu and Noto Color Emoji. The tests check CSS border samples, group opacity, overlapping glyphs, sharpness and fractional resizing. They compare batched frames byte for byte with drawing one item at a time. The default demo has a budget of three UI draws. A grid of 96 decorated labels also takes three draws at 1×, 1.25× and 2×, with the final stripes above the text.
 
 ```sh
-cargo test --locked --manifest-path examples/todo/native/Cargo.toml --bin quaui-todo redraw_at_display_density_after_resize -- --ignored
+cargo test --locked --manifest-path examples/todo/native/Cargo.toml --bin quaui-todo -- --ignored --nocapture
 ```
 
-The host is an example, not a general renderer. It has no clipboard, selection, undo, shadows, gradients, images, multi-line text editing or horizontal scrolling.
+The host applies opacity once to overlapping content. It fades disjoint primitives directly and can fold a fade into the colors over a uniform opaque background. Other groups use an offscreen attachment per active nesting depth. Disjoint groups can share an attachment and a composite draw. The UI count includes these draws. Window compositing is reported separately.
+
+When the window exposes an unchanged scene, the renderer replays the prepared draw ranges and glyph buffers into the current target. A different display list, physical size or scale triggers fresh preparation. The renderer keeps only a weak reference to the list, so replacing a scene releases its shaped text.
+
+This example supports solid borders and rectangular overflow clips. It leaves dashed strokes, rotated boxes, shadows, gradients, images, clipboard, selection, undo, multi-line text editing and horizontal scrolling to more complete hosts.
 
 ## How the two versions stay identical
 
-[web/src/session.ts](web/src/session.ts) lists the intents a host would report during a short session, including typing, Enter, filters, toggles and two stage sizes. The TSX test writes the resulting frames to [fixtures/session.json](fixtures/session.json). The Rust test replays the same intents through `Todos::update` and requires an equal surface at every snapshot. It reports the first differing field when they diverge.
+[web/src/session.ts](web/src/session.ts) lists the intents a host would report during a short session, including typing, Enter, filters, toggles and resizing down to the minimum stage. The TSX test writes the resulting frames to [fixtures/session.json](fixtures/session.json). The Rust test replays the same intents through `Todos::update` and requires an equal surface at every snapshot. It reports the first differing field when they diverge.
 
 ```sh
 pnpm --dir examples/todo/web test               # model, DOM round trip and the fixture

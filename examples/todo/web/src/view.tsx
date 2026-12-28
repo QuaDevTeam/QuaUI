@@ -38,39 +38,45 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
   const width = Math.max(stageWidth, MIN_WIDTH)
   const height = Math.max(stageHeight, MIN_HEIGHT)
   const padding = width < 360 || height < 480 ? 12 : 24
-  const gap = height < 480 ? 8 : 16
+  // Keep one full task and both list insets visible at minimum height.
+  const short = height < 296
+  const paddingY = short ? 8 : padding
+  const gap = short ? 4 : height < 480 ? 8 : 16
+  const headerHeight = short ? 36 : HEADER
+  const entryHeight = short ? 36 : ENTRY
   const content = width - 2 * padding
   const filterWidth = Math.min(84, Math.floor((content - 16) / 3))
   const sortRoom = content - 3 * filterWidth - 24
   const addWidth = width < 360 ? 64 : 96
   const fieldWidth = content - addWidth - 8
   const clearWidth = width < 360 ? 128 : 150
-  const list = height - 2 * padding - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5 * gap
+  const list = height - 2 * paddingY - headerHeight - entryHeight - FILTERS - FOOTER - PROGRESS - 5 * gap
   const emptyDraft = !todos.draft.trim()
   const left = remaining(todos)
   const done = todos.items.length - left
   const visible = listed(todos)
+  const filtered = todos.filter !== 'all' && todos.items.length > 0
   const inner = content - 2
 
-  return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding, gap, backgroundColor: PAPER }}>
-    <Row id="header" style={{ width: content, height: HEADER, justifyContent: 'space-between', alignItems: 'center' }}>
-      <Text id="title" style={{ ...typeFace, width: content - 128, height: HEADER, fontSize: 28, fontWeight: 700, lineHeight: HEADER, color: INK }}>Todos</Text>
+  return <Column id="todo-app" style={{ width, height, boxSizing: 'border-box', padding: `${paddingY}px ${padding}px`, gap, backgroundColor: PAPER }}>
+    <Row id="header" style={{ width: content, height: headerHeight, justifyContent: 'space-between', alignItems: 'center' }}>
+      <Text id="title" style={{ ...typeFace, width: content - 128, height: headerHeight, fontSize: content < 240 ? 24 : 28, fontWeight: 700, lineHeight: headerHeight, color: INK }}>Todos</Text>
       <Button id="toggle-all" onClick="toggle-all" disabled={!todos.items.length}
         style={{ ...chip, width: 128, color: ACCENT, ...dimmed(!todos.items.length) }}>
         {allDone(todos) ? 'Reopen all' : 'Complete all'}
       </Button>
     </Row>
 
-    <Row id="entry" style={{ width: content, height: ENTRY, gap: 8 }}>
+    <Row id="entry" style={{ width: content, height: entryHeight, gap: 8 }}>
       <TextField id="draft" value={todos.draft} placeholder={fieldWidth < 214 ? 'New task' : 'What needs to be done?'} maxLength={MAX_TITLE}
         onChange="draft" onSubmit="add" style={{
-          ...typeFace, width: fieldWidth, height: ENTRY, boxSizing: 'border-box', padding: '0 14px',
+          ...typeFace, width: fieldWidth, height: entryHeight, boxSizing: 'border-box', padding: '0 14px',
           borderWidth: 1, borderStyle: 'solid', borderColor: LINE, borderRadius: 10,
           backgroundColor: CARD, fontSize: 16, color: INK,
           ':focus': { borderColor: ACCENT },
         }} />
       <Button id="add" onClick="add" disabled={emptyDraft} style={{
-        ...typeFace, ...eased, width: addWidth, height: ENTRY, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
+        ...typeFace, ...eased, width: addWidth, height: entryHeight, borderRadius: 10, backgroundColor: ACCENT, color: '#ffffff',
         fontSize: 16, fontWeight: 600, textAlign: 'center',
         ':hover': { backgroundColor: ACCENT_HOVER },
         ':active': { backgroundColor: ACCENT_ACTIVE },
@@ -102,19 +108,19 @@ export function todoView(todos: Todos, stageWidth = WIDTH, stageHeight = HEIGHT)
             position: 'absolute', left: ITEM_INSET, top: ITEM_INSET, gap: ROW_GAP,
             width: inner - 2 * ITEM_INSET, height: visible.length * ROW + (visible.length - 1) * ROW_GAP + ITEM_INSET,
           }}>{visible.map(todo => item(todos, todo, inner - 2 * ITEM_INSET))}</Column>
-        : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
+        : <Text id="empty" style={{ ...typeFace, position: 'absolute', left: 0, top: 0, width: inner, height: list - 2, fontSize: filtered && content < 264 ? 12 : 15, lineHeight: list - 2, textAlign: 'center', color: FAINT }}>
             {todos.filter === 'done' ? 'No completed tasks yet.' : todos.filter === 'active' && todos.items.length ? 'All caught up.' : content < 264 ? 'Nothing to do yet.' : 'Nothing to do yet. Add a task above.'}
             {/* Say how to get back when the filter is what hides the tasks. */}
-            {todos.filter !== 'all' && todos.items.length > 0 && <>{' '}<Span id="show-all" onClick={action('filter', { filter: 'all' })}
+            {filtered && <>{' '}<Span id="show-all" onClick={action('filter', { filter: 'all' })}
               style={{ fontWeight: 600, textDecoration: 'underline', color: ACCENT, ':hover': { color: ACCENT_HOVER } }}>Show all</Span></>}
           </Text>}
     </Scroll>
 
     <Row id="footer" style={{ width: content, height: FOOTER, justifyContent: 'space-between', alignItems: 'center' }}>
-      <Text id="remaining" style={{ ...typeFace, width: content - clearWidth, height: FOOTER, fontSize: 14, lineHeight: FOOTER, color: MUTED }}>
+      <Text id="remaining" style={{ ...typeFace, width: content - clearWidth, height: FOOTER, fontSize: width < 360 ? 12 : 14, lineHeight: FOOTER, color: MUTED }}>
         <Span style={{ fontWeight: 700, color: INK }}>{left}</Span>{left === 1 ? ' item left' : ' items left'}
       </Text>
-      <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
+      <Button id="clear-done" onClick="clear-done" disabled={!done} style={{ ...chip, width: clearWidth, fontSize: width < 360 ? 12 : 14, color: ACCENT, ...dimmed(!done) }}>Clear completed</Button>
     </Row>
     {taskMenu(todos, width, height)}
   </Column>

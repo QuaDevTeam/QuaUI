@@ -121,12 +121,24 @@ export function paintDomCanvas(
   contentBounds: Rect,
   dpr = 1,
 ): boolean {
-  const width = Math.max(0, contentBounds.width)
-  const height = Math.max(0, contentBounds.height)
   const scale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
-  const physicalWidth = width > 0 ? Math.max(1, Math.round(width * scale)) : 0
-  const physicalHeight = height > 0 ? Math.max(1, Math.round(height * scale)) : 0
+  return paintCanvasPixels(canvasEl, drawing, contentBounds,
+    canvasPixels(contentBounds.width, scale), canvasPixels(contentBounds.height, scale))
+}
 
+export function canvasPixels(length: number, scale: number) {
+  return length > 0 ? Math.max(1, Math.round(length * scale)) : 0
+}
+
+/** A mounted canvas can have different physical sampling rates on its axes. */
+export function paintCanvasPixels(
+  canvasEl: HTMLCanvasElement,
+  drawing: NativeUiSurfaceCanvasProjection,
+  contentBounds: Rect,
+  physicalWidth: number,
+  physicalHeight: number,
+): boolean {
+  const { width, height } = contentBounds
   if (canvasEl.width !== physicalWidth)
     canvasEl.width = physicalWidth
   if (canvasEl.height !== physicalHeight)

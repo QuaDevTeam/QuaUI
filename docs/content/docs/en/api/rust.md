@@ -389,6 +389,12 @@ pub trait NativePaintHost {
     fn viewport(&self) -> Option<UiSurfaceNodeRect> { None }
     fn accepts(&self, _node: &UiSurfaceNodeProjection, _offset: Offset) -> bool { true }
     fn clip(&self, bounds: UiSurfaceNodeRect) -> Self::Clip;
+    fn motion(&self) -> Option<(&quaui::motion::Motion, f64)> { None }
+    fn painted_box(&self, node: &UiSurfaceNodeProjection) -> PaintedBox {
+        self.motion().map_or_else(|| PaintedBox::of(node), |(motion, now)| {
+            motion.frame(node, now).painted_box()
+        })
+    }
     fn paint(&mut self, entry: &PaintNode<'_, Self::Clip>) -> Self::Mark;
     fn finish(&mut self, _entry: &PaintNode<'_, Self::Clip>, _mark: Self::Mark) {}
 }
@@ -400,6 +406,8 @@ pub trait NativePaintHost {
 | `PaintedBox` | `struct PaintedBox { pub bounds, pub scale }`, `new(bounds, style)`, `of(node)` | The box and scale to paint now. Return it from `NativePaintHost::painted_box` for a hovered or animating node |
 | `PaintNode<'a, C>` | `node`, `image`, `offset`, `painted: PaintedBox`, `span: PaintSpan`, `clips: &'a [C]`, `provenance` | Passed to `paint` / `finish`; provides `paints_box()`, the stage rectangle `bounds()`, `magnification()` for `style.magnified(...)` and `content_offset()` for `padding_box()` / `content_box()` |
 | `paint_surface` | `fn paint_surface<H: NativePaintHost>(root: &Node, offset: Offset, host: &mut H)` | Traverses the tree from `offset`, resolving paint order per call |
+| `NativePaintHost::motion` | `fn motion(&self) -> Option<(&Motion, f64)>` | Returns the current motion and time in milliseconds for box geometry and paint ranks |
+| `batch_draws` | `fn batch_draws<K: Eq, T>(commands: impl IntoIterator<Item = (K, Ink, T)>) -> Vec<(K, Vec<T>)>` | Groups compatible primitives in paint order, preserving overlap dependencies |
 | `PreparedSurface` | `new`, `with_ink`, `surface`, `into_surface`, `scroll_offset`, `set_scroll_offset`, `canvas`, `canvas_revision`, `set_canvas`, `update_canvas`, `canvas_hit_test`, `shaders`, `set_shaders`, `update_shader`, `paint`, `paint_visible` | Precomputes paint ranks and subtree `Ink` bounds with in-place scroll, canvas, and shader updates |
 | `Ink` / `default_ink` | `struct Ink { left, top, right, bottom }`, `EMPTY`, `UNBOUNDED`, `INK_MARGIN = 4.0` | Helpers: `rect`, `union`, `intersect`, `overlaps`, `outset` |
 

@@ -108,7 +108,7 @@ CSS `filter` 分两部分交给场景宿主：
 
 ## 原生 Rust 绘制协议
 
-Rust 宿主只需实现 `quaui::renderer::NativePaintHost` trait，然后调用 `surface.paint(&mut host)` 或 `paint_surface(root, Offset { x: 0.0, y: 0.0 }, &mut host)`。下面是一个把绘制条目收集成列表的最小实现：
+Rust 宿主只需实现 `quaui::renderer::NativePaintHost` trait，然后调用 `surface.paint(&mut host)` 或 `paint_surface(root, Offset::default(), &mut host)`。下面是一个把绘制条目收集成列表的最小实现：
 
 ```rust
 use quaui::{
@@ -134,12 +134,16 @@ impl NativePaintHost for DrawList {
 }
 ```
 
-每次节点遍历都会提供完整的绘制入口信息，其中 `entry.span.start` 与 `entry.span.last` 标记了该节点子树在平面遍历中的区间范围。实际后端从 `entry.node` 读取绘制属性，应用 `entry.clips` 并传递 `entry.provenance` 查找资源。以下结果均为舞台坐标：
+宿主每访问一个节点就收到一次回调。`entry.span.start` 是绘制顺序，`entry.span.last` 是子树中最后一个绘制序号。从 `entry.node` 读取样式，应用祖先的 `entry.clips`，并用 `entry.provenance` 查找资源。以下几何量使用舞台坐标。
 
 - `entry.bounds()` 是要绘制的边框盒。
 - `entry.node.style.magnified(entry.magnification())` 中的边框、圆角、阴影与字号已乘上各层 `scale`。请按缩放前的宽度换行，再放大字形，这样文字在任何缩放下换行都一致。
 - `entry.content_offset().rect(entry.node.content_box())` 用于放置文字、媒体与 `<Embed>` 槽位。
 - `resolve_rotate_deg(&entry.node.style)` 是顺时针角度。请将节点连同后代围绕 `entry.bounds()` 的中心旋转；`transform-origin` 已计入 `bounds`。以上结果均为旋转前的坐标。
+
+使用实例化渲染时，按 `entry.span.start` 稳定排序，将 `(key, ink, primitive)` 交给 `quaui::renderer::batch_draws`。键要包含管线、纹理、剪裁矩形以及其他无法在实例间改变的绘制状态。在同一坐标系内计算裁剪后的 `Ink`，计入抗锯齿、超出排版框的字形和变换。范围未知时用 `Ink::UNBOUNDED`，确定无需绘制时用 `Ink::EMPTY`。
+
+每个输出项包含一个键和按顺序排列的实例。只有互不重叠的绘制才允许调换顺序。切换渲染通道或执行背景模糊等需要采样先前结果的操作时，请分开合批。在实际编码绘制命令时统计 draw call，窗口合成单独计数。
 
 `quaui::paint::resolve_filter(style)` 按顺序列出 CSS 滤镜对应的模糊与颜色矩阵，请依次应用到节点及其后代。`quaui::paint::media_box` 负责图片定位：与 CSS 一致，未设置 `background-size` 的背景保持原始尺寸并重复平铺。
 
@@ -206,17 +210,13 @@ DOM 后端的 `transition` 由浏览器执行。自绘宿主在 Rust 中使用 `
 时钟由宿主掌管。提交新界面，或悬停、按下、焦点变化时调用 `update`，绘制 `frame` 返回的结果，并在过渡进行期间继续请求下一帧：
 
 ```rust
-use quaui::{
-    motion::{Interaction, Motion},
-    renderer::PaintedBox,
-    UiSurfaceNodeProjection as Node,
-};
+use quaui::motion::{Interaction, Motion};
 
 impl NativePaintHost for Host {
     // clip, Clip and Mark as above
 
-    fn painted_box(&self, node: &Node) -> PaintedBox {
-        self.motion.frame(node, self.now).painted_box()
+    fn motion(&self) -> Option<(&Motion, f64)> {
+        Some((&self.motion, self.now))
     }
 
     fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
@@ -240,7 +240,7 @@ if host.motion.is_active(now) {
 }
 ```
 
-在 `painted_box` 中返回当前帧的盒子，后代与裁剪区域会像 DOM 中一样随之移动。过渡进行期间请调用 `paint` 而非 `paint_visible`，因为盒子可能仍在离开新界面已不再分配给它的位置。
+通过 `NativePaintHost::motion` 返回动画状态和时钟，默认的 `painted_box`、后代裁剪和层叠顺序就会使用同一帧的数据。例如，父节点的透明度低于 1 时会限制子节点的层叠范围，恢复不透明后才解除。过渡期间请用 `paint`，因为节点仍可能显示在新布局之外。
 
 场景图宿主把过渡引擎和当前时间传给 `renderSceneSurface`：
 

@@ -1,0 +1,31 @@
+{
+  "css": [
+    "background: blue; border: 6px solid #ff000080; border-right-color: lime; border-bottom-color: transparent; border-top-left-radius: 36px",
+    "background: white; border: 6px solid #00000080; opacity: 0.5",
+    "background: yellow; color: navy; border-left: 8px solid; border-top: 4px solid red; border-top-left-radius: 80px; border-top-right-radius: 80px"
+  ],
+  "overlap": [
+    [10, 20, 32, 64, 0, 96],
+    [35, 20, 32, 0, 64, 96],
+    [45, 20, 16, 0, 32, 176],
+    [55, 20, 32, 0, 0, 160],
+    [70, 20, 128, 128, 128, 128]
+  ],
+  "premultiplied": [
+    [0, 0, 0, 0, 0, 0],
+    [79, 56, 0, 255, 0, 255],
+    [77, 30, 0, 255, 0, 255],
+    [40, 58, 0, 0, 255, 255],
+    [40, 3, 128, 0, 127, 255],
+    [40, 30, 0, 0, 255, 255],
+    [120, 3, 63, 63, 63, 128],
+    [120, 30, 128, 128, 128, 128],
+    [161, 1, 0, 0, 0, 0],
+    [161, 49, 0, 0, 128, 255],
+    [200, 1, 255, 0, 0, 255],
+    [200, 32, 255, 255, 0, 255],
+    [236, 51, 255, 255, 0, 255],
+    [170, 15, 0, 0, 128, 255],
+    [170, 28, 255, 255, 0, 255]
+  ]
+}

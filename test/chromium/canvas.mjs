@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
  */
 export async function checkCanvasRendering(page) {
   const result = await page.evaluate(async () => {
-    const { Canvas, Text, canvasLinearGradient } = await import('/dist/jsx/index.js')
+    const { Box, Canvas, Text, canvasLinearGradient } = await import('/dist/jsx/index.js')
     const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
     const { createDomSurface } = await import('/dist/web/surface.js')
 
@@ -83,9 +83,75 @@ export async function checkCanvasRendering(page) {
       hitGreen: surface.canvasHitTest('chart', 30, 50),
     }
 
+    // A nested quarter-turn swaps which parent scale magnifies each local
+    // axis. A narrow stripe should still resolve to a solid physical pixel.
+    const scaled = compileQuiTsxProjection(Box({
+      id: 'zoom', width: 80, height: 80,
+      style: { scale: '2 1', ':hover': { scale: '3 2' } },
+      children: Box({
+        id: 'turn', width: 60, height: 60, style: { rotate: '90deg' },
+        children: Canvas({
+          id: 'detail', width: 24, height: 12, style: { scale: '1.5' },
+          draw(c) { c.fillRect(0, 0, 24, 1 / 3, '#ff0000') },
+        }),
+      }),
+    })).root
+    surface.update(scaled)
+    const zoom = stage.querySelector('[data-qui-id="zoom"]')
+    const detail = stage.querySelector('canvas.qui-canvas-surface')
+    const bitmap = () => [detail.width, detail.height]
+    const normal = bitmap()
+    const detailContext = detail.getContext('2d')
+    const stripe = [...detailContext.getImageData(4, 0, 1, 1).data]
+    let redraws = 0
+    const clear = detailContext.clearRect.bind(detailContext)
+    detailContext.clearRect = (...args) => { redraws++; clear(...args) }
+    zoom.dispatchEvent(new PointerEvent('pointerenter'))
+    const hovered = bitmap()
+    surface.update(scaled)
+    const retained = bitmap()
+    zoom.dispatchEvent(new PointerEvent('pointerleave'))
+    const restored = bitmap()
+    surface.update({ ...scaled, visible: false })
+    surface.setCanvas('detail', c => c.fillRect(0, 0, 24, 12, '#00ff00'))
+    const hiddenRedraws = redraws
+    surface.update({ ...scaled, visible: true })
+    const revealed = [...detailContext.getImageData(4, 0, 1, 1).data]
+    // A hidden intermediate size must not outlive the frame that set it.
+    const cssSize = () => [detail.style.width, detail.style.height]
+    const visibleSize = cssSize()
+    const hidden = structuredClone(scaled)
+    hidden.visible = false
+    hidden.children[0].children[0].bounds.width *= 2
+    const beforeResize = redraws
+    surface.update(hidden)
+    surface.update(scaled)
+    const roundTrip = { visibleSize, restored: cssSize(), redraws: redraws - beforeResize }
+    // The content size stays fixed when only the trailing padding grows.
+    const rounded = compileQuiTsxProjection(Canvas({
+      id: 'detail', width: 24, height: 12, style: { borderRadius: '6px' },
+      draw(c) { c.fillRect(0, 0, 24, 12, '#0000ff') },
+    })).root
+    surface.update(rounded)
+    const beforePadding = redraws
+    const radius = () => getComputedStyle(detail).borderTopRightRadius
+    const corners = [radius()]
+    surface.update({
+      ...rounded, bounds: { ...rounded.bounds, width: rounded.bounds.width + 8 },
+      style: { ...rounded.style, padding: { left: 0, top: 0, right: 8, bottom: 0 } },
+    })
+    corners.push(radius())
+    surface.update(rounded)
+    corners.push(radius())
+    const paddingRedraws = redraws - beforePadding
+    surface.update(compileQuiTsxProjection(Canvas({
+      id: 'detail', width: 4800, height: 12, style: { scale: '2 1' },
+      draw(c) { c.fillRect(0, 0, 4800, 12, '#0000ff') },
+    })).root)
+    const extreme = bitmap()
     surface.dispose()
     stage.remove()
-    return { before, after }
+    return { before, after, normal, hovered, retained, restored, hiddenRedraws, stripe, revealed, roundTrip, corners, paddingRedraws, extreme }
   })
 
   assert.equal(result.before.canvasFirst, true)
@@ -107,4 +173,16 @@ export async function checkCanvasRendering(page) {
   assert.deepEqual(result.after.greenBar, [0, 255, 0, 255])
   assert.equal(result.after.clearedGrad[3], 0, 'old commands must be cleared on setCanvas')
   assert.equal(result.after.hitGreen, 'bar-green')
+  assert.deepEqual(result.normal, [36, 36])
+  assert.deepEqual(result.stripe, [255, 0, 0, 255])
+  assert.deepEqual(result.hovered, [72, 54])
+  assert.deepEqual(result.retained, result.hovered)
+  assert.deepEqual(result.restored, result.normal)
+  assert.equal(result.hiddenRedraws, 2, 'only changed physical sizes repaint the visible canvas')
+  assert.deepEqual(result.revealed, [0, 255, 0, 255])
+  assert.deepEqual(result.roundTrip.restored, result.roundTrip.visibleSize)
+  assert.equal(result.roundTrip.redraws, 0)
+  assert.deepEqual(result.corners, ['6px', '0px', '6px'])
+  assert.equal(result.paddingRedraws, 0)
+  assert.deepEqual(result.extreme, [8192, 12])
 }

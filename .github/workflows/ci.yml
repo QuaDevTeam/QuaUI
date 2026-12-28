@@ -65,18 +65,28 @@ jobs:
             display -> target
             examples/todo/native -> target
             bench -> target
+      - name: Install software Vulkan and fonts for offscreen tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers fonts-dejavu-core fonts-noto-color-emoji
+          install -d -m 700 "$RUNNER_TEMP/quaui-runtime"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/quaui-runtime" >> "$GITHUB_ENV"
       - name: Test quaui (native)
         run: |
           cargo test --locked --manifest-path native/Cargo.toml
           cargo test --locked --manifest-path native/Cargo.toml --features wgpu
       - name: Test quaui-vector
-        run: cargo test --locked --manifest-path vector/Cargo.toml
+        env:
+          QUAUI_TEST_GPU: "1"
+        run: cargo test --locked --manifest-path vector/Cargo.toml -- --nocapture --test-threads=1
       - name: Test quaui-display
         run: cargo test --locked --manifest-path display/Cargo.toml
       - name: Test quaui-desktop
         run: cargo test --locked --manifest-path desktop/Cargo.toml --all-features
       - name: Test todo native example
         run: cargo test --locked --manifest-path examples/todo/native/Cargo.toml
+      - name: Check GPU pixels and draw call budgets
+        run: cargo test --locked --manifest-path examples/todo/native/Cargo.toml --bin quaui-todo -- --ignored --nocapture --test-threads=1
       - name: Test bench parity
         run: cargo test --locked --manifest-path bench/Cargo.toml --no-default-features
 

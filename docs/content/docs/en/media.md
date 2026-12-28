@@ -80,6 +80,8 @@ let icon = image("icons/badge.svg")
 - **Scene graph backend**: detect SVG assets via `isSvgAssetReference(asset.assetName)` and fit them with `sceneMediaBox`.
 - **Native Rust (`wgpu 30`)**: detect SVG references with `entry.image.is_svg()` (or content sniffing via `quaui_vector::is_svg_asset`) and delegate to the optional `vector/` (`quaui-vector`) crate built on `wgpu 30` and `vello 0.12` / `vello_svg 0.12`. `VectorRenderer` combines an L1 pre-encoded scene cache, a byte-budgeted L2 static GPU texture cache (straight-alpha `Rgba8Unorm`, matching decoded raster images), L3 live batched rendering, unified `Canvas` vector rendering, and per-frame `VectorFrameStats` telemetry.
 
+Use a stable, package-specific key for each asset and call `invalidate_asset` when its bytes change. SVG textures reuse the same crop after translation. A change of crop, tile placement or output size requires a new texture. For `Canvas`, increase `revision` when the draw list changes. The GPU cache also checks logical and physical dimensions. A zero revision bypasses the texture cache. Track `gpu_renders` separately from the draw calls that composite the textures.
+
 ## Lazy gallery images
 
 Long image galleries can mark off-screen thumbnails with `loading="lazy"` (`.loading(ImageLoading::Lazy)` in Rust) so hosts skip decoding until a frame approaches the viewport. The default is `eager`:
@@ -158,6 +160,8 @@ let chart = canvas()
 ```
 
 Vector commands draw and clip inside `content_box()`, while overlaid children (such as tooltips or axis badges) render above the canvas using normal QuaUI layout and CSS `overflow`. The DOM backend mounts a DPR-scaled HTML `<canvas>`, scene hosts receive draw lists through `setNodeCanvas`, and native Rust hosts read `entry.node.canvas` (including cache token `revision`) in `NativePaintHost::paint` with shared pure-math helpers in `quaui::canvas::{hit_test, canvas_bounds, flatten_path}`.
+
+The DOM canvas bitmap follows the device pixel ratio and the resolved scale and rotation of its ancestors and itself. The two axes can have different sampling rates. Zoom adds resolution up to 8192 pixels per axis, preserving a larger unscaled DPR size. Hidden canvases defer drawing until visible. Reusing an unchanged drawing and bitmap size skips the redraw.
 
 ## Embed on-screen content
 

@@ -13,7 +13,7 @@ use quaui_desktop::{
 use quaui_todo::Todos;
 
 use super::input::Host;
-use super::render::Renderer;
+use super::render::{DrawStats, Renderer};
 
 #[cfg(test)]
 mod quality;
@@ -80,7 +80,7 @@ impl OffscreenRenderer {
         host: &mut Host,
         options: &WindowOptions,
         viewport: WindowViewport,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<DrawStats, Box<dyn Error>> {
         let size = viewport.physical_size();
         self.output.resize(&self.device, size.width, size.height)?;
         let (width, height) = viewport.logical_size();
@@ -92,7 +92,7 @@ impl OffscreenRenderer {
             None => &self.output.view,
         };
         let (fonts, scene) = host.frame();
-        self.renderer.render(
+        let stats = self.renderer.render(
             &self.device,
             &self.queue,
             fonts,
@@ -118,7 +118,7 @@ impl OffscreenRenderer {
                 wgpu::CompositeAlphaMode::PostMultiplied,
             );
         }
-        Ok(())
+        Ok(stats)
     }
 }
 
@@ -132,7 +132,15 @@ pub fn run(
     let viewport = WindowViewport::from_logical(options.size, scale)?;
     let mut renderer = OffscreenRenderer::new(options, viewport)?;
     let mut host = demo(options, viewport, focus)?;
-    renderer.draw(&mut host, options, viewport)?;
+    let stats = renderer.draw(&mut host, options, viewport)?;
+    println!(
+        "{} UI draws ({} quads, {} glyphs, {} opacity composites), {} window compositor draws",
+        stats.draws(),
+        stats.quads,
+        stats.glyphs,
+        stats.layer_draws,
+        usize::from(renderer.compositor.is_some())
+    );
     let Some(path) = path else {
         renderer.device.poll(wgpu::PollType::wait_indefinitely())?;
         return Ok(());

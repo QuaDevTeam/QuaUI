@@ -134,12 +134,16 @@ impl NativePaintHost for DrawList {
 }
 ```
 
-Each draw call receives `entry.span.start` and `entry.span.last`, giving the flat traversal span covered by the current node and its subtree. A drawing backend reads paint properties from `entry.node`, applies ancestor `entry.clips`, and resolves resources with `entry.provenance`. All of these are in stage coordinates:
+The host receives one callback per visited node. Use `entry.span.start` as the paint rank and `entry.span.last` as the last rank in its subtree. Read paint properties from `entry.node`, apply ancestor `entry.clips`, and resolve assets with `entry.provenance`. The following coordinates are in stage space.
 
 - `entry.bounds()` is the border box to paint.
 - `entry.node.style.magnified(entry.magnification())` has borders, radii, shadows and font sizes multiplied by every enclosing `scale`. Break lines at the unscaled width and enlarge the glyphs, so that text wraps the same at any scale.
 - `entry.content_offset().rect(entry.node.content_box())` places text, media and `<Embed>` slots.
 - `resolve_rotate_deg(&entry.node.style)` is the clockwise rotation. Turn the node with its descendants about the center of `entry.bounds()`, which already accounts for `transform-origin`. The results above are before rotation.
+
+For an instanced renderer, stable-sort primitives by `entry.span.start` and pass `(key, ink, primitive)` tuples to `quaui::renderer::batch_draws`. Include the pipeline, textures, scissor and other fixed draw state in the key. Measure clipped `Ink` in a common space, including antialiasing, glyph overhang and transforms. Use `Ink::UNBOUNDED` for unknown coverage and `Ink::EMPTY` for skipped work.
+
+Each output pair contains a key and an ordered list of instances. The planner can move an instance past disjoint draws and keeps overlapping pixels in paint order. Start a new list at a render pass boundary or when a command samples earlier output, as with backdrop blur. Count draws where the host encodes them, including any separate window composite.
 
 `quaui::paint::resolve_filter(style)` lists the CSS filter as blurs and color matrices. Apply them in order to the node together with its descendants. `quaui::paint::media_box` places images: a background without `background-size` keeps its natural size and repeats, as in CSS.
 
@@ -206,17 +210,13 @@ The browser runs `transition` for the DOM backend. Hosts that paint surfaces the
 The host owns the clock. Call `update` when it commits a surface or when hover, press or focus changes, paint what `frame` returns, and request another frame while the motion is active:
 
 ```rust
-use quaui::{
-    motion::{Interaction, Motion},
-    renderer::PaintedBox,
-    UiSurfaceNodeProjection as Node,
-};
+use quaui::motion::{Interaction, Motion};
 
 impl NativePaintHost for Host {
     // clip, Clip and Mark as above
 
-    fn painted_box(&self, node: &Node) -> PaintedBox {
-        self.motion.frame(node, self.now).painted_box()
+    fn motion(&self) -> Option<(&Motion, f64)> {
+        Some((&self.motion, self.now))
     }
 
     fn paint(&mut self, entry: &PaintNode<'_, Rect>) {
@@ -240,7 +240,7 @@ if host.motion.is_active(now) {
 }
 ```
 
-Return the frame's box from `painted_box` so that descendants and clips move with it, as they do in the DOM. While a transition runs, call `paint` instead of `paint_visible`, because a box can still be leaving a place the new surface no longer gives it.
+Return the motion and clock from `NativePaintHost::motion` so the default `painted_box`, descendant clips and stacking order use the same frame. For example, a parent fading below full opacity isolates its raised children until the fade ends. During a transition, call `paint` because a box can still be visible outside the new layout.
 
 Scene hosts pass the motion and the current time to `renderSceneSurface`:
 

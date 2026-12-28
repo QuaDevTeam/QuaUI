@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** @jsxImportSource @quajs/quaui */
-import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, makeIntent, Panel, Row, Select, Span, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
+import { action, Backdrop, Box, Button, defineQuiEmbed, Embed, Image, makeIntent, Panel, Row, Select, Span, Text, TextField, ui, type UiStyle } from '@quajs/quaui'
 import { jsxDEV } from '@quajs/quaui/jsx-dev-runtime'
 import { analyzeQssSource, compileQuiTsxProjection, nativeUiRunAt, SurfaceMotion } from '@quajs/quaui/runtime'
 import { type NativeUiColorMatrix, renderSceneSurface, type SceneText } from '@quajs/quaui/scene'
@@ -531,4 +531,193 @@ it('draws mixed text as positioned pieces and repaints a link in place', async (
   text!.repaint(style!, run => run === 1 ? 'hover' : undefined)
   expect(nodes.setNodeText.mock.calls.map(([, text, { color }]) => [text, color])).toEqual([['Go ', '#111111'], ['home', '#ff0000'], ['now', '#ff0000']])
   expect(nodes.createNode.mock.calls).toHaveLength(created)
+})
+
+it('uses the current background, crop and font in scene paint, including hover', async () => {
+  const root = compileQuiTsxProjection(<Box id="root" width={320} height={200}>
+    <Box id="card" style={{ width: 100, height: 80, backgroundImage: 'asset("base.png")',
+      ':hover': { backgroundImage: 'asset("hover.png")', backgroundSize: 'cover' } }} />
+    <Box id="empty" style={{ width: 20, height: 20, backgroundImage: 'asset("base.png")',
+      ':hover': { backgroundImage: 'none' } }} />
+    <Image id="photo" src="photo.png" width={80} height={40} style={{ objectFit: 'contain',
+      ':hover': { objectFit: 'cover', objectPosition: 'right bottom' } }} />
+    <Text id="title" style={{ fontStyle: 'italic' }}>Hello</Text>
+  </Box>).root!
+  const transforms = new Map<string, object>()
+  const assets: string[] = []
+  const nodes = {
+    createNode: (kind: string, { name }: { name?: string }) => name ?? kind,
+    setNodeTransform: (id: string, transform: object) => transforms.set(id, transform),
+    setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+  }
+  await renderSceneSurface(root, 'stage', {
+    nodes, stateFor: () => 'hover',
+    resolveImage: async ({ assetName }) => {
+      assets.push(assetName)
+      return { width: 20, height: 20 }
+    },
+  })
+  expect(assets).toEqual(['hover.png', 'photo.png'])
+  expect(transforms.get('card:background')).toMatchObject({ x: 0, y: 0, width: 100, height: 100 })
+  expect(transforms.get('photo:image')).toMatchObject({ x: 0, y: -40, width: 80, height: 80 })
+  expect(nodes.setNodeText).toHaveBeenCalledWith('title', 'Hello', expect.objectContaining({ fontStyle: 'italic' }))
+})
+
+it('keeps the painted image lease across rerenders and drops it for background-image: none', () => {
+  const container = document.createElement('div')
+  const acquired: string[] = [], released: string[] = []
+  const dom = createDomSurface({
+    container,
+    acquireAsset({ assetName }, _provenance, _revision, ready) {
+      acquired.push(assetName)
+      ready(assetName)
+      return { dispose: () => released.push(assetName) }
+    },
+  })
+  const view = (backgroundImage: string) => compileQuiTsxProjection(<Button id="hero" style={{
+    width: 90, height: 30, backgroundImage: 'asset("base.png")', ':hover': { backgroundImage },
+  }}>Open</Button>).root!
+  dom.update(view('asset("hover.png")'))
+  const element = container.firstElementChild as HTMLButtonElement
+  element.dispatchEvent(new PointerEvent('pointerenter'))
+  expect(element.style.backgroundImage).toContain('hover.png')
+  dom.update(view('asset("hover.png")'))
+  dom.update(view('none'))
+  expect(element.style.backgroundImage).not.toContain('base.png')
+  expect(element.style.backgroundImage).not.toContain('hover.png')
+  expect(acquired).toEqual(['base.png', 'hover.png'])
+  expect(released).toEqual(acquired)
+  dom.dispose()
+})
+
+it('clears the previous text and inline links when a retained node becomes empty', () => {
+  const container = document.createElement('div')
+  const dom = createDomSurface({ container })
+  const blank = compileQuiTsxProjection(<Text id="message" width={90} height={24} />).root!
+  for (const text of [
+    <Text id="message">Old</Text>,
+    <Text id="message">Visit <Span id="link" onClick="open">here</Span></Text>,
+  ]) {
+    dom.update(compileQuiTsxProjection(text).root!)
+    const element = container.firstElementChild!
+    expect(element.textContent).not.toBe('')
+    dom.update(blank)
+    expect(container.firstElementChild).toBe(element)
+    expect(element.textContent).toBe('')
+    expect(element.childNodes).toHaveLength(0)
+  }
+  dom.dispose()
+})
+
+it('reuses the image handle for a full sprite and retains distinct image layers', async () => {
+  const nodes = {
+    createNode: vi.fn((kind: string, { name }: { name?: string }) => name ?? kind),
+    setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+  }
+  const render = async (layered: boolean) => {
+    const style = layered ? { backgroundImage: 'asset("base.png")' } : undefined
+    const root = compileQuiTsxProjection(<Image id="picture" src="photo.png" width={80} height={40} style={style} />).root!
+    await renderSceneSurface(root, 'stage', {
+      nodes, resolveImage: async ({ assetName }) => ({ assetName, width: 80, height: 40 }),
+    })
+  }
+  await render(false)
+  expect(nodes.createNode).toHaveBeenCalledTimes(1)
+  expect(nodes.setNodeSprite.mock.calls.map(([handle]) => handle)).toEqual(['picture'])
+  nodes.setNodeSprite.mockClear()
+  nodes.createNode.mockClear()
+  await render(true)
+  expect(nodes.createNode).toHaveBeenCalledTimes(3)
+  expect(nodes.setNodeSprite.mock.calls.map(([handle, image]) => [handle, image.assetName])).toEqual([
+    ['picture:background', 'base.png'], ['picture:image', 'photo.png'],
+  ])
+})
+
+it('keeps raised descendants inside a stacking context created by a hover transform', async () => {
+  const root = compileQuiTsxProjection(<Box id="root" width={200} height={100}>
+    <Box id="group" style={{ width: 120, height: 60, ':hover': { scale: 1.2 } }}>
+      <Box id="raised" width={40} height={40} style={{ zIndex: 9 }} />
+    </Box>
+    <Box id="peer" width={40} height={40} style={{ zIndex: 1 }} />
+  </Box>).root!
+  const render = async (hover: boolean, motion?: SurfaceMotion) => {
+    const visited: string[] = []
+    const parent = new Map<string, string>()
+    const z = new Map<string, number>()
+    const nodes = {
+      createNode: (_kind: string, { parent: owner, name }: { parent: string, name?: string }) => {
+        parent.set(name!, owner)
+        return name!
+      },
+      setNodeTransform: (id: string, t: { zIndex?: number }) => { if (t.zIndex !== undefined) z.set(id, t.zIndex) },
+      setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+    }
+    await renderSceneSurface(root, 'stage', {
+      nodes, motion,
+      stateFor: node => {
+        visited.push(node.id)
+        return hover && node.id === 'group' ? 'hover' : undefined
+      },
+    })
+    expect(visited.sort()).toEqual(['group', 'peer', 'raised', 'root'])
+    return [parent.get('raised'), z.get('peer'), z.get('raised')]
+  }
+  expect(await render(false)).toEqual(['root', 2, 3])
+  expect(await render(true)).toEqual(['group', 3, 1])
+  const motion = new SurfaceMotion()
+  motion.update(root, 0, node => ({ hovered: node.id === 'group' }))
+  expect(await render(false, motion)).toEqual(['group', 3, 1])
+})
+
+it('keeps the animated stacking group until the fade returns to full opacity', async () => {
+  const root = compileQuiTsxProjection(<Box id="root" width={200} height={100}>
+    <Box id="group" style={{ width: 100, height: 60, transition: 'opacity 100ms linear', ':hover': { opacity: 0.5 } }}>
+      <Box id="low" width={40} height={10} style={{ zIndex: -3 }} />
+      <Box id="high" width={40} height={10} style={{ zIndex: 9 }} />
+    </Box>
+    <Box id="peer" width={40} height={10} style={{ zIndex: 1 }} />
+  </Box>).root!
+  const motion = new SurfaceMotion()
+  // Same frames as native/tests/motion.rs. Ranks on a host handle are
+  // relative to the stacking context that physically owns it.
+  for (const [now, hover, isolated] of [
+    [0, false, false], [10, true, false], [60, true, true], [112, true, true],
+    [120, false, true], [170, false, true], [221, false, false],
+  ] as const) {
+    motion.update(root, now, node => ({ hovered: hover && node.id === 'group' }))
+    const owners = new Map<string, string>()
+    const ranks = new Map<string, number>([['stage', 0]])
+    const nodes = {
+      createNode: (_kind: string, { parent, name }: { parent: string, name?: string }) => {
+        owners.set(name!, parent)
+        return name!
+      },
+      setNodeTransform: (id: string, t: { zIndex?: number }) => {
+        if (t.zIndex !== undefined) ranks.set(id, ranks.get(owners.get(id)!)! + t.zIndex)
+      },
+      setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+    }
+    await renderSceneSurface(root, 'stage', { nodes, motion, now })
+    const ids = [...ranks].filter(([id]) => id !== 'stage').sort((a, b) => a[1] - b[1]).map(([id]) => id)
+    expect(ids, String(now)).toEqual(isolated
+      ? ['root', 'group', 'low', 'high', 'peer']
+      : ['root', 'low', 'group', 'peer', 'high'])
+  }
+})
+
+it('keeps hover on press, leaves it on keyboard focus and draws decorations through the box host', async () => {
+  const root = compileQuiTsxProjection(<Button id="target" style={{
+    color: 'navy', ':hover': { color: 'red' },
+  }}>Read <Span id="link" style={{ textDecoration: 'underline' }}>more</Span></Button>).root!
+  const styles = new Map<string, { color?: string, backgroundColor?: string }>()
+  const nodes = {
+    createNode: (_kind: string, { name }: { name?: string }) => name!,
+    setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(),
+    setNodeBoxStyle: (id: string, style: object) => styles.set(id, style),
+  }
+  await renderSceneSurface(root, 'stage', { nodes, stateFor: () => 'active' })
+  expect(styles.get('target')?.color).toBe('red')
+  expect(styles.get('target:line:1')?.backgroundColor).toBe('red')
+  await renderSceneSurface(root, 'stage', { nodes, stateFor: () => 'focus-visible' })
+  expect(styles.get('target')?.color).toBe('navy')
 })

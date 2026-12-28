@@ -278,15 +278,32 @@ impl Todos {
         } else {
             24.0
         };
-        let gap = if height < 480.0 { 8.0 } else { 16.0 };
+        // Keep one full task and both list insets visible at minimum height.
+        let short = height < 296.0;
+        let padding_y = if short { 8.0 } else { padding };
+        let gap = if short {
+            4.0
+        } else if height < 480.0 {
+            8.0
+        } else {
+            16.0
+        };
+        let header_height = if short { 36.0 } else { HEADER };
+        let entry_height = if short { 36.0 } else { ENTRY };
         let content = width - 2.0 * padding;
         let filter_width = ((content - 16.0) / 3.0).floor().min(84.0);
         let sort_room = content - 3.0 * filter_width - 24.0;
         let add_width = if width < 360.0 { 64.0 } else { 96.0 };
         let field_width = content - add_width - 8.0;
         let clear_width = if width < 360.0 { 128.0 } else { 150.0 };
-        let list =
-            height - 2.0 * padding - HEADER - ENTRY - FILTERS - FOOTER - PROGRESS - 5.0 * gap;
+        let list = height
+            - 2.0 * padding_y
+            - header_height
+            - entry_height
+            - FILTERS
+            - FOOTER
+            - PROGRESS
+            - 5.0 * gap;
         let empty_draft = self.draft.trim().is_empty();
         let done = self.items.len() - self.remaining();
         let toggle_all = if self.all_done() {
@@ -297,17 +314,17 @@ impl Todos {
 
         let header = row()
             .id("header")
-            .size(content, HEADER)
+            .size(content, header_height)
             .justify_between()
             .items_center()
             .child(
                 text("Todos")
                     .id("title")
-                    .size(content - 128.0, HEADER)
+                    .size(content - 128.0, header_height)
                     .class(type_face)
-                    .text_size(28)
+                    .text_size(if content < 240.0 { 24 } else { 28 })
                     .font_bold()
-                    .line_height(HEADER)
+                    .line_height(header_height)
                     .text_color(rgb(INK)),
             )
             .child(
@@ -323,12 +340,12 @@ impl Todos {
 
         let entry = row()
             .id("entry")
-            .size(content, ENTRY)
+            .size(content, entry_height)
             .gap(8)
             .child(
                 text_field(self.draft.as_str())
                     .id("draft")
-                    .size(field_width, ENTRY)
+                    .size(field_width, entry_height)
                     .border_box()
                     .px(14)
                     .border(1)
@@ -351,7 +368,7 @@ impl Todos {
             .child(
                 button("Add")
                     .id("add")
-                    .size(add_width, ENTRY)
+                    .size(add_width, entry_height)
                     .rounded(10)
                     .bg(rgb(ACCENT))
                     .text_color(white())
@@ -422,7 +439,7 @@ impl Todos {
                 .top(0)
                 .size(inner, list - 2.0)
                 .class(type_face)
-                .text_size(15)
+                .text_size(if filtered && content < 264.0 { 12 } else { 15 })
                 .line_height(list - 2.0)
                 .text_center()
                 .text_color(rgb(FAINT))
@@ -471,20 +488,25 @@ impl Todos {
             .items_center()
             .child(
                 text("")
-                .span(span(remaining.to_string()).font_bold().text_color(rgb(INK)))
-                .span(if remaining == 1 { " item left" } else { " items left" })
-                .id("remaining")
-                .size(content - clear_width, FOOTER)
-                .class(type_face)
-                .text_sm()
-                .line_height(FOOTER)
-                .text_color(rgb(MUTED)),
+                    .span(span(remaining.to_string()).font_bold().text_color(rgb(INK)))
+                    .span(if remaining == 1 {
+                        " item left"
+                    } else {
+                        " items left"
+                    })
+                    .id("remaining")
+                    .size(content - clear_width, FOOTER)
+                    .class(type_face)
+                    .text_size(if width < 360.0 { 12 } else { 14 })
+                    .line_height(FOOTER)
+                    .text_color(rgb(MUTED)),
             )
             .child(
                 button("Clear completed")
                     .id("clear-done")
                     .w(clear_width)
                     .class(chip)
+                    .when(width < 360.0, |e| e.text_xs())
                     .text_color(rgb(ACCENT))
                     .disabled(done == 0)
                     .when(done == 0, |e| e.opacity(0.45))
@@ -495,7 +517,8 @@ impl Todos {
             .id("todo-app")
             .size(width, height)
             .border_box()
-            .p(padding)
+            .px(padding)
+            .py(padding_y)
             .gap(gap)
             .bg(rgb(PAPER))
             .children([header, entry, filters, completion, items, footer])

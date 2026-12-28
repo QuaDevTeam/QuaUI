@@ -354,13 +354,19 @@ pub const MAX_FILTER_FUNCTIONS: usize = 8;
 /// The steps of a style's `filter` in order, without the ones that change
 /// nothing. Mirrors `nativeUiFilterSteps` in TypeScript.
 pub fn resolve_filter(style: &UiSurfaceResolvedStyle) -> Vec<FilterStep> {
+    filter_steps(style).collect()
+}
+
+/// Let culling inspect the steps without allocating a draw list per frame.
+pub(crate) fn filter_steps(
+    style: &UiSurfaceResolvedStyle,
+) -> impl Iterator<Item = FilterStep> + '_ {
     style
         .filter
         .iter()
         .flatten()
         .take(MAX_FILTER_FUNCTIONS)
         .filter_map(|function| filter_step(*function))
-        .collect()
 }
 
 /// The [Filter Effects](https://www.w3.org/TR/filter-effects-1/#ShorthandEquivalents)
@@ -463,10 +469,8 @@ fn filter_step(function: UiSurfaceFilterFunction) -> Option<FilterStep> {
     Some(FilterStep::Color(matrix))
 }
 
-/// Collapses the four corners to the single radius the GPU params currently
-/// carry. Per-corner radii are preserved by [`resolve_corner_radii`]; until the
-/// shader consumes them, the largest corner keeps rounded shapes from silently
-/// squaring off. `fallback` applies only when no radius is specified at all.
+/// Largest corner radius for hosts with a single-radius primitive. Use
+/// [`resolve_corner_radii`] for independent corners.
 pub fn resolve_border_radius(style: &UiSurfaceResolvedStyle, fallback: f64) -> f64 {
     corner_radii_with_base(
         style,

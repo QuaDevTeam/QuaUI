@@ -195,7 +195,8 @@ impl Pane {
                 self.host.animate();
                 let (fonts, scene) = self.host.frame();
                 self.view.present(|device, queue, target| {
-                    Ok(self.renderer.render(device, queue, fonts, scene, target)?)
+                    self.renderer.render(device, queue, fonts, scene, target)?;
+                    Ok(())
                 })?;
                 if self.host.animating() {
                     self.view.window.request_redraw();

@@ -162,11 +162,10 @@ export function nativeUiScrollIntoView(surface: Surface, scroll: string, target:
 }
 
 /** Whether a node starts a CSS stacking context in native and scene painting. */
-export function establishesStackingContext(node: Node) {
+export function establishesStackingContext(node: Node, style = node.style, opacity = (node.opacity ?? 1) * (style?.opacity ?? 1)) {
   return !!node.stackingContext || !!node.shaders?.length || (node.zIndex ?? 0) !== 0 || node.kind === 'Layer'
-    || (node.opacity ?? 1) * (node.style?.opacity ?? 1) < 1 || !!node.style?.filter?.length
-    || node.style?.backdropFilter !== undefined || node.style?.rotateDeg !== undefined
-    || node.style?.scale !== undefined
+    || opacity < 1 || !!style?.filter?.length || style?.backdropFilter !== undefined
+    || style?.rotateDeg !== undefined || style?.scale !== undefined
 }
 
 /**
@@ -175,6 +174,11 @@ export function establishesStackingContext(node: Node) {
  * descendants. The first node with an id owns it.
  */
 export function nativeUiPaintOrder(root: Node): Map<Node, NativeUiPaintSpan> {
+  return paintOrderFor(root, establishesStackingContext)
+}
+
+/** Paint ranks with the stacking contexts in effect for the current frame. */
+export function paintOrderFor(root: Node, createsContext: (node: Node) => boolean): Map<Node, NativeUiPaintSpan> {
   const spans = new Map<Node, NativeUiPaintSpan>()
   let next = 0
   const record = (node: Node) => {
@@ -207,7 +211,7 @@ export function nativeUiPaintOrder(root: Node): Map<Node, NativeUiPaintSpan> {
       if (!visible(child))
         continue
       participants.push(child)
-      if (!establishesStackingContext(child))
+      if (!createsContext(child))
         collect(child, participants)
     }
   }
@@ -217,7 +221,7 @@ export function nativeUiPaintOrder(root: Node): Map<Node, NativeUiPaintSpan> {
     collect(node, participants)
     participants.sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0))
     for (const child of participants) {
-      if (establishesStackingContext(child))
+      if (createsContext(child))
         context(child)
       else
         record(child)

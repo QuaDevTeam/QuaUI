@@ -1,5 +1,8 @@
 //! CSS paint order for a resolved tree of positioned surface boxes.
-use crate::{UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node};
+use crate::motion::Motion;
+use crate::{
+    UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceResolvedStyle as Style,
+};
 use std::collections::HashMap;
 
 /// The same ranks drive painting and reverse-order pointer picking. `last`
@@ -35,7 +38,7 @@ pub(crate) struct Preorder<'a> {
     pub nodes: Vec<&'a Node>,
     /// The number of entries in each node's subtree, including itself.
     pub size: Vec<u32>,
-    has_nonzero_z: bool,
+    pub has_nonzero_z: bool,
 }
 
 impl<'a> Preorder<'a> {
@@ -69,6 +72,10 @@ impl<'a> Preorder<'a> {
 
     /// Paint spans by preorder index. Hidden subtrees keep the default span.
     pub fn spans(&self) -> Vec<PaintSpan> {
+        self.spans_at(None)
+    }
+
+    pub fn spans_at(&self, motion: Option<(&Motion, f64)>) -> Vec<PaintSpan> {
         // At stack level zero every context and neutral ancestor keeps its
         // subtree in document order, including contexts created by opacity.
         if !self.has_nonzero_z {
@@ -76,9 +83,26 @@ impl<'a> Preorder<'a> {
             self.document_spans(0, &mut spans, &mut 0);
             return spans;
         }
+        // Sample each affected parent once. The same decision must govern
+        // both collecting raised descendants and assigning their ranks.
+        let contexts: Vec<_> = self
+            .nodes
+            .iter()
+            .map(|node| {
+                if let Some((motion, now)) = motion {
+                    if !node.children.is_empty()
+                        && (!node.state_styles.is_empty() || !node.transitions.is_empty())
+                    {
+                        let frame = motion.frame(node, now);
+                        return isolates(node, &frame.style, frame.opacity);
+                    }
+                }
+                establishes_context(node)
+            })
+            .collect();
         let mut spans = vec![None; self.nodes.len()];
         let mut next = 0;
-        self.context(0, &mut spans, &mut next);
+        self.context(0, &contexts, &mut spans, &mut next);
         let mut spans: Vec<PaintSpan> = spans.into_iter().map(Option::unwrap_or_default).collect();
         self.finish(0, &mut spans);
         spans
@@ -106,27 +130,33 @@ impl<'a> Preorder<'a> {
         *next += 1;
     }
 
-    fn collect(&self, index: usize, participants: &mut Vec<usize>) {
+    fn collect(&self, index: usize, contexts: &[bool], participants: &mut Vec<usize>) {
         for child in self.children(index) {
             if self.nodes[child].visible {
                 participants.push(child);
-                if !establishes_context(self.nodes[child]) {
-                    self.collect(child, participants);
+                if !contexts[child] {
+                    self.collect(child, contexts, participants);
                 }
             }
         }
     }
 
-    fn context(&self, index: usize, spans: &mut [Option<PaintSpan>], next: &mut usize) {
+    fn context(
+        &self,
+        index: usize,
+        contexts: &[bool],
+        spans: &mut [Option<PaintSpan>],
+        next: &mut usize,
+    ) {
         self.record(index, spans, next);
         let mut participants = Vec::new();
-        self.collect(index, &mut participants);
+        self.collect(index, contexts, &mut participants);
         // Stable ties retain document order. A context paints its background first,
         // even when a descendant has a negative stack level.
         participants.sort_by_key(|&i| self.nodes[i].z_index);
         for child in participants {
-            if establishes_context(self.nodes[child]) {
-                self.context(child, spans, next);
+            if contexts[child] {
+                self.context(child, contexts, spans, next);
             } else {
                 self.record(child, spans, next);
             }
@@ -163,13 +193,35 @@ impl Iterator for Children<'_> {
 }
 
 pub(crate) fn establishes_context(n: &Node) -> bool {
+    isolates(n, &n.style, n.opacity * n.style.opacity.unwrap_or(1.0))
+}
+
+pub(crate) fn may_restack(n: &Node) -> bool {
+    if n.children.is_empty() || n.z_index != 0 || n.stacking_context || n.kind == Kind::Layer {
+        return false;
+    }
+    // A transition can start at a previous surface's style. State colors
+    // alone never require a new sort of a prepared scrolling list.
+    !n.transitions.is_empty()
+        || n.state_styles.values().any(|state| {
+            let opacity = n.opacity * state.style.opacity.unwrap_or(1.0);
+            style_isolates(&state.style, opacity)
+                != style_isolates(&n.style, n.opacity * n.style.opacity.unwrap_or(1.0))
+        })
+}
+
+fn isolates(n: &Node, style: &Style, opacity: f32) -> bool {
     n.stacking_context
         || !n.shaders.is_empty()
         || n.z_index != 0
         || n.kind == Kind::Layer
-        || n.opacity * n.style.opacity.unwrap_or(1.0) < 1.0
-        || n.style.filter.as_ref().is_some_and(|f| !f.is_empty())
-        || n.style.backdrop_filter.is_some()
-        || n.style.rotate_deg.is_some()
-        || n.style.scale.is_some()
+        || style_isolates(style, opacity)
+}
+
+fn style_isolates(style: &Style, opacity: f32) -> bool {
+    opacity < 1.0
+        || style.filter.as_ref().is_some_and(|f| !f.is_empty())
+        || style.backdrop_filter.is_some()
+        || style.rotate_deg.is_some()
+        || style.scale.is_some()
 }

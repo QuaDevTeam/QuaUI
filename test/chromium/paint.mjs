@@ -1,4 +1,50 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+/** The native wgpu test reads the same premultiplied samples on a clear target. */
+export async function checkNativeBoxes(browser) {
+  const { css, premultiplied, overlap } = JSON.parse(await readFile(new URL('../fixtures/box-pixels.json', import.meta.url), 'utf8'))
+  const page = await browser.newPage()
+  try {
+    await page.setViewportSize({ width: 80 * (css.length + 1), height: 60 })
+    await page.setContent('<style>body{margin:0;display:flex}div{box-sizing:border-box;width:80px;height:60px}</style>'
+      + css.map(style => `<div style="${style}"></div>`).join('')
+      + `<div style="position:relative">
+          <div style="width:60px;background:#ff000080;opacity:0.5">
+            <div style="width:50px;background:blue;opacity:0.5">
+              <div style="width:25px;background:lime"></div>
+            </div>
+          </div>
+          <div style="position:absolute;left:40px;top:0;width:40px;background:white;opacity:0.5">
+            <div style="width:20px;background:black"></div>
+          </div>
+        </div>`)
+    premultiplied.push(...overlap.map(([x, ...rest]) => [x + css.length * 80, ...rest]))
+    const png = await page.screenshot({ omitBackground: true })
+    const pixels = await page.evaluate(async ({ data, points }) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${data}`
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.width
+      canvas.height = img.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      return points.map(([x, y]) => {
+        const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data
+        return [x, y, ...[r, g, b].map(v => Math.round(v * a / 255)), a]
+      })
+    }, { data: png.toString('base64'), points: premultiplied })
+    for (const [i, expected] of premultiplied.entries()) {
+      const alpha = expected[5]
+      const tolerance = alpha > 0 && alpha < 255 ? 1 : 0
+      assert(expected.every((v, c) => Math.abs(v - pixels[i][c]) <= tolerance), `CSS ${pixels[i]} vs ${expected}`)
+    }
+    return pixels.length
+  } finally {
+    await page.close()
+  }
+}
 
 /** Borders, backgrounds, filters and scaled nodes must paint the same pixels as independently authored CSS. */
 export async function checkPaint(page) {
@@ -55,6 +101,7 @@ export async function checkPaint(page) {
       ['translate: 10px; rotate: 20deg; scale: 0.5; transform: scale(1.5) rotate(-50deg); border: 4px solid #336699', child],
       ['scale: 0.75; filter: blur(3px); background-color: #cc3344', child],
       ['scale: 0; border: 4px solid #336699', child],
+      ['box-shadow: 0 0 20px #000000'],
     ]
     const stage = document.body.appendChild(document.createElement('main'))
     stage.id = 'paint'
@@ -214,4 +261,65 @@ export async function checkTransformedPointer(page) {
     return window.scaledPointer
   })
   assert.deepEqual(points.map(point => point.map(v => Math.round(v * 100) / 100)), [[10, 30], [10, 10], [2.93, 17.07]])
+}
+
+/** Exercise retained elements with real pointer input and style invalidation. */
+export async function checkRetainedPaint(page) {
+  await page.mouse.move(300, 140)
+  await page.evaluate(async () => {
+    const { Box, Button, Checkbox, Text, Span } = await import('/dist/jsx/index.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const container = document.body.appendChild(document.createElement('section'))
+    container.style.cssText = 'position:fixed;inset:0;z-index:999999'
+    const leases = []
+    const dom = createDomSurface({
+      container,
+      acquireAsset({ assetName }, _, __, ready) {
+        leases.push(assetName)
+        ready('/media/picture.png#' + assetName)
+        return { dispose() { leases.push('-' + assetName) } }
+      },
+    })
+    const view = (clear = false) => compileQuiTsxProjection(Box({
+      id: 'stage', width: 200, height: 140, children: [
+        Button({ id: 'box', children: 'Show', onClick: 'show', style: { width: 100, height: 40,
+          backgroundImage: 'asset("base.png")', ':hover': { backgroundImage: clear ? 'none' : 'asset("hover.png")' } } }),
+        Text({ id: 'message', width: 100, height: 20, children: clear ? undefined : ['See ', Span({ id: 'link', children: 'details' })] }),
+        Checkbox({ id: 'check', checked: true, width: 24, height: 24, style: { backgroundImage: 'asset("tile.png")' } }),
+      ],
+    })).root
+    dom.update(view())
+    const button = container.querySelector('button')
+    const message = container.querySelector('[data-qui-id="message"]')
+    const check = container.querySelector('[data-qui-id="check"]')
+    window.readRetainedPaint = () => {
+      try {
+        const hover = getComputedStyle(button).backgroundImage
+        const observer = new MutationObserver(() => {})
+        observer.observe(button, { attributes: true, attributeFilter: ['style'] })
+        dom.update(view())
+        const writes = observer.takeRecords().length
+        observer.disconnect()
+        dom.update(view(true))
+        return { hover, writes, cleared: getComputedStyle(button).backgroundImage, leases: [...leases],
+          text: message.textContent, retained: message === container.querySelector('[data-qui-id="message"]'),
+          check: getComputedStyle(check).backgroundImage }
+      } finally {
+        dom.dispose()
+        container.remove()
+        delete window.readRetainedPaint
+      }
+    }
+  })
+  await page.mouse.move(30, 20)
+  const result = await page.evaluate(() => window.readRetainedPaint())
+  assert.match(result.hover, /hover\.png/)
+  assert.equal(result.cleared, 'none')
+  assert.deepEqual(result.leases, ['base.png', 'tile.png', '-base.png', 'hover.png', '-hover.png'])
+  assert.equal(result.text, '')
+  assert(result.retained)
+  assert.match(result.check, /image\/svg\+xml/)
+  assert.match(result.check, /tile\.png/)
+  assert.equal(result.writes, 0)
 }
