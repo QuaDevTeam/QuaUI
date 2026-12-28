@@ -145,18 +145,18 @@ fn main() {
                 opened: None,
             });
             vcx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
-            vcx.update(|w, cx| w.draw(cx).clear());
+            vcx.update(|w, cx| w.draw(cx).clear(cx));
             samples.push(measure(
                 &case("full rebuild frame"),
                 "GPUI div",
                 budget,
                 |_| {
-                    vcx.update(|w, cx| w.draw(cx).clear());
+                    vcx.update(|w, cx| w.draw(cx).clear(cx));
                 },
             ));
             samples.push(measure(&case("scroll frame"), "GPUI div", budget, |i| {
                 handle.set_offset(point(px(0.), px(-scroll_y(i, rows) as f32)));
-                vcx.update(|w, cx| w.draw(cx).clear());
+                vcx.update(|w, cx| w.draw(cx).clear(cx));
             }));
             cx.quit();
         }
@@ -171,13 +171,13 @@ fn main() {
                 opened: None,
             });
             vcx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
-            vcx.update(|w, cx| w.draw(cx).clear());
+            vcx.update(|w, cx| w.draw(cx).clear(cx));
             samples.push(measure(
                 &case("full rebuild frame"),
                 "GPUI uniform",
                 budget,
                 |_| {
-                    vcx.update(|w, cx| w.draw(cx).clear());
+                    vcx.update(|w, cx| w.draw(cx).clear(cx));
                 },
             ));
             samples.push(measure(
@@ -190,7 +190,7 @@ fn main() {
                         .borrow()
                         .base_handle
                         .set_offset(point(px(0.), px(-scroll_y(i, rows) as f32)));
-                    vcx.update(|w, cx| w.draw(cx).clear());
+                    vcx.update(|w, cx| w.draw(cx).clear(cx));
                 },
             ));
             cx.quit();
@@ -229,7 +229,7 @@ fn main() {
             opened: None,
         });
         vcx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
-        vcx.update(|w, cx| w.draw(cx).clear());
+        vcx.update(|w, cx| w.draw(cx).clear(cx));
         samples.push(measure(
             &case("scroll frame"),
             "GPUI uniform",
@@ -240,7 +240,7 @@ fn main() {
                     .borrow()
                     .base_handle
                     .set_offset(point(px(0.), px(-scroll_y(i, rows) as f32)));
-                vcx.update(|w, cx| w.draw(cx).clear());
+                vcx.update(|w, cx| w.draw(cx).clear(cx));
             },
         ));
         cx.quit();
@@ -274,13 +274,13 @@ fn main() {
             clicked: None,
         });
         vcx.simulate_resize(size(px(WIDTH), px(HEIGHT)));
-        vcx.update(|w, cx| w.draw(cx).clear());
+        vcx.update(|w, cx| w.draw(cx).clear(cx));
         samples.push(measure(
             &case("full rebuild frame"),
             "GPUI div",
             budget,
             |_| {
-                vcx.update(|w, cx| w.draw(cx).clear());
+                vcx.update(|w, cx| w.draw(cx).clear(cx));
             },
         ));
         cx.quit();

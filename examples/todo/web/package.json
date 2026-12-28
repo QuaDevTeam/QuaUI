@@ -22,7 +22,7 @@
     "playwright": "1.59.1",
     "typescript": "6.0.3",
     "vite": "^8.3.8",
-    "vitest": "4.1.8"
+    "vitest": "4.1.12"
   },
-  "packageManager": "pnpm@12.3.4"
+  "packageManager": "pnpm@12.30.1"
 }

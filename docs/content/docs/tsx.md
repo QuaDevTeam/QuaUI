@@ -9,7 +9,7 @@ TSX 路径提供自动 JSX 运行时、编译期类型检查的 `UiStyle` 内联
 
 ## 安装与配置 JSX
 
-环境要求 Node.js 22.12+ 与 pnpm 12.3.4。目前可以从源码构建并打包 `.tgz` 后在项目目录安装：
+环境要求 Node.js 22.12+ 与 pnpm 12.30.1。目前可以从源码构建并打包 `.tgz` 后在项目目录安装：
 
 ```sh
 git clone https://github.com/QuaDevTeam/QuaUI.git

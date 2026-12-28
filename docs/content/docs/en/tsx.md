@@ -9,7 +9,7 @@ The TSX path includes an automatic JSX runtime, type-checked `UiStyle` inline st
 
 ## Install and configure JSX
 
-With Node.js 22.12+ and pnpm 12.3.4, build and pack `@quajs/quaui` from source and install the tarball in your project:
+With Node.js 22.12+ and pnpm 12.30.1, build and pack `@quajs/quaui` from source and install the tarball in your project:
 
 ```sh
 git clone https://github.com/QuaDevTeam/QuaUI.git

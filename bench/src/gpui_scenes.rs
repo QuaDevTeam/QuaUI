@@ -162,7 +162,7 @@ impl Render for UniformListView {
                     }),
                 )
                 .size_full()
-                .track_scroll(self.scroll.clone()),
+                .track_scroll(&self.scroll),
             );
         shell(cx, list)
     }

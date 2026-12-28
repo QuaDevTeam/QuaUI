@@ -29,8 +29,12 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build and run Vitest
-        run: pnpm test
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=high
+      - name: Typecheck, build and run Vitest
+        run: |
+          pnpm typecheck
+          pnpm test
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Run Chromium parity suite
@@ -38,14 +42,16 @@ jobs:
       - name: Verify todo web example
         run: |
           pnpm --dir examples/todo/web install --frozen-lockfile
+          pnpm --dir examples/todo/web audit --audit-level=high
           pnpm --dir examples/todo/web test
           pnpm --dir examples/todo/web build
+          pnpm --dir examples/todo/web test:smoke
       - name: Validate npm package tarball
         run: |
           package="$(node -p 'require("./package.json").name')"
           version="$(node -p 'require("./package.json").version')"
           tarball="$(pnpm pack --json --pack-destination "$RUNNER_TEMP" | jq -er .filename)"
-          npm pack "$tarball" --dry-run --json | jq -er --arg id "$package@$version" 'if .[0].id == $id then .[0].id else error("Unexpected tarball identity") end'
+          npm pack "$tarball" --dry-run --json | jq -er --arg id "$package@$version" 'if map(.id) == [$id] then $id else error("Unexpected tarball identity") end'
 
   rust:
     name: Rust crates
@@ -88,7 +94,9 @@ jobs:
       - name: Check GPU pixels and draw call budgets
         run: cargo test --locked --manifest-path examples/todo/native/Cargo.toml --bin quaui-todo -- --ignored --nocapture --test-threads=1
       - name: Test bench parity
-        run: cargo test --locked --manifest-path bench/Cargo.toml --no-default-features
+        run: |
+          cargo test --locked --manifest-path bench/Cargo.toml --no-default-features
+          cargo check --locked --manifest-path bench/Cargo.toml --bin compare
 
   docs:
     name: Docs site
@@ -111,7 +119,37 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir docs install --frozen-lockfile
+          pnpm --dir docs audit --audit-level=high
       - name: Check and build docs
         run: |
           pnpm --dir docs check
           pnpm --dir docs build
+      - name: Check Workers Assets and exercise the local site
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          DOCS_TEST_URL: http://127.0.0.1:4376
+        run: |
+          pnpm --dir docs exec wrangler deploy --dry-run --no-autoconfig
+          pnpm --dir docs exec playwright install --with-deps chromium webkit
+          pnpm --dir docs exec wrangler dev --ip 127.0.0.1 --port 4376 > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 "$DOCS_TEST_URL" -o /dev/null || {
+            cat "$RUNNER_TEMP/wrangler.log"
+            exit 1
+          }
+          pnpm --dir docs test:smoke
+
+  rust-audit:
+    name: Audit Rust dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install pinned RustSec auditor
+        run: cargo install cargo-audit --version 0.22.2 --locked
+      - name: Audit committed lockfiles
+        run: |
+          git ls-files -z -- Cargo.lock '**/Cargo.lock' | xargs -0 -n 1 cargo audit --file

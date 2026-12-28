@@ -21,7 +21,7 @@ serde_json = "1"
 # GPUI's headless test platform runs the full CPU frame (render, Taffy layout,
 # prepaint, paint into a Scene) and skips only GPU submission, as QuaUI's host
 # measurement below does.
-gpui = { version = "=0.2.2", optional = true, features = ["test-support"] }
+gpui = { version = "=0.3.0", optional = true, features = ["test-support"] }
 
 [[bin]]
 name = "compare"

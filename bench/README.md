@@ -1,6 +1,6 @@
 # QuaUI benchmarks and parity checks
 
-This directory compares QuaUI's frame cost with [GPUI](https://crates.io/crates/gpui) 0.2.2 on equivalent scenes. It also checks that the TSX and Rust versions of each scene compile to the same surface.
+This directory compares QuaUI's frame cost with [GPUI](https://crates.io/crates/gpui) 0.3.0 on equivalent scenes. It also checks that the TSX and Rust versions of each scene compile to the same surface.
 
 | File | Purpose |
 | --- | --- |
@@ -32,7 +32,7 @@ The Scene benchmark renders a compiled 1,000-row list to a JavaScript host that 
 
 ## What is measured
 
-Both frameworks run one thread on the CPU. Timing stops before GPU submission. GPUI's test platform runs its full frame: render the views, run Taffy layout, prepaint, then paint into a sorted `Scene`. It skips only the Metal draw and uses a no-op text system. The QuaUI host does the CPU work of a wgpu host. It resolves hover variants, parses paint, intersects clips, and records quads, unshaped text runs, hit targets and scrollers, then sorts them by paint rank. Neither side shapes glyphs. Both use Taffy 0.9.
+Both frameworks run one thread on the CPU. Timing stops before GPU submission. GPUI's test platform runs its full frame: render the views, run Taffy layout, prepaint, then paint into a sorted `Scene`. It skips only the Metal draw and uses a no-op text system. The QuaUI host does the CPU work of a wgpu host. It resolves hover variants, parses paint, intersects clips, and records quads, unshaped text runs, hit targets and scrollers, then sorts them by paint rank. Neither side shapes glyphs. QuaUI uses Taffy 0.9 and GPUI uses Taffy 0.16.
 
 - **Full rebuild frame**: the frame after application state changes. QuaUI authors, compiles (Taffy), prepares and paints. GPUI re-renders the whole window, as it does every frame.
 - **Scroll and hover frames**: QuaUI changes the host-owned scroll offset or hovered id and repaints the retained surface through `PreparedSurface::paint_visible`. GPUI redraws the window.
@@ -40,7 +40,7 @@ Both frameworks run one thread on the CPU. Timing stops before GPU submission. G
 
 ## Results
 
-The original comparison at `3c220e6` used an Apple M5 Max and a release build. Values are medians in µs.
+The original comparison at `3c220e6` with GPUI 0.2.2 used an Apple M5 Max and a release build. Values are medians in µs.
 
 | Case | QuaUI | GPUI div | GPUI uniform_list |
 | --- | ---: | ---: | ---: |
