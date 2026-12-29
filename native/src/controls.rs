@@ -11,23 +11,53 @@ use crate::{
     UiSurfaceRangeScaleProjection as Scale, UiSurfaceTextFieldType as FieldType,
 };
 
-/// The fewest decimals that write `value` exactly enough, so `0.1 + 0.2` reads `0.3`.
-fn decimals(value: f64) -> usize {
-    let magnitude = value.abs();
-    let mut power = 1.0;
-    for digits in 0..12 {
-        let scaled = magnitude * power;
-        if ((scaled + 0.5).floor() - scaled).abs() < 1e-9 * scaled.max(1.0) {
-            return digits;
-        }
-        power *= 10.0;
-    }
-    12
+/// Split the shortest round-tripping decimal into an integer and a power of ten.
+fn decimal_parts(value: f64) -> (f64, i32) {
+    let text = format!("{value:e}");
+    let (mantissa, exponent) = text.split_once('e').expect("finite decimal");
+    let fraction = mantissa
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len() as i32);
+    let units = mantissa.replace('.', "").parse().unwrap();
+    (units, exponent.parse::<i32>().unwrap() - fraction)
 }
 
-/// `value` with `digits` decimals, as JavaScript `Number(value.toFixed(digits))`.
-fn rounded(value: f64, digits: usize) -> f64 {
-    format!("{value:.digits$}").parse().unwrap_or(value)
+/// Add whole steps in common decimal units so neither the step nor the base gets rounded away.
+fn grid_value(base: f64, step: f64, count: f64) -> f64 {
+    if count == 0.0 || step == 0.0 {
+        return base;
+    }
+    let safe_integer =
+        |n: f64| n.fract() == 0.0 && n.abs() < (1_u64 << f64::MANTISSA_DIGITS) as f64;
+    let value = base + count * step;
+    if !value.is_finite() || (safe_integer(base) && safe_integer(step) && safe_integer(value)) {
+        return value;
+    }
+    let (stride, step_power) = decimal_parts(step);
+    let (start, base_power) = if base == 0.0 {
+        (0.0, step_power)
+    } else {
+        decimal_parts(base)
+    };
+    let power = base_power.min(step_power);
+    let offset = start * 10_f64.powi(base_power - power);
+    let distance = stride * 10_f64.powi(step_power - power) * count;
+    let units = offset + distance;
+    if safe_integer(offset) && safe_integer(distance) && safe_integer(units) {
+        format!("{units}e{power}").parse().unwrap_or(value)
+    } else {
+        value
+    }
+}
+
+/// If the nearest step crosses the upper limit, use the preceding step.
+fn bounded_step(base: f64, step: f64, count: f64, max: f64) -> f64 {
+    let value = grid_value(base, step, count);
+    if value > max {
+        grid_value(base, step, count - 1.0)
+    } else {
+        value
+    }
 }
 
 /// The allowed value nearest to `value`: within the limits and a whole number
@@ -35,17 +65,20 @@ fn rounded(value: f64, digits: usize) -> f64 {
 fn snap(scale: Scale, value: f64) -> f64 {
     let Scale { min, max, step, .. } = scale;
     let clamped = value.min(max).max(min);
-    if step.is_nan() || step <= 0.0 {
+    if step.is_nan() || step <= 0.0 || clamped == min {
         return clamped;
     }
-    let digits = decimals(step).max(decimals(min));
-    let mut steps = ((clamped - min) / step + 0.5).floor();
-    let mut result = rounded(min + steps * step, digits);
-    if result > max && steps > 0.0 {
-        steps -= 1.0;
-        result = rounded(min + steps * step, digits);
+    let index = (clamped - min) / step;
+    if !index.is_finite() {
+        return clamped;
     }
-    result
+    // Compare the decimal midpoint directly. 0.15 / 0.1 falls just below 1.5.
+    let mut steps = index.floor();
+    if index > steps && clamped >= grid_value(min, step / 2.0, 2.0 * steps + 1.0) {
+        steps += 1.0;
+    }
+    let result = bounded_step(min, step, steps, max);
+    result.min(max).max(min)
 }
 
 /// A number field's text as a number, if it is one.
@@ -119,7 +152,7 @@ impl Control {
         };
         let page = (span / 10.0).max(step);
         let from = snap(scale, scale.value);
-        let by = |distance: f64| rounded(from + distance, decimals(from).max(decimals(distance)));
+        let by = |distance: f64| grid_value(from, distance, 1.0);
         let to = match key {
             "ArrowUp" | "ArrowRight" => by(step),
             "ArrowDown" | "ArrowLeft" => by(-step),
@@ -310,12 +343,11 @@ impl Control {
         let any = *step == Some(0.0);
         let step = step.filter(|step| *step > 0.0).unwrap_or(1.0);
         let base = min.unwrap_or(0.0);
-        let grid = decimals(step).max(decimals(base));
         let highest = max.map(|max| {
             if any {
                 max
             } else {
-                rounded(base + ((max - base) / step + 1e-9).floor() * step, grid)
+                bounded_step(base, step, ((max - base) / step).round(), max)
             }
         });
         if matches!((highest, min), (Some(highest), Some(min)) if highest < *min) {
@@ -325,17 +357,15 @@ impl Control {
         let current = typed.unwrap_or(0.0);
         let direction = if up { 1.0 } else { -1.0 };
         let mut next = if any {
-            current + direction
+            grid_value(current, 1.0, direction)
         } else {
-            let steps = (current - base) / step;
-            let near = (steps + 0.5).floor();
-            let on_grid = (near - steps).abs() < 1e-9 * steps.abs().max(1.0);
-            let to = match (on_grid, up) {
-                (true, _) => near + direction,
-                (false, true) => steps.ceil(),
-                (false, false) => steps.floor(),
-            };
-            base + to * step
+            let near = ((current - base) / step).round();
+            let candidate = grid_value(base, step, near);
+            if (up && candidate <= current) || (!up && candidate >= current) {
+                grid_value(base, step, near + direction)
+            } else {
+                candidate
+            }
         };
         if let Some(min) = min {
             next = next.max(*min);
@@ -343,19 +373,13 @@ impl Control {
         if let Some(highest) = highest {
             next = next.min(highest);
         }
-        let mut digits = grid.max(if any { decimals(current) } else { 0 });
-        next = rounded(next, digits);
         if typed.is_some_and(|typed| if up { next <= typed } else { next >= typed }) {
             return None;
-        }
-        // The shortest form: 1.50 is written 1.5.
-        while digits > 0 && rounded(next, digits - 1) == next {
-            digits -= 1;
         }
         let result = if next == 0.0 {
             "0".to_owned()
         } else {
-            format!("{next:.digits$}")
+            next.to_string()
         };
         (result != text).then_some(result)
     }

@@ -28,29 +28,51 @@ export function nativeUiToggleIntent(control: Control | undefined): Intent | und
 
 // ─── Ranges ─────────────────────────────────────────────────────────────────
 
-/** The fewest decimals that write `value` exactly enough, so `0.1 + 0.2` reads `0.3`. */
-function decimals(value: number): number {
-  const magnitude = Math.abs(value)
-  for (let digits = 0, power = 1; digits < 12; digits++, power *= 10) {
-    const scaled = magnitude * power
-    if (Math.abs(Math.floor(scaled + 0.5) - scaled) < 1e-9 * Math.max(1, scaled))
-      return digits
-  }
-  return 12
+/** Split the shortest round-tripping decimal into an integer and a power of ten. */
+function decimalParts(value: number): [number, number] {
+  const [mantissa, exponent] = value.toExponential().split('e')
+  const fraction = mantissa.split('.')[1]?.length ?? 0
+  return [Number(mantissa.replace('.', '')), Number(exponent) - fraction]
 }
 
-const written = (value: number, step: number, base: number) => value.toFixed(Math.max(decimals(step), decimals(base)))
+/** Add whole steps in common decimal units so neither the step nor the base gets rounded away. */
+function gridValue(base: number, step: number, count: number): number {
+  if (count === 0 || step === 0)
+    return base
+  const value = base + count * step
+  if (!Number.isFinite(value) || (Number.isSafeInteger(base) && Number.isSafeInteger(step) && Number.isSafeInteger(value)))
+    return value
+  const [stride, stepPower] = decimalParts(step)
+  const [start, basePower] = base === 0 ? [0, stepPower] : decimalParts(base)
+  const power = Math.min(basePower, stepPower)
+  const offset = start * 10 ** (basePower - power)
+  const distance = stride * 10 ** (stepPower - power) * count
+  const units = offset + distance
+  return Number.isSafeInteger(offset) && Number.isSafeInteger(distance) && Number.isSafeInteger(units)
+    ? Number(`${units}e${power}`)
+    : value
+}
+
+/** If the nearest step crosses the upper limit, use the preceding step. */
+function boundedStep(base: number, step: number, count: number, max: number): number {
+  const value = gridValue(base, step, count)
+  return value > max ? gridValue(base, step, count - 1) : value
+}
 
 /** The allowed value nearest to `value`: within the limits and a whole number of steps from `min`. */
 function snap({ min, max, step }: { min: number, max: number, step: number }, value: number): number {
   const clamped = Math.max(min, Math.min(max, value))
-  if (!(step > 0))
+  if (!(step > 0) || clamped === min)
     return clamped
-  let steps = Math.floor((clamped - min) / step + 0.5)
-  let result = Number(written(min + steps * step, step, min))
-  if (result > max && steps > 0)
-    result = Number(written(min + --steps * step, step, min))
-  return result
+  const index = (clamped - min) / step
+  if (!Number.isFinite(index))
+    return clamped
+  // Compare the decimal midpoint directly. 0.15 / 0.1 falls just below 1.5.
+  let steps = Math.floor(index)
+  if (index > steps && clamped >= gridValue(min, step / 2, 2 * steps + 1))
+    steps++
+  const result = boundedStep(min, step, steps, max)
+  return Math.max(min, Math.min(max, result))
 }
 
 /** A stepped slider moves over its option indices as a numeric one does over its values. */
@@ -81,7 +103,7 @@ export function nativeUiRangeKey(control: RangeControl, key: string): number | u
   const step = scale.step > 0 ? scale.step : (scale.max - scale.min) / 100
   const page = Math.max((scale.max - scale.min) / 10, step)
   const from = nativeUiRangePosition(control)
-  const by = (distance: number) => snap(scale, Number((from + distance).toFixed(Math.max(decimals(from), decimals(distance)))))
+  const by = (distance: number) => snap(scale, gridValue(from, distance, 1))
   switch (key) {
     case 'ArrowUp': case 'ArrowRight': return by(step)
     case 'ArrowDown': case 'ArrowLeft': return by(-step)
@@ -197,6 +219,14 @@ export function nativeUiFieldNumber(text: string): number | undefined {
   return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) && Number.isFinite(Number(text)) ? Number(text) : undefined
 }
 
+/** Expand small numbers as Rust's f64::to_string does, including any leading zeroes. */
+function decimalText(value: number): string {
+  const [coefficient, exponent] = String(value).split('e-')
+  if (!exponent)
+    return coefficient
+  return `${value < 0 ? '-' : ''}0.${'0'.repeat(Number(exponent) - 1)}${coefficient.replace(/[-.]/g, '')}`
+}
+
 /**
  * The text of a number field after ArrowUp or ArrowDown, as HTML `stepUp()`:
  * the next step from `min`, within the limits. `undefined` when nothing changes.
@@ -207,31 +237,29 @@ export function nativeUiStepNumber(control: TextControl, text: string, up: boole
   const { min, max } = control
   const step = control.step === undefined || !(control.step > 0) ? 1 : control.step
   const base = min ?? 0
-  const highest = max === undefined || control.step === 0 ? max : Number(written(base + Math.floor((max - base) / step + 1e-9) * step, step, base))
+  const highest = max === undefined || control.step === 0 ? max : boundedStep(base, step, Math.round((max - base) / step), max)
   if (highest !== undefined && min !== undefined && highest < min)
     return undefined
   const typed = nativeUiFieldNumber(text)
   const current = typed ?? 0
-  const steps = (current - base) / step
-  const near = Math.floor(steps + 0.5)
-  // `step={0}` allows any value, so nothing is off the grid.
-  const onGrid = control.step === 0 || Math.abs(near - steps) < 1e-9 * Math.max(1, Math.abs(steps))
-  const loose = control.step === 0 ? decimals(current) : 0
-  let next = control.step === 0
-    ? current + (up ? 1 : -1)
-    : base + (onGrid ? near + (up ? 1 : -1) : up ? Math.ceil(steps) : Math.floor(steps)) * step
-  let digits = Math.max(loose, decimals(step), decimals(base))
+  const direction = up ? 1 : -1
+  let next: number
+  if (control.step === 0) {
+    next = gridValue(current, 1, direction)
+  }
+  else {
+    const near = Math.round((current - base) / step)
+    next = gridValue(base, step, near)
+    if (up ? next <= current : next >= current)
+      next = gridValue(base, step, near + direction)
+  }
   if (min !== undefined && next < min)
     next = min
   if (highest !== undefined && next > highest)
     next = highest
-  next = Number(next.toFixed(digits))
   if (typed !== undefined && (up ? next <= typed : next >= typed))
     return undefined
-  // The shortest form: 1.50 is written 1.5.
-  while (digits > 0 && Number(next.toFixed(digits - 1)) === next)
-    digits--
-  const result = next === 0 ? '0' : next.toFixed(digits)
+  const result = decimalText(next)
   return result === text ? undefined : result
 }
 

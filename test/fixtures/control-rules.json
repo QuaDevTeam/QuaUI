@@ -1,5 +1,12 @@
 {
   "about": "Hand-written expectations replayed by test/control-rules.test.ts and native/tests/control_rules.rs. Range and number keys were measured in Chromium.",
+  "rangePrecision": [
+    {"scale": {"value": 1.5e-10, "min": 1e-10, "max": 2e-10, "step": 1e-11}, "position": 1.5e-10, "right": 1.6e-10, "end": 2e-10},
+    {"scale": {"value": 1000001.0001, "min": 1000000.0001, "max": 1000003.0001, "step": 1}, "position": 1000001.0001, "right": 1000002.0001, "end": 1000003.0001},
+    {"scale": {"value": 1.0000000002e20, "min": 1.0000000001e20, "max": 1.0000000004e20, "step": 1e10}, "position": 1.0000000002e20, "right": 1.0000000003e20, "end": 1.0000000004e20},
+    {"scale": {"value": -1.51e-13, "min": -2e-13, "max": -1.05e-13, "step": 1.25e-14}, "position": -1.5e-13, "right": -1.375e-13, "end": -1.125e-13},
+    {"scale": {"value": 1.5e-110, "min": 1e-110, "max": 2e-110, "step": 1e-111}, "position": 1.5e-110, "right": 1.6e-110, "end": 2e-110}
+  ],
   "rangeKeys": [
     [{"value": 0.2, "min": 0, "max": 1, "step": 0.1}, "ArrowRight", 0.3],
     [{"value": 0.2, "min": 0, "max": 1, "step": 0}, "ArrowUp", 0.21],
@@ -19,6 +26,7 @@
     [{"value": 0, "min": 0, "max": 100, "step": 1}, -1, 0],
     [{"value": 0, "min": 0, "max": 100, "step": 1}, 2, 100],
     [{"value": 0, "min": 0, "max": 1, "step": 0.1}, 0.34, 0.3],
+    [{"value": 0, "min": 0, "max": 0.3, "step": 0.1}, 0.5, 0.2],
     [{"value": 0, "min": 0, "max": 1, "step": 0.25}, 0.375, 0.5],
     [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.6, 0],
     [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.63, 5],
@@ -43,6 +51,9 @@
     [{"min": 2, "max": 9, "step": 3}, "20", false, "8"],
     [{"min": 2, "max": 9, "step": 3}, "1", false, null],
     [{"step": 0.1}, "0.2", true, "0.3"],
+    [{"min": 1e-10, "max": 2e-10, "step": 1e-11}, "1.5e-10", true, "0.00000000016"],
+    [{"min": 0, "max": 1, "step": 1e-11}, "0.100000000006", true, "0.10000000001"],
+    [{"min": 1000000.0001, "max": 1000003.0001, "step": 1}, "1000001.0001", false, "1000000.0001"],
     [{"step": 0}, "0.25", true, "1.25"],
     [{"step": 0, "max": 1.1}, "0.25", true, "1.1"],
     [{}, "-", true, "1"],

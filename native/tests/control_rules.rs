@@ -86,6 +86,31 @@ fn ranges_follow_the_shared_table() {
 }
 
 #[test]
+fn ranges_preserve_the_step_and_the_offset_from_min() {
+    for case in cases(&rules(), "rangePrecision") {
+        let control = numeric(&case["scale"]);
+        let right = case["right"].as_f64().unwrap();
+        assert_eq!(
+            control.range_position(),
+            case["position"].as_f64(),
+            "{case}"
+        );
+        assert_eq!(control.range_at(1.0), case["end"].as_f64(), "{case}");
+        assert_eq!(
+            control.range_key("Home"),
+            case["scale"]["min"].as_f64(),
+            "{case}"
+        );
+        assert_eq!(control.range_key("ArrowRight"), Some(right), "{case}");
+        assert_eq!(
+            control.range_key_intents("ArrowRight").unwrap(),
+            ["move", "rest"].map(|name| action(name).param("value", right)),
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn text_fields_follow_the_shared_table() {
     let rules = rules();
     for case in cases(&rules, "stepNumber") {

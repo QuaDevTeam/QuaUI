@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import {
   nativeUiDeleteText, nativeUiFieldNumber, nativeUiFieldText, nativeUiInsertText, nativeUiPaintedText, nativeUiRangeAt, nativeUiRangeFraction,
-  nativeUiRangeKey, nativeUiRangeKeyIntents, nativeUiStepNumber, nativeUiToggleIntent, RangeDrag, SelectPopup,
+  nativeUiRangeKey, nativeUiRangeKeyIntents, nativeUiRangePosition, nativeUiStepNumber, nativeUiToggleIntent, RangeDrag, SelectPopup,
   type NativeUiSurfaceControlProjection as Control, type NativeUiSurfaceNodeProjection as Node, type NativeUiSurfaceRect as Rect,
 } from '@quajs/quaui/runtime'
 import { describe, expect, it } from 'vitest'
@@ -18,6 +18,17 @@ const field = (extra: Partial<Field>): Field => ({ kind: 'textField', value: '',
 const rect = ([x, y, width, height]: number[]) => ({ x, y, width, height }) as Rect
 
 describe('shared control rules', () => {
+  it.each(rules.rangePrecision)('keeps the step and the offset from min for $scale', ({ scale, position, right, end }) => {
+    const control = range(scale)
+    expect(nativeUiRangePosition(control)).toBe(position)
+    expect(nativeUiRangeAt(control, 1)).toBe(end)
+    expect(nativeUiRangeKey(control, 'Home')).toBe(scale.min)
+    expect(nativeUiRangeKey(control, 'ArrowRight')).toBe(right)
+    expect(nativeUiRangeKeyIntents(control, 'ArrowRight')).toEqual([
+      { ...intent('move'), metadata: { value: right } },
+      { ...intent('rest'), metadata: { value: right } },
+    ])
+  })
   it.each(rules.rangeKeys)('range %j %s', (scale, key, expected) => expect(nativeUiRangeKey(range(scale), key) ?? null).toBe(expected))
   it.each(rules.rangeAt)('range %j at %d', (scale, at, expected) => expect(nativeUiRangeAt(range(scale), at)).toBe(expected))
   it.each(rules.rangeFraction)('range %j fraction', (scale, expected) => expect(nativeUiRangeFraction(range(scale), scale.value)).toBe(expected))

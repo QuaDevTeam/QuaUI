@@ -12,5 +12,6 @@ wgpu = ["dep:wgpu"]
 [dependencies]
 wgpu = { version = "30", optional = true, default-features = false, features = ["std", "wgsl"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# A one-ulp change to a slider's max can put its last step out of range.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 taffy = { version = "0.9", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }

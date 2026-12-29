@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const surface = JSON.parse(await readFile(new URL('../fixtures/controls.json', import.meta.url), 'utf8'))
+const { rangePrecision } = JSON.parse(await readFile(new URL('../fixtures/control-rules.json', import.meta.url), 'utf8'))
 
 /** Sliders, number fields and passwords driven by real input. The application applies each value it is sent. */
 export async function checkControls(page) {
@@ -61,6 +62,19 @@ export async function checkControls(page) {
   }
   await page.keyboard.press('ArrowDown')
   assert.deepEqual(await sent(), [])
+
+  // Chromium handles keys, while the shared rules set the initial value and track drags.
+  for (const { scale, position, right, end } of rangePrecision) {
+    await page.evaluate((scale) => {
+      controlsTest.find('volume').control.scale = scale
+      controlsTest.dom.update(controlsTest.find('form'))
+    }, scale)
+    assert.equal(Number(await node('volume').inputValue()), position)
+    await page.keyboard.press('ArrowRight')
+    assert.deepEqual(await sent(), [['volume', right], ['volume-save', right]])
+    await page.mouse.click(box.x + box.width - 1, middle)
+    assert.deepEqual(await sent(), [['volume', end], ['volume-save', end]])
+  }
 
   // A number field keeps partial text, refuses letters and steps.
   await node('amount').click()
