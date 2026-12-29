@@ -15,7 +15,7 @@ gpu = ["dep:wgpu", "dep:bytemuck", "dep:windows-sys", "dep:quaui-display"]
 
 [dependencies]
 quaui = { version = "0.1.0", path = "../native" }
-quaui-display = { version = "0.1.0", path = "../display", optional = true }
+quaui-display = { version = "0.1.1", path = "../display", optional = true }
 winit = "0.30"
 wgpu = { version = "30", optional = true }
 bytemuck = { version = "1", optional = true }
