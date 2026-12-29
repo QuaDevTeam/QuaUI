@@ -9,15 +9,10 @@ The TSX path includes an automatic JSX runtime, type-checked `UiStyle` inline st
 
 ## Install and configure JSX
 
-With Node.js 22.12+ and pnpm 12.30.1, build and pack `@quajs/quaui` from source and install the tarball in your project:
+Use Node.js 22.12 or later and install the package in your application directory.
 
 ```sh
-git clone https://github.com/QuaDevTeam/QuaUI.git
-cd QuaUI
-pnpm install --frozen-lockfile
-pnpm build
-pnpm pack --pack-destination ../packages
-pnpm --dir /path/to/your-app add /absolute/path/to/packages/quajs-quaui-0.1.0.tgz
+pnpm add @quajs/quaui@^0.2.0
 ```
 
 Enable the automatic JSX transform in `tsconfig.json`:

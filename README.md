@@ -12,6 +12,8 @@ Compose a typed surface in logical pixels and render it in the DOM, a scene grap
 
 <p align="center"><a href="https://ui.quaengine.com/en/">Live example</a> · <a href="https://ui.quaengine.com/docs/en/rust/">Rust guide</a> · <a href="https://ui.quaengine.com/docs/en/tsx/">TSX guide</a> · <a href="https://ui.quaengine.com/docs/en/api/">API Reference</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
+Install [`quaui`](https://crates.io/crates/quaui) with `cargo add quaui` for Rust or run `pnpm add @quajs/quaui` for TSX. Desktop hosts can add `quaui-desktop`, `quaui-display` and `quaui-vector` as needed.
+
 ## Write a menu in Rust
 
 ```rust

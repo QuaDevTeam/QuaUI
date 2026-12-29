@@ -9,15 +9,10 @@ TSX 路径提供自动 JSX 运行时、编译期类型检查的 `UiStyle` 内联
 
 ## 安装与配置 JSX
 
-环境要求 Node.js 22.12+ 与 pnpm 12.30.1。目前可以从源码构建并打包 `.tgz` 后在项目目录安装：
+使用 Node.js 22.12 或更高版本，在应用目录中安装 npm 包。
 
 ```sh
-git clone https://github.com/QuaDevTeam/QuaUI.git
-cd QuaUI
-pnpm install --frozen-lockfile
-pnpm build
-pnpm pack --pack-destination ../packages
-pnpm --dir /你的项目路径 add /绝对路径/packages/quajs-quaui-0.1.0.tgz
+pnpm add @quajs/quaui@^0.2.0
 ```
 
 在应用的 `tsconfig.json` 中启用自动 JSX 运行时：

@@ -9,22 +9,18 @@ The pure Rust path requires no JavaScript runtime and no JSON serialization. Com
 
 ## Add the crate
 
-Add `quaui` to your `Cargo.toml`, or point directly at `native/` inside a local checkout:
+Add [quaui](https://crates.io/crates/quaui) to your project. Use `quaui-desktop` for winit windows, `quaui-display` for refresh detection or `quaui-vector` for SVG and Canvas rendering.
 
 ```toml
 [dependencies]
-# Git dependency pinned to the matching revision
-quaui = { git = "https://github.com/QuaDevTeam/QuaUI.git", rev = "b776a79ff7d8a0b387e0084aae98193a12bebfc6" }
-
-# Or a local checkout
-# quaui = { path = "../QuaUI/native" }
+quaui = "0.1"
 ```
 
 If your host compiles WGSL layer shaders on a `wgpu::Device` using `quaui::shader_pipeline::compile`, enable the optional `wgpu` feature:
 
 ```toml
 [dependencies]
-quaui = { path = "../QuaUI/native", features = ["wgpu"] }
+quaui = { version = "0.1", features = ["wgpu"] }
 ```
 
 ## Compose a pause menu

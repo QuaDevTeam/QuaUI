@@ -4,13 +4,18 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Desktop windows and optional wgpu presentation for QuaUI hosts"
+homepage = "https://ui.quaengine.com"
+repository = "https://github.com/QuaDevTeam/QuaUI"
+authors = ["QuaDevTeam"]
+keywords = ["windowing", "winit", "wgpu", "gui"]
+categories = ["gui", "rendering"]
 
 [features]
 gpu = ["dep:wgpu", "dep:bytemuck", "dep:windows-sys", "dep:quaui-display"]
 
 [dependencies]
-quaui = { path = "../native" }
-quaui-display = { path = "../display", optional = true }
+quaui = { version = "0.1.0", path = "../native" }
+quaui-display = { version = "0.1.0", path = "../display", optional = true }
 winit = "0.30"
 wgpu = { version = "30", optional = true }
 bytemuck = { version = "1", optional = true }

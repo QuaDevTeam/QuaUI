@@ -6,11 +6,11 @@ image: "/brand/quaui.png"
 order: 2
 ---
 
-`@quajs/quaui` (`0.1.0`) splits its public API across a main JSX entry and six focused subpaths.
+`@quajs/quaui` 0.2.0 provides a JSX entry and seven subpaths.
 
 ## `@quajs/quaui`
 
-Exports all 27 UI components, `Fragment`, intent helpers, and TypeScript prop/style interfaces.
+Exports UI components, `Fragment`, intent helpers, and TypeScript prop/style interfaces.
 
 ### `QuiBaseProps`
 

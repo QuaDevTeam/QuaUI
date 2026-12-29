@@ -5,6 +5,12 @@ edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/QuaDevTeam/QuaUI"
 description = "Cross-platform UI authoring, layout and native surface rendering"
+homepage = "https://ui.quaengine.com"
+authors = ["QuaDevTeam"]
+keywords = ["ui", "gui", "layout", "taffy", "rendering"]
+categories = ["gui", "rendering"]
+# Cross-language tests use the repository’s shared TypeScript fixtures.
+exclude = ["/tests"]
 
 [features]
 wgpu = ["dep:wgpu"]

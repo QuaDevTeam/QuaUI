@@ -9,22 +9,18 @@ order: 1
 
 ## 引入 crate
 
-在项目的 `Cargo.toml` 中添加 `quaui`。本地仓库开发也可以直接指向 `native` 目录：
+把 [quaui](https://crates.io/crates/quaui) 加入项目。按需选用 `quaui-desktop` 创建 winit 窗口、`quaui-display` 检测刷新率、`quaui-vector` 绘制 SVG 和 Canvas。
 
 ```toml
 [dependencies]
-# 引用 Git 仓库（固定到包含当前接口的提交）
-quaui = { git = "https://github.com/QuaDevTeam/QuaUI.git", rev = "b776a79ff7d8a0b387e0084aae98193a12bebfc6" }
-
-# 或直接引用本地路径
-# quaui = { path = "../QuaUI/native" }
+quaui = "0.1"
 ```
 
 如果宿主需要调用 `quaui::shader_pipeline::compile` 在 `wgpu::Device` 上编译 WGSL 图层着色器，可以打开可选的 `wgpu` feature：
 
 ```toml
 [dependencies]
-quaui = { path = "../QuaUI/native", features = ["wgpu"] }
+quaui = { version = "0.1", features = ["wgpu"] }
 ```
 
 ## 组合一个暂停菜单

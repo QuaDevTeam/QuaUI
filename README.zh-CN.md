@@ -12,6 +12,8 @@
 
 <p align="center"><a href="https://ui.quaengine.com/">在线示例</a> · <a href="https://ui.quaengine.com/docs/rust/">Rust 入门</a> · <a href="https://ui.quaengine.com/docs/tsx/">TSX 入门</a> · <a href="https://ui.quaengine.com/docs/api/">API 参考</a> · <a href="README.md">English</a></p>
 
+Rust 项目用 `cargo add quaui` 安装 [`quaui`](https://crates.io/crates/quaui)，TSX 项目用 `pnpm add @quajs/quaui`。桌面宿主可按需添加 `quaui-desktop`、`quaui-display` 和 `quaui-vector`。
+
 ## 用 Rust 写一个菜单
 
 ```rust

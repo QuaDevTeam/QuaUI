@@ -6,11 +6,11 @@ image: "/brand/quaui.png"
 order: 2
 ---
 
-`@quajs/quaui`（`0.1.0`）按运行环境拆分为主入口和六个子路径导出。
+`@quajs/quaui` 0.2.0 提供一个 JSX 主入口和七个子路径。
 
 ## `@quajs/quaui`
 
-包含所有 27 个 UI 组件、`Fragment`、动作辅助函数与对应 TypeScript 类型。
+包含 UI 组件、`Fragment`、动作辅助函数与对应 TypeScript 类型。
 
 ### `QuiBaseProps`
 
