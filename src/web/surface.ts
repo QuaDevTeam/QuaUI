@@ -207,6 +207,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const element = options.container.ownerDocument.createElement(tag)
     element.dataset.quiId = node.id
     element.dataset.quaInputIgnore = ''
+    // A range input cannot host the authored track and thumb. Its box paints
+    // them and the focus treatment, and keeps the input in the same layer.
+    const rangeBox = node.control?.kind === 'range' ? element.ownerDocument.createElement('div') : undefined
+    if (rangeBox) {
+      rangeBox.dataset.quiRange = node.id
+      rangeBox.append(element)
+    }
     const entry = {
       /** Listen only for what the node binds. */
       syncEvents: undefined as (() => void) | undefined,
@@ -223,7 +230,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
       hover: false,
       pressed: false,
       focused: false,
+      focusVisible: false,
+      rangeBox,
+      thumbOutline: '',
       rangePosition: 0,
+      selectIndex: -1,
+      modalId: undefined as string | undefined,
       effectiveVisible: true,
       source: { key: '' } as AssetSlot,
       background: { key: '' } as AssetSlot,
@@ -280,15 +292,25 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.pressed = false
       paint()
     }
+    // A key can switch :focus-visible on without changing the focused node.
+    element.addEventListener('keydown', () => {
+      if (entry.focused && !entry.focusVisible && element.matches(':focus-visible')) paint()
+    })
     element.onclick = (event) => {
       event.stopPropagation()
       if (!entry.effectiveVisible || entry.node.accessibility?.disabled)
         return
-      const target = entry.node.labelFor ? entries.get(entry.node.labelFor) : undefined
-      if (target) {
-        // A label activates its control as `<label for>` does, or focuses a text entry.
-        if (target.node.control?.kind === 'textField') target.element.focus()
-        else target.element.click()
+      if (entry.node.labelFor) {
+        const target = entries.get(entry.node.labelFor)
+        if (!target || target.node.labelFor || !target.effectiveVisible || target.node.accessibility?.disabled
+          || target.modalId !== entry.modalId) return
+        const kind = target.node.control?.kind
+        if ((!kind && target.node.kind !== 'Button') || kind === 'progress') return
+        // Focus can synchronously remove or replace the control.
+        target.element.focus()
+        if (entries.get(target.id) === target && target.focused && target.effectiveVisible && !target.node.accessibility?.disabled
+          && (kind === 'checkbox' || kind === 'radio' || kind === 'switch' || target.node.kind === 'Button'))
+          target.element.click()
       }
       else if (entry.node.control?.kind === 'switch') {
         dispatch(nativeUiToggleIntent(entry.node.control))
@@ -347,8 +369,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
         setRangePosition(entry, position)
         dispatch(nativeUiRangeIntent(control, position))
       }
-      else if (control?.kind === 'select' && enabled())
-        dispatch(control.options[Number((element as HTMLInputElement).value)]?.intent)
+      else if (control?.kind === 'select' && enabled()) {
+        const index = (element as HTMLSelectElement).selectedIndex
+        if (index >= 0 && index !== entry.selectIndex) {
+          entry.selectIndex = index
+          dispatch(control.options[index]?.intent)
+        }
+      }
     }
     if (tag === 'input') {
       const input: HTMLElement = element
@@ -443,11 +470,18 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     return entry
   }
+  function paintThumbOutline(entry: Entry) {
+    const { rangeBox, node: { control } } = entry
+    if (!rangeBox || control?.kind !== 'range') return
+    const thumb = entries.get(control.parts.thumb)?.element
+    if (thumb && rangeBox.contains(thumb)) thumb.style.outline = entry.thumbOutline || 'none'
+  }
   function paintEntry(entry: Entry, visitingChildren = false) {
     const { element, node } = entry
+    entry.focusVisible = entry.focused && element.matches(':focus-visible')
     const state = nativeUiInteractionState(node, {
       hovered: entry.hover, pressed: entry.pressed, focused: entry.focused,
-      focusVisible: entry.focused && element.matches(':focus-visible'),
+      focusVisible: entry.focusVisible,
     })
     const variant = state && node.stateStyles?.[state]
     // Bind only the resolved state. A reset such as background-image: none
@@ -494,7 +528,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel')
       properties.pointerEvents = 'auto'
     if (node.intent || node.control)
-      properties.cursor = style.cursor ?? (node.accessibility?.disabled ? 'default' : 'pointer')
+      properties.cursor = style.cursor ?? (node.accessibility?.disabled || node.control?.kind === 'progress' ? 'default' : 'pointer')
     properties.transition = transitionList(node.transitions)
     const host = outerElement(entry).parentElement
     const insetX = borderInset(host, 'Left'), insetY = borderInset(host, 'Top')
@@ -503,7 +537,22 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (entry.stickyArea)
       Object.assign(properties, stickyStyle(entry), { pointerEvents: 'auto' })
     layoutStickyArea(entry, insetX, insetY)
-    boxes.paint(element, properties, left, top, bounds.width, bounds.height)
+    const ring = entry.focusVisible && state !== 'focus' && state !== 'focus-visible'
+    if (entry.rangeBox && node.control?.kind === 'range') {
+      const { parts } = node.control
+      const thumb = node.children?.find(child => child.id === parts.thumb && child.visible)
+      const outline = ring ? `2px solid ${style.color ?? '#294b43'}` : 'none'
+      entry.thumbOutline = thumb ? outline : ''
+      properties.outline = thumb ? 'none' : outline
+      boxes.paint(entry.rangeBox, properties, left, top, bounds.width, bounds.height)
+      boxes.paint(element, { opacity: '0', cursor: 'inherit', pointerEvents: 'auto', touchAction: 'pan-y' },
+        -borderInset(entry.rangeBox, 'Left'), -borderInset(entry.rangeBox, 'Top'), bounds.width, bounds.height)
+      if (!visitingChildren) paintThumbOutline(entry)
+    }
+    else {
+      if (ring) properties.outline = '2px solid currentColor'
+      boxes.paint(element, properties, left, top, bounds.width, bounds.height)
+    }
     if (button) {
       button.disabled = (!node.intent && !node.control && !node.events && !node.drag) || node.accessibility?.disabled === true
       button.type = 'button'
@@ -552,7 +601,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.control?.kind === 'checkbox' || node.control?.kind === 'radio') {
       const input = element as HTMLInputElement
       input.type = node.control.kind
-      if (node.control.kind === 'radio' && node.control.name) input.name = `${radioScope}:${node.control.name}`
+      if (node.control.kind === 'radio' && node.control.name)
+        input.name = `${radioScope}:${encodeURIComponent(entry.modalId ?? '')}:${encodeURIComponent(node.control.name)}`
       else input.removeAttribute('name')
       input.checked = node.control.checked
       input.indeterminate = node.control.kind === 'checkbox' && node.control.indeterminate === true
@@ -589,40 +639,38 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.control && ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName))
       (element as HTMLInputElement | HTMLSelectElement).disabled = node.accessibility?.disabled === true
     if (node.control?.kind === 'select') {
-      const select = element as HTMLSelectElement
-      const labels = node.control.options.map(o => o.label)
-      if (JSON.stringify(Array.from(select.options, o => o.text)) !== JSON.stringify(labels)) {
-        select.replaceChildren(...labels.map((label, index) => Object.assign(options.container.ownerDocument.createElement('option'), { text: label, value: String(index) })))
-      }
-      select.value = String(node.control.selectedIndex)
-      // Native paints the selected label as a child. A semantic HTML select
-      // paints its own label, so consume that same authored text style.
+      // The browser paints the selected label, arrow and list. Only the
+      // value's typography belongs on the select, never its box or cursor.
       const parts = node.control.parts
       const label = node.children?.find(child => child.id === parts.value)
       const labelStyle = label?.style
+      // Generated parts inherit the resting style. Keep those values in
+      // sync with :hover and :focus-visible while preserving part overrides.
+      const text = <K extends keyof typeof style>(key: K) =>
+        labelStyle?.[key] === node.style?.[key] ? style[key] : labelStyle?.[key] ?? style[key]
       if (labelStyle)
-        applyQuiStyle(element.style, labelStyle)
-      element.style.color = labelStyle?.color || style.color || 'inherit'
-      // The label starts where the author put it. The browser keeps room for
-      // its arrow, which it paints at the edge whatever the padding.
-      const inset = label ? Math.max(0, label.bounds.x - bounds.x - borderInset(element, 'Left')) : 0
-      element.style.padding = label ? `0 0 0 ${inset}px` : '0 20px'
+        applyQuiStyle(element.style, {
+          fontFamily: text('fontFamily'), fontSize: text('fontSize'), fontWeight: text('fontWeight'),
+          fontStyle: text('fontStyle'), letterSpacing: text('letterSpacing'), textAlign: text('textAlign'),
+          textDecoration: text('textDecoration'), textShadow: text('textShadow'), textTransform: text('textTransform'),
+        })
+      if (label) {
+        const inset = contentBox(label.bounds, labelStyle).x - node.bounds.x - borderInset(element, 'Left')
+        const available = nativeQssPaddingBounds(bounds, style).width - (style.padding?.right ?? 0)
+        element.style.paddingLeft = `${Math.max(0, Math.min(inset, available))}px`
+      }
+      const ink = text('color')
+      if (!ink && !style.backgroundColor && !style.backgroundGradient && !style.backgroundImage)
+        element.style.backgroundColor = 'Field'
+      element.style.color = ink ?? 'FieldText'
+      // A clipped, unbroken line can paint over the browser's own arrow.
+      element.style.textOverflow = text('textOverflow') ?? 'ellipsis'
       // Browsers center the line this way, which the reset above clears.
       element.style.alignItems = 'center'
       element.style.whiteSpace = 'nowrap'
       element.style.appearance = 'auto'
       element.style.lineHeight = 'normal'
-      element.style.fontSize = `${labelStyle?.fontSize || style.fontSize || 22}px`
     }
-    if (node.control?.kind === 'range') {
-      const control = node.control
-      Object.assign(element.style, { opacity: '0', zIndex: '2', pointerEvents: 'auto', touchAction: 'pan-y' })
-      const thumb = entries.get(control.parts.thumb)?.element
-      if (thumb)
-        thumb.style.outline = entry.focused ? '2px solid #294b43' : 'none'
-    }
-    if (entry.focused && node.control?.kind !== 'range' && !variant)
-      element.style.outline = '2px solid currentColor'
     const media = node.audio || node.video
     if (media) {
       const target = element as HTMLMediaElement
@@ -675,12 +723,13 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (entry.embedMount.element)
         applyEmbedElementFit(entry.embedMount.element, style)
     }
-    if (!element.firstElementChild) return
-    const insetLeft = borderInset(element, 'Left')
-    const insetTop = borderInset(element, 'Top')
-    for (let childElement: Element | null = element.firstElementChild; childElement; childElement = childElement.nextElementSibling) {
-      const child = entries.get(childElement.getAttribute('data-qui-id') || childElement.getAttribute('data-qui-sticky') || '')
-      if (!child)
+    const box = entry.rangeBox ?? element
+    if (!box.firstElementChild) return
+    const insetLeft = borderInset(box, 'Left')
+    const insetTop = borderInset(box, 'Top')
+    for (let childElement: Element | null = box.firstElementChild; childElement; childElement = childElement.nextElementSibling) {
+      const child = entries.get(childElement.getAttribute('data-qui-id') || childElement.getAttribute('data-qui-sticky') || childElement.getAttribute('data-qui-range') || '')
+      if (!child || child === entry)
         continue
       if (child.stickyArea) {
         layoutStickyArea(child, insetLeft, insetTop)
@@ -688,17 +737,19 @@ export function createDomSurface(options: DomSurfaceOptions) {
       }
       const left = `${child.paintBounds.x - child.parentX - insetLeft}px`
       const top = `${child.paintBounds.y - child.parentY - insetTop}px`
-      if (child.element.style.left !== left) child.element.style.left = left
-      if (child.element.style.top !== top) child.element.style.top = top
+      const placed = outerElement(child)
+      if (placed.style.left !== left) placed.style.left = left
+      if (placed.style.top !== top) placed.style.top = top
     }
   }
   /** What stands for a node among the children of its parent's element. */
   function outerElement(entry: Entry): HTMLElement {
-    return entry.stickyArea ?? entry.element
+    return entry.stickyArea ?? entry.rangeBox ?? entry.element
   }
   /** `position: sticky` needs a box in the flow, so give the element a parent of its own to stick in. */
   function syncSticky(entry: Entry, parent: HTMLElement) {
-    const { element, node } = entry
+    const { node } = entry
+    const element = entry.rangeBox ?? entry.element
     if (!!entry.stickyArea === !!node.sticky) return
     if (entry.stickyArea) {
       placeElement(parent, element, entry.stickyArea.parentElement === parent ? entry.stickyArea : null)
@@ -1074,7 +1125,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function reconcile(root: Node | undefined, errors: unknown[]) {
     const seen = new Set<string>()
     const order = new Map<HTMLElement, HTMLElement[]>()
-    const visit = (node: Node, parent: HTMLElement, parentX: number, parentY: number, inheritedProvenance?: Node['provenance'], parentVisible = true) => {
+    const visit = (node: Node, parent: HTMLElement, parentX: number, parentY: number, inheritedProvenance?: Node['provenance'], parentVisible = true, modalId?: string) => {
       if (seen.has(node.id))
         throw new Error(`Duplicate QUI node id: ${node.id}`)
       seen.add(node.id)
@@ -1089,6 +1140,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         entries.set(node.id, entry)
       }
       entry.effectiveVisible = parentVisible && node.visible
+      entry.modalId = node.modal ? node.id : modalId
       entry.node = node
       entry.isRoot = node === root
       entry.parentX = parentX
@@ -1164,6 +1216,15 @@ export function createDomSurface(options: DomSurfaceOptions) {
       // Only a new surface resets controls, so repaints keep in-progress edits.
       if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
         (element as HTMLInputElement).value = node.control.value
+      if (node.control?.kind === 'select') {
+        const select = element as HTMLSelectElement
+        const { options: choices, selectedIndex } = node.control
+        if (select.options.length !== choices.length || choices.some(({ label }, index) => select.options[index].textContent !== label)) {
+          select.replaceChildren(...choices.map(({ label }, index) => Object.assign(select.ownerDocument.createElement('option'), { text: label, value: String(index) })))
+        }
+        select.value = String(selectedIndex)
+        entry.selectIndex = select.selectedIndex
+      }
       if (node.control?.kind === 'range') {
         const input = element as HTMLInputElement
         input.type = 'range'
@@ -1195,12 +1256,16 @@ export function createDomSurface(options: DomSurfaceOptions) {
         owned.push(entry.embedMount.host)
         order.set(element, owned)
       }
-      // Range controls paint their shared subparts as siblings beneath the input.
-      const childHost = node.control?.kind === 'range' ? parent : element
-      const childX = node.control?.kind === 'range' ? parentX : node.bounds.x
-      const childY = node.control?.kind === 'range' ? parentY : node.bounds.y
+      const childHost = entry.rangeBox ?? element
       if (node.control?.kind !== 'select') {
-        for (const child of node.children || []) visit(child, childHost, childX, childY, provenance, entry.effectiveVisible)
+        for (const child of node.children || []) visit(child, childHost, node.bounds.x, node.bounds.y, provenance, entry.effectiveVisible, entry.modalId)
+      }
+      if (entry.rangeBox) {
+        // The transparent native control receives input above its painted parts.
+        const owned = order.get(childHost) ?? []
+        owned.push(element)
+        order.set(childHost, owned)
+        paintThumbOutline(entry)
       }
       if (node.kind === 'Scroll' && entry.effectiveVisible) {
         const x = node.scrollOffsetX ?? 0
@@ -1221,9 +1286,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (root)
       visit(root, options.container, 0, 0)
     // A label names its control for assistive technology, as `<label for>` does.
-    for (const { node } of entries.values()) {
-      const target = node.labelFor && seen.has(node.id) ? entries.get(node.labelFor) : undefined
-      if (target && !target.node.accessibility?.label && node.text)
+    for (const { node, modalId, effectiveVisible } of entries.values()) {
+      const target = node.labelFor && seen.has(node.id) && effectiveVisible ? entries.get(node.labelFor) : undefined
+      if (target && target.modalId === modalId && (target.node.control || target.node.kind === 'Button')
+        && !target.node.accessibility?.label && node.text)
         target.element.setAttribute('aria-label', node.text)
     }
     for (const [parent, children] of order) {

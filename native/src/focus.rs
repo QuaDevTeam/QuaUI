@@ -62,20 +62,15 @@ struct Entry {
     modal: bool,
     auto_focus: bool,
     text_field: bool,
+    label_for: Option<String>,
+    labelable: bool,
+    backdrop: Option<Intent>,
     /// Radios with the same group are one stop.
     group: Option<String>,
     checked: bool,
     focus: Option<Intent>,
     blur: Option<Intent>,
     key_down: Option<Intent>,
-}
-
-/// An open modal, and the nodes to give focus back to, best first.
-#[derive(Clone, Debug)]
-struct Scope {
-    id: String,
-    component: Component,
-    restore: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -87,6 +82,7 @@ struct Entries {
 impl Entries {
     fn add(&mut self, prefix: &str, node: &Node, parent: Option<usize>, visible: bool) {
         let shown = visible && node.visible;
+        let enabled = !node.accessibility.as_ref().is_some_and(|a| a.disabled);
         let index = self.list.len();
         let id = format!("{prefix}{}", node.id);
         let (group, checked) = match &node.control {
@@ -105,15 +101,26 @@ impl Entries {
             parent,
             shown,
             focusable: shown && is_focusable(node),
-            embed: shown && node.kind == Kind::Embed,
+            embed: shown && enabled && node.kind == Kind::Embed,
             modal: node.modal,
             auto_focus: node.auto_focus,
             text_field: matches!(node.control, Some(Control::TextField { .. })),
+            label_for: node
+                .label_for
+                .as_ref()
+                .filter(|_| enabled)
+                .map(|target| format!("{prefix}{target}")),
+            labelable: node.control.is_some() || node.kind == Kind::Button,
+            backdrop: node
+                .intent
+                .as_ref()
+                .filter(|_| shown && enabled && node.kind == Kind::Backdrop)
+                .cloned(),
             group,
             checked,
             focus: node.events.focus.clone(),
-            blur: node.events.blur.clone(),
-            key_down: node.events.key_down.clone(),
+            blur: node.events.blur.as_ref().filter(|_| enabled).cloned(),
+            key_down: node.events.key_down.as_ref().filter(|_| enabled).cloned(),
         });
         // The links in a text follow it.
         for run in &node.runs {
@@ -132,6 +139,9 @@ impl Entries {
                 modal: false,
                 auto_focus: false,
                 text_field: false,
+                label_for: None,
+                labelable: false,
+                backdrop: None,
                 group: None,
                 checked: false,
                 focus: None,
@@ -173,7 +183,7 @@ fn is_focusable(node: &Node) -> bool {
     match node.kind {
         Kind::Backdrop => false,
         Kind::Scroll => true,
-        Kind::Button if !node.events.is_empty() => true,
+        Kind::Button if node.drag.is_some() || !node.events.is_empty() => true,
         _ => {
             node.intent.is_some()
                 || node.events.key_down.is_some()
@@ -186,8 +196,9 @@ fn is_focusable(node: &Node) -> bool {
 #[derive(Clone, Debug)]
 pub struct Focus {
     entries: Entries,
-    /// Open modals, the most recent last.
-    scopes: Vec<Scope>,
+    front: Option<String>,
+    /// Last focus in each covered dialog, or on the page for the None key.
+    restore: HashMap<Option<String>, String>,
     focused: Option<String>,
     /// The host's focus is in here: on `focused`, or on the open modal's container.
     held: bool,
@@ -200,7 +211,8 @@ impl Default for Focus {
     fn default() -> Self {
         Self {
             entries: Entries::default(),
-            scopes: Vec::new(),
+            front: None,
+            restore: HashMap::new(),
             focused: None,
             held: false,
             visible: true,
@@ -221,7 +233,7 @@ impl Focus {
 
     /// The container of the open modal, which limits where focus can go.
     pub fn scope(&self) -> Option<&str> {
-        self.scopes.last().map(|scope| scope.id.as_str())
+        self.front.as_deref()
     }
 
     /// The node that receives keys: [`current`](Self::current), or the open
@@ -250,75 +262,81 @@ impl Focus {
         surfaces: impl IntoIterator<Item = (impl AsRef<str>, &'a Node)>,
     ) -> Vec<NodeIntent> {
         let mut entries = Entries::default();
+        let covered = self.front.take();
         for (prefix, root) in surfaces {
-            entries.add(prefix.as_ref(), root, None, true);
+            let prefix = prefix.as_ref();
+            let start = entries.list.len();
+            entries.add(prefix, root, None, true);
+            let mut modals = entries.list[start..].iter().filter(|e| e.modal && e.shown);
+            if let Some(first) = modals.next() {
+                // Layers can be reordered without remounting any of the dialogs.
+                let front = if let Some(second) = modals.next() {
+                    let ranks = crate::stacking::PaintOrder::new(root);
+                    [first, second]
+                        .into_iter()
+                        .chain(modals)
+                        .max_by_key(|entry| ranks.span(&entry.id[prefix.len()..]).start)
+                        .unwrap()
+                } else {
+                    first
+                };
+                self.front = Some(front.id.clone());
+            }
         }
         let before = std::mem::replace(&mut self.entries, entries);
-        let was_shown = |entry: &Entry| {
+        let previous = |entry: &Entry| {
             before
                 .get(&entry.id)
-                .is_some_and(|old| old.component == entry.component && old.shown)
+                .filter(|old| old.component == entry.component)
         };
-
-        // Close modals that are gone. What opened a closed modal gets focus
-        // back, or passes that on to a modal still open above it.
-        let mut open: Vec<Scope> = Vec::new();
-        let mut restore: Vec<String> = Vec::new();
-        for mut scope in std::mem::take(&mut self.scopes) {
-            let alive = self.entries.get(&scope.id).is_some_and(|entry| {
-                entry.shown && entry.modal && entry.component == scope.component
-            });
-            if alive {
-                scope.restore.append(&mut restore);
-                open.push(scope);
-            } else {
-                scope.restore.append(&mut restore);
-                restore = scope.restore;
+        let was_shown = |entry: &Entry| previous(entry).is_some_and(|old| old.shown);
+        let retained = |id: &str| {
+            self.entries
+                .get(id)
+                .filter(|entry| entry.shown && was_shown(entry))
+        };
+        let opened = self
+            .scope()
+            .is_some_and(|id| !retained(id).and_then(previous).is_some_and(|old| old.modal));
+        let changed = covered != self.front || opened;
+        if changed {
+            if let Some(id) = &self.focused {
+                self.restore.insert(covered, id.clone());
             }
         }
-        let kept = open.len();
-        for entry in &self.entries.list {
-            if !entry.modal || !entry.shown || open[..kept].iter().any(|scope| scope.id == entry.id)
-            {
-                continue;
-            }
-            let restore = if open.len() > kept {
-                Vec::new()
-            } else {
-                self.focused.iter().chain(&restore).cloned().collect()
-            };
-            open.push(Scope {
-                id: entry.id.clone(),
-                component: entry.component,
-                restore,
-            });
-        }
-        let opened = open.len() > kept;
-        self.scopes = open;
-
+        self.restore.retain(|scope, id| {
+            scope
+                .as_deref()
+                .is_none_or(|name| retained(name).is_some_and(|entry| entry.modal))
+                && retained(id).is_some_and(|entry| entry.focusable || entry.embed)
+        });
+        let restore = self.restore.remove(&self.front);
         let survivor = self.focused.as_deref().and_then(|id| {
             let old = before.get(id)?;
             self.entries
                 .get(id)
                 .filter(|entry| entry.component == old.component)
         });
-        let mut next = self
+        // A dialog can lose its modal flag while its controls remain mounted.
+        let restored = restore
+            .as_deref()
+            .and_then(|id| self.entries.get(id))
+            .filter(|entry| changed && self.held && self.accepts(entry));
+        let next = self
             .entries
             .list
             .iter()
             .find(|entry| {
                 entry.auto_focus && entry.focusable && !was_shown(entry) && self.accepts(entry)
             })
+            .or(restored)
             .or(survivor.filter(|entry| self.accepts(entry)));
-        if next.is_none() && !opened && self.held {
-            next = restore
-                .iter()
-                .filter_map(|id| self.entries.get(id))
-                .find(|entry| self.accepts(entry));
-        }
         let next = next.map(|entry| entry.id.clone());
         let blur = survivor.and_then(blur_of);
-        self.held = next.is_some() || opened || (self.held && !self.scopes.is_empty());
+        self.held = next.is_some() || opened || (self.held && self.front.is_some());
+        if survivor.is_none() {
+            self.focused = None;
+        }
         self.shift(next, blur)
     }
 
@@ -335,22 +353,30 @@ impl Focus {
                 return Vec::new();
             }
         }
-        self.held = id.is_some() || !self.scopes.is_empty();
+        self.held = id.is_some() || self.front.is_some();
         self.shift_from_current(id.map(str::to_owned))
     }
 
-    /// Focus what a pointer press on a node focuses: the nearest focusable node
-    /// around it. `None` is a press beside the surface.
+    /// Focus a label's enabled control or the nearest focusable node around
+    /// a press. `None` is a press beside the surface.
     pub fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent> {
         let inside = id.and_then(|id| self.entries.index.get(id).copied());
-        if !self.scopes.is_empty() && !inside.is_some_and(|index| self.contains(index)) {
+        if self.front.is_some() && !inside.is_some_and(|index| self.contains(index)) {
             return Vec::new();
         }
         let target = inside.and_then(|index| {
-            self.entries
-                .around(index)
-                .find(|entry| entry.focusable || self.scope() == Some(&entry.id))
-                .map(|entry| entry.id.clone())
+            self.entries.around(index).find_map(|entry| {
+                let target = entry
+                    .label_for
+                    .as_deref()
+                    .and_then(|id| self.entries.get(id));
+                if let Some(target) =
+                    target.filter(|e| e.labelable && e.focusable && self.accepts(e))
+                {
+                    return Some(target.id.clone());
+                }
+                (entry.focusable || self.scope() == Some(&entry.id)).then(|| entry.id.clone())
+            })
         });
         self.set_keyboard(false);
         // Pressing the focused node keeps its ring, as in browsers.
@@ -458,9 +484,34 @@ impl Focus {
     /// binding at or around [`holder`](Self::holder).
     pub fn key_binding(&self) -> Option<(&str, &Intent)> {
         let index = self.entries.index[self.holder()?];
-        self.entries
-            .around(index)
-            .find_map(|entry| Some((entry.id.as_str(), entry.key_down.as_ref()?)))
+        for entry in self.entries.around(index) {
+            if let Some(intent) = &entry.key_down {
+                return Some((&entry.id, intent));
+            }
+            if self.scope() == Some(&entry.id) {
+                break;
+            }
+        }
+        None
+    }
+
+    /// Default Escape action for a modal with a direct backdrop and no key
+    /// handler between the focused node and the modal itself.
+    pub fn dismiss(&self) -> Option<(&str, &Intent)> {
+        let scope = self.entries.index[self.scope()?];
+        self.holder()?;
+        if self.key_binding().is_some() {
+            return None;
+        }
+        self.entries.list[scope + 1..]
+            .iter()
+            .rev()
+            .find_map(|entry| {
+                if entry.parent != Some(scope) {
+                    return None;
+                }
+                Some((entry.id.as_str(), entry.backdrop.as_ref()?))
+            })
     }
 
     /// Focus went to something outside these surfaces, even from an open modal.

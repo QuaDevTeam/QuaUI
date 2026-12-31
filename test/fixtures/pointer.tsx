@@ -3,7 +3,7 @@
 // native/tests/pointer.rs on quaui::pointer::Pointer. The expectations are
 // written by hand, so neither language is the reference for the other.
 import type { NativeUiSurfaceNodeProjection as Node } from '../../src/compiler/runtime.js'
-import { Box, Button, Column, Scroll, Slider, Span, Table, TableCell, TableRow, Text } from '../../src/jsx/index.js'
+import { Box, Button, Column, Label, Progress, Scroll, Slider, Span, Table, TableCell, TableRow, Text, TextField } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 // Actions are named after their event, so `sent` can list node and event.
@@ -16,6 +16,11 @@ const One = () => (
   </Box>
 )
 const Two = () => <Box id="two" style={{ height: 40 }} {...drops} />
+const gestures = (show: boolean) => (
+  <Box id="container" show={show} style={{ width: 100, height: 100 }}>
+    <Box id="source" style={{ width: 100, height: 100 }} onContextMenu="contextMenu" {...drags} />
+  </Box>
+)
 const surface = (tree: Parameters<typeof compileQuiTsxProjection>[0]): Node => compileQuiTsxProjection(tree).root!
 const Board = ({ children, done = true }: { children?: Parameters<typeof Column>[0]['children'], done?: boolean }) => (
   <Box id="board" style={{ width: 400, height: 300 }}>
@@ -27,6 +32,17 @@ const Board = ({ children, done = true }: { children?: Parameters<typeof Column>
 )
 
 export const surfaces: Record<string, Node> = {
+  gestures: surface(gestures(true)),
+  concealed: surface(gestures(false)),
+  controls: surface(
+    <Column id="controls" style={{ width: 180, height: 120, cursor: 'move' }}>
+      <Label id="caption" for="name" style={{ height: 24 }}>Name</Label>
+      <TextField id="name" value="Read only" readOnly style={{ height: 24 }} />
+      <TextField id="disabled" value="" disabled style={{ height: 24 }} />
+      <Progress id="progress" value={0.5} style={{ height: 24 }} />
+      <TextField id="override" value="" style={{ height: 24, cursor: 'not-allowed' }} />
+    </Column>,
+  ),
   board: surface(<Board><One /><Two /></Board>),
   boardMoved: surface(<Board><Two /><One /></Board>),
   boardWithoutOne: surface(<Board><Two /></Board>),
@@ -181,6 +197,14 @@ export const sequences: Record<string, Step[]> = {
     { move: [251, 20], dragging: null, claimed: true, sent: [['done', 'dragLeave', { source: 'one', data: 'first' }]] },
     { release: [251, 20], claimed: true },
   ],
+  'hiding an ancestor releases the drag and its cursor': [
+    { show: 'gestures' },
+    { press: [20, 20] },
+    { move: [40, 20], dragging: 'source', sent: [['source', 'dragStart'], ['source', 'drag']] },
+    { show: 'concealed', dragging: null, captures: [false, false] },
+    { move: [50, 20], dragging: null, claimed: true },
+    { release: [50, 20], claimed: true },
+  ],
   'a target can disappear': [
     { show: 'board' },
     { press: [50, 20] },
@@ -280,6 +304,11 @@ export const sequences: Record<string, Step[]> = {
     { release: [16, 10], time: 1510 },
     { press: [16, 42], time: 1600 },
     { release: [16, 42], time: 1610 },
+    // Reusing an id after unmounting starts a fresh sequence.
+    { show: null },
+    { show: 'files' },
+    { press: [16, 42], time: 1700 },
+    { release: [16, 42], time: 1710 },
   ],
   'a right press opens a context menu': [
     { show: 'files' },
@@ -310,6 +339,13 @@ export const sequences: Record<string, Step[]> = {
     { move: [30, 90], touch: true, time: 5600, dragging: null, sent: [['c', 'contextMenu', { x: 10 }]] },
     { release: [30, 90], touch: true, time: 5700 },
     { press: [10, 10], time: 6000, deadline: null },
+    { release: [10, 10], time: 6100 },
+    { show: 'gestures' },
+    { press: [20, 20], touch: true, time: 7000, deadline: 7500 },
+    { show: 'concealed', deadline: null },
+    { show: 'gestures' },
+    { tick: 7500, claimed: false },
+    { release: [20, 20], touch: true, time: 7600 },
   ],
   'the menu key opens the menu of the focused node': [
     { show: 'files' },
@@ -333,6 +369,12 @@ export const sequences: Record<string, Step[]> = {
     { wheel: [250, 50], by: [0, 20], scroll: null },
   ],
   'cursors come from the innermost node with one': [
+    { show: 'controls' },
+    { point: [50, 12], cursor: 'default' },
+    { point: [50, 36], cursor: 'text' },
+    { point: [50, 60], cursor: 'default' },
+    { point: [50, 84], cursor: 'default' },
+    { point: [50, 108], cursor: 'not-allowed' },
     { show: 'map' },
     { point: [50, 50], cursor: 'move' },
     { point: [50, 120], cursor: 'default' },

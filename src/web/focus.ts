@@ -3,6 +3,7 @@ import type {
   NativeUiSurfaceNodeProjection as Node,
 } from '../compiler/model/surface.js'
 import { SurfaceFocus, type SurfaceNodeIntent } from '../compiler/shared/focus.js'
+import { closesPicker } from './events.js'
 
 /** What Tab can reach inside content an `Embed` mounted. */
 const TABBABLE = 'a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable],[tabindex]'
@@ -28,6 +29,7 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
   let opener: HTMLElement | undefined
   /** The active modal's container, which carries `data-qui-modal` for the host. */
   let marked: HTMLElement | undefined
+  const radioStops = new Map<string, HTMLInputElement>()
 
   const send = (intents: SurfaceNodeIntent[]) => intents.forEach(({ intent }) => deliver(intent))
   const active = () => (container.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null
@@ -66,7 +68,18 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
     opener = undefined
   }
 
+  // A click or focus(id) can land on a different member than Tab would.
+  // Keep that member as the group's one stop until focus leaves the group.
+  const radioFocus = (target: EventTarget | null, focused: boolean) => {
+    const radio = target as HTMLInputElement | null
+    if (radio?.type !== 'radio') return
+    const stop = radioStops.get(radio.name)
+    if (!stop || stop === radio) return
+    stop.tabIndex = focused ? -1 : 0
+    radio.tabIndex = focused ? 0 : -1
+  }
   const onFocusIn = ({ target }: FocusEvent) => {
+    radioFocus(target, true)
     const id = quiet ? undefined : nodeAt(target)
     if (id === undefined) return
     session.setKeyboard((target as HTMLElement).matches(':focus-visible'))
@@ -80,6 +93,7 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
     }
   }
   const onFocusOut = ({ relatedTarget, target }: FocusEvent) => {
+    radioFocus(target, false)
     // Within the surface, the focus event that follows reports both ends. A
     // window that is deactivated keeps its focused element.
     if (quiet || nodeAt(relatedTarget) !== undefined || target === active()) return
@@ -96,13 +110,23 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
       event.preventDefault()
   }
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.isComposing || closesPicker(event)) return
     if (!['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) session.setKeyboard(true)
     const scope = session.scope === undefined ? undefined : element(session.scope)
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.repeat
+      && scope?.contains(event.target as HTMLElement)) {
+      const dismiss = session.dismiss()
+      if (dismiss) {
+        event.preventDefault()
+        deliver(dismiss.intent)
+      }
+    }
     if (event.key !== 'Tab' || !scope || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     const stops = new Set(session.order())
     const tabbable = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter((item) => {
       const id = item.getAttribute('data-qui-id')
-      if (id !== null && element(id) === item) return stops.has(id)
+      if (id !== null && element(id) === item)
+        return item.matches('input[type=radio][name]') ? item.tabIndex >= 0 : stops.has(id)
       return item.tabIndex >= 0 && !item.matches(':disabled') && item.checkVisibility?.() !== false
     })
     const at = active()
@@ -110,7 +134,10 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
     // The browser moves between stops. Only leaving the modal has to wrap.
     if (event.shiftKey ? at === first || at === scope : at === last) {
       event.preventDefault()
-      ;(event.shiftKey ? last : first).focus()
+      const next = event.shiftKey ? last : first
+      // A dialog containing only this group wraps to its usual entry point.
+      const group = next === at && next.matches('input[type=radio]') && radioStops.get((next as HTMLInputElement).name)
+      ;(group || next).focus()
     }
   }
   container.addEventListener('focusin', onFocusIn)
@@ -127,6 +154,20 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
       const modal = session.scope !== undefined
       const at = active()
       const intents = session.commit(root)
+      // For an unchecked group Chromium otherwise enters at the last radio
+      // with Shift+Tab. The shared order picks the same stop both ways.
+      radioStops.clear()
+      const radios = container.querySelectorAll<HTMLInputElement>('input[type=radio][name][data-qui-id]')
+      if (radios.length) {
+        const stops = new Set(session.order())
+        for (const radio of radios) {
+          const id = radio.dataset.quiId!
+          if (element(id) !== radio) continue
+          radio.tabIndex = stops.has(id) ? 0 : -1
+          if (radio.tabIndex === 0) radioStops.set(radio.name, radio)
+        }
+        radioFocus(at, true)
+      }
       if (!modal && session.scope !== undefined && at && at !== container.ownerDocument.body && nodeAt(at) === undefined)
         opener = at
       const dialog = session.scope === undefined ? undefined : element(session.scope)
@@ -154,6 +195,7 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
     },
     /** Call after the surface left the DOM. */
     dispose() {
+      radioStops.clear()
       container.removeEventListener('focusin', onFocusIn)
       container.removeEventListener('focusout', onFocusOut)
       container.removeEventListener('mousedown', onMouseDown)

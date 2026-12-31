@@ -1,5 +1,186 @@
 {
   "surfaces": {
+    "gestures": {
+      "id": "container",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "source",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 100
+          },
+          "visible": true,
+          "events": {
+            "contextMenu": {
+              "event": "ui/intent",
+              "action": "contextMenu"
+            },
+            "dragStart": {
+              "event": "ui/intent",
+              "action": "dragStart"
+            },
+            "drag": {
+              "event": "ui/intent",
+              "action": "drag"
+            },
+            "dragEnd": {
+              "event": "ui/intent",
+              "action": "dragEnd"
+            }
+          }
+        }
+      ]
+    },
+    "concealed": {
+      "id": "container",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      "visible": false,
+      "children": [
+        {
+          "id": "source",
+          "kind": "Box",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 100,
+            "height": 100
+          },
+          "visible": true,
+          "events": {
+            "contextMenu": {
+              "event": "ui/intent",
+              "action": "contextMenu"
+            },
+            "dragStart": {
+              "event": "ui/intent",
+              "action": "dragStart"
+            },
+            "drag": {
+              "event": "ui/intent",
+              "action": "drag"
+            },
+            "dragEnd": {
+              "event": "ui/intent",
+              "action": "dragEnd"
+            }
+          }
+        }
+      ]
+    },
+    "controls": {
+      "id": "controls",
+      "kind": "Column",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 180,
+        "height": 120
+      },
+      "visible": true,
+      "style": {
+        "cursor": "move"
+      },
+      "children": [
+        {
+          "id": "caption",
+          "kind": "Label",
+          "labelFor": "name",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 180,
+            "height": 24
+          },
+          "visible": true,
+          "text": "Name"
+        },
+        {
+          "id": "name",
+          "kind": "TextField",
+          "bounds": {
+            "x": 0,
+            "y": 24,
+            "width": 180,
+            "height": 24
+          },
+          "visible": true,
+          "control": {
+            "kind": "textField",
+            "value": "Read only",
+            "readOnly": true
+          }
+        },
+        {
+          "id": "disabled",
+          "kind": "TextField",
+          "accessibility": {
+            "disabled": true
+          },
+          "bounds": {
+            "x": 0,
+            "y": 48,
+            "width": 180,
+            "height": 24
+          },
+          "visible": true,
+          "control": {
+            "kind": "textField",
+            "value": ""
+          }
+        },
+        {
+          "id": "progress",
+          "kind": "Progress",
+          "bounds": {
+            "x": 0,
+            "y": 72,
+            "width": 180,
+            "height": 24
+          },
+          "visible": true,
+          "control": {
+            "kind": "progress",
+            "max": 1,
+            "value": 0.5
+          }
+        },
+        {
+          "id": "override",
+          "kind": "TextField",
+          "bounds": {
+            "x": 0,
+            "y": 96,
+            "width": 180,
+            "height": 24
+          },
+          "visible": true,
+          "control": {
+            "kind": "textField",
+            "value": ""
+          },
+          "style": {
+            "cursor": "not-allowed"
+          }
+        }
+      ]
+    },
     "board": {
       "id": "board",
       "kind": "Box",
@@ -1840,6 +2021,57 @@
         "claimed": true
       }
     ],
+    "hiding an ancestor releases the drag and its cursor": [
+      {
+        "show": "gestures"
+      },
+      {
+        "press": [
+          20,
+          20
+        ]
+      },
+      {
+        "move": [
+          40,
+          20
+        ],
+        "dragging": "source",
+        "sent": [
+          [
+            "source",
+            "dragStart"
+          ],
+          [
+            "source",
+            "drag"
+          ]
+        ]
+      },
+      {
+        "show": "concealed",
+        "dragging": null,
+        "captures": [
+          false,
+          false
+        ]
+      },
+      {
+        "move": [
+          50,
+          20
+        ],
+        "dragging": null,
+        "claimed": true
+      },
+      {
+        "release": [
+          50,
+          20
+        ],
+        "claimed": true
+      }
+    ],
     "a target can disappear": [
       {
         "show": "board"
@@ -2674,6 +2906,26 @@
           42
         ],
         "time": 1610
+      },
+      {
+        "show": null
+      },
+      {
+        "show": "files"
+      },
+      {
+        "press": [
+          16,
+          42
+        ],
+        "time": 1700
+      },
+      {
+        "release": [
+          16,
+          42
+        ],
+        "time": 1710
       }
     ],
     "a right press opens a context menu": [
@@ -2911,6 +3163,44 @@
         ],
         "time": 6000,
         "deadline": null
+      },
+      {
+        "release": [
+          10,
+          10
+        ],
+        "time": 6100
+      },
+      {
+        "show": "gestures"
+      },
+      {
+        "press": [
+          20,
+          20
+        ],
+        "touch": true,
+        "time": 7000,
+        "deadline": 7500
+      },
+      {
+        "show": "concealed",
+        "deadline": null
+      },
+      {
+        "show": "gestures"
+      },
+      {
+        "tick": 7500,
+        "claimed": false
+      },
+      {
+        "release": [
+          20,
+          20
+        ],
+        "touch": true,
+        "time": 7600
       }
     ],
     "the menu key opens the menu of the focused node": [
@@ -3108,6 +3398,44 @@
       }
     ],
     "cursors come from the innermost node with one": [
+      {
+        "show": "controls"
+      },
+      {
+        "point": [
+          50,
+          12
+        ],
+        "cursor": "default"
+      },
+      {
+        "point": [
+          50,
+          36
+        ],
+        "cursor": "text"
+      },
+      {
+        "point": [
+          50,
+          60
+        ],
+        "cursor": "default"
+      },
+      {
+        "point": [
+          50,
+          84
+        ],
+        "cursor": "default"
+      },
+      {
+        "point": [
+          50,
+          108
+        ],
+        "cursor": "not-allowed"
+      },
       {
         "show": "map"
       },

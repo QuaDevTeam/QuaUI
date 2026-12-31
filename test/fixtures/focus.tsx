@@ -4,7 +4,7 @@
 // by hand, so neither language is the reference for the other.
 import type { NativeUiSurfaceNodeProjection as Node } from '../../src/compiler/runtime.js'
 import type { QuiChildren } from '../../src/jsx/index.js'
-import { Backdrop, Box, Button, Column, Embed, Panel, Progress, Radio, Scroll, Span, Stack, Text, TextField } from '../../src/jsx/index.js'
+import { Backdrop, Box, Button, Checkbox, Column, Embed, Label, Panel, Progress, Radio, Scroll, Span, Stack, Text, TextField } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const report = (id: string) => ({ onFocus: `+${id}`, onBlur: `-${id}` })
@@ -52,15 +52,44 @@ export const surfaces: Record<string, Node> = {
   pageWithoutOpen: surface(<Page><Item id="more" /></Page>),
   // The same id is a new component here.
   pageReplaced: surface(<Page><TextField id="open" value="" {...report('open')} /><Item id="more" /></Page>),
+  replacementAuto: surface(<Page><TextField id="open" value="" autoFocus {...report('open')} /></Page>),
   pageAuto: surface(<Page><Item id="open" /><Item id="more" autoFocus /></Page>),
   pageAutoHidden: surface(<Page><Item id="open" /><Item id="more" autoFocus show={false} /></Page>),
   dialog: surface(<Page over={<Ask />}><Item id="open" /><Item id="more" /></Page>),
+  noLongerModal: surface(<Page over={<Stack id="ask"><Item id="no" /></Stack>}><Item id="open" /></Page>),
   dialogWithoutNo: surface(<Page over={<Dialog id="ask"><Item id="yes" /></Dialog>}><Item id="open" /><Item id="more" /></Page>),
   dialogWithoutOpen: surface(<Page over={<Ask />}><Item id="more" /></Page>),
   dialogPageAuto: surface(<Page over={<Plain />}><Item id="open" /><Item id="extra" autoFocus /></Page>),
   plainDialog: surface(<Page over={<Plain />}><Item id="open" /><Item id="more" /></Page>),
   nested: surface(<Page over={[<Ask />, <Sure />]}><Item id="open" /><Item id="more" /></Page>),
   nestedOnly: surface(<Page over={<Sure />}><Item id="open" /><Item id="more" /></Page>),
+  raised: surface(<Page over={[<Stack id="raised" style={{ zIndex: 2 }}><Ask /></Stack>, <Sure />]}><Item id="open" /><Item id="more" /></Page>),
+  escape: surface(
+    <Stack id="root" onKeyDown="outside">
+      <Stack id="confirm" modal>
+        <Backdrop id="back" onDismiss="close" />
+        <Backdrop id="blocked" disabled onDismiss="disabled" />
+        <Backdrop id="hidden" show={false} onDismiss="hidden" />
+        <Box id="keys" onKeyDown="inner-key">
+          <Backdrop id="nested-back" onDismiss="nested" />
+          <Item id="custom" />
+        </Box>
+        <Item id="ordinary" />
+      </Stack>
+    </Stack>,
+  ),
+  noBackdrop: surface(<Stack id="outer" modal><Backdrop id="outer-back" onDismiss="outer-close" /><Stack id="inner" modal><Item id="inside" /></Stack></Stack>),
+  labels: surface(
+    <Column id="labels">
+      <Label id="caption" for="field">Name</Label>
+      <TextField id="field" value="readable" readOnly {...report('field')} />
+      <Label id="toggle" for="check">Enabled</Label>
+      <Checkbox id="check" checked={false} onChange="check" {...report('check')} />
+      <Label id="blocked" for="locked">Locked</Label>
+      <TextField id="locked" value="" disabled />
+      <Label id="self" for="self">Ignore</Label>
+    </Column>,
+  ),
   // Links follow their text, in reading order.
   links: surface(
     <Page>
@@ -95,11 +124,56 @@ export type Step = Action & {
   order?: string[]
   /** The node and action that receive keys. */
   key?: [string, string] | null
+  /** Backdrop action for an otherwise unhandled Escape. */
+  dismiss?: [string, string] | null
   /** Intents by action, with `!` when focus shows its ring. Omitted means none. */
   sent?: string[]
 }
 
 export const sequences: Record<string, Step[]> = {
+  'labels focus enabled controls in their own surface, including read-only fields': [
+    { show: { 'form/': 'labels' }, order: ['form/field', 'form/check'], dismiss: null },
+    { press: 'form/caption', current: 'form/field', visible: true, sent: ['+field!'] },
+    { press: 'form/toggle', current: 'form/check', visible: false, sent: ['-field', '+check'] },
+    { press: 'form/blocked', current: null, sent: ['-check'] },
+    { press: 'form/self', current: null },
+    { step: 'previous', current: 'form/check', sent: ['+check!'] },
+  ],
+  'Escape uses only a direct enabled backdrop and yields to a handler inside the modal': [
+    { show: 'escape', holder: 'confirm', key: null, dismiss: ['back', 'close'] },
+    { focus: 'custom', key: ['keys', 'inner-key'], dismiss: null, sent: ['+custom!'] },
+    { focus: 'ordinary', key: null, dismiss: ['back', 'close'], sent: ['-custom', '+ordinary!'] },
+    { release: true, holder: null, dismiss: null, sent: ['-ordinary'] },
+    { show: 'noBackdrop', scope: 'inner', dismiss: null },
+    { show: 'dialog', scope: 'ask', key: ['ask', 'ask-key'], dismiss: null, sent: ['+no!'] },
+  ],
+  'the front dialog follows the current paint order and remembers its last focus': [
+    { show: 'page' },
+    { focus: 'open', sent: ['+open!'] },
+    { show: 'dialog', sent: ['-open', '+no!'] },
+    { step: 'next', current: 'yes', sent: ['-no', '+yes!'] },
+    { show: 'nested', current: 'really', sent: ['-yes', '+really!'] },
+    { show: 'raised', scope: 'ask', current: 'yes', order: ['no', 'yes'], sent: ['-really', '+yes!'] },
+    { show: 'nested', scope: 'sure', current: 'really', sent: ['-yes', '+really!'] },
+    { show: 'nestedOnly', scope: 'sure', current: 'really' },
+    { show: 'nested', scope: 'sure', current: 'really' },
+    { show: 'page', current: 'open', sent: ['+open!'] },
+  ],
+  'a replacement is a new focus target and cannot inherit a covered opener': [
+    { show: 'page' },
+    { focus: 'open', sent: ['+open!'] },
+    { show: 'replacementAuto', current: 'open', sent: ['+open!'] },
+    { show: 'page', current: null },
+    { focus: 'open', sent: ['+open!'] },
+    { show: 'dialog', sent: ['-open', '+no!'] },
+    { show: 'pageReplaced', current: null, holder: null },
+  ],
+  'turning off modal restores focus even when its contents stay mounted': [
+    { show: 'page' },
+    { focus: 'open', sent: ['+open!'] },
+    { show: 'dialog', sent: ['-open', '+no!'] },
+    { show: 'noLongerModal', scope: null, current: 'open', sent: ['-no', '+open!'] },
+  ],
   'stops follow document order and wrap': [
     { show: 'form', current: null, holder: null, key: null, order: ['form', 'save', 'name', 'medium', 'log', 'card'] },
     { step: 'next', current: 'form', visible: true },

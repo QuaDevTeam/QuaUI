@@ -222,6 +222,171 @@ export async function checkControls(page) {
   assert.deepEqual(await sent(), [['copy', 'QUA-1']])
   await page.evaluate(() => { controlsTest.dom.dispose(); controlsTest.host.remove() })
   await checkSelectLabel(page)
+  await checkSelectInteractions(page)
+  await checkControlFocus(page)
+}
+
+/** A pointer can focus a control without showing its keyboard treatment. */
+async function checkControlFocus(page) {
+  await page.evaluate(async () => {
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { Box, Button, Panel, Slider } = await import('/dist/jsx/index.js')
+    const host = document.createElement('div')
+    host.id = 'rings'
+    host.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:150px;z-index:999;background:white'
+    document.body.append(host)
+    const test = window.rings = { host, sent: [] }
+    test.dom = createDomSurface({ container: host, onIntent: ({ action }) => test.sent.push(action) })
+    const style = { width: 180, height: 24, color: '#123', backgroundColor: '#eee' }
+    test.show = covered => test.dom.update(compileQuiTsxProjection(Box({ width: 400, height: 150, children: [
+      Button({ id: 'hover', x: 8, y: 8, onClick: 'button', children: 'Button',
+        style: { ...style, ':hover': { backgroundColor: '#ddd' } } }),
+      Slider({ id: 'level', x: 8, y: 48, value: 10, onChange: 'level', parts: { thumb: 'knob' }, style, children: [
+        Box({ id: 'track', style: { position: 'absolute', top: 8, width: 180, height: 8, backgroundColor: '#aae' } }),
+        Box({ id: 'knob', style: { position: 'absolute', left: 10, top: 4, width: 16, height: 16, backgroundColor: '#307' } }),
+      ] }),
+      Slider({ id: 'bare', x: 8, y: 88, value: 40, onChange: 'bare', style: { ...style, zIndex: 0 } }),
+      Button({ id: 'custom', x: 200, y: 8, onClick: 'custom', children: 'Custom',
+        style: { ...style, ':focus-visible': { backgroundColor: '#cfc' } } }),
+      covered && Panel({ id: 'cover', x: 0, y: 40, onClick: 'cover', style: { width: 200, height: 84, backgroundColor: '#ccd', zIndex: 1 } }),
+    ] })).root)
+    test.show(false)
+  })
+  const item = id => page.locator(`#rings [data-qui-id="${id}"]`)
+  const outline = id => item(id).evaluate(el => getComputedStyle(el).outlineStyle)
+  await item('hover').click()
+  assert.equal(await outline('hover'), 'none')
+  await page.keyboard.press('x')
+  assert.equal(await outline('hover'), 'solid')
+  await page.keyboard.press('Tab')
+  assert.equal(await outline('knob'), 'solid')
+  await page.evaluate(() => rings.show(false))
+  assert.equal(await outline('knob'), 'solid')
+  await page.keyboard.press('Tab')
+  assert.equal(await outline('knob'), 'none')
+  assert.deepEqual(await item('bare').evaluate((input) => {
+    const s = getComputedStyle(input.parentElement)
+    return [input.matches(':focus-visible'), s.outlineStyle, s.opacity, s.zIndex]
+  }), [true, 'solid', '1', '0'])
+  await item('custom').click()
+  assert.equal(await outline('custom'), 'none')
+  await page.keyboard.press('x')
+  assert.equal(await item('custom').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(204, 255, 204)')
+  assert.equal(await outline('custom'), 'none')
+  // The transparent input covers its own thumb and track, but not a later panel.
+  const hits = () => page.evaluate(() => [[26, 60], [98, 60], [98, 100]].map(([x, y]) => document.elementFromPoint(x, y)?.dataset.quiId))
+  assert.deepEqual(await hits(), ['level', 'level', 'bare'])
+  await page.mouse.click(98, 60)
+  assert.equal(await outline('knob'), 'none')
+  await page.evaluate(() => { rings.show(true); rings.sent.length = 0 })
+  assert.deepEqual(await hits(), ['cover', 'cover', 'cover'])
+  await page.mouse.click(98, 60)
+  assert.deepEqual(await page.evaluate(() => rings.sent), ['cover'])
+  await page.evaluate(() => { rings.dom.dispose(); rings.host.remove(); delete window.rings })
+}
+
+/** The selected value supplies type, while the select owns the box and native list. */
+async function checkSelectInteractions(page) {
+  await page.evaluate(async () => {
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { Box, Select, Text } = await import('/dist/jsx/index.js')
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:0;top:0;z-index:999'
+    const before = document.createElement('button'), after = document.createElement('button')
+    document.body.append(before, host, after)
+    const test = window.pickTest = { host, before, after, sent: [] }
+    test.dom = createDomSurface({ container: host, onIntent: ({ action }) => test.sent.push(action) })
+    const picker = (disabled, plain = false) => Select({
+      id: 'pick', ariaLabel: 'Order', disabled, selectedIndex: 0,
+      options: [{ label: 'Long value that reaches the native arrow', intent: 'long' }, { label: 'Two', intent: 'two' }],
+      style: plain ? {
+        width: 40, height: 24, boxSizing: 'border-box', fontSize: 13, padding: '0 3px',
+        ':focus-visible': { fontSize: 15, color: '#2266bb' },
+      } : {
+        width: 160, height: 36, borderRadius: 10, backgroundColor: '#eee', cursor: 'move',
+        ':hover': { cursor: 'grab' }, ':focus-visible': { cursor: 'pointer', backgroundColor: '#abc' },
+        ':disabled': { cursor: 'not-allowed', opacity: 0.4 },
+      },
+      children: plain ? undefined : [
+        Text({ id: 'select-value', children: 'Value', style: {
+          width: 90, height: 36, fontSize: 14, fontWeight: 600, color: '#222',
+          cursor: 'text', backgroundColor: '#f00', opacity: 0.2, scale: 1.2, borderRadius: 0,
+        } }),
+        Text({ id: 'select-chevron', children: '▾' }),
+      ],
+    })
+    test.show = (disabled, plain = false) => {
+      const root = compileQuiTsxProjection(picker(disabled, plain)).root
+      test.dom.update(root)
+      return root.children?.map(child => child.text)
+    }
+    test.nested = () => test.dom.update(compileQuiTsxProjection(Box({
+      id: 'row', onClick: 'row-click', onKeyDown: 'row-key', style: { width: 200, height: 48 },
+      children: [picker(false, true)],
+    })).root)
+    test.show(false)
+    before.focus()
+  })
+  const pick = page.getByRole('combobox', { name: 'Order' })
+  const state = () => pick.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return [el.value, s.cursor, s.backgroundColor, s.opacity, s.borderRadius, s.scale]
+  })
+  await page.mouse.move(300, 100)
+  assert.deepEqual(await state(), ['0', 'move', 'rgb(238, 238, 238)', '1', '10px', 'none'])
+  assert.deepEqual(await pick.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return [el.tagName, el.options.length, s.appearance, s.fontWeight, s.fontSize, s.textOverflow]
+  }), ['SELECT', 2, 'auto', '600', '14px', 'ellipsis'])
+  await pick.hover()
+  assert.equal((await state())[1], 'grab')
+  await page.keyboard.press('Tab')
+  assert.deepEqual(await state(), ['0', 'pointer', 'rgb(170, 187, 204)', '1', '10px', 'none'])
+  await page.keyboard.press('t')
+  assert.equal(await pick.getByRole('option', { name: 'Two', selected: true }).count(), 1)
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement === pickTest.after), true)
+  // Repainting for blur, hover or focus cannot rewind a choice before the next surface.
+  assert.equal(await pick.inputValue(), '1')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Space')
+  assert.equal(await pick.evaluate(el => el.matches(':open')), true)
+  await pick.blur()
+  await pick.click()
+  assert.equal(await pick.evaluate(el => el.matches(':open')), true)
+  await pick.blur()
+  await pick.selectOption('0')
+  await pick.selectOption('0')
+  assert.deepEqual(await page.evaluate(() => pickTest.sent), ['two', 'long'])
+  await page.evaluate(() => { pickTest.show(true); pickTest.before.focus() })
+  assert.equal(await pick.isDisabled(), true)
+  assert.deepEqual(await state(), ['0', 'not-allowed', 'rgb(238, 238, 238)', '0.4', '10px', 'none'])
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement === pickTest.after), true)
+  assert.deepEqual(await page.evaluate(() => pickTest.show(false, true)), ['Long value that reaches the native arrow', '▾'])
+  assert.deepEqual(await pick.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return [el.offsetWidth, s.paddingLeft, s.paddingRight, s.fontSize, s.color !== s.backgroundColor,
+      s.appearance, [...el.children].map(child => child.tagName)]
+  }), [40, '3px', '3px', '13px', true, 'auto', ['OPTION', 'OPTION']])
+  await page.keyboard.press('Shift+Tab')
+  assert.deepEqual(await pick.evaluate(el => [getComputedStyle(el).fontSize, getComputedStyle(el).color]), ['15px', 'rgb(34, 102, 187)'])
+  // A select owns the click. Its unbound keys still reach a listening ancestor.
+  await page.evaluate(() => { pickTest.sent.length = 0; pickTest.nested() })
+  await pick.click()
+  assert.equal(await pick.evaluate(el => el.matches(':open')), true)
+  await pick.blur()
+  await pick.focus()
+  await page.keyboard.press('t')
+  assert.deepEqual(await page.evaluate(() => pickTest.sent), ['row-key', 'two'])
+  await page.evaluate(() => {
+    const { dom, host, before, after } = pickTest
+    dom.dispose()
+    for (const element of [host, before, after]) element.remove()
+    delete window.pickTest
+  })
 }
 
 /** A select paints its label on one line, in the middle, from where the author put it. */

@@ -1,4 +1,5 @@
 import type { NativeUiSurfaceIntentProjection as Intent, NativeUiSurfaceNodeProjection as Node } from '../model/surface.js'
+import { nativeUiPaintOrder } from './query.js'
 
 /** One of the surfaces a host shows together. `prefix` goes before its node ids. */
 export interface SurfaceFocusRoot {
@@ -27,6 +28,9 @@ interface Entry {
   modal: boolean
   autoFocus: boolean
   textField: boolean
+  labelFor?: string
+  labelable?: boolean
+  backdrop?: Intent
   /** Radios with the same group are one stop. */
   group?: string
   checked: boolean
@@ -35,19 +39,12 @@ interface Entry {
   keyDown?: Intent
 }
 
-/** An open modal, and the nodes to give focus back to, best first. */
-interface Scope {
-  id: string
-  type: string
-  restore: string[]
-}
-
 function isFocusable(node: Node): boolean {
   if (node.modal || node.accessibility?.disabled) return false
   if (node.control) return node.control.kind !== 'progress'
   if (node.kind === 'Backdrop') return false
   return !!node.intent || !!node.drag?.size || !!node.events?.keyDown || node.kind === 'Scroll'
-    || (node.kind === 'Button' && !!node.events && Object.values(node.events).some(Boolean))
+    || (node.kind === 'Button' && (!!node.drag || (!!node.events && Object.values(node.events).some(Boolean))))
 }
 
 /**
@@ -62,8 +59,9 @@ function isFocusable(node: Node): boolean {
 export class SurfaceFocus {
   private entries: Entry[] = []
   private index = new Map<string, number>()
-  /** Open modals, the most recent last. */
-  private scopes: Scope[] = []
+  private front?: string
+  /** Last focus in each covered dialog, or on the page for the undefined key. */
+  private restore = new Map<string | undefined, string>()
   private focused?: string
   /** The host's focus is in here: on `focused`, or on the open modal's container. */
   private held = false
@@ -78,7 +76,7 @@ export class SurfaceFocus {
 
   /** The container of the open modal, which limits where focus can go. */
   get scope(): string | undefined {
-    return this.scopes.at(-1)?.id
+    return this.front
   }
 
   /** The node that receives keys: {@link current}, or the open modal's container while nothing in it has focus. */
@@ -101,34 +99,37 @@ export class SurfaceFocus {
     const before = this.entries, beforeIndex = this.index
     this.entries = []
     this.index = new Map()
-    for (const { prefix, root } of surfaces) this.add(prefix, root, -1, true)
+    const covered = this.front
+    this.front = undefined
+    for (const { prefix, root } of surfaces) {
+      const modals: Node[] = []
+      this.add(prefix, root, -1, true, modals)
+      if (modals.length === 0) continue
+      // Layers can be reordered without any of the dialogs being remounted.
+      if (modals.length > 1) {
+        const ranks = nativeUiPaintOrder(root)
+        modals.sort((a, b) => ranks.get(a)!.start - ranks.get(b)!.start)
+      }
+      this.front = prefix + modals.at(-1)!.id
+    }
     const previous = (entry: Entry) => {
       const index = beforeIndex.get(entry.id)
       return index !== undefined && before[index]!.type === entry.type ? before[index] : undefined
     }
 
-    // Close modals that are gone. What opened a closed modal gets focus back,
-    // or passes that on to a modal still open above it.
-    const open: Scope[] = []
-    let restore: string[] = []
-    for (const scope of this.scopes) {
-      const entry = this.find(scope.id)
-      if (entry?.shown && entry.modal && entry.type === scope.type) {
-        scope.restore.push(...restore)
-        restore = []
-        open.push(scope)
-      }
-      else restore = [...scope.restore, ...restore]
+    const retained = (id: string) => {
+      const entry = this.find(id)
+      return entry?.shown && previous(entry)?.shown ? entry : undefined
     }
-    const kept = new Set(open.map(scope => scope.id))
-    let opened = false
-    for (const entry of this.entries) {
-      if (!entry.modal || !entry.shown || kept.has(entry.id)) continue
-      open.push({ id: entry.id, type: entry.type, restore: opened ? [] : [...this.focused === undefined ? [] : [this.focused], ...restore] })
-      opened = true
+    const prior = this.front === undefined ? undefined : previous(this.find(this.front)!)
+    const opened = this.front !== undefined && !(prior?.shown && prior.modal)
+    const changed = covered !== this.front || opened
+    if (changed && this.focused !== undefined) this.restore.set(covered, this.focused)
+    for (const [scope, id] of this.restore) {
+      const target = retained(id)
+      if ((scope !== undefined && !retained(scope)?.modal) || !(target?.focusable || target?.embed))
+        this.restore.delete(scope)
     }
-    this.scopes = open
-
     const old = this.focused === undefined ? undefined : before[beforeIndex.get(this.focused)!]
     const available = (id: string | undefined) => {
       const entry = id === undefined ? undefined : this.find(id)
@@ -136,9 +137,12 @@ export class SurfaceFocus {
     }
     const survives = old && this.find(old.id)?.type === old.type
     const auto = this.entries.find(entry => entry.autoFocus && entry.focusable && !previous(entry)?.shown && this.accepts(entry))
-    let next = auto?.id ?? (survives ? available(old.id) : undefined)
-    if (next === undefined && !opened && this.held) next = restore.find(id => available(id))
-    this.held = next !== undefined || opened || (this.held && open.length > 0)
+    // A dialog can lose its modal flag while its controls remain mounted.
+    const restored = changed && this.held ? available(this.restore.get(this.front)) : undefined
+    const next = auto?.id ?? restored ?? (survives ? available(old.id) : undefined)
+    this.restore.delete(this.front)
+    this.held = next !== undefined || opened || (this.held && this.front !== undefined)
+    if (!survives) this.focused = undefined
     return this.move(next, survives ? this.find(old.id) : null)
   }
 
@@ -146,16 +150,25 @@ export class SurfaceFocus {
   focus(id?: string): SurfaceNodeIntent[] {
     const entry = id === undefined || id === this.scope ? undefined : this.find(id)
     if (id !== undefined && id !== this.scope && !(entry && this.accepts(entry))) return []
-    this.held = !!entry || this.scopes.length > 0
+    this.held = !!entry || this.scope !== undefined
     return this.move(entry?.id)
   }
 
-  /** Focus what a pointer press on a node focuses: the nearest focusable node around it. Omit the id for a press beside the surface. */
+  /** Focus a label's enabled control or the nearest focusable node around a press. Omit the id for a press beside the surface. */
   press(id?: string): SurfaceNodeIntent[] {
     const inside = id === undefined ? undefined : this.index.get(id)
-    if (this.scopes.length && (inside === undefined || !this.contains(inside))) return []
+    if (this.scope !== undefined && (inside === undefined || !this.contains(inside))) return []
     let at = inside ?? -1
-    while (at >= 0 && !this.entries[at]!.focusable && this.entries[at]!.id !== this.scope) at = this.entries[at]!.parent
+    while (at >= 0) {
+      const entry = this.entries[at]!
+      const target = entry.labelFor === undefined ? undefined : this.index.get(entry.labelFor)
+      if (target !== undefined && this.entries[target]!.labelable && this.entries[target]!.focusable && this.contains(target)) {
+        at = target
+        break
+      }
+      if (entry.focusable || entry.id === this.scope) break
+      at = entry.parent
+    }
     const target = at < 0 ? undefined : this.entries[at]!.id
     this.setKeyboard(false)
     // Pressing the focused node keeps its ring, as in browsers.
@@ -210,6 +223,18 @@ export class SurfaceFocus {
     for (let at = holder === undefined ? -1 : this.index.get(holder)!; at >= 0; at = this.entries[at]!.parent) {
       const { id, keyDown } = this.entries[at]!
       if (keyDown) return { id, intent: keyDown }
+      if (id === this.scope) break
+    }
+  }
+
+  /** Default Escape action for a modal with a direct Backdrop and no key handler inside it. */
+  dismiss(): SurfaceNodeIntent | undefined {
+    if (this.scope === undefined || this.holder === undefined || this.keyBinding()) return
+    const scope = this.index.get(this.scope)!
+    for (let i = this.entries.length - 1; i > scope; i--) {
+      const entry = this.entries[i]!
+      if (entry.parent === scope && entry.backdrop)
+        return { id: entry.id, intent: entry.backdrop }
     }
   }
 
@@ -219,22 +244,27 @@ export class SurfaceFocus {
     return this.move(undefined)
   }
 
-  private add(prefix: string, node: Node, parent: number, visible: boolean) {
+  private add(prefix: string, node: Node, parent: number, visible: boolean, modals: Node[]) {
     const { control, events } = node
     const shown = visible && node.visible !== false
     const index = this.entries.length
     const id = prefix + node.id
+    const enabled = !node.accessibility?.disabled
+    if (shown && node.modal) modals.push(node)
     this.entries.push({
       id, parent, shown,
       type: control ? `${node.kind}/${control.kind}` : node.kind,
       focusable: shown && isFocusable(node),
-      embed: shown && node.kind === 'Embed',
+      embed: shown && enabled && node.kind === 'Embed',
       modal: node.modal === true,
       autoFocus: node.autoFocus === true,
       textField: control?.kind === 'textField',
+      labelFor: enabled && node.labelFor ? prefix + node.labelFor : undefined,
+      labelable: !!control || node.kind === 'Button',
+      backdrop: shown && enabled && node.kind === 'Backdrop' ? node.intent : undefined,
       group: control?.kind === 'radio' && control.name ? prefix + control.name : undefined,
       checked: control?.kind === 'radio' && control.checked,
-      focus: events?.focus, blur: events?.blur, keyDown: events?.keyDown,
+      focus: events?.focus, blur: enabled ? events?.blur : undefined, keyDown: enabled ? events?.keyDown : undefined,
     })
     this.index.set(id, index)
     // The links in a text follow it.
@@ -243,7 +273,7 @@ export class SurfaceFocus {
       this.index.set(prefix + id, this.entries.length)
       this.entries.push({ id: prefix + id, parent: index, shown, type: 'Span', focusable: shown && !accessibility?.disabled, embed: false, modal: false, autoFocus: false, textField: false, checked: false })
     }
-    for (const child of node.children ?? []) this.add(prefix, child, index, shown)
+    for (const child of node.children ?? []) this.add(prefix, child, index, shown, modals)
   }
 
   private find(id: string): Entry | undefined {

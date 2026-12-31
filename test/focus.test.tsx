@@ -40,6 +40,7 @@ describe('focus session', () => {
           return `${action}${metadata?.focusVisible ? '!' : ''}`
         })
         const binding = focus.keyBinding()
+        const dismiss = focus.dismiss()
         const actual: Record<string, unknown> = {
           current: focus.current ?? null,
           holder: focus.holder ?? null,
@@ -47,6 +48,7 @@ describe('focus session', () => {
           visible: focus.focusVisible,
           order: focus.order(),
           key: binding ? [binding.id, binding.intent.action] : null,
+          dismiss: dismiss ? [dismiss.id, dismiss.intent.action] : null,
         }
         const at = `step ${index + 1}: ${JSON.stringify(step)}`
         expect(sent, at).toEqual(step.sent ?? [])

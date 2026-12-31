@@ -88,6 +88,7 @@ fn every_sequence_matches_typescript() {
             let at = format!("{name}, step {}: {step}", index + 1);
             let (sent, mut actual) = if let Some(show) = step.get("show") {
                 shown = match show {
+                    Value::Null => Vec::new(),
                     Value::Object(names) => names
                         .iter()
                         .map(|(prefix, name)| (prefix.clone(), surface(name)))

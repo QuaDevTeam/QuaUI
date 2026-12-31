@@ -54,6 +54,9 @@ export async function checkFocus(page) {
   assert.deepEqual(await sent(), ['card', '+name!', '-name', '+save', 'save'])
   await reset()
 
+  await checkRadioStops(page, at, sent)
+  await reset()
+
   // A dialog takes focus, keeps it, and gives it back.
   await show('page')
   await node('open').click()
@@ -181,4 +184,59 @@ export async function checkFocus(page) {
     delete window.focusTest
   })
   page.setDefaultTimeout(30000)
+}
+
+/** Tab enters a group once, even when its checked radio is absent or unreachable. */
+async function checkRadioStops(page, at, sent) {
+  const show = settings => page.evaluate(async ({ modal, checked, disabled, hidden, only }) => {
+    const { Box, Radio } = await import('/dist/jsx/index.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const group = (name, ids, selected) => ids.map(id => Radio({
+      id, name, checked: id === selected, disabled: id === disabled, show: id !== hidden,
+      onChange: `choose-${id}`, style: { width: 16, height: 16 },
+    }))
+    const groups = Box({
+      id: 'groups', modal, children: [
+        ...group('size', ['s', 'm', 'l'], checked),
+        ...(modal && !only ? group('color', ['red', 'blue', 'green'], 'blue') : []),
+      ],
+    })
+    // A same-named group in the page beneath the dialog stays independent.
+    const page = modal ? Box({ children: [...group('size', ['under'], 'under'), groups] }) : groups
+    focusTest.dom.update(compileQuiTsxProjection(page).root)
+  }, settings)
+  const from = async (id, key, target) => {
+    await page.evaluate((id) => {
+      const outside = document.getElementById(id)
+      if (outside) outside.focus()
+      else focusTest.dom.focus(id)
+    }, id)
+    assert.equal(await at(), id)
+    await page.keyboard.press(key)
+    assert.equal(await at(), target, `${id} ${key}`)
+  }
+  for (const settings of [{}, { checked: 'm', disabled: 'm' }, { checked: 'm', hidden: 'm' }]) {
+    await show(settings)
+    await from('after', 'Shift+Tab', 's')
+    await from('s', 'Tab', 'after')
+    await from('outside', 'Tab', 's')
+  }
+  await show({ checked: 'm' })
+  await from('s', 'Tab', 'after')
+  await from('after', 'Shift+Tab', 'm')
+  await from('l', 'Shift+Tab', 'outside')
+  await from('outside', 'Tab', 'm')
+  await from('m', 'ArrowRight', 'l')
+  assert.deepEqual(await sent(), ['choose-l'])
+  await show({ modal: true, checked: 'm' })
+  assert.deepEqual(await page.evaluate(() => [...focusTest.host.querySelectorAll('input:checked')].map(i => i.dataset.quiId)), ['under', 'm', 'blue'])
+  await from('l', 'ArrowRight', 's')
+  assert.deepEqual(await sent(), ['choose-s'])
+  await from('l', 'Shift+Tab', 'blue')
+  await from('red', 'Tab', 'm')
+  await from('s', 'Tab', 'blue')
+  await from('green', 'Shift+Tab', 'm')
+  await show({ modal: true, checked: 'm', only: true })
+  await from('l', 'Tab', 'm')
+  await from('s', 'Shift+Tab', 'm')
 }

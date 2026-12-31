@@ -18,6 +18,13 @@ interface EventTarget {
 // hover and pressed paint keep working.
 const handled = new WeakSet<Event>()
 
+/** Escape belongs to the browser's picker before the containing dialog. */
+export function closesPicker(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null
+  return event.key === 'Escape' && target?.tagName === 'SELECT'
+    && !!target.ownerDocument.defaultView?.CSS?.supports?.('selector(select:open)') && target.matches(':open')
+}
+
 /** A client position in the element's own border box, before it and everything around it is scaled and turned. */
 export function positionIn(element: HTMLElement, { width, height }: Rect, clientX: number, clientY: number): [number, number] {
   const rect = element.getBoundingClientRect()
@@ -114,9 +121,11 @@ export function bindSurfaceEvents(element: HTMLElement, target: EventTarget, con
     send(intent, { ...place(event), button: Math.max(0, event.button) })
   }
   element.addEventListener('keydown', (event) => {
-    if (event.isComposing)
+    if (event.isComposing || closesPicker(event))
       return
     const intent = binding(event, 'keyDown')
+    // A key inside a modal belongs to that scope, even without a binding.
+    if (target.node.modal) handled.add(event)
     if (!intent) return
     send(intent, {
       key: event.key,

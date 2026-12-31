@@ -191,6 +191,9 @@ impl Entries {
     }
 
     fn add(&mut self, prefix: &str, node: &Node, parent: Option<usize>) {
+        if !node.visible {
+            return;
+        }
         let index = self.list.len();
         let disabled = node.accessibility.as_ref().is_some_and(|a| a.disabled);
         let events = &node.events;
@@ -200,12 +203,17 @@ impl Entries {
             .filter(|control| !matches!(control, Control::Progress { .. }));
         let own_cursor = |state| node.state_styles.get(&state)?.style.cursor;
         let cursor = own_cursor(State::Hover).or(node.style.cursor).or_else(|| {
-            if disabled {
+            if disabled
+                || node.label_for.is_some()
+                || matches!(node.control, Some(Control::Progress { .. }))
+            {
                 Some(Cursor::Default)
             } else if matches!(control, Some(Control::TextField { .. })) {
                 Some(Cursor::Text)
+            } else if node.intent.is_some() || control.is_some() {
+                Some(Cursor::Pointer)
             } else {
-                (node.intent.is_some() || control.is_some()).then_some(Cursor::Pointer)
+                (node.kind == Kind::Button).then_some(Cursor::Default)
             }
         });
         let dragged = [Event::DragStart, Event::Drag, Event::DragEnd]
@@ -340,7 +348,6 @@ fn send(
 struct Source {
     id: String,
     name: String,
-    kind: Option<Kind>,
     drag: Drag,
     /// What moving one pixel right or down on the stage means in the node, at the press.
     right: Point,
@@ -369,6 +376,8 @@ struct Contact {
     at: Point,
     hit: Option<String>,
     source: Option<Source>,
+    /// The source vanished. Keep it just long enough to send dragLeave.
+    retired: bool,
     dragging: bool,
     target: Option<String>,
     /// When it opens a context menu.
@@ -468,7 +477,7 @@ impl Pointer {
 
     /// The node that is being dragged.
     pub fn dragging(&self) -> Option<&str> {
-        let contact = self.contact.as_ref().filter(|contact| contact.dragging)?;
+        let contact = self.contact.as_ref().filter(|c| c.dragging && !c.retired)?;
         Some(contact.source.as_ref()?.id.as_str())
     }
 
@@ -487,7 +496,7 @@ impl Pointer {
     /// Whether moving a finger this way drags a node. Otherwise it may scroll,
     /// after which the host calls [`cancel`](Self::cancel).
     pub fn captures(&self, delta_x: f64, delta_y: f64) -> bool {
-        let Some(contact) = self.contact.as_ref().filter(|contact| !contact.spent) else {
+        let Some(contact) = self.contact.as_ref().filter(|c| !c.spent && !c.retired) else {
             return false;
         };
         contact.source.as_ref().is_some_and(|source| {
@@ -510,17 +519,36 @@ impl Pointer {
         &mut self,
         surfaces: impl IntoIterator<Item = (impl AsRef<str>, &'a Node)>,
     ) {
-        self.entries = Entries::default();
+        let before = std::mem::take(&mut self.entries);
         for (prefix, root) in surfaces {
             self.entries.add(prefix.as_ref(), root, None);
         }
+        let retained = |id: &str| {
+            let old = before.get(id)?;
+            self.entries
+                .get(id)
+                .filter(|entry| !entry.disabled && entry.kind == old.kind)
+        };
+        self.click = self.click.take().filter(|click| {
+            retained(&click.id).is_some_and(|entry| entry.events.double_click.is_some())
+        });
         if let Some(contact) = &mut self.contact {
-            let entries = &self.entries;
-            contact.target = contact.target.take().filter(|target| {
-                entries
-                    .get(target)
-                    .is_some_and(|entry| entry.events.drop.is_some())
-            });
+            contact.target = contact
+                .target
+                .take()
+                .filter(|target| retained(target).is_some_and(|entry| entry.events.drop.is_some()));
+            contact.hit = contact.hit.take().filter(|id| retained(id).is_some());
+            if contact.menu_at.is_some()
+                && self
+                    .entries
+                    .bound(contact.hit.as_deref(), Event::ContextMenu)
+                    .is_none()
+            {
+                contact.menu_at = None;
+            }
+            if let Some(source) = &contact.source {
+                contact.retired |= !retained(&source.id).is_some_and(|entry| entry.drag.is_some());
+            }
         }
     }
 
@@ -563,6 +591,7 @@ impl Pointer {
             at,
             source: self.source(host, hit.as_deref()),
             hit,
+            retired: false,
             dragging: false,
             target: None,
             menu_at: menu.then_some(input.time + LONG_PRESS_TIME),
@@ -599,10 +628,7 @@ impl Pointer {
         let Some(source) = &contact.source else {
             return intents;
         };
-        let alive = entries
-            .get(&source.id)
-            .is_some_and(|entry| entry.drag.is_some() && entry.kind == source.kind);
-        if !alive {
+        if contact.retired {
             // It is gone or cannot be dragged any more.
             intents.extend(contact.send_target(host, entries, Event::DragLeave));
             contact.spent = contact.dragging;
@@ -717,6 +743,9 @@ impl Pointer {
         };
         intents.extend(contact.send_target(host, entries, Event::DragLeave));
         contact.target = None;
+        if contact.retired {
+            return intents;
+        }
         if source.drag.size.is_some() {
             let changed = source.size(contact.travel(source)) != source.size((0.0, 0.0));
             contact.start = contact.at;
@@ -877,7 +906,6 @@ impl Pointer {
         Some(Source {
             id: entry.id.clone(),
             name: entry.name.clone(),
-            kind: entry.kind,
             drag,
             right,
             down,

@@ -172,6 +172,23 @@ describe('base form tags', () => {
     container.remove()
   })
 
+  it('paints a bare select in scene hosts with stable, scoped part IDs', async () => {
+    const options = [{ label: 'One', intent: 'one' }, { label: 'Two', intent: 'two' }]
+    const qss = analyzeQssSource('Select::part(chevron) { color: #ffaabb; }')
+    const select = (id: string, selectedIndex: number, width: number) =>
+      compileQuiTsxProjection(<Select id={id} selectedIndex={selectedIndex} options={options} style={{ width, height: 24 }} />, { qss }).root!
+    const nodes = { createNode: (_: string, { name }: { name?: string }) => name!, setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn() }
+    for (const index of [0, 1]) {
+      await renderSceneSurface(select('a', index, 120), 'host', { nodes })
+      expect(nodes.setNodeText).toHaveBeenCalledWith('a:select-value', options[index]!.label, expect.objectContaining({ verticalAlign: 'center', wrap: false }))
+      expect(nodes.setNodeText).toHaveBeenCalledWith('a:select-chevron', '▾', expect.objectContaining({ color: '#ffaabb' }))
+    }
+    expect(select('b', 1, 5).children).toMatchObject([
+      { id: 'b:select-value', bounds: { width: 0 } },
+      { id: 'b:select-chevron', bounds: { x: 0, width: 5 } },
+    ])
+  })
+
   it('hands marks to scene hosts in local coordinates', async () => {
     const setNodeIndicator = vi.fn()
     const nodes = { createNode: (_: string, { name }: { name?: string }) => name!, setNodeTransform: vi.fn(), setNodeText: vi.fn(), setNodeSprite: vi.fn(), setNodeIndicator }

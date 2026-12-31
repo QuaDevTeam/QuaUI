@@ -78,6 +78,7 @@ fn every_sequence_matches_typescript() {
                 "visible": focus.focus_visible(),
                 "order": focus.order(|_| true),
                 "key": focus.key_binding().map(|(id, intent)| (id, &intent.action)),
+                "dismiss": focus.dismiss().map(|(id, intent)| (id, &intent.action)),
             });
             for (field, value) in actual.as_object().unwrap() {
                 if let Some(expected) = step.get(field) {

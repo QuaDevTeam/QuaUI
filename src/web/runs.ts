@@ -25,13 +25,14 @@ export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | u
   const entries = new Map<string, RunEntry>()
 
   function paint({ element, focused, hover, pressed, run }: RunEntry) {
-    const state = nativeUiInteractionState(run, { hovered: hover, pressed, focused, focusVisible: focused && element.matches(':focus-visible') })
+    const focusVisible = focused && element.matches(':focus-visible')
+    const state = nativeUiInteractionState(run, { hovered: hover, pressed, focused, focusVisible })
     applyRunStyle(element, { ...run.style, ...state && run.stateStyles?.[state] })
     if (run.intent || run.accessibility?.disabled || run.stateStyles) {
       element.style.pointerEvents = 'auto'
       element.style.cursor = run.accessibility?.disabled ? 'default' : run.intent ? 'pointer' : 'inherit'
     }
-    if (focused && state !== 'focus' && state !== 'focus-visible')
+    if (focusVisible && state !== 'focus' && state !== 'focus-visible')
       element.style.outline = '2px solid currentColor'
   }
 
@@ -51,9 +52,11 @@ export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | u
     element.onclick = (event) => {
       if (!entry.run.intent && !entry.run.accessibility?.disabled) return
       event.stopPropagation()
-      dispatch(entry.run.intent)
+      if (!entry.run.accessibility?.disabled) dispatch(entry.run.intent)
     }
     element.onkeydown = (event) => {
+      if (event.isComposing || entry.run.accessibility?.disabled) return
+      if (entry.focused) paint(entry)
       if (!entry.run.intent || (event.key !== 'Enter' && !(event.key === ' ' && entry.run.role === 'button'))) return
       event.preventDefault()
       element.click()
@@ -80,8 +83,9 @@ export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | u
         const link = run.intent || run.accessibility?.disabled
         attribute('data-qui-id', run.id)
         attribute('role', link ? run.role ?? 'link' : undefined)
-        attribute('tabindex', run.intent ? '0' : undefined)
-        attribute('data-qui-control', run.intent ? '' : undefined)
+        const enabled = run.intent && !run.accessibility?.disabled
+        attribute('tabindex', enabled ? '0' : undefined)
+        attribute('data-qui-control', enabled ? '' : undefined)
         attribute('aria-label', run.accessibility?.label)
         attribute('aria-disabled', run.accessibility?.disabled ? 'true' : undefined)
         if (element.textContent !== run.text) element.textContent = run.text

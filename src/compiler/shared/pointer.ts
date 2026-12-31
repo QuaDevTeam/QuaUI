@@ -98,7 +98,6 @@ interface Entry {
 interface Source {
   id: string
   name: string
-  type: string
   drag: Drag
   /** What moving one pixel right or down on the stage means in the node, at the press. */
   right: Point
@@ -114,6 +113,8 @@ interface Contact {
   at: Point
   hit?: string
   source?: Source
+  /** The source vanished. Keep it just long enough to send dragLeave. */
+  retired?: boolean
   dragging: boolean
   target?: string
   /** When it opens a context menu. */
@@ -125,6 +126,13 @@ interface Contact {
 const length = ([x, y]: Point) => Math.sqrt(x * x + y * y)
 const distance = ([ax, ay]: Point, [bx, by]: Point) => length([ax - bx, ay - by])
 const clamp = (value: number, { max = Infinity, min = 0 }: { min?: number, max?: number }) => Math.max(min, Math.min(max, value))
+
+function defaultCursor(node: Node): Cursor | undefined {
+  if (node.accessibility?.disabled || node.labelFor || node.control?.kind === 'progress') return 'default'
+  if (node.control?.kind === 'textField') return 'text'
+  if (node.intent || node.control) return 'pointer'
+  return node.kind === 'Button' ? 'default' : undefined
+}
 
 /**
  * Double-clicks, context menus, the wheel and drags, for hosts that receive
@@ -150,7 +158,7 @@ export class SurfacePointer {
 
   /** The node a pointer went down on that can be dragged. */
   get held(): string | undefined {
-    return this.contact?.source?.id
+    return this.contact?.retired ? undefined : this.contact?.source?.id
   }
 
   /** The pointer that is down. */
@@ -160,7 +168,7 @@ export class SurfacePointer {
 
   /** The node that is being dragged. */
   get dragging(): string | undefined {
-    return this.contact?.dragging ? this.contact.source!.id : undefined
+    return this.contact?.dragging ? this.held : undefined
   }
 
   /** When to call {@link tick}, for a finger that rests on a node with a context menu. */
@@ -176,7 +184,7 @@ export class SurfacePointer {
   /** Whether moving a finger this way drags a node. Otherwise it may scroll, after which the host calls {@link cancel}. */
   captures(deltaX: number, deltaY: number): boolean {
     const contact = this.contact
-    if (!contact?.source || contact.spent) return false
+    if (!contact?.source || contact.spent || contact.retired) return false
     const { axis } = contact.source.drag
     return contact.dragging || axis === undefined || (axis === 'x') === (Math.abs(deltaX) > Math.abs(deltaY))
   }
@@ -188,11 +196,21 @@ export class SurfacePointer {
 
   /** Adopt several surfaces that are shown together. Every id here then has its surface's prefix. */
   commitAll(surfaces: Iterable<SurfaceFocusRoot>): void {
+    const before = this.entries, index = this.index
     this.entries = []
     this.index = new Map()
     for (const { prefix, root } of surfaces) this.add(prefix, root, -1)
-    const { contact } = this
-    if (contact?.target !== undefined && !this.find(contact.target)?.events.drop) contact.target = undefined
+    const retained = (id: string) => {
+      const entry = this.find(id), old = index.get(id)
+      return entry && !entry.disabled && old !== undefined && entry.type === before[old]!.type ? entry : undefined
+    }
+    const { click, contact } = this
+    if (click && !retained(click.id)?.events.doubleClick) this.click = undefined
+    if (!contact) return
+    if (contact.target !== undefined && !retained(contact.target)?.events.drop) contact.target = undefined
+    if (contact.hit !== undefined && !retained(contact.hit)) contact.hit = undefined
+    if (contact.menuAt !== undefined && !this.bound(contact.hit, 'contextMenu')) contact.menuAt = undefined
+    if (contact.source && !retained(contact.source.id)?.drag) contact.retired = true
   }
 
   press(host: SurfacePointerHost, input: SurfacePointerInput): SurfaceNodeIntent[] {
@@ -236,7 +254,7 @@ export class SurfacePointer {
     const moved = distance(contact.at, at) > 0
     contact.at = at
     if (!source) return intents
-    if (!this.alive(source)) return [...intents, ...this.abandon(host, contact)]
+    if (contact.retired) return [...intents, ...this.abandon(host, contact)]
     if (!moved) return intents
     if (!contact.dragging) {
       if (length(this.travel(contact)) <= slop) return intents
@@ -286,6 +304,7 @@ export class SurfacePointer {
     if (!dragging || !source) return []
     const intents = contact.target === undefined ? [] : this.sendTarget(host, contact, 'dragLeave')
     contact.target = undefined
+    if (contact.retired) return intents
     if (source.drag.size) {
       const changed = this.size(source, this.travel(contact)) !== this.size(source, [0, 0])
       contact.start = contact.at
@@ -325,7 +344,7 @@ export class SurfacePointer {
    * change a size. `undefined` when it does none of these.
    */
   key(host: SurfacePointerHost, focused: string | undefined, key: string, { alt, ctrl, meta, shift }: SurfaceKeyModifiers = {}): SurfaceNodeIntent[] | undefined {
-    if (key === 'Escape') return this.contact?.dragging ? this.cancel(host) : undefined
+    if (key === 'Escape') return this.dragging !== undefined ? this.cancel(host) : undefined
     const entry = focused === undefined ? undefined : this.find(focused)
     if (!entry) return undefined
     if (key === 'ContextMenu' || (key === 'F10' && shift)) {
@@ -359,13 +378,13 @@ export class SurfacePointer {
   }
 
   private add(prefix: string, node: Node, parent: number) {
+    if (node.visible === false) return
     const { control, drag, events = {}, runs, stateStyles, style } = node
     const { height, width } = layoutBox(node.bounds, style)
     const index = this.entries.length
     const id = prefix + node.id
     const disabled = !!node.accessibility?.disabled
-    const cursor = stateStyles?.hover?.style?.cursor ?? style?.cursor
-      ?? (disabled ? 'default' : control?.kind === 'textField' ? 'text' : node.intent || (control && control.kind !== 'progress') ? 'pointer' : undefined)
+    const cursor = stateStyles?.hover?.style?.cursor ?? style?.cursor ?? defaultCursor(node)
     this.index.set(id, index)
     this.entries.push({
       id, parent, disabled, events, cursor,
@@ -412,12 +431,7 @@ export class SurfacePointer {
     const [origin, right, down] = [host.local(entry.id, 0, 0), host.local(entry.id, 1024, 0), host.local(entry.id, 0, 1024)]
     if (!origin || !right || !down) return undefined
     const unit = ([x, y]: Point): Point => [(x - origin[0]) / 1024, (y - origin[1]) / 1024]
-    return { id: entry.id, name: entry.name, type: entry.type, drag: entry.drag, right: unit(right), down: unit(down) }
-  }
-
-  private alive({ id, type }: Source): boolean {
-    const entry = this.find(id)
-    return !!entry?.drag && entry.type === type
+    return { id: entry.id, name: entry.name, drag: entry.drag, right: unit(right), down: unit(down) }
   }
 
   /** The dragged node is gone or cannot be dragged any more. */
