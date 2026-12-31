@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { nativeUiPointerTarget } from '../src/compiler/runtime.js'
 import { compiled } from './fixtures/rosetta'
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/rosetta.json')
@@ -24,6 +25,12 @@ describe('TSX and Rust feature parity', () => {
       { id: control.parts.chevron, text: '▾', bounds: { x: 102, y: 4, width: 14, height: 24 }, style: { textAlign: 'center' } },
     ])
     expect(root('customSelect').children).toMatchObject([{ id: 'select-value', text: 'Custom' }])
+  })
+
+  it('keeps the disabled backdrop in the hit path without a dismissal action', () => {
+    const target = nativeUiPointerTarget(compiled.disabledBackdrop, 10, 10)
+    expect(target?.kind).toBe('Backdrop')
+    expect(target?.intent).toBeUndefined()
   })
 
   it('keeps filter functions in their written order', () => {

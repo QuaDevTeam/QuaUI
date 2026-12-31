@@ -264,6 +264,7 @@ const pointerEvents = nativeUiSurfaceEvents.filter(name => !['keyDown', 'scroll'
 /** Whether a node takes the pointer from what is painted below it, as `pointer-events: auto` does in the DOM backend. */
 export function nativeUiTakesPointer(node: Node): boolean {
   return ['Button', 'Panel', 'Scroll'].includes(node.kind) || !!node.intent || !!node.control || !!node.labelFor || !!node.sticky || !!node.drag
+    || (node.kind === 'Backdrop' && !!node.accessibility?.disabled)
     || !!node.runs?.some(run => run.intent) || (!!node.events && pointerEvents.some(name => node.events![name]))
 }
 

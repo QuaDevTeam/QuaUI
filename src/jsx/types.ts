@@ -286,6 +286,8 @@ export type SpacerProps = QuiBaseProps
 export type DividerProps = QuiBaseProps
 
 export interface BackdropProps extends QuiBaseProps {
+  /** Block pointer input without requesting dismissal. */
+  disabled?: boolean
   /** Intent fired when the backdrop is tapped/clicked. */
   onDismiss?: ActionBinding
   children?: QuiChildren
@@ -451,6 +453,8 @@ export interface SpanProps {
 }
 
 export interface RichTextProps extends QuiBaseProps {
+  /** Disable the links in this text. */
+  disabled?: boolean
   children?: TextChildren
 }
 

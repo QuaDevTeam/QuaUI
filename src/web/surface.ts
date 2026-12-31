@@ -525,7 +525,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const button = element.tagName === 'BUTTON' ? element as HTMLButtonElement : undefined
     if (button)
       Object.assign(properties, { cursor: style.cursor ?? (node.intent ? 'pointer' : 'default'), pointerEvents: 'auto', overflow: 'hidden', whiteSpace: style.whiteSpace || 'nowrap' })
-    if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel')
+    if (node.intent || node.control || node.kind === 'Scroll' || node.kind === 'Panel'
+      || (node.kind === 'Backdrop' && node.accessibility?.disabled))
       properties.pointerEvents = 'auto'
     if (node.intent || node.control)
       properties.cursor = style.cursor ?? (node.accessibility?.disabled || node.control?.kind === 'progress' ? 'default' : 'pointer')

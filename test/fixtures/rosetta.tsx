@@ -151,6 +151,7 @@ export const trees = {
   spacer: <Spacer style={size} />,
   divider: <Divider style={{ ...size, backgroundColor: '#cccccc' }} />,
   backdrop: <Backdrop onDismiss="close" style={size} />,
+  disabledBackdrop: <Backdrop disabled onDismiss="close" style={size} />,
   richText: <RichText style={size}>Rich</RichText>,
   slider: (
     <Slider

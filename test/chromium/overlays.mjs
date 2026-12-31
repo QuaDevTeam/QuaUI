@@ -116,6 +116,26 @@ export async function checkOverlays(page) {
   await page.mouse.click(10, 10)
   assert.equal(await at(), 'open')
   assert.deepEqual(await sent(), ['edit', 'cancel'])
+  // A disabled backdrop still shields a page while a form is busy.
+  await page.evaluate(async () => {
+    const { Backdrop, Button, Stack, TextArea } = await import('/dist/jsx/index.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const size = { width: 400, height: 156 }
+    overlays.surface.update(compileQuiTsxProjection(Stack({ id: 'page', ...size, children: [
+      Button({ id: 'open', onClick: 'wrong', ...size }),
+      Stack({ id: 'busy', modal: true, ...size, children: [
+        Backdrop({ id: 'shield', disabled: true, onDismiss: 'wrong', ...size }),
+        TextArea({ id: 'notes', x: 50, y: 20, width: 240, height: 100, value: '', onChange: 'note', autoFocus: true }),
+      ] }),
+    ] })).root)
+  })
+  await key('Enter', 'notes')
+  assert.equal(await node('notes').inputValue(), '\n')
+  await key('Tab', 'notes')
+  await key('Escape', 'notes')
+  await page.mouse.click(10, 10)
+  assert.equal(await at(), 'busy')
+  assert.deepEqual(await sent(), ['note'])
   await page.evaluate(() => {
     overlays.surface.dispose()
     overlays.host.remove()

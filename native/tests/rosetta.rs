@@ -274,6 +274,10 @@ fn trees() -> Vec<(&'static str, Element)> {
         ("spacer", sized(spacer())),
         ("divider", sized(divider()).bg("#cccccc")),
         ("backdrop", sized(backdrop()).on_click("close")),
+        (
+            "disabledBackdrop",
+            sized(backdrop()).disabled(true).on_click("close"),
+        ),
         ("richText", sized(rich_text("Rich"))),
         (
             "slider",
@@ -536,6 +540,10 @@ fn every_tsx_feature_has_an_identical_rust_spelling() {
     );
     for (name, tree) in cases {
         let rust = tree.compile().unwrap();
+        if name == "disabledBackdrop" {
+            let target = rust.pointer_target(10., 10., |_| false).unwrap();
+            assert!(target.intent.is_none());
+        }
         assert_eq!(
             serde_json::to_value(&rust).unwrap(),
             serde_json::to_value(&expected[name]).unwrap(),

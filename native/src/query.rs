@@ -178,6 +178,8 @@ impl Node {
     /// `pointer-events: auto` does in the DOM backend.
     pub fn takes_pointer(&self) -> bool {
         matches!(self.kind, Kind::Button | Kind::Panel | Kind::Scroll)
+            || (self.kind == Kind::Backdrop
+                && self.accessibility.as_ref().is_some_and(|a| a.disabled))
             || self.intent.is_some()
             || self.control.is_some()
             || self.label_for.is_some()

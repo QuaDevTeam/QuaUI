@@ -1647,6 +1647,22 @@
       }
     }
   },
+  "disabledBackdrop": {
+    "root": {
+      "id": "Backdrop:1",
+      "kind": "Backdrop",
+      "accessibility": {
+        "disabled": true
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
   "richText": {
     "root": {
       "id": "RichText:1",
