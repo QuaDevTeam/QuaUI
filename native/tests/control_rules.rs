@@ -283,6 +283,23 @@ fn a_select_popup_follows_the_shared_table() {
             assert_eq!(popup.highlighted(), highlighted as usize);
         }
     }
+    for case in cases(&rules, "selectCommit") {
+        let mut popup = SelectPopup::default();
+        popup.toggle("s", Some(&choices(3, case["selected"].as_u64().unwrap())));
+        for key in case["keys"].as_array().unwrap() {
+            popup.key(key.as_str().unwrap());
+        }
+        let next = choices(
+            case["options"].as_u64().unwrap(),
+            case["next"].as_u64().unwrap(),
+        );
+        popup.commit(Some(&next));
+        assert_eq!(popup.highlighted(), index(&case["highlighted"]));
+        assert_eq!(
+            popup.choose(popup.highlighted()),
+            case["action"].as_str().map(action)
+        );
+    }
     for case in cases(&rules, "selectKeys") {
         let mut popup = SelectPopup::default();
         popup.toggle("s", Some(&choices(3, 1)));
@@ -299,6 +316,17 @@ fn a_select_popup_follows_the_shared_table() {
         assert_eq!(last, Some(expected), "{case}");
         assert_eq!(popup.key("Enter"), None);
         assert_eq!(popup.id(), None);
+    }
+}
+
+#[test]
+fn a_select_popup_requires_finite_geometry() {
+    let mut popup = SelectPopup::default();
+    popup.toggle("s", Some(&choices(3, 1)));
+    let area = rect(&json!([0, 0, 100, 100]));
+    for bad in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+        assert_eq!(popup.layout(area, area, bad), None);
+        assert_eq!(popup.layout(area, Rect { width: bad, ..area }, 20.0), None);
     }
 }
 

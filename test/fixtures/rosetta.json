@@ -1810,10 +1810,49 @@
           }
         ],
         "parts": {
-          "value": "select-value",
+          "value": "quality:select-value",
           "chevron": "arrow"
         }
-      }
+      },
+      "children": [
+        {
+          "id": "quality:select-value",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "High",
+          "clipChildren": true,
+          "style": {
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "ellipsis"
+          }
+        },
+        {
+          "id": "arrow",
+          "kind": "Text",
+          "bounds": {
+            "x": 20,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "▾",
+          "clipChildren": true,
+          "style": {
+            "textAlign": "center",
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "clip"
+          }
+        }
+      ]
     }
   },
   "disabledSelect": {
@@ -1843,10 +1882,186 @@
           }
         ],
         "parts": {
+          "value": "locked:select-value",
+          "chevron": "locked:select-chevron"
+        }
+      },
+      "children": [
+        {
+          "id": "locked:select-value",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "Only",
+          "clipChildren": true,
+          "style": {
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "ellipsis"
+          }
+        },
+        {
+          "id": "locked:select-chevron",
+          "kind": "Text",
+          "bounds": {
+            "x": 20,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "▾",
+          "clipChildren": true,
+          "style": {
+            "textAlign": "center",
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "clip"
+          }
+        }
+      ]
+    }
+  },
+  "styledSelect": {
+    "root": {
+      "id": "status",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 32
+      },
+      "visible": true,
+      "control": {
+        "kind": "select",
+        "selectedIndex": 1,
+        "options": [
+          {
+            "label": "Any",
+            "intent": {
+              "event": "ui/intent",
+              "action": "any"
+            }
+          },
+          {
+            "label": "Work in progress",
+            "intent": {
+              "event": "ui/intent",
+              "action": "open"
+            }
+          }
+        ],
+        "parts": {
+          "value": "status-text",
+          "chevron": "status:select-chevron"
+        }
+      },
+      "style": {
+        "padding": {
+          "top": 4,
+          "right": 4,
+          "bottom": 4,
+          "left": 4
+        },
+        "fontSize": 14,
+        "fontWeight": 600,
+        "color": "#345678"
+      },
+      "children": [
+        {
+          "id": "status-text",
+          "kind": "Text",
+          "bounds": {
+            "x": 4,
+            "y": 4,
+            "width": 98,
+            "height": 24
+          },
+          "visible": true,
+          "text": "Work in progress",
+          "clipChildren": true,
+          "style": {
+            "color": "#345678",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "lineHeight": 24,
+            "whiteSpace": "nowrap",
+            "textOverflow": "ellipsis"
+          }
+        },
+        {
+          "id": "status:select-chevron",
+          "kind": "Text",
+          "bounds": {
+            "x": 102,
+            "y": 4,
+            "width": 14,
+            "height": 24
+          },
+          "visible": true,
+          "text": "▾",
+          "clipChildren": true,
+          "style": {
+            "color": "#345678",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "textAlign": "center",
+            "lineHeight": 24,
+            "whiteSpace": "nowrap",
+            "textOverflow": "clip"
+          }
+        }
+      ]
+    }
+  },
+  "customSelect": {
+    "root": {
+      "id": "custom",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "select",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "Only",
+            "intent": {
+              "event": "ui/intent",
+              "action": "only"
+            }
+          }
+        ],
+        "parts": {
           "value": "select-value",
           "chevron": "select-chevron"
         }
-      }
+      },
+      "children": [
+        {
+          "id": "select-value",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "text": "Custom"
+        }
+      ]
     }
   },
   "spans": {

@@ -721,6 +721,7 @@ fn resolve(
             }
         }
     }
+    kinds::fill_select_parts(&mut node);
     Ok((node, layout_box))
 }
 

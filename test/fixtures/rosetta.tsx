@@ -196,6 +196,16 @@ export const trees = {
       style={{ ...size, ':hover': { backgroundColor: '#eeeeee' } }}
     />
   ),
+  styledSelect: (
+    <Select id="status" selectedIndex={1} options={[{ label: 'Any', intent: 'any' }, { label: 'Work in progress', intent: 'open' }]}
+      parts={{ value: 'status-text' }}
+      style={{ width: 120, height: 32, boxSizing: 'border-box', padding: 4, fontSize: 14, fontWeight: 600, color: '#345678' }} />
+  ),
+  customSelect: (
+    <Select id="custom" selectedIndex={0} options={[{ label: 'Only', intent: 'only' }]} style={size}>
+      <Text id="select-value" style={size}>Custom</Text>
+    </Select>
+  ),
 
   // Mixed text
   spans: (

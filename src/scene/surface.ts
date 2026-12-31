@@ -183,6 +183,7 @@ function paintEntry<Handle>(
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       padding: style.padding,
+      ...(style.whiteSpace === 'nowrap' ? { wrap: false as const } : {}),
       verticalAlign: node.kind === 'Button' || (field && !field.multiline) || (placement.height <= (style.lineHeight ?? 0) * 1.1 && !text.includes('\n')) ? 'center' : 'top',
       ...(placeholder ? { placeholder } : {}),
     })

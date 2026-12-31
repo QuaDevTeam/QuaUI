@@ -337,6 +337,8 @@ const POPUP_ROWS = 8
 const POPUP_GAP = 4
 const POPUP_PADDING = 4
 
+const popupRect = ({ x, y, width, height }: Rect) => width > 0 && height > 0 && Number.isFinite(x + width) && Number.isFinite(y + height)
+
 /** The boxes of an open select's popup, in the coordinates of its anchor. */
 export interface SelectPopupLayout {
   bounds: Rect
@@ -365,7 +367,7 @@ export class SelectPopup {
       return
     this.id = id
     this.control = control
-    this.highlighted = Math.max(0, Math.min(control.options.length - 1, control.selectedIndex))
+    this.highlighted = Number.isInteger(control.selectedIndex) ? Math.max(0, Math.min(control.options.length - 1, control.selectedIndex)) : 0
     this.shown = POPUP_ROWS
     this.first = Math.max(0, this.highlighted - POPUP_ROWS + 1)
   }
@@ -380,14 +382,17 @@ export class SelectPopup {
       return
     if (control?.kind !== 'select' || !control.options.length)
       return this.close()
+    // Follow a changed selection while the user is still on it. Keep a
+    // navigated highlight, or clamp to the remaining rows after removal.
+    const follow = this.highlighted === this.control?.selectedIndex && this.highlighted < control.options.length
     this.control = control
-    this.highlight(this.highlighted)
+    this.highlight(follow ? control.selectedIndex : this.highlighted)
   }
 
   /** Highlight an option and bring it into view. */
   highlight(index: number): void {
     const count = this.control?.options.length ?? 0
-    if (!count)
+    if (!count || !Number.isInteger(index))
       return
     this.highlighted = Math.max(0, Math.min(count - 1, index))
     this.first = Math.max(this.highlighted - this.shown + 1, Math.min(this.first, this.highlighted, Math.max(0, count - this.shown)))
@@ -423,22 +428,29 @@ export class SelectPopup {
 
   /** Place the popup below `anchor`, or above it when that side of `area` has more room. */
   layout(anchor: Rect, area: Rect, rowHeight: number): SelectPopupLayout | undefined {
-    if (!this.control || !(rowHeight > 0))
+    if (!this.control || !Number.isFinite(rowHeight) || rowHeight <= 0 || !popupRect(anchor) || !popupRect(area))
       return undefined
     const below = area.y + area.height - (anchor.y + anchor.height) - POPUP_GAP
     const above = anchor.y - area.y - POPUP_GAP
-    const rows = (space: number) => Math.min(this.control!.options.length, POPUP_ROWS, Math.floor((space - 2 * POPUP_PADDING) / rowHeight))
-    const down = rows(below) >= rows(above)
+    const rows = (space: number) => Math.min(this.control!.options.length, POPUP_ROWS, Math.floor((Math.min(area.height, space) - 2 * POPUP_PADDING) / rowHeight))
+    const down = rows(below) >= 1 ? rows(below) >= rows(above) : below >= above
     this.shown = Math.max(1, rows(down ? below : above))
     this.highlight(this.highlighted)
-    const height = this.shown * rowHeight + 2 * POPUP_PADDING
-    const x = Math.max(area.x, Math.min(anchor.x, area.x + area.width - anchor.width))
-    const y = down ? anchor.y + anchor.height + POPUP_GAP : anchor.y - POPUP_GAP - height
+    // If neither side fits one row, overlap the anchor and give the row
+    // priority over padding. Keep the hit boxes inside the visible popup.
+    const width = Math.min(anchor.width, area.width)
+    const padX = Math.min(POPUP_PADDING, width / 4)
+    const padY = Math.min(POPUP_PADDING, Math.max(0, (area.height - rowHeight) / 2))
+    const itemHeight = Math.min(rowHeight, area.height)
+    const height = this.shown * itemHeight + 2 * padY
+    const x = Math.max(area.x, Math.min(anchor.x, area.x + area.width - width))
+    const top = down ? anchor.y + anchor.height + POPUP_GAP : anchor.y - POPUP_GAP - height
+    const y = Math.max(area.y, Math.min(top, area.y + area.height - height))
     return {
-      bounds: { x, y, width: anchor.width, height },
+      bounds: { x, y, width, height },
       rows: Array.from({ length: this.shown }, (_, row) => ({
         index: this.first + row,
-        bounds: { x: x + POPUP_PADDING, y: y + POPUP_PADDING + row * rowHeight, width: anchor.width - 2 * POPUP_PADDING, height: rowHeight },
+        bounds: { x: x + padX, y: y + padY + row * itemHeight, width: width - 2 * padX, height: itemHeight },
       })),
     }
   }

@@ -107,6 +107,29 @@ describe('shared control rules', () => {
     if (rule.highlighted !== undefined) expect(popup.highlighted).toBe(rule.highlighted)
   })
 
+  it.each(rules.selectCommit)('follows a selection unless the highlight has moved %j', (rule) => {
+    const popup = new SelectPopup()
+    const control = { kind: 'select' as const, options: options(3), selectedIndex: rule.selected, parts: { value: 'v', chevron: 'c' } }
+    popup.toggle('s', control)
+    for (const key of rule.keys) popup.key(key)
+    popup.commit({ ...control, options: options(rule.options), selectedIndex: rule.next })
+    expect(popup.highlighted).toBe(rule.highlighted)
+    expect(popup.choose()?.action ?? null).toBe(rule.action)
+  })
+
+  it('keeps invalid geometry and highlights out of a popup', () => {
+    const popup = new SelectPopup()
+    popup.toggle('s', { kind: 'select', options: options(3), selectedIndex: 1, parts: { value: 'v', chevron: 'c' } })
+    const area = rect([0, 0, 100, 100])
+    for (const bad of [0, -1, Infinity, NaN]) {
+      expect(popup.layout(area, area, bad)).toBeUndefined()
+      expect(popup.layout(area, { ...area, width: bad }, 20)).toBeUndefined()
+    }
+    popup.highlight(NaN)
+    popup.highlight(1.5)
+    expect(popup.highlighted).toBe(1)
+  })
+
   it.each(rules.selectKeys)('select keys %j', (keys, action, handled) => {
     const popup = new SelectPopup()
     popup.toggle('s', { kind: 'select', options: options(3), selectedIndex: 1, parts: { value: 'v', chevron: 'c' } })

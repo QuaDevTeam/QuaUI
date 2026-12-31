@@ -600,8 +600,15 @@ impl SelectPopup {
         };
         match control.filter(|control| is_open_select(control)) {
             Some(control) => {
+                // Preserve a navigated highlight and clamp it after a removal.
+                let follow = self.highlighted == open.selected_index()
+                    && self.highlighted < control.options().len();
                 open.clone_from(control);
-                self.highlight(self.highlighted);
+                self.highlight(if follow {
+                    control.selected_index()
+                } else {
+                    self.highlighted
+                });
             }
             None => self.close(),
         }
@@ -664,7 +671,18 @@ impl SelectPopup {
         row_height: f64,
     ) -> Option<SelectPopupLayout> {
         let count = self.count();
-        if count == 0 || row_height.is_nan() || row_height <= 0.0 {
+        let valid = |r: Rect| {
+            r.width > 0.0
+                && r.height > 0.0
+                && (r.x + r.width).is_finite()
+                && (r.y + r.height).is_finite()
+        };
+        if count == 0
+            || !row_height.is_finite()
+            || row_height <= 0.0
+            || !valid(anchor)
+            || !valid(area)
+        {
             return None;
         }
         let bottom = anchor.y + anchor.height;
@@ -672,25 +690,36 @@ impl SelectPopup {
         let above = anchor.y - area.y - POPUP_GAP;
         // A negative space becomes zero rows.
         let rows = |space: f64| {
-            let fitting = ((space - 2.0 * POPUP_PADDING) / row_height).floor() as usize;
+            let fitting =
+                ((space.min(area.height) - 2.0 * POPUP_PADDING) / row_height).floor() as usize;
             count.min(POPUP_ROWS).min(fitting)
         };
-        let down = rows(below) >= rows(above);
+        let down = if rows(below) >= 1 {
+            rows(below) >= rows(above)
+        } else {
+            below >= above
+        };
         self.shown = rows(if down { below } else { above }).max(1);
         self.highlight(self.highlighted);
-        let width = anchor.width;
-        let height = self.shown as f64 * row_height + 2.0 * POPUP_PADDING;
+        // If neither side fits one row, overlap the anchor and give the row
+        // priority over padding. Keep the hit boxes inside the visible popup.
+        let width = anchor.width.min(area.width);
+        let pad_x = POPUP_PADDING.min(width / 4.0);
+        let pad_y = ((area.height - row_height) / 2.0).clamp(0.0, POPUP_PADDING);
+        let row_height = row_height.min(area.height);
+        let height = self.shown as f64 * row_height + 2.0 * pad_y;
         let x = anchor.x.min(area.x + area.width - width).max(area.x);
-        let y = if down {
+        let top = if down {
             bottom + POPUP_GAP
         } else {
             anchor.y - POPUP_GAP - height
         };
+        let y = top.min(area.y + area.height - height).max(area.y);
         let rows = (0..self.shown).map(|row| {
             let bounds = Rect {
-                x: x + POPUP_PADDING,
-                y: y + POPUP_PADDING + row as f64 * row_height,
-                width: width - 2.0 * POPUP_PADDING,
+                x: x + pad_x,
+                y: y + pad_y + row as f64 * row_height,
+                width: width - 2.0 * pad_x,
                 height: row_height,
             };
             (self.first + row, bounds)

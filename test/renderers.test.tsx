@@ -150,6 +150,11 @@ it('keeps a disabled select visible with its options and restores its action on 
   expect(container.querySelector('select')).toBe(select)
   expect(select.disabled).toBe(false)
   select.dispatchEvent(new Event('input'))
+  select.selectedIndex = -1
+  select.dispatchEvent(new Event('input'))
+  expect(choose).not.toHaveBeenCalled()
+  select.value = '0'
+  select.dispatchEvent(new Event('input'))
   expect(choose).toHaveBeenCalledOnce()
   dom.dispose()
 })

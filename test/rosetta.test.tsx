@@ -15,6 +15,17 @@ describe('TSX and Rust feature parity', () => {
     expect(json).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
   })
 
+  it('gives a bare select clipped value and chevron parts without replacing authored children', () => {
+    const { children, control } = root('styledSelect')
+    expect(control.parts).toEqual({ value: 'status-text', chevron: 'status:select-chevron' })
+    expect(children).toMatchObject([
+      { id: control.parts.value, text: 'Work in progress', bounds: { x: 4, y: 4, width: 98, height: 24 }, clipChildren: true,
+        style: { color: '#345678', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', textOverflow: 'ellipsis' } },
+      { id: control.parts.chevron, text: '▾', bounds: { x: 102, y: 4, width: 14, height: 24 }, style: { textAlign: 'center' } },
+    ])
+    expect(root('customSelect').children).toMatchObject([{ id: 'select-value', text: 'Custom' }])
+  })
+
   it('keeps filter functions in their written order', () => {
     expect(root('blur').style.filter).toEqual([{ name: 'blur', value: 4 }])
     expect(root('filterNone').style.filter).toEqual([])

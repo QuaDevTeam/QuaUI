@@ -317,6 +317,24 @@ fn trees() -> Vec<(&'static str, Element)> {
                 .disabled(true)
                 .hover(|s| s.bg("#eeeeee")),
         ),
+        (
+            "styledSelect",
+            select(1, [("Any", "any"), ("Work in progress", "open")])
+                .id("status")
+                .part("value", "status-text")
+                .size(120, 32)
+                .border_box()
+                .p(4)
+                .text_sm()
+                .font_semibold()
+                .text_color("#345678"),
+        ),
+        (
+            "customSelect",
+            sized(select(0, [("Only", "only")]))
+                .id("custom")
+                .child(sized(text("Custom")).id("select-value")),
+        ),
         // Mixed text
         (
             "spans",

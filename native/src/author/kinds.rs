@@ -2,7 +2,7 @@
 //! match the TSX components of the same name.
 use std::ops::RangeInclusive;
 
-use super::{Element, Kind};
+use super::{Element, Kind, Node, Rect};
 use crate::{
     UiIntentProjection, UiSurfaceControlOptionProjection as ControlOption,
     UiSurfaceControlProjection as Control, UiSurfaceImageProjection,
@@ -158,8 +158,9 @@ pub fn switch(selected_index: usize, options: [impl Into<ControlOption>; 2]) -> 
     })
 }
 
-/// A drop-down choice, as TSX `<Select selectedIndex options>`. Its parts
-/// default to `select-value` and `select-chevron`.
+/// A drop-down choice, as TSX `<Select selectedIndex options>`. Without
+/// children the compiler draws the selected label and arrow as text. With
+/// children the default part IDs are `select-value` and `select-chevron`.
 pub fn select(
     selected_index: usize,
     options: impl IntoIterator<Item = impl Into<ControlOption>>,
@@ -172,6 +173,94 @@ pub fn select(
         },
         selected_index,
     })
+}
+
+/// A childless select gets ordinary Text parts after sizing. Mirrors
+/// the TSX compiler without affecting layout or sibling fallback IDs.
+pub(super) fn fill_select_parts(node: &mut Node) {
+    if !node.children.is_empty() || node.text.is_some() || !node.runs.is_empty() {
+        return;
+    }
+    let Some(Control::Select {
+        options,
+        parts,
+        selected_index,
+    }) = &mut node.control
+    else {
+        return;
+    };
+    let qualify = |name: &str, requested: &mut String, other: Option<&str>| {
+        if requested.is_empty()
+            || requested == name
+            || *requested == node.id
+            || Some(requested.as_str()) == other
+        {
+            *requested = format!("{}:{name}", node.id);
+            if Some(requested.as_str()) == other {
+                requested.push_str(":1");
+            }
+        }
+    };
+    qualify("select-value", &mut parts.value, None);
+    qualify("select-chevron", &mut parts.chevron, Some(&parts.value));
+
+    use crate::{
+        UiSurfaceResolvedStyle as Style, UiSurfaceTextAlignProjection as Align,
+        UiSurfaceTextOverflowProjection as Overflow, UiSurfaceWhiteSpaceProjection as WhiteSpace,
+    };
+    let style = &node.style;
+    let content = style.content_box(node.bounds.unscaled(style.painted_scale()));
+    let size = content
+        .width
+        .min(content.height)
+        .min(crate::text::font_size(style));
+    let width = content.width - size;
+    let mut part = |id: &str, text: &str, bounds: Rect, label: bool| {
+        let mut child = Node::new(id, Kind::Text, bounds);
+        child.clip_children = true;
+        child.text = (!text.is_empty()).then(|| text.to_owned());
+        child.style = Style {
+            color: style.color.clone(),
+            font_family: style.font_family.clone(),
+            font_size: style.font_size,
+            font_style: style.font_style,
+            font_weight: style.font_weight.clone(),
+            letter_spacing: style.letter_spacing,
+            text_shadow: style.text_shadow.clone(),
+            text_decoration: style.text_decoration,
+            text_transform: style.text_transform,
+            line_height: (bounds.height > 0.0)
+                .then_some(bounds.height)
+                .or(style.line_height),
+            text_align: if label {
+                style.text_align
+            } else {
+                Some(Align::Center)
+            },
+            white_space: Some(WhiteSpace::Nowrap),
+            text_overflow: Some(if label {
+                Overflow::Ellipsis
+            } else {
+                Overflow::Clip
+            }),
+            ..Style::default()
+        };
+        node.children.push(child);
+    };
+    let label = options
+        .get(*selected_index)
+        .map_or("", |option| &option.label);
+    part(&parts.value, label, Rect { width, ..content }, true);
+    part(
+        &parts.chevron,
+        "▾",
+        Rect {
+            x: content.x + width,
+            width: size,
+            ..content
+        },
+        false,
+    );
 }
 
 /// Composite control parts.

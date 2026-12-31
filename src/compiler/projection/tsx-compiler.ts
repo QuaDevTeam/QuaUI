@@ -27,6 +27,7 @@ import { imageLoadingFromProp, isSafeNativeAssetType, isSafePackageAssetName } f
 import { sanitizeCanvasProjection } from '../shared/canvas.js'
 import { nativeUiSurfaceEvents } from '../shared/surface-events.js'
 import {
+  nativeQssContentBounds,
   stripNativeQssCompilerLayout,
 } from './layout.js'
 import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
@@ -180,6 +181,14 @@ function sliderParts(props: Readonly<Record<string, unknown>>) {
     ...(parts.thumbHalo ? { thumbHalo: parts.thumbHalo } : {}),
     value: parts.value ?? 'slider-value',
   }
+}
+
+/** The default parts belong to this select. Explicit IDs remain addressable. */
+function selectPartId(owner: string, part: 'value' | 'chevron', requested: string, other?: string) {
+  const fallback = `${owner}:select-${part}`
+  if (requested && requested !== `select-${part}` && requested !== owner && requested !== other)
+    return requested
+  return fallback === other ? `${fallback}:1` : fallback
 }
 
 function partOwnerForControlProps(
@@ -613,6 +622,7 @@ interface TsxTraversalState {
 }
 
 const RUN_STYLE = ['backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'textDecoration', 'textTransform'] as const
+const SELECT_TEXT_STYLE = RUN_STYLE.filter(key => key !== 'backgroundColor')
 const RUN_STATE_STYLE = ['backgroundColor', 'color', 'textDecoration'] as const
 
 function pickStyle(style: NativeQssResolvedStyle, keys: readonly (typeof RUN_STYLE)[number][]): NativeUiSurfaceTextRunStyle | undefined {
@@ -875,6 +885,35 @@ function surfaceNodeFromQuiNode(
   const control = controlFromQuiProps(node.kind, node.props, id, state.actions)
 
   const style = resolveGradientGeometry(laid.style ?? resolvedStyle.style ?? {}, bounds)
+  // A childless select gets ordinary Text parts after sizing. They never
+  // contribute to the intrinsic size or take a fallback ID from a sibling.
+  if (control?.kind === 'select' && !children.length && !text && !runs) {
+    const { parts, options, selectedIndex } = control
+    parts.value = selectPartId(id, 'value', parts.value)
+    parts.chevron = selectPartId(id, 'chevron', parts.chevron, parts.value)
+    const box = nativeQssContentBounds(bounds, style)
+    const size = Math.min(box.width, box.height, style.fontSize && style.fontSize > 0 ? style.fontSize : DEFAULT_FONT_SIZE)
+    const width = box.width - size
+    const part = (name: 'value' | 'chevron', text: string, rect: NativeUiSurfaceRect) => {
+      const [child] = surfaceNodeFromQuiNode({
+        kind: 'Text', id: parts[name], classes: [], props: { text, part: name }, children: [],
+      }, childAncestors, sheet, provenance, state, box, { width: rect.width, height: rect.height }, childCascade)
+      const label = name === 'value'
+      child.clipChildren = true
+      child.style = {
+        ...pickStyle(style, SELECT_TEXT_STYLE),
+        textShadow: style.textShadow, textAlign: label ? style.textAlign : 'center',
+        lineHeight: box.height || style.lineHeight,
+        whiteSpace: 'nowrap', textOverflow: label ? 'ellipsis' : 'clip',
+        ...child.style,
+      }
+      return placeNode(child, rect)
+    }
+    children.push(
+      part('value', options[selectedIndex]?.label ?? '', { ...box, width }),
+      part('chevron', '▾', { ...box, x: box.x + width, width: size }),
+    )
+  }
   const stateStyles = resolvedStyle.stateStyles && Object.fromEntries(
     Object.entries(resolvedStyle.stateStyles).map(([stateName, ss]) => {
       const stateBounds = transformRect(untransformedBounds, ss?.layout?.transform)
