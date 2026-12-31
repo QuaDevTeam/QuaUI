@@ -14,7 +14,7 @@ impl Element {
             return;
         }
         let disabled = self.node.accessibility.as_ref().is_some_and(|a| a.disabled);
-        let enabled = !disabled && !self.ignores_pointer();
+        let enabled = !disabled && !self.node.pointer_events_none;
         let one_target = matches!(self.node.kind, Kind::Button | Kind::Label);
         let mut runs = vec![Run::new(self.node.text.take().unwrap_or_default())];
         for mut span in std::mem::take(&mut self.spans) {
@@ -34,15 +34,8 @@ impl Element {
         }
     }
 
-    fn ignores_pointer(&self) -> bool {
-        self.placement
-            .as_ref()
-            .is_some_and(|p| p.pointer_events_none)
-    }
-
     /// `enabled` is whether input reaches the text around this span.
     fn into_run(self, enabled: bool, unnamed: &mut usize) -> Run {
-        let ignores_pointer = self.ignores_pointer();
         let node = self.node;
         let text = node.text.unwrap_or_default();
         // An empty span disappears, along with its place in the numbering.
@@ -102,7 +95,7 @@ impl Element {
             role: node.role.filter(|role| role != "link"),
             intent: node
                 .intent
-                .filter(|_| enabled && !disabled && !ignores_pointer),
+                .filter(|_| enabled && !disabled && !node.pointer_events_none),
             accessibility,
             state_styles,
         }

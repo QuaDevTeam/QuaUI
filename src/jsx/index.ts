@@ -13,6 +13,7 @@ export {
   defineQuiEmbed,
   Divider,
   Embed,
+  FilePicker,
   Grid,
   Image,
   Label,
@@ -38,8 +39,10 @@ export {
   TextField,
   Video,
 } from './components.js'
+export { List, ListItem, VirtualList } from './list.js'
+export type { ListProps, ListItemProps, VirtualListProps } from './list.js'
 export { Dialog, Drawer, Popup } from './overlays.js'
-export type { DialogProps, DrawerProps, PopupProps } from './overlays.js'
+export type { DialogProps, DrawerProps, OverlayProps, PopupProps } from './overlays.js'
 
 export {
   CanvasBuilder,
@@ -77,12 +80,17 @@ export type {
   ButtonProps,
   CanvasProps,
   CheckboxProps,
+  ChoiceProps,
+  ClickableProps,
   ColumnProps,
   ContainerProps,
+  ContentProps,
+  ControlProps,
   DividerProps,
   DragOptions,
   EmbedComponentProps,
   EmbedProps,
+  FilePickerProps,
   GridProps,
   ImageProps,
   LabelProps,

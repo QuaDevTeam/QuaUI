@@ -15,6 +15,7 @@ import type {
   NativeUiSurfaceDragProjection,
   NativeUiSurfaceIntentProjection,
   NativeUiSurfaceNodeKind,
+  NativeUiSurfaceNodeProjection,
   NativeUiSurfaceProjection,
   NativeUiSurfaceRect,
   NativeUiSurfaceTextRunProjection,
@@ -160,14 +161,15 @@ const isArrayIndex = (value: unknown): value is number => isUint32(value) && val
 /** A Slider without options moves over numbers. */
 const isNumberSlider = (props: Readonly<Record<string, unknown>>) => props.options === undefined && typeof props.value === 'number'
 
-function hasValidControlOptions(raw: unknown): boolean {
-  if (!Array.isArray(raw) || raw.length === 0)
-    return false
+interface QuiRawControlOption { label: string, intent: unknown }
+
+function hasValidControlOptions(raw: unknown, onChange: unknown): raw is string[] | QuiRawControlOption[] {
+  if (!Array.isArray(raw) || !raw.length) return false
+  const shared = onChange !== undefined
+  if (shared && !isResolvableAction(onChange)) return false
   for (const item of raw) {
-    if (typeof item !== 'object' || item === null)
-      return false
-    const { label, intent } = item as QuiRawControlOption
-    if (typeof label !== 'string' || !isResolvableAction(intent))
+    if (shared ? typeof item !== 'string'
+      : !item || typeof item.label !== 'string' || !isResolvableAction(item.intent))
       return false
   }
   return true
@@ -197,7 +199,7 @@ function partOwnerForControlProps(
 ): NativeQuiPartOwner | undefined {
   if (kind !== 'Slider' && kind !== 'Switch' && kind !== 'Select')
     return undefined
-  if (!(kind === 'Slider' && isNumberSlider(props)) && (!isArrayIndex(props.selectedIndex) || !hasValidControlOptions(props.options)))
+  if (!(kind === 'Slider' && isNumberSlider(props)) && (!isArrayIndex(props.selectedIndex) || !hasValidControlOptions(props.options, props.onChange)))
     return undefined
   const parts = (typeof props.parts === 'object' && props.parts !== null)
     ? props.parts as Record<string, string>
@@ -246,14 +248,25 @@ function provenanceFromOptions(options: CompileQuiTsxProjectionOptions): NativeP
 }
 
 // Composite widgets lower to painted parts and a semantic control descriptor,
-// and tables to boxes with roles.
+// and tables and lists to ordinary layout nodes with roles.
 function projectedSurfaceKind(kind: string, text?: unknown): NativeUiSurfaceNodeKind {
+  if (kind === 'FilePicker') return 'Button'
   if (kind === 'Table') return 'Grid'
   if (kind === 'TableRow') return 'Row'
-  if (kind === 'TableCell') return text ? 'Text' : 'Box'
+  if (kind === 'List') return 'Scroll'
+  if (kind === 'ListItem' || kind === 'TableCell') return text ? 'Text' : 'Box'
   if (kind === 'Slider' || kind === 'Switch' || kind === 'Select')
     return 'Box'
   return kind as NativeUiSurfaceNodeKind
+}
+
+// A passive Panel inside an activation target paints normally and lets its
+// owner take the click. Stop at nested controls and independent hit targets.
+function passThroughDecoration(node: NativeUiSurfaceNodeProjection) {
+  if (node.modal || node.intent || node.control || node.labelFor || node.events || node.drag
+    || node.kind === 'Button' || node.kind === 'Scroll' || node.kind === 'Backdrop') return
+  if (node.kind === 'Panel') node.pointerEventsNone = true
+  node.children?.forEach(passThroughDecoration)
 }
 
 function intentFromAction(
@@ -306,29 +319,18 @@ function mediaFromProps(props: Readonly<Record<string, unknown>>, kind: 'audio' 
   }
 }
 
-interface QuiRawControlOption { label: string, intent: unknown }
-
 function controlOptionsFromProps(
-  raw: unknown,
+  { options, onChange }: Readonly<Record<string, unknown>>,
   nodeId: string,
   actions?: QuiActionsBinder,
 ): NativeUiSurfaceControlOptionProjection[] | undefined {
-  if (!Array.isArray(raw) || raw.length === 0)
-    return undefined
-  const result: NativeUiSurfaceControlOptionProjection[] = []
-  for (let index = 0; index < raw.length; index++) {
-    const item = raw[index]
-    if (typeof item !== 'object' || item === null)
-      return undefined
-    const { label, intent } = item as QuiRawControlOption
-    if (typeof label !== 'string')
-      return undefined
-    const resolved = intentFromAction(intent, nodeId, `option_${index}`, actions)
-    if (!resolved)
-      return undefined
-    result.push({ label, intent: resolved })
-  }
-  return result
+  if (!hasValidControlOptions(options, onChange)) return undefined
+  // Bind once per control. The existing option intents carry the selected index
+  // to every host without changing how hosts dispatch individual choices.
+  const change = intentFromAction(onChange, nodeId, 'change', actions)
+  return options.map((item, selectedIndex) => typeof item === 'string'
+    ? { label: item, intent: { ...change!, metadata: { ...change?.metadata, selectedIndex } } }
+    : { label: item.label, intent: intentFromAction(item.intent, nodeId, `option_${selectedIndex}`, actions)! })
 }
 
 type TextFieldControl = Extract<NativeUiSurfaceControlProjection, { kind: 'textField' }>
@@ -348,7 +350,7 @@ function textFieldFromQuiProps(
     kind: 'textField',
     value: typeof props.value === 'string' ? props.value : '',
     ...(typeof placeholder === 'string' && placeholder ? { placeholder } : {}),
-    ...(type ? { type } : {}),
+    ...(type && !(type === 'password' && props.passwordVisible === true) ? { type } : {}),
     ...(props.readOnly === true ? { readOnly: true as const } : {}),
     ...(type === 'number'
       ? {
@@ -373,6 +375,17 @@ function baseControlFromQuiProps(
 ): NativeUiSurfaceControlProjection | undefined {
   const change = intentFromAction(props.onChange, nodeId, 'change', actions)
   const checked = props.checked === true
+  if (kind === 'FilePicker') {
+    const accept = typeof props.accept === 'string' ? props.accept.trim() : ''
+    const cancel = intentFromAction(props.onCancel, nodeId, 'cancel', actions)
+    return {
+      kind: 'file',
+      ...(accept ? { accept } : {}),
+      ...(props.multiple === true ? { multiple: true } : {}),
+      ...(change ? { change } : {}),
+      ...(cancel ? { cancel } : {}),
+    }
+  }
   if (kind === 'Checkbox')
     return { kind: 'checkbox', checked, ...(props.indeterminate === true ? { indeterminate: true as const } : {}), ...(change ? { change } : {}) }
   if (kind === 'Radio') {
@@ -407,7 +420,7 @@ function dragFromProps({ drag }: Readonly<Record<string, unknown>>): NativeUiSur
 }
 
 const eventProps = bindingNames(nativeUiSurfaceEvents)
-const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'ariaSort', 'ariaRowCount', 'ariaRowIndex', 'disabled'] as const
+const accessibilityProps = ['alt', 'ariaLabel', 'ariaPressed', 'ariaExpanded', 'ariaSelected', 'ariaLevel', 'ariaSort', 'ariaRowCount', 'ariaRowIndex', 'ariaPosInSet', 'ariaSetSize', 'disabled'] as const
 const lifecycleProps = bindingNames(['mount', 'update', 'unmount'] as const)
 
 function bindingsFromProps<K extends string>(
@@ -436,7 +449,7 @@ function controlFromQuiProps(
 ): NativeUiSurfaceControlProjection | undefined {
   if (kind === 'TextField' || kind === 'TextArea')
     return textFieldFromQuiProps(props, kind === 'TextArea', nodeId, actions)
-  if (kind === 'Checkbox' || kind === 'Radio' || kind === 'Progress')
+  if (kind === 'Checkbox' || kind === 'Radio' || kind === 'Progress' || kind === 'FilePicker')
     return baseControlFromQuiProps(kind, props, nodeId, actions)
   if (kind === 'Slider' && isNumberSlider(props)) {
     const min = finite(props.min) ? props.min : 0
@@ -460,7 +473,7 @@ function controlFromQuiProps(
   const { selectedIndex } = props
   if (!isArrayIndex(selectedIndex))
     return undefined
-  const options = controlOptionsFromProps(props.options, nodeId, actions)
+  const options = controlOptionsFromProps(props, nodeId, actions)
   if (!options || options.length === 0)
     return undefined
   const parts = (typeof props.parts === 'object' && props.parts !== null)
@@ -658,7 +671,7 @@ function runsFromQuiNode(
       }, sheet, props.style)
       if (lineHeightRatio !== undefined && resolved.style.fontSize !== undefined)
         resolved.style.lineHeight ??= lineHeightRatio * resolved.style.fontSize
-      if (props.onClick !== undefined && (node.kind === 'Button' || node.kind === 'Label'))
+      if (props.onClick !== undefined && (node.kind === 'Button' || node.kind === 'Label' || node.kind === 'FilePicker'))
         throw new TypeError(`${node.kind}${node.id ? ` "${node.id}"` : ''} is one target, so a Span in it cannot have onClick`)
       const id = part.id
         || (part.key !== null && part.key !== undefined ? `Span:${String(part.key)}`
@@ -938,6 +951,7 @@ function surfaceNodeFromQuiNode(
     ...(props.shaders !== undefined ? { shaders: layerShaders(props.shaders) } : {}),
     ...(role !== undefined ? { role } : {}),
     ...(props.autoFocus === true ? { autoFocus: true as const } : {}),
+    ...(resolvedStyle.interactive === false ? { pointerEventsNone: true as const } : {}),
     ...(props.modal === true ? { modal: true as const } : {}),
     ...(columnSpan || accessibilityProps.some(name => props[name] !== undefined)
       ? { accessibility: {
@@ -946,10 +960,12 @@ function surfaceNodeFromQuiNode(
           ...(typeof props.ariaPressed === 'boolean' ? { pressed: props.ariaPressed } : {}),
           ...(typeof props.ariaExpanded === 'boolean' ? { expanded: props.ariaExpanded } : {}),
           ...(typeof props.ariaSelected === 'boolean' ? { selected: props.ariaSelected } : {}),
-          ...(Number.isInteger(props.ariaLevel) && Number(props.ariaLevel) > 0 ? { level: Number(props.ariaLevel) } : {}),
+          ...(isUint32(props.ariaLevel) && props.ariaLevel > 0 ? { level: props.ariaLevel } : {}),
           ...(props.ariaSort === 'ascending' || props.ariaSort === 'descending' || props.ariaSort === 'other' ? { sort: props.ariaSort } : {}),
-          ...(Number.isInteger(props.ariaRowCount) && Number(props.ariaRowCount) >= 0 ? { rowCount: Number(props.ariaRowCount) } : {}),
-          ...(Number.isInteger(props.ariaRowIndex) && Number(props.ariaRowIndex) > 0 ? { rowIndex: Number(props.ariaRowIndex) } : {}),
+          ...(isUint32(props.ariaRowCount) ? { rowCount: props.ariaRowCount } : {}),
+          ...(isUint32(props.ariaRowIndex) && props.ariaRowIndex > 0 ? { rowIndex: props.ariaRowIndex } : {}),
+          ...(isUint32(props.ariaPosInSet) && props.ariaPosInSet > 0 ? { posInSet: props.ariaPosInSet } : {}),
+          ...(isUint32(props.ariaSetSize) && props.ariaSetSize > 0 ? { setSize: props.ariaSetSize } : {}),
           ...(columnSpan ? { colSpan: columnSpan } : {}),
           ...(typeof props.disabled === 'boolean' ? { disabled: props.disabled } : {}),
         } }
@@ -983,6 +999,8 @@ function surfaceNodeFromQuiNode(
     ...(children.length ? { children } : {}),
   }
 
+  if (intent || control || surfaceNode.labelFor || surfaceKind === 'Button')
+    children.forEach(passThroughDecoration)
   if (row) {
     // The cells are items of their own, so an imposed size only changes the box.
     surfaceNode.intrinsic = { ...laid.intrinsic, tableRow: true }

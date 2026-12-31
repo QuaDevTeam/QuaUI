@@ -26,7 +26,7 @@ export const nativeUiComponents: readonly NativeUiComponentDefinition[] = [
   component('Checkbox', 'base', 'Checkbox with application-owned state and a check mark painted in its color.', [], [], 'none'),
   component('Radio', 'base', 'Radio button grouped by name, with a dot painted in its color.', [], [], 'none'),
   component('Progress', 'base', 'Progress bar filling its content box in its color.', [], [], 'none'),
-  component('Label', 'base', 'Text that activates or focuses the control it names.', [], ['content'], 'text'),
+  component('Label', 'base', 'Content that activates or focuses the control it names.', ['default'], ['content']),
   component('RichText', 'base', 'Rich text leaf projection backed by text capability.', [], ['content'], 'text'),
   component('Audio', 'base', 'Audio playback leaf.', [], ['media'], 'none'),
   component('Video', 'base', 'Video playback leaf.', [], ['media'], 'none'),
@@ -36,6 +36,9 @@ export const nativeUiComponents: readonly NativeUiComponentDefinition[] = [
   component('Slider', 'composite', 'Stepped range composite control.', ['default'], ['progress', 'thumb', 'thumbHalo', 'value']),
   component('Switch', 'composite', 'Two-state toggle switch composite control.', ['default'], ['track', 'thumb', 'value']),
   component('Select', 'composite', 'Drop-down option selector composite control.', ['default'], ['value', 'chevron']),
+  component('List', 'composite', 'Scrollable list of items.', ['default']),
+  component('ListItem', 'composite', 'List item with text or custom content.', ['default']),
+  component('FilePicker', 'composite', 'Button that opens a host file chooser on activation.', ['default']),
 ] as const
 
 function component(

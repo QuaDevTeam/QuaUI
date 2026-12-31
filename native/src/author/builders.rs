@@ -1,12 +1,35 @@
 //! Element constructors and layout, identity and interaction modifiers.
-use super::{DefiniteLength, Element, GridTrack, IntoElement, Kind, Length, Pixels};
+use super::{
+    content::caption, DefiniteLength, Element, GridTrack, IntoContent, IntoElement, Kind, Length,
+    Pixels,
+};
 use crate::{
     Actions, ImageLoading, LayerShader, UiIntentProjection, UiSurfaceBorderStyleProjection,
     UiSurfaceControlProjection, UiSurfaceEmbedProjection, UiSurfaceImageProjection, UiSurfaceMedia,
     UiSurfaceTextFieldType,
 };
 use taffy::prelude::*;
+use taffy::style::{CheapCloneStr, RepetitionCount};
 use taffy::style_helpers::evenly_sized_tracks;
+
+// Signed 16-bit grid lines start at one. Also used by Table and the TSX compiler.
+pub(super) const MAX_GRID_TRACKS: u16 = i16::MAX as u16 - 1;
+
+fn append_track<S: CheapCloneStr>(
+    tracks: &mut Vec<GridTemplateComponent<S>>,
+    track: impl Into<GridTrack>,
+) {
+    // grid_cols/grid_rows create one repeat, subsequent appends are singles.
+    let mut count = tracks.len();
+    if let Some(GridTemplateComponent::Repeat(repeat)) = tracks.first() {
+        if let RepetitionCount::Count(n) = repeat.count {
+            count = count - 1 + usize::from(n);
+        }
+    }
+    if count < usize::from(MAX_GRID_TRACKS) {
+        tracks.push(track.into().0.into());
+    }
+}
 
 /// A plain block box. Call `flex`, `flex_row` or `flex_col` to lay out its children.
 pub fn div() -> Element {
@@ -58,10 +81,48 @@ pub fn span(value: impl Into<String>) -> Element {
     text(value).kind_named("Span")
 }
 
-pub fn button(label: impl Into<String>) -> Element {
-    let mut element = Element::new(Kind::Button);
-    element.node.text = Some(label.into());
+/// A button with a text caption or a custom element such as `button(image("save.png"))`.
+pub fn button(content: impl IntoContent) -> Element {
+    caption(Kind::Button, content)
+}
+
+/// A file chooser styled like any other button. Give icon buttons an accessible name.
+pub fn file_picker(content: impl IntoContent) -> Element {
+    let mut element = button(content).kind_named("FilePicker");
+    element.node.control = Some(UiSurfaceControlProjection::File {
+        accept: None,
+        multiple: false,
+        change: None,
+        cancel: None,
+    });
     element
+}
+
+impl Element {
+    /// Comma-separated extension or MIME hints for a [file picker](file_picker).
+    pub fn accept(mut self, types: impl AsRef<str>) -> Self {
+        if let Some(UiSurfaceControlProjection::File { accept, .. }) = &mut self.node.control {
+            let types = types.as_ref().trim();
+            *accept = (!types.is_empty()).then(|| types.to_owned());
+        }
+        self
+    }
+
+    /// Let the user choose more than one file at a time.
+    pub fn multiple(mut self, enabled: bool) -> Self {
+        if let Some(UiSurfaceControlProjection::File { multiple, .. }) = &mut self.node.control {
+            *multiple = enabled;
+        }
+        self
+    }
+
+    /// Report cancellation without changing the previous selection.
+    pub fn on_cancel(mut self, intent: impl Into<UiIntentProjection>) -> Self {
+        if let Some(UiSurfaceControlProjection::File { cancel, .. }) = &mut self.node.control {
+            *cancel = Some(intent.into());
+        }
+        self
+    }
 }
 
 /// A single-line text entry showing `value` from application state. Update
@@ -135,12 +196,10 @@ pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element {
     element
 }
 
-/// Text that activates or focuses another control, like `<label>`. Name the
-/// control with [`for_id`](Element::for_id).
-pub fn label(text: impl Into<String>) -> Element {
-    let mut element = Element::new(Kind::Label);
-    element.node.text = Some(text.into());
-    element
+/// Text or custom content that activates or focuses the control named by
+/// [`for_id`](Element::for_id).
+pub fn label(content: impl IntoContent) -> Element {
+    caption(Kind::Label, content)
 }
 
 /// An image resolved by the host from its asset name.
@@ -786,17 +845,17 @@ impl Element {
         self
     }
 
-    /// Equal-width grid columns.
+    /// Equal-width grid columns, up to 32,766 tracks per axis.
     pub fn grid_cols(mut self, count: u16) -> Self {
         self.layout.display = Display::Grid;
-        self.layout.grid_template_columns = evenly_sized_tracks(count);
+        self.layout.grid_template_columns = evenly_sized_tracks(count.min(MAX_GRID_TRACKS));
         self
     }
 
-    /// Equal-height grid rows.
+    /// Equal-height grid rows, up to 32,766 tracks per axis.
     pub fn grid_rows(mut self, count: u16) -> Self {
         self.layout.display = Display::Grid;
-        self.layout.grid_template_rows = evenly_sized_tracks(count);
+        self.layout.grid_template_rows = evenly_sized_tracks(count.min(MAX_GRID_TRACKS));
         self
     }
 
@@ -809,6 +868,7 @@ impl Element {
         self.layout.display = Display::Grid;
         self.layout.grid_template_columns = tracks
             .into_iter()
+            .take(usize::from(MAX_GRID_TRACKS))
             .map(|t| t.into().0.into())
             .collect();
         self
@@ -817,9 +877,7 @@ impl Element {
     /// Append one column track to `grid-template-columns`.
     pub fn col_track(mut self, track: impl Into<GridTrack>) -> Self {
         self.layout.display = Display::Grid;
-        self.layout
-            .grid_template_columns
-            .push(track.into().0.into());
+        append_track(&mut self.layout.grid_template_columns, track);
         self
     }
 
@@ -832,6 +890,7 @@ impl Element {
         self.layout.display = Display::Grid;
         self.layout.grid_template_rows = tracks
             .into_iter()
+            .take(usize::from(MAX_GRID_TRACKS))
             .map(|t| t.into().0.into())
             .collect();
         self
@@ -840,7 +899,7 @@ impl Element {
     /// Append one row track to `grid-template-rows`.
     pub fn row_track(mut self, track: impl Into<GridTrack>) -> Self {
         self.layout.display = Display::Grid;
-        self.layout.grid_template_rows.push(track.into().0.into());
+        append_track(&mut self.layout.grid_template_rows, track);
         self
     }
 
@@ -878,13 +937,13 @@ impl Element {
 
     /// Span `count` grid columns (`grid-column-end: span N`).
     pub fn col_span(mut self, count: u16) -> Self {
-        self.layout.grid_column.end = taffy::style_helpers::span(count);
+        self.layout.grid_column.end = taffy::style_helpers::span(count.min(MAX_GRID_TRACKS));
         self
     }
 
     /// Span `count` grid rows (`grid-row-end: span N`).
     pub fn row_span(mut self, count: u16) -> Self {
-        self.layout.grid_row.end = taffy::style_helpers::span(count);
+        self.layout.grid_row.end = taffy::style_helpers::span(count.min(MAX_GRID_TRACKS));
         self
     }
 
@@ -1061,6 +1120,26 @@ impl Element {
         self.input_type(UiSurfaceTextFieldType::Password)
     }
 
+    /// Show a [password](Self::password) as plain text while `visible` is true.
+    /// Other field types ignore this modifier.
+    pub fn password_visible(mut self, visible: bool) -> Self {
+        self.password_visible = visible;
+        self
+    }
+
+    pub(super) fn reveal_password(&mut self) {
+        if let Some(UiSurfaceControlProjection::TextField {
+            input_type,
+            multiline: false,
+            ..
+        }) = self.field()
+        {
+            if *input_type == UiSurfaceTextFieldType::Password {
+                *input_type = UiSurfaceTextFieldType::Text;
+            }
+        }
+    }
+
     /// Accept only the characters of a number, stepped with the arrow keys
     /// between [`min`](Self::min) and [`max`](Self::max). The value is still
     /// text, such as `-` while typing; read it with
@@ -1136,19 +1215,40 @@ impl Element {
     /// Emit an action after each edit. The host adds the edited text as `value`.
     /// For a checkbox or radio, the host adds the requested state as `checked`,
     /// and for a [`range`](super::range) the number it moved to as `value`.
+    /// For `select`, `switch` and a stepped `slider`, supply plain labels and
+    /// read the requested zero-based index with `intent.selected_index()`.
+    /// A file picker reports the first file's `name` and the selection `count`.
     pub fn on_change(mut self, intent: impl Into<UiIntentProjection>) -> Self {
-        if let Some(
-            UiSurfaceControlProjection::TextField { change, .. }
-            | UiSurfaceControlProjection::Checkbox { change, .. }
-            | UiSurfaceControlProjection::Radio { change, .. }
-            | UiSurfaceControlProjection::Range {
-                change,
-                scale: Some(_),
-                ..
-            },
-        ) = self.node.control.as_mut()
-        {
-            *change = Some(intent.into());
+        use UiSurfaceControlProjection::*;
+        match self.node.control.as_mut() {
+            Some(
+                TextField { change, .. }
+                | File { change, .. }
+                | Checkbox { change, .. }
+                | Radio { change, .. }
+                | Range {
+                    change,
+                    scale: Some(_),
+                    ..
+                },
+            ) => {
+                *change = Some(intent.into());
+            }
+            Some(
+                Select { options, .. }
+                | Switch { options, .. }
+                | Range {
+                    options,
+                    scale: None,
+                    ..
+                },
+            ) => {
+                let intent = intent.into();
+                for (index, option) in options.iter_mut().enumerate() {
+                    option.intent = intent.clone().param("selectedIndex", index);
+                }
+            }
+            _ => {}
         }
         self
     }
@@ -1187,7 +1287,12 @@ impl Element {
 
     /// Emit an action when Enter is pressed. The host adds the text as `value`.
     pub fn on_submit(mut self, intent: impl Into<UiIntentProjection>) -> Self {
-        if let Some(UiSurfaceControlProjection::TextField { submit, .. }) = self.field() {
+        if let Some(UiSurfaceControlProjection::TextField {
+            submit,
+            multiline: false,
+            ..
+        }) = self.field()
+        {
             *submit = Some(intent.into());
         }
         self

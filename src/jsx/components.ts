@@ -6,9 +6,12 @@ import type {
   CanvasProps,
   CheckboxProps,
   ColumnProps,
+  ContentProps,
   DividerProps,
   EmbedComponentProps,
+  EmbedContainerProps,
   EmbedProps,
+  FilePickerProps,
   GridProps,
   ImageProps,
   LabelProps,
@@ -40,73 +43,86 @@ import { isInline, textProps } from './text.js'
 
 // ─── Container components ───────────────────────────────────────────────────
 
-export function Stack({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: StackProps): QuiNode {
-  return createNode('Stack', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Stack({ children, ...props }: StackProps): QuiNode {
+  return createNode('Stack', props, children)
 }
 
-export function Box({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: BoxProps): QuiNode {
-  return createNode('Box', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Box({ children, ...props }: BoxProps): QuiNode {
+  return createNode('Box', props, children)
 }
 
-export function Row({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: RowProps): QuiNode {
-  return createNode('Row', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Row({ children, ...props }: RowProps): QuiNode {
+  return createNode('Row', props, children)
 }
 
-export function Column({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: ColumnProps): QuiNode {
-  return createNode('Column', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Column({ children, ...props }: ColumnProps): QuiNode {
+  return createNode('Column', props, children)
 }
 
-export function Layer({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: LayerProps): QuiNode {
-  return createNode('Layer', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Layer({ children, ...props }: LayerProps): QuiNode {
+  return createNode('Layer', props, children)
 }
 
-export function Panel({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: PanelProps): QuiNode {
-  return createNode('Panel', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function Panel({ children, ...props }: PanelProps): QuiNode {
+  return createNode('Panel', props, children)
 }
 
-export function Grid({ class: c, id, children, show, opacity, scrollX, scrollY, columns, rows, gap, columnGap, rowGap, ...rest }: GridProps): QuiNode {
-  return createNode('Grid', { class: c, id, show, opacity, scrollX, scrollY, columns, rows, gap, columnGap, rowGap, ...rest }, children)
+export function Grid({ children, ...props }: GridProps): QuiNode {
+  return createNode('Grid', props, children)
 }
 
-export function SafeArea({ class: c, id, children, show, opacity, scrollX, scrollY, ...rest }: SafeAreaProps): QuiNode {
-  return createNode('SafeArea', { class: c, id, show, opacity, scrollX, scrollY, ...rest }, children)
+export function SafeArea({ children, ...props }: SafeAreaProps): QuiNode {
+  return createNode('SafeArea', props, children)
 }
 
-export function Scroll({ class: c, id, children, show, opacity, scrollX, scrollY, direction, ...rest }: ScrollProps): QuiNode {
-  return createNode('Scroll', { class: c, id, show, opacity, scrollX, scrollY, direction, ...rest }, children)
+export function Scroll({ children, ...props }: ScrollProps): QuiNode {
+  return createNode('Scroll', props, children)
 }
 
-export function Table({ class: c, id, children, ...rest }: TableProps): QuiNode {
-  return createNode('Table', { class: c, id, ...rest }, children)
+export function Table({ children, ...props }: TableProps): QuiNode {
+  return createNode('Table', props, children)
 }
 
-export function TableRow({ class: c, id, children, ...rest }: TableRowProps): QuiNode {
-  return createNode('TableRow', { class: c, id, ...rest }, children)
+export function TableRow({ children, ...props }: TableRowProps): QuiNode {
+  return createNode('TableRow', props, children)
 }
 
-export function TableCell({ class: c, id, children, ...rest }: TableCellProps): QuiNode {
-  const inline = isInline(children)
-  return createNode('TableCell', { class: c, id, ...(inline ? textProps('TableCell', id, children) : {}), ...rest }, inline ? undefined : children)
+/** Content slots share the same text, span and element normalization. */
+export function contentNode<P extends ContentProps>(
+  kind: 'Button' | 'FilePicker' | 'Label' | 'ListItem' | 'TableCell',
+  { children, ...props }: P,
+): QuiNode {
+  return isInline(children)
+    ? createNode(kind, { ...props, ...textProps(kind, props.id, children) }, undefined)
+    : createNode(kind, props, children)
+}
+
+export function TableCell(props: TableCellProps): QuiNode {
+  return contentNode('TableCell', props)
 }
 
 // ─── Void / leaf components ─────────────────────────────────────────────────
 
-export function Spacer({ class: c, id, show, ...rest }: SpacerProps): QuiNode {
-  return createNode('Spacer', { class: c, id, show, ...rest }, undefined)
+export function Spacer(props: SpacerProps): QuiNode {
+  return createNode('Spacer', { ...props }, undefined)
 }
 
-export function Divider({ class: c, id, show, ...rest }: DividerProps): QuiNode {
-  return createNode('Divider', { class: c, id, show, ...rest }, undefined)
+export function Divider(props: DividerProps): QuiNode {
+  return createNode('Divider', { ...props }, undefined)
 }
 
 // ─── Interactive components ─────────────────────────────────────────────────
 
-export function Backdrop({ class: c, id, children, show, opacity, onDismiss, ...rest }: BackdropProps): QuiNode {
-  return createNode('Backdrop', { class: c, id, show, opacity, onDismiss, ...rest }, children)
+export function Backdrop({ children, ...props }: BackdropProps): QuiNode {
+  return createNode('Backdrop', props, children)
 }
 
-export function Button({ class: c, id, children, show, opacity, onClick, disabled, ...rest }: ButtonProps): QuiNode {
-  return createNode('Button', { class: c, id, show, opacity, ...textProps('Button', id, children), onClick, disabled, ...rest }, undefined)
+export function Button(props: ButtonProps): QuiNode {
+  return contentNode('Button', props)
+}
+
+export function FilePicker(props: FilePickerProps): QuiNode {
+  return contentNode('FilePicker', props)
 }
 
 // ─── Text components ────────────────────────────────────────────────────────
@@ -126,59 +142,43 @@ export function RichText({ class: c, id, show, opacity, children, ...rest }: Ric
 
 // ─── Media components ───────────────────────────────────────────────────────
 
-export function Image({ class: c, id, show, opacity, src, objectFit, objectPosition, ...rest }: ImageProps): QuiNode {
-  return createNode('Image', { class: c, id, show, opacity, src, objectFit, objectPosition, ...rest }, undefined)
+export function Image(props: ImageProps): QuiNode {
+  return createNode('Image', { ...props }, undefined)
 }
 
 export function Audio(props: AudioProps): QuiNode {
   return createNode('Audio', { ...props }, undefined)
 }
 
-export function Video({ class: c, id, show, opacity, src, assetType, objectFit, looped, muted, playbackRate, ...rest }: VideoProps): QuiNode {
-  return createNode('Video', { class: c, id, show, opacity, src, assetType, objectFit, looped, muted, playbackRate, ...rest }, undefined)
+export function Video(props: VideoProps): QuiNode {
+  return createNode('Video', { ...props }, undefined)
 }
 
 // ─── Embed components ────────────────────────────────────────────────────────
 
-const EMBED_CONTAINER_PROP_KEYS = new Set([
-  'style',
-  'shaders',
-  'x',
-  'y',
-  'width',
-  'height',
-  'id',
-  'class',
-  'role',
-  'ariaLabel',
-  'ariaPressed',
-  'ariaExpanded',
-  'ariaSelected',
-  'ariaLevel',
-  'ariaSort',
-  'ariaRowCount',
-  'ariaRowIndex',
-  'autoFocus',
-  'modal',
-  'show',
-  'opacity',
-  'scrollX',
-  'scrollY',
-  'onClick',
-  'disabled',
-  'objectFit',
-  'objectPosition',
-  'src',
-  'children',
-  'key',
-])
+// Keep wrapper props in sync with Embed. Other keys, including custom
+// on-prefixed data, belong to the embedded component.
+const EMBED_CONTAINER_PROP_KEYS = {
+  key: true, id: true, class: true, style: true, shaders: true, children: true,
+  x: true, y: true, width: true, height: true, show: true, opacity: true,
+  scrollX: true, scrollY: true, objectFit: true, objectPosition: true, src: true,
+  role: true, ariaLabel: true, ariaPressed: true, ariaExpanded: true, ariaSelected: true,
+  ariaLevel: true, ariaSort: true, ariaRowCount: true, ariaRowIndex: true,
+  ariaPosInSet: true, ariaSetSize: true, autoFocus: true, modal: true, disabled: true,
+  onMount: true, onUpdate: true, onUnmount: true,
+  onClick: true, onDoubleClick: true, onContextMenu: true, onKeyDown: true,
+  onFocus: true, onBlur: true, onWheel: true, onScroll: true,
+  onPointerDown: true, onPointerUp: true, onPointerMove: true, onPointerEnter: true, onPointerLeave: true,
+  drag: true, onDragStart: true, onDrag: true, onDragEnd: true,
+  onDragEnter: true, onDragLeave: true, onDrop: true,
+} satisfies Record<keyof EmbedContainerProps | 'key', true>
 
-export function Embed({ class: c, id, children, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }: EmbedProps): QuiNode {
-  return createNode('Embed', { class: c, id, show, opacity, scrollX, scrollY, type, src, props, objectFit, objectPosition, ...rest }, children)
+export function Embed({ children, ...props }: EmbedProps): QuiNode {
+  return createNode('Embed', props, children)
 }
 
-export function Canvas({ class: c, id, children, show, opacity, scrollX, scrollY, draw, canvas, commands, viewBox, revision, ...rest }: CanvasProps): QuiNode {
-  return createNode('Canvas', { class: c, id, show, opacity, scrollX, scrollY, draw, canvas, commands, viewBox, revision, ...rest }, children)
+export function Canvas({ children, ...props }: CanvasProps): QuiNode {
+  return createNode('Canvas', props, children)
 }
 
 /** Bind a typed TSX wrapper around `<Embed type={type} />`, forwarding container/style/intent/src props cleanly. */
@@ -190,7 +190,7 @@ export function defineQuiEmbed<P extends object = Record<string, unknown>>(
     const container: Record<string, unknown> = {}
     const domain: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(allProps)) {
-      if (EMBED_CONTAINER_PROP_KEYS.has(key))
+      if (Object.hasOwn(EMBED_CONTAINER_PROP_KEYS, key))
         container[key] = value
       else if (value !== undefined)
         domain[key] = value
@@ -203,7 +203,7 @@ export function defineQuiEmbed<P extends object = Record<string, unknown>>(
         embedProps[key] = value
     }
     return Embed({
-      ...(container as Omit<EmbedProps, 'type' | 'props'>),
+      ...(container as EmbedContainerProps),
       ...(mappedSrc ? { src: mappedSrc } : {}),
       type,
       ...(Object.keys(embedProps).length > 0 ? { props: embedProps } : {}),
@@ -213,38 +213,38 @@ export function defineQuiEmbed<P extends object = Record<string, unknown>>(
 
 // ─── Control components ─────────────────────────────────────────────────────
 
-export function Slider({ class: c, id, children, show, opacity, parts, ...rest }: SliderProps): QuiNode {
-  return createNode('Slider', { class: c, id, show, opacity, parts, ...rest }, children)
+export function Slider({ children, ...props }: SliderProps): QuiNode {
+  return createNode('Slider', props, children)
 }
 
-export function Switch({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SwitchProps): QuiNode {
-  return createNode('Switch', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
+export function Switch({ children, ...props }: SwitchProps): QuiNode {
+  return createNode('Switch', props, children)
 }
 
-export function Select({ class: c, id, children, show, opacity, selectedIndex, options, parts, ...rest }: SelectProps): QuiNode {
-  return createNode('Select', { class: c, id, show, opacity, selectedIndex, options, parts, ...rest }, children)
+export function Select({ children, ...props }: SelectProps): QuiNode {
+  return createNode('Select', props, children)
 }
 
-export function TextField({ class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, onSubmit, ...rest }: TextFieldProps): QuiNode {
-  return createNode('TextField', { class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, onSubmit, ...rest }, undefined)
+export function TextField(props: TextFieldProps): QuiNode {
+  return createNode('TextField', { ...props }, undefined)
 }
 
-export function TextArea({ class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, ...rest }: TextAreaProps): QuiNode {
-  return createNode('TextArea', { class: c, id, show, opacity, value, placeholder, maxLength, disabled, onChange, ...rest }, undefined)
+export function TextArea(props: TextAreaProps): QuiNode {
+  return createNode('TextArea', { ...props }, undefined)
 }
 
-export function Checkbox({ class: c, id, show, opacity, checked, indeterminate, disabled, onChange, ...rest }: CheckboxProps): QuiNode {
-  return createNode('Checkbox', { class: c, id, show, opacity, checked, indeterminate, disabled, onChange, ...rest }, undefined)
+export function Checkbox(props: CheckboxProps): QuiNode {
+  return createNode('Checkbox', { ...props }, undefined)
 }
 
-export function Radio({ class: c, id, show, opacity, checked, name, disabled, onChange, ...rest }: RadioProps): QuiNode {
-  return createNode('Radio', { class: c, id, show, opacity, checked, name, disabled, onChange, ...rest }, undefined)
+export function Radio(props: RadioProps): QuiNode {
+  return createNode('Radio', { ...props }, undefined)
 }
 
-export function Progress({ class: c, id, show, opacity, value, max, ...rest }: ProgressProps): QuiNode {
-  return createNode('Progress', { class: c, id, show, opacity, value, max, ...rest }, undefined)
+export function Progress(props: ProgressProps): QuiNode {
+  return createNode('Progress', { ...props }, undefined)
 }
 
-export function Label({ class: c, id, show, opacity, for: target, children, ...rest }: LabelProps): QuiNode {
-  return createNode('Label', { class: c, id, show, opacity, labelFor: target, ...textProps('Label', id, children), ...rest }, undefined)
+export function Label({ for: labelFor, ...props }: LabelProps): QuiNode {
+  return contentNode('Label', { ...props, labelFor })
 }

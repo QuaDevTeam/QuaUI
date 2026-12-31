@@ -2,7 +2,7 @@
 //! wide as its widest cell. Taffy has no `subgrid`: each row is laid out as an
 //! empty item behind its cells, which then move into it. Mirrors
 //! `src/compiler/projection/table.ts`.
-use super::{text, Element, InsertedNode, Kind, Placement, Styled};
+use super::{builders::MAX_GRID_TRACKS, Element, IntoContent, InsertedNode, Kind, Placement, Styled};
 use crate::{
     UiIntentProjection, UiSurfaceDragProjection, UiSurfaceEvent, UiSurfaceNodeProjection,
     UiSurfaceSortProjection,
@@ -27,7 +27,8 @@ fn part(kind: Kind, name: &'static str, part: TablePart) -> Element {
 
 /// A grid of [`table_row`]s, as TSX `<Table>`. Set its columns with
 /// [`grid_template_cols`](Element::grid_template_cols). Without enough of them
-/// the longest row adds `auto` ones. Children other than rows are dropped.
+/// the longest row adds `auto` ones. Beyond 32,766 tracks, extra rows and cells
+/// share the last track. Children other than rows are dropped.
 ///
 /// ```
 /// use quaui::prelude::*;
@@ -50,36 +51,14 @@ pub fn table_row() -> Element {
     part(Kind::Row, "TableRow", TablePart::Row { header: false }).role("row")
 }
 
-/// A cell of a [`table_row`], as TSX `<TableCell>`: text, to which
+/// A cell of a [`table_row`], as TSX `<TableCell>`: text or a number, to which
 /// [`span`](Element::span) can add, or an element as in a `div()`. It covers
 /// more columns with [`col_span`](Element::col_span).
-pub fn table_cell(content: impl IntoCell) -> Element {
+pub fn table_cell(content: impl IntoContent) -> Element {
     let mut cell = content.into_cell().kind_named("TableCell");
     cell.placement_mut().table = Some(TablePart::Cell);
     cell
 }
-
-/// What [`table_cell`] accepts.
-pub trait IntoCell {
-    fn into_cell(self) -> Element;
-}
-
-impl IntoCell for Element {
-    fn into_cell(self) -> Element {
-        Element::new(Kind::Box).child(self)
-    }
-}
-
-macro_rules! text_cells {
-    ($($ty:ty),+) => {$(
-        impl IntoCell for $ty {
-            fn into_cell(self) -> Element {
-                text(self)
-            }
-        }
-    )+};
-}
-text_cells!(&str, &String, String);
 
 impl Element {
     /// The cells of this [`table_row`] are column headers.
@@ -233,22 +212,26 @@ pub(super) fn insert_rows(
         .map(|track| match track {
             GridTemplateComponent::Single(_) => 1,
             GridTemplateComponent::Repeat(repeat) => match repeat.count {
-                RepetitionCount::Count(count) => usize::from(count) * repeat.tracks.len(),
+                RepetitionCount::Count(count) => {
+                    usize::from(count).saturating_mul(repeat.tracks.len())
+                }
                 _ => repeat.tracks.len(),
             },
         })
-        .sum();
+        .fold(0, usize::saturating_add);
     let longest = rows
         .iter()
         .map(|row| {
             row.children
                 .iter()
-                .map(|cell| usize::from(cell.columns()))
-                .sum()
+                .map(Element::columns)
+                .fold(0, u16::saturating_add)
         })
         .max()
         .unwrap_or(0);
-    let columns = authored.max(longest).max(1);
+    let columns = authored
+        .max(usize::from(longest))
+        .clamp(1, usize::from(MAX_GRID_TRACKS));
     grid.grid_template_columns
         .extend((authored..columns).map(|_| auto()));
     grid.grid_template_rows.clear();
@@ -264,9 +247,9 @@ pub(super) fn insert_rows(
         let mut cells = Vec::with_capacity(row.children.len());
         let mut column = 1;
         for mut cell in std::mem::take(&mut row.children) {
-            let columns = cell.columns();
-            cell.place(row_line, column, columns);
-            column += columns as i16;
+            let requested = cell.columns();
+            let columns = requested.min(MAX_GRID_TRACKS + 1 - column);
+            cell.place(row_line, column as i16, columns);
             if hidden {
                 cell.layout.display = Display::None;
             }
@@ -276,19 +259,13 @@ pub(super) fn insert_rows(
                     .get_or_insert_with(Default::default)
                     .col_span = Some(columns);
             }
-            if cell.node.kind == Kind::Text
-                && cell.node.text.as_deref().is_none_or(str::is_empty)
-                && cell.spans.is_empty()
-            {
-                cell.node.kind = Kind::Box;
-            }
             cell.node
                 .role
                 .get_or_insert_with(|| if header { "columnheader" } else { "cell" }.into());
             let handle = cell
                 .handle
                 .take()
-                .filter(|handle| columns == 1 && handle.node.events.drag.is_some());
+                .filter(|handle| requested == 1 && handle.node.events.drag.is_some());
             let disabled = cell.node.accessibility.as_ref().is_some_and(|a| a.disabled);
             cells.push(insert(cell)?);
             if let Some(handle) = handle {
@@ -302,10 +279,11 @@ pub(super) fn insert_rows(
                 }
                 handle.layout.align_self.get_or_insert(AlignSelf::Stretch);
                 handle.layout.justify_self.get_or_insert(JustifySelf::End);
-                handle.place(row_line, column - 1, 1);
-                handle.placement_mut().resizes = Some(column as usize - 2);
+                handle.place(row_line, column as i16, 1);
+                handle.placement_mut().resizes = Some(usize::from(column - 1));
                 cells.push(insert(handle)?);
             }
+            column = (column + columns).min(MAX_GRID_TRACKS);
         }
         row.layout = row_layout(&row);
         if let Some(placement) = row.placement.as_deref_mut() {
@@ -317,7 +295,7 @@ pub(super) fn insert_rows(
         items.extend(cells.iter().map(|cell| cell.id));
         row.children = cells;
         inserted.push(row);
-        if !hidden {
+        if !hidden && row_line < MAX_GRID_TRACKS as i16 {
             row_line += 1;
         }
     }

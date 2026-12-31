@@ -68,7 +68,9 @@ impl App {
             create_window(Some(event_loop), &options)?.ok_or("expected a desktop target")?;
         let view = pollster::block_on(WindowSurface::new(event_loop, window, &options))?;
         let (width, height) = view.logical_size();
-        let host = Host::new(model, width, height, options.transparent)?;
+        let mut host = Host::new(model, width, height, options.transparent)?;
+        let parent = view.window.clone();
+        host.set_file_picker(move |control| quaui_desktop::pick_files(control, Some(&parent)));
         let renderer = Renderer::new(&view.device, &view.queue, view.format);
         view.window.request_redraw();
         self.windows.open(Pane {

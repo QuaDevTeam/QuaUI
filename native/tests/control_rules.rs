@@ -12,6 +12,73 @@ fn rules() -> Value {
     serde_json::from_str(include_str!("../../test/fixtures/control-rules.json")).unwrap()
 }
 
+#[test]
+fn file_intents_keep_paths_in_the_host() {
+    for case in cases(&rules(), "files") {
+        let picker = file_picker("Open")
+            .multiple(case[0].as_bool().unwrap())
+            .on_change(action("open").param("form", 2))
+            .on_cancel("dismiss");
+        let paths: Vec<String> = serde_json::from_value(case[1].clone()).unwrap();
+        let intent = picker.node.control.unwrap().file_intent(&paths);
+        assert_eq!(json!(intent), case[2]);
+    }
+}
+
+#[test]
+fn external_triggers_find_hidden_pickers_only_in_the_active_scope() {
+    let view = |open| {
+        stack()
+            .id("page")
+            .size(300, 200)
+            .child(file_picker("Open").id("visible"))
+            .child(file_picker("").id("hidden").hidden().accept(".txt"))
+            .child(file_picker("").id("invisible").invisible())
+            .child(file_picker("").id("locked").hidden().disabled(true))
+            .child(button("Browse").id("trigger").on_click("browse"))
+            .child(text_field("").id("field"))
+            .child(
+                panel()
+                    .id("closed")
+                    .modal(true)
+                    .invisible()
+                    .child(file_picker("Other").id("other")),
+            )
+            .when(open, |page| {
+                page.child(
+                    dialog("modal", (300, 200), (200, 100), "close")
+                        .child(file_picker("").id("inside").hidden().multiple(true))
+                        .child(file_picker("Disabled").id("disabled").disabled(true)),
+                )
+            })
+            .compile()
+            .unwrap()
+    };
+    let mut focus = quaui::focus::Focus::new();
+    let page = view(false);
+    focus.commit(&page);
+    assert_eq!(focus.scope(), None);
+    for id in ["visible", "hidden", "invisible"] {
+        assert!(page.file_picker(id, focus.scope()).is_some(), "{id}");
+    }
+    for id in ["locked", "trigger", "field", "missing", "other", "inside"] {
+        assert!(page.file_picker(id, focus.scope()).is_none(), "{id}");
+    }
+    assert!(page.file_picker("hidden", Some("page")).is_none());
+
+    let dialog = view(true);
+    focus.commit(&dialog);
+    assert_eq!(focus.scope(), Some("modal"));
+    assert!(matches!(
+        dialog.file_picker("inside", focus.scope()),
+        Some(Control::File { multiple: true, .. })
+    ));
+    for id in ["visible", "hidden", "disabled", "other"] {
+        assert!(dialog.file_picker(id, focus.scope()).is_none(), "{id}");
+    }
+    assert!(dialog.file_picker("inside", None).is_none());
+}
+
 fn cases(rules: &Value, name: &str) -> Vec<Value> {
     rules[name].as_array().unwrap().clone()
 }

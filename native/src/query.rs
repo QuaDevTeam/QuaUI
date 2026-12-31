@@ -74,7 +74,11 @@ pub struct LayoutChange {
     pub after: Option<Rect>,
 }
 
-fn find<'a>(node: &'a Node, id: &str, ancestors: &mut Vec<&'a Node>) -> Option<&'a Node> {
+pub(crate) fn find<'a>(
+    node: &'a Node,
+    id: &str,
+    ancestors: &mut Vec<&'a Node>,
+) -> Option<&'a Node> {
     if node.id == id {
         return Some(node);
     }
@@ -177,6 +181,9 @@ impl Node {
     /// Whether this node takes the pointer from what is painted below it, as
     /// `pointer-events: auto` does in the DOM backend.
     pub fn takes_pointer(&self) -> bool {
+        if self.pointer_events_none {
+            return false;
+        }
         matches!(self.kind, Kind::Button | Kind::Panel | Kind::Scroll)
             || (self.kind == Kind::Backdrop
                 && self.accessibility.as_ref().is_some_and(|a| a.disabled))
@@ -284,7 +291,9 @@ impl Surface {
     /// topmost [`scroll`](crate::author::scroll) there. Boxes painted over it
     /// do not hide it.
     pub fn scroll_at(&self, x: f64, y: f64) -> Option<&Node> {
-        self.topmost(x, y, |node| node.kind == Kind::Scroll)
+        self.topmost(x, y, |node| {
+            node.kind == Kind::Scroll && !node.pointer_events_none
+        })
     }
 
     /// The topmost node at the stage point that

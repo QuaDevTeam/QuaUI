@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const surface = JSON.parse(await readFile(new URL('../fixtures/controls.json', import.meta.url), 'utf8'))
-const { rangePrecision, rangeExtremes, dragLimits, walk } = JSON.parse(await readFile(new URL('../fixtures/control-rules.json', import.meta.url), 'utf8'))
+const { rangePrecision, rangeExtremes, dragLimits, walk, insertText } = JSON.parse(await readFile(new URL('../fixtures/control-rules.json', import.meta.url), 'utf8'))
 const pageScale = { min: 0.51, max: 2.01, step: 0.1, value: 0.51 }
 const middleScale = { min: 0.02, max: 0.32, step: 0.1, value: 0.02 }
 
@@ -221,9 +221,229 @@ export async function checkControls(page) {
   await page.keyboard.press('Enter')
   assert.deepEqual(await sent(), [['copy', 'QUA-1']])
   await page.evaluate(() => { controlsTest.dom.dispose(); controlsTest.host.remove() })
+  await checkFieldEditing(page)
+  await checkPasswordVisibility(page)
   await checkSelectLabel(page)
   await checkSelectInteractions(page)
   await checkControlFocus(page)
+}
+
+/** Length and insertion rules count Unicode scalars, while DOM selections count UTF-16 units. */
+async function checkFieldEditing(page) {
+  await page.evaluate(async () => {
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { Box, Button, Switch, TextArea, TextField } = await import('/dist/jsx/index.js')
+    const host = document.createElement('div')
+    host.id = 'editing'
+    host.style.cssText = 'position:fixed;inset:0;z-index:999'
+    document.body.append(host)
+    const test = window.editing = { host, sent: [] }
+    test.dom = createDomSurface({ container: host, onIntent: ({ action, metadata }) => {
+      test.sent.push(metadata?.value ?? action)
+      if (action === 'edit' && !test.props.defer) test.render({ ...test.props, value: metadata.value })
+    } })
+    test.render = (props = test.props) => {
+      test.props = props
+      const { area, value, type, maxLength, readOnly, disabled } = props
+      const Field = area ? TextArea : TextField
+      test.dom.update(compileQuiTsxProjection(Box({ width: 380, height: 90, children: [
+        Field({ id: 'field', value, type, maxLength, readOnly, onChange: 'edit', width: 170, height: 42 }),
+        Switch({ id: 'toggle', disabled, x: 180, y: 2, width: 60, height: 32,
+          selectedIndex: 0, options: [{ label: 'Off', intent: 'off' }, { label: 'On', intent: 'on' }] }),
+        Button({ id: 'next', x: 250, y: 2, width: 60, height: 32, onClick: 'next', children: 'Next' }),
+      ] })).root)
+    }
+  })
+  const field = page.locator('#editing [data-qui-id="field"]')
+  const toggle = page.locator('#editing [data-qui-id="toggle"]')
+  const render = async props => {
+    await page.evaluate(props => editing.render(props), props)
+    await field.focus()
+  }
+  const select = (from, to = from) => field.evaluate((el, [from, to]) => el.setSelectionRange(from, to), [from, to])
+  const state = () => field.evaluate(el => [el.value, el.selectionStart, el.selectionEnd, editing.sent.splice(0)])
+  const offset = (text, at) => Array.from(text).slice(0, at).join('').length
+  for (const [props, original, from, to, text, result] of insertText) {
+    if (from > to) continue // DOM selectionStart cannot exceed selectionEnd.
+    await render({ ...props, value: original, area: props.multiline, defer: props.multiline })
+    const start = offset(original, from), end = offset(original, to)
+    await select(start, end)
+    // Simulate the original clipboard payload without modifying the system clipboard.
+    const intercepted = text.includes('\n') && await field.evaluate((el, text) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      return !el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+    }, text)
+    if (!intercepted) await page.keyboard.insertText(text)
+    const [value, caret] = result ?? [original, from]
+    const at = offset(value, caret)
+    const [actual, first, last, sent] = await state()
+    assert.deepEqual([actual, sent], [value, result ? [value] : []], text)
+    if (!props.readOnly) assert.deepEqual([first, last], [at, result ? at : end], text)
+  }
+  for (const area of [false, true]) {
+    await render({ area, value: '', maxLength: 1 })
+    await page.keyboard.insertText('😀')
+    await page.keyboard.type('x')
+    assert.deepEqual(await state(), ['😀', 2, 2, ['😀']])
+    await page.keyboard.press('Backspace')
+    assert.deepEqual(await state(), ['', 0, 0, ['']])
+    await render({ area, value: 'A😀B', maxLength: 4 })
+    await select(1, 3)
+    await page.keyboard.insertText('字🎵Z')
+    assert.deepEqual(await state(), ['A字🎵B', 4, 4, ['A字🎵B']])
+    await select(1, 2)
+    await page.keyboard.press('Delete')
+    assert.deepEqual(await state(), ['A🎵B', 1, 1, ['A🎵B']])
+  }
+  await render({ value: '12', type: 'number', maxLength: 4, defer: true })
+  await select(0, 2)
+  await page.keyboard.type('a')
+  assert.deepEqual(await state(), ['12', 0, 2, []])
+  await select(1)
+  await page.keyboard.insertText('xx3y45')
+  assert.deepEqual(await state(), ['1342', 3, 3, ['1342']])
+  await select(1, 3)
+  await page.keyboard.insertText('?!')
+  assert.deepEqual(await state(), ['1342', 1, 3, []])
+  // Exercise paste events without modifying the user's system clipboard.
+  await field.evaluate((el) => {
+    const paste = { inputType: 'insertFromPaste', data: 'a6🌐78' }
+    if (el.dispatchEvent(new InputEvent('beforeinput', { ...paste, cancelable: true }))) {
+      el.setRangeText(paste.data, el.selectionStart, el.selectionEnd, 'end')
+      el.dispatchEvent(new InputEvent('input', paste))
+    }
+  })
+  assert.deepEqual(await state(), ['1672', 3, 3, ['1672']])
+  await render({ value: '0', type: 'number', maxLength: 0 })
+  await select(0, 1)
+  await page.keyboard.type('7')
+  assert.deepEqual(await state(), ['0', 0, 1, []])
+
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    const client = await page.context().newCDPSession(page)
+    try {
+      for (const area of [false, true]) {
+        await render({ area, value: 'A😀B', maxLength: 3 })
+        await select(1, 3)
+        await client.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
+        await page.evaluate(() => editing.render())
+        assert.deepEqual(await state(), ['AniB', 3, 3, []])
+        await client.send('Input.insertText', { text: '你好' })
+        assert.deepEqual(await state(), ['A你B', 2, 2, ['A你B']])
+      }
+      await render({ type: 'number', value: '12' })
+      await select(0, 2)
+      await client.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
+      await client.send('Input.insertText', { text: '你' })
+      assert.deepEqual(await state(), ['12', 0, 2, []])
+    }
+    finally { await client.detach() }
+  }
+  await render({ value: '', disabled: true })
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.quiId), 'next')
+  await page.mouse.click(210, 18)
+  assert.equal(await toggle.evaluate(el => el === document.activeElement), false)
+  await render({ value: '' })
+  await page.keyboard.press('Tab')
+  assert.equal(await toggle.evaluate(el => el === document.activeElement), true)
+  await page.evaluate(() => editing.render({ value: '', disabled: true }))
+  assert.equal(await toggle.evaluate(el => el === document.activeElement), false)
+  assert.deepEqual(await page.evaluate(() => editing.sent), [])
+  await page.evaluate(() => { editing.dom.dispose(); editing.host.remove(); delete window.editing })
+}
+
+/** Recompile the same field when a button or keyboard command changes visibility. */
+async function checkPasswordVisibility(page) {
+  await page.evaluate(async () => {
+    const { createDomSurface } = await import('/dist/web/surface.js')
+    const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+    const { Box, Button, TextField } = await import('/dist/jsx/index.js')
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:50px;z-index:999;background:white'
+    document.body.append(host)
+    const test = window.passwordTest = { host, value: 'é🔐字', submits: [] }
+    test.dom = createDomSurface({
+      container: host,
+      onIntent({ action, metadata }) {
+        if (action === 'toggle') test.show(!test.visible)
+        if (action === 'key' && metadata.key === 'Escape') test.show(false)
+        if (action === 'edit') test.show(test.visible, metadata.value)
+        if (action === 'submit') test.submits.push(metadata.value)
+      },
+    })
+    test.show = (visible, value = test.value) => {
+      Object.assign(test, { visible, value })
+      test.dom.update(compileQuiTsxProjection(Box({ width: 300, height: 50, children: [
+        TextField({ id: 'pass', type: 'password', passwordVisible: visible, value, placeholder: 'Password',
+          onChange: 'edit', onSubmit: 'submit', onKeyDown: 'key', x: 8, y: 8, width: 160, height: 30 }),
+        Button({ id: 'toggle', onClick: 'toggle', children: visible ? 'Hide' : 'Show',
+          x: 174, y: 8, width: 100, height: 30 }),
+      ] })).root)
+    }
+    test.show()
+    test.original = host.querySelector('input')
+  })
+  const input = page.locator('[data-qui-id="pass"]')
+  const selection = () => input.evaluate(el => [
+    el === passwordTest.original, el === document.activeElement, el.type, el.value,
+    el.selectionStart, el.selectionEnd, el.selectionDirection,
+  ])
+  assert.equal(await input.getAttribute('type'), 'password')
+  assert.equal(await input.evaluate(el => el.outerHTML.includes(el.value)), false)
+  await input.focus()
+  await input.evaluate(el => el.setSelectionRange(1, 3, 'backward'))
+  for (const visible of [true, false]) {
+    await page.evaluate(show => passwordTest.show(show), visible)
+    assert.deepEqual(await selection(), [true, true, visible ? 'text' : 'password', 'é🔐字', 1, 3, 'backward'])
+  }
+  await page.keyboard.insertText('中')
+  await page.keyboard.press('Enter')
+  assert.deepEqual(await page.evaluate(() => passwordTest.submits), ['é中字'])
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Space')
+  assert.equal(await input.getAttribute('type'), 'text')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Escape')
+  assert.equal(await input.getAttribute('type'), 'password')
+  assert.equal(await input.inputValue(), 'é中字')
+
+  // Switching the native input type mid-composition discards the browser's
+  // replacement range, so a later commit would duplicate the preedit text.
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    const client = await page.context().newCDPSession(page)
+    try {
+      for (const visible of [true, false]) {
+        await page.evaluate(show => passwordTest.show(show, 'é🔐字'), !visible)
+        await input.evaluate(el => el.setSelectionRange(1, 3))
+        await client.send('Input.imeSetComposition', { text: '你好', selectionStart: 1, selectionEnd: 1 })
+        await page.evaluate(show => passwordTest.show(show), visible)
+        if (!visible)
+          assert.equal(await input.evaluate(el => getComputedStyle(el).webkitTextSecurity), 'disc')
+        await client.send('Input.insertText', { text: '中国' })
+        assert.deepEqual((await selection()).slice(0, 6), [true, true, visible ? 'text' : 'password', 'é中国字', 3, 3])
+        assert.equal(await page.evaluate(() => passwordTest.value), 'é中国字')
+      }
+    }
+    finally { await client.detach() }
+  }
+  // A browser without the temporary CSS mask must switch to a real password
+  // input straight away, even during a composition.
+  await input.evaluate((el) => {
+    passwordTest.show(true)
+    el.dispatchEvent(new CompositionEvent('compositionstart'))
+    const supports = CSS.supports
+    try {
+      CSS.supports = () => false
+      passwordTest.show(false)
+    }
+    finally { CSS.supports = supports }
+  })
+  assert.equal(await input.getAttribute('type'), 'password')
+  await input.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend')))
+  await page.evaluate(() => { passwordTest.dom.dispose(); passwordTest.host.remove(); delete window.passwordTest })
 }
 
 /** A pointer can focus a control without showing its keyboard treatment. */

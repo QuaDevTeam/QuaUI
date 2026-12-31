@@ -6,6 +6,10 @@ pub use quaui::window::*;
 mod viewport;
 pub use viewport::WindowViewport;
 pub use winit;
+#[cfg(feature = "file-picker")]
+mod files;
+#[cfg(feature = "file-picker")]
+pub use files::{pick_files, FilePickerOptions};
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowButtons, WindowLevel};

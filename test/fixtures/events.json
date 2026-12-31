@@ -6,7 +6,7 @@
       "x": 0,
       "y": 0,
       "width": 200,
-      "height": 300
+      "height": 320
     },
     "visible": true,
     "events": {
@@ -314,6 +314,252 @@
             "text": "Menu"
           }
         ]
+      },
+      {
+        "id": "attach",
+        "kind": "Button",
+        "bounds": {
+          "x": 0,
+          "y": 215.59375,
+          "width": 120,
+          "height": 28
+        },
+        "visible": true,
+        "text": "Attach",
+        "control": {
+          "kind": "file",
+          "accept": ".txt, image/*",
+          "multiple": true,
+          "change": {
+            "event": "ui/intent",
+            "action": "attach",
+            "metadata": {
+              "form": 2
+            }
+          },
+          "cancel": {
+            "event": "ui/intent",
+            "action": "cancel-files"
+          }
+        },
+        "stateStyles": {
+          "focus-visible": {
+            "bounds": {
+              "x": 0,
+              "y": 215.59375,
+              "width": 120,
+              "height": 28
+            },
+            "style": {
+              "color": "#225588"
+            }
+          }
+        }
+      },
+      {
+        "id": "FilePicker:3",
+        "kind": "Button",
+        "accessibility": {
+          "label": "Browse",
+          "disabled": true
+        },
+        "bounds": {
+          "x": 0,
+          "y": 243.59375,
+          "width": 28,
+          "height": 28
+        },
+        "visible": true,
+        "control": {
+          "kind": "file"
+        },
+        "children": [
+          {
+            "id": "Panel:2",
+            "kind": "Panel",
+            "bounds": {
+              "x": 0,
+              "y": 243.59375,
+              "width": 16,
+              "height": 16
+            },
+            "visible": true,
+            "pointerEventsNone": true
+          }
+        ]
+      },
+      {
+        "id": "FilePicker:4",
+        "kind": "Button",
+        "bounds": {
+          "x": 0,
+          "y": 271.59375,
+          "width": 200,
+          "height": 28.796875
+        },
+        "visible": true,
+        "text": "Choose a file",
+        "control": {
+          "kind": "file",
+          "change": {
+            "event": "ui/intent",
+            "action": "one"
+          }
+        }
+      },
+      {
+        "id": "meter",
+        "kind": "Embed",
+        "bounds": {
+          "x": 180,
+          "y": 0,
+          "width": 14,
+          "height": 14
+        },
+        "visible": true,
+        "events": {
+          "keyDown": {
+            "event": "ui/intent",
+            "action": "adjust"
+          },
+          "pointerDown": {
+            "event": "ui/intent",
+            "action": "start"
+          },
+          "focus": {
+            "event": "ui/intent",
+            "action": "focus-meter"
+          },
+          "blur": {
+            "event": "ui/intent",
+            "action": "leave-meter"
+          },
+          "wheel": {
+            "event": "ui/intent",
+            "action": "zoom-meter"
+          },
+          "drag": {
+            "event": "ui/intent",
+            "action": "move-meter"
+          }
+        },
+        "drag": {
+          "axis": "x",
+          "data": "level"
+        },
+        "lifecycle": {
+          "mount": {
+            "event": "ui/intent",
+            "action": "attach-meter"
+          },
+          "update": {
+            "event": "ui/intent",
+            "action": "sample"
+          },
+          "unmount": {
+            "event": "ui/intent",
+            "action": "detach-meter"
+          }
+        },
+        "embed": {
+          "type": "meter",
+          "props": {
+            "onPeak": "red"
+          }
+        }
+      },
+      {
+        "id": "glass-panel",
+        "kind": "Panel",
+        "pointerEventsNone": true,
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 24,
+          "height": 20
+        },
+        "visible": true,
+        "children": [
+          {
+            "id": "inside",
+            "kind": "Button",
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "width": 10,
+              "height": 10
+            },
+            "visible": true,
+            "intent": {
+              "event": "ui/intent",
+              "action": "inside"
+            }
+          }
+        ]
+      },
+      {
+        "id": "glass-button",
+        "kind": "Button",
+        "pointerEventsNone": true,
+        "bounds": {
+          "x": 30,
+          "y": 0,
+          "width": 24,
+          "height": 20
+        },
+        "visible": true,
+        "lifecycle": {
+          "mount": {
+            "event": "ui/intent",
+            "action": "mounted"
+          }
+        }
+      },
+      {
+        "id": "glass-scroll",
+        "kind": "Scroll",
+        "pointerEventsNone": true,
+        "bounds": {
+          "x": 60,
+          "y": 0,
+          "width": 24,
+          "height": 20
+        },
+        "visible": true
+      },
+      {
+        "id": "glass-label",
+        "kind": "Label",
+        "labelFor": "title",
+        "pointerEventsNone": true,
+        "bounds": {
+          "x": 90,
+          "y": 0,
+          "width": 24,
+          "height": 20
+        },
+        "visible": true,
+        "text": "T"
+      },
+      {
+        "id": "glass-field",
+        "kind": "TextField",
+        "pointerEventsNone": true,
+        "bounds": {
+          "x": 120,
+          "y": 0,
+          "width": 24,
+          "height": 20
+        },
+        "visible": true,
+        "control": {
+          "kind": "textField",
+          "value": "A",
+          "change": {
+            "event": "ui/intent",
+            "action": "edit"
+          }
+        }
       }
     ]
   }

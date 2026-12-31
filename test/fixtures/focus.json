@@ -3372,9 +3372,287 @@
           ]
         }
       ]
+    },
+    "rows": {
+      "id": "log",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 57.59375
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "feed",
+          "kind": "Scroll",
+          "role": "list",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 48,
+            "height": 57.59375
+          },
+          "visible": true,
+          "events": {
+            "focus": {
+              "event": "ui/intent",
+              "action": "+feed"
+            },
+            "blur": {
+              "event": "ui/intent",
+              "action": "-feed"
+            }
+          },
+          "children": [
+            {
+              "id": "row",
+              "kind": "Text",
+              "role": "listitem",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 48,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "Row",
+              "intent": {
+                "event": "ui/intent",
+                "action": "select"
+              }
+            },
+            {
+              "id": "details",
+              "kind": "Box",
+              "role": "listitem",
+              "bounds": {
+                "x": 0,
+                "y": 28.796875,
+                "width": 48,
+                "height": 28.796875
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "edit",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 0,
+                    "y": 28.796875,
+                    "width": 48,
+                    "height": 28.796875
+                  },
+                  "visible": true,
+                  "text": "edit",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "edit"
+                  },
+                  "events": {
+                    "focus": {
+                      "event": "ui/intent",
+                      "action": "+edit"
+                    },
+                    "blur": {
+                      "event": "ui/intent",
+                      "action": "-edit"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "newRows": {
+      "id": "log",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 28.796875
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "feed",
+          "kind": "Scroll",
+          "role": "list",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 48,
+            "height": 28.796875
+          },
+          "visible": true,
+          "events": {
+            "focus": {
+              "event": "ui/intent",
+              "action": "+feed"
+            },
+            "blur": {
+              "event": "ui/intent",
+              "action": "-feed"
+            }
+          },
+          "children": [
+            {
+              "id": "next",
+              "kind": "Text",
+              "role": "listitem",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 48,
+                "height": 28.796875
+              },
+              "visible": true,
+              "text": "Next",
+              "intent": {
+                "event": "ui/intent",
+                "action": "select"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "emptyList": {
+      "id": "log",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0
+      },
+      "visible": true
     }
   },
   "sequences": {
+    "unmounted rows return focus to the nearest retained list viewport": [
+      {
+        "show": "rows"
+      },
+      {
+        "focus": "edit",
+        "sent": [
+          "+edit!"
+        ]
+      },
+      {
+        "show": "newRows",
+        "current": "feed",
+        "holder": "feed",
+        "sent": [
+          "+feed!"
+        ]
+      },
+      {
+        "show": "newRows",
+        "current": "feed"
+      },
+      {
+        "step": "next",
+        "current": "next",
+        "sent": [
+          "-feed"
+        ]
+      },
+      {
+        "show": "emptyList",
+        "current": "log"
+      },
+      {
+        "show": "rows"
+      },
+      {
+        "press": "row",
+        "current": "row"
+      },
+      {
+        "show": "newRows",
+        "current": "feed",
+        "visible": false,
+        "sent": [
+          "+feed"
+        ]
+      }
+    ],
+    "list fallback respects release, scope, autofocus and changes of role": [
+      {
+        "show": "rows"
+      },
+      {
+        "focus": "row"
+      },
+      {
+        "release": true
+      },
+      {
+        "show": "newRows",
+        "current": null,
+        "holder": null
+      },
+      {
+        "show": "rows"
+      },
+      {
+        "focus": "row"
+      },
+      {
+        "show": "form",
+        "current": null
+      },
+      {
+        "focus": "card"
+      },
+      {
+        "show": "emptyList",
+        "current": null
+      },
+      {
+        "show": {
+          "a/": "rows"
+        }
+      },
+      {
+        "focus": "a/row"
+      },
+      {
+        "show": {
+          "a/": "newRows",
+          "b/": "plainDialog"
+        },
+        "current": null,
+        "holder": "b/ask"
+      },
+      {
+        "show": {
+          "a/": "rows"
+        }
+      },
+      {
+        "focus": "a/row"
+      },
+      {
+        "show": {
+          "a/": "newRows",
+          "b/": "pageAuto"
+        },
+        "current": "b/more",
+        "sent": [
+          "+more!"
+        ]
+      }
+    ],
     "labels focus enabled controls in their own surface, including read-only fields": [
       {
         "show": {

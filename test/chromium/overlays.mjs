@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 /** Exercise the published constructors through real DOM keyboard, IME and pointer paths. */
 export async function checkOverlays(page) {
   await page.evaluate(async () => {
-    const { Button, Checkbox, Dialog, Drawer, Label, Popup, Progress, Radio, Select, Slider, Stack, TextField } = await import('/dist/jsx/index.js')
+    const { Box, Button, Checkbox, Column, Dialog, Drawer, Label, Popup, Progress, Radio, Select, Slider, Stack, Text, TextField } = await import('/dist/jsx/index.js')
     const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
     const { createDomSurface } = await import('/dist/web/surface.js')
     const host = document.createElement('div')
@@ -50,7 +50,16 @@ export async function checkOverlays(page) {
         }),
         layer === 'more' && Popup({
           id: 'menu', stage, width: 110, height: 50, anchor: { x: 350, y: 130, height: 20 }, onDismiss: 'hide',
-          children: Button({ id: 'item', autoFocus: true, onClick: 'hide', ...control }),
+          style: { backgroundColor: '#336699' }, backdropStyle: { backgroundColor: '#11223366' },
+          container: Column({ id: 'menu-list', width: 110, height: 50 }),
+          header: Text({ id: 'menu-title', width: 70, height: 12, children: 'Menu' }),
+          closeButton: Box({
+            id: 'menu-close', ariaLabel: 'Close', width: 24, height: 24,
+            style: { position: 'absolute', top: 0, right: 0 },
+            children: Text({ width: 24, height: 24, children: '×' }),
+          }),
+          children: Button({ id: 'item', autoFocus: true, onClick: 'hide', width: 70, height: 18 }),
+          footer: Button({ id: 'menu-footer', onClick: 'hide', width: 70, height: 20 }),
         }),
         layer === 'tools' && Drawer({ id: 'drawer', side: 'right', stage, size: 126, onDismiss: 'hide' }),
       ] })
@@ -74,6 +83,9 @@ export async function checkOverlays(page) {
   assert.equal(await node('edit').getAttribute('aria-modal'), 'true')
   assert.equal(await node('edit').getAttribute('aria-label'), 'Settings')
   assert.equal(await node('edit-panel').evaluate(el => el.offsetLeft), 40)
+  const background = id => node(id).evaluate(el => getComputedStyle(el).backgroundColor)
+  for (const id of ['edit-panel', 'edit-backdrop'])
+    assert.equal(await background(id), 'rgba(0, 0, 0, 0)', id)
   assert.equal(await node('check').getAttribute('aria-label'), 'check')
   // WebKit needs explicit stops to include these controls in the same order.
   for (const id of ['open', 'check', 'pick', 'level', 'more'])
@@ -102,8 +114,21 @@ export async function checkOverlays(page) {
   assert.deepEqual(await sent(), [])
   await click('more', 'item')
   assert.deepEqual(await node('menu-panel').evaluate(el => [el.offsetLeft, el.offsetTop]), [290, 80])
-  await key('Tab', 'item')
+  assert.equal(await background('menu-panel'), 'rgb(51, 102, 153)')
+  assert.equal(await background('menu-backdrop'), 'rgba(17, 34, 51, 0.4)')
+  assert.equal(await node('menu-close').getAttribute('aria-label'), 'Close')
+  assert.equal(await node('menu-close').getAttribute('role'), 'button')
+  assert.deepEqual(await node('menu-list').evaluate(el => Array.from(el.children, child => child.dataset.quiId)),
+    ['menu-title', 'menu-close', 'item', 'menu-footer'])
+  for (const id of ['menu-footer', 'menu-close', 'item']) await key('Tab', id)
   await key('Escape', 'more')
+  assert.deepEqual(await sent(), ['more', 'hide'])
+  await click('more', 'item')
+  await key('Shift+Tab', 'menu-close')
+  await key('Enter', 'more')
+  assert.deepEqual(await sent(), ['more', 'hide'])
+  await click('more', 'item')
+  await click('menu-close', 'more')
   assert.deepEqual(await sent(), ['more', 'hide'])
   await click('tools', 'drawer')
   await key('Tab', 'drawer')
@@ -119,6 +144,23 @@ export async function checkOverlays(page) {
   await page.mouse.click(10, 10)
   assert.equal(await at(), 'open')
   assert.deepEqual(await sent(), ['edit', 'cancel'])
+  // A close control can request confirmation or be unavailable. Escape
+  // still resolves through the active backdrop in either case.
+  for (const disabled of [false, true]) {
+    await page.evaluate(async disabled => {
+      const { Button, Drawer } = await import('/dist/jsx/index.js')
+      const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
+      overlays.surface.update(compileQuiTsxProjection(Drawer({
+        id: 'confirm', stage: { width: 400, height: 156 }, side: 'left', size: 120, onDismiss: 'cancel',
+        closeButton: Button({ id: 'exit', width: 72, height: 30, children: 'Exit', disabled, onClick: disabled ? undefined : 'ask' }),
+      })).root)
+    }, disabled)
+    assert.equal(await node('exit').isDisabled(), disabled)
+    await page.mouse.click(12, 12)
+    assert.deepEqual(await sent(), disabled ? [] : ['ask'])
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await sent(), ['cancel'])
+  }
   // A disabled backdrop still shields a page while a form is busy.
   await page.evaluate(async () => {
     const { Backdrop, Button, Stack, TextArea } = await import('/dist/jsx/index.js')

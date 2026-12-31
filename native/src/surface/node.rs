@@ -280,6 +280,12 @@ pub struct UiSurfaceAccessibilityProjection {
     /// The place of a row among them, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row_index: Option<u32>,
+    /// One-based position in a partially mounted list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos_in_set: Option<u32>,
+    /// Total number of items including unmounted items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_size: Option<u32>,
     /// The columns a table cell covers, when more than one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub col_span: Option<u16>,
@@ -342,6 +348,9 @@ pub struct UiSurfaceNodeProjection {
     /// How the node is dragged. See [`crate::pointer`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drag: Option<Box<super::UiSurfaceDragProjection>>,
+    /// Omit this node from pointer hit testing. Children keep their own targets.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pointer_events_none: bool,
     /// Take focus when the node is first shown. See [`crate::focus`].
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto_focus: bool,
@@ -459,6 +468,7 @@ impl UiSurfaceNodeProjection {
             lifecycle: None,
             events: Default::default(),
             drag: None,
+            pointer_events_none: false,
             auto_focus: false,
             modal: false,
             label_for: None,

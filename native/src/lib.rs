@@ -17,12 +17,13 @@ pub mod author;
 /// ```
 pub mod prelude {
     pub use crate::author::{dialog, drawer, popup, DrawerSide, Overlay};
+    pub use crate::author::{list, list_item, virtual_list, ListWindow};
     pub use crate::author::{
-        audio, auto, black, button, canvas, checkbox, class, column, div, embed, fr, grid, image,
-        label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
+        audio, auto, black, button, canvas, checkbox, class, column, div, embed, file_picker, fr,
+        grid, image, label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
         row, scroll, span, table, table_cell, table_row, text, text_area, text_field, transparent,
         video, white, CanvasBuilder,
-        CanvasText, Class, Color, Element, GridTrack, IntoElement, LayoutError, PathBuilder,
+        CanvasText, Class, Color, Element, GridTrack, IntoContent, IntoElement, LayoutError, PathBuilder,
         StateStyle, Styled, Transformable,
     };
     pub use crate::author::{

@@ -294,9 +294,11 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
     stateTransforms: input.stateTransforms,
   }
 
-  if ((isMeasuredTextKind(input.kind) || input.kind === 'TableCell') && input.text && children.length === 0) {
+  // Composite controls such as FilePicker share their projected button's
+  // intrinsic size and no-wrap behavior. A text table cell projects to Text.
+  if (isMeasuredTextKind(input.projectedKind) && input.text && children.length === 0) {
     const text = input.text
-    const measure = (maxWidth?: number) => measureNodeText(input.measure, input.kind, text, style ?? {}, maxWidth, input.runs)
+    const measure = (maxWidth?: number) => measureNodeText(input.measure, input.projectedKind, text, style ?? {}, maxWidth, input.runs)
     if (autoWidth || autoHeight) {
       const size = measure(wrapWidth)
       if (autoWidth)
@@ -392,9 +394,12 @@ export function layoutTsxNode(input: TsxNodeLayoutInput): TsxNodeLayout {
   }
 }
 
+// Taffy uses signed 16-bit grid lines, with one more line than tracks.
+export const MAX_GRID_TRACKS = 32766
+
 /** Grid track and gap props on a TSX `Grid` or `Table` override its QSS. */
 export function gridLayout(props: Readonly<Record<string, unknown>>, layout: NativeQssResolvedLayout | undefined): NativeQssResolvedLayout {
-  const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined
+  const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 ? Math.min(value, MAX_GRID_TRACKS) : undefined
   const length = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
   const gap = length(props.gap)
   const propCols = count(props.columns)

@@ -147,6 +147,8 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
   container.addEventListener('keydown', onKeyDown)
 
   return {
+    /** The current dialog, including when an action targets a non-focusable node. */
+    get scope() { return session.scope },
     /** A gesture interrupted by a modal stays cancelled even if that modal closes again. */
     get modalRevision() { return modalRevision },
     /** Reconcile the DOM without reporting the focus changes it causes. */

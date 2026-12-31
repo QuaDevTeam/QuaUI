@@ -222,6 +222,7 @@ export type {
   NativeUiSurfaceCheckboxControlProjection,
   NativeUiSurfaceControlOptionProjection,
   NativeUiSurfaceControlProjection,
+  NativeUiSurfaceFileControlProjection,
   NativeUiSurfaceDragProjection,
   NativeUiSurfaceDragSizeProjection,
   NativeUiSurfaceEmbedProjection,

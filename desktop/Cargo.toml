@@ -11,9 +11,12 @@ keywords = ["windowing", "winit", "wgpu", "gui"]
 categories = ["gui", "rendering"]
 
 [features]
+file-picker = ["dep:rfd", "dep:mime_guess"]
 gpu = ["dep:wgpu", "dep:bytemuck", "dep:windows-sys", "dep:quaui-display"]
 
 [dependencies]
+rfd = { version = "0.18", optional = true }
+mime_guess = { version = "2", optional = true }
 quaui = { version = "0.1.0", path = "../native" }
 quaui-display = { version = "0.1.1", path = "../display", optional = true }
 winit = "0.30"

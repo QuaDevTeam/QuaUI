@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import {
-  nativeUiDeleteText, nativeUiFieldNumber, nativeUiFieldText, nativeUiInsertText, nativeUiPaintedText, nativeUiRangeAt, nativeUiRangeFraction,
+  nativeUiDeleteText, nativeUiFieldNumber, nativeUiFieldText, nativeUiFileIntent, nativeUiInsertText, nativeUiPaintedText, nativeUiRangeAt, nativeUiRangeFraction,
   nativeUiRangeKey, nativeUiRangeKeyIntents, nativeUiRangePosition, nativeUiStepNumber, nativeUiToggleIntent, RangeDrag, SelectPopup,
   type NativeUiSurfaceControlProjection as Control, type NativeUiSurfaceNodeProjection as Node, type NativeUiSurfaceRect as Rect,
 } from '@quajs/quaui/runtime'
@@ -18,6 +18,10 @@ const field = (extra: Partial<Field>): Field => ({ kind: 'textField', value: '',
 const rect = ([x, y, width, height]: number[]) => ({ x, y, width, height }) as Rect
 
 describe('shared control rules', () => {
+  it.each(rules.files)('select files multiple=%s names=%j', (multiple, names, expected) => {
+    const change = { ...intent('open'), metadata: { form: 2 } }
+    expect(nativeUiFileIntent({ kind: 'file', multiple: multiple || undefined, change, cancel: intent('dismiss') }, names)).toEqual(expected)
+  })
   it.each([...rules.rangePrecision, ...rules.rangeExtremes])('keeps the step and the offset from min for $scale', ({ scale, position, right, end }) => {
     const control = range(scale)
     expect(nativeUiRangePosition(control)).toBe(position)

@@ -2,9 +2,10 @@
 use quaui::prelude::*;
 
 fn editor() -> Element {
+    let glass = |element: Element, x: i32| element.at(x, 0).size(24, 20).pointer_events_none();
     column()
         .id("editor")
-        .size(200, 300)
+        .size(200, 320)
         .on_key_down("shortcut")
         .child(
             div()
@@ -90,6 +91,87 @@ fn editor() -> Element {
                 .selected(false)
                 .child(text("Menu").id("heading").role("heading").level(3)),
         )
+        .child(
+            file_picker("Attach")
+                .id("attach")
+                .accept(".txt, image/*")
+                .multiple(true)
+                .on_change(action("attach").param("form", 2))
+                .on_cancel("cancel-files")
+                .size(120, 28)
+                .focus_visible(|s| s.text_color(rgb(0x225588))),
+        )
+        .child(
+            file_picker(panel().size(16, 16))
+                .label("Browse")
+                .disabled(true)
+                .size(28, 28),
+        )
+        .child(file_picker("Choose a file").on_change("one"))
+        .child(
+            embed()
+                .id("meter")
+                .at(180, 0)
+                .size(14, 14)
+                .embed_type("meter")
+                .embed_prop("onPeak", "red")
+                .on_mount("attach-meter")
+                .on_update("sample")
+                .on_unmount("detach-meter")
+                .on_pointer_down("start")
+                .on_key_down("adjust")
+                .on_focus("focus-meter")
+                .on_blur("leave-meter")
+                .on_wheel("zoom-meter")
+                .drag(Drag::new().axis_x().data("level"))
+                .on_drag("move-meter"),
+        )
+        .child(glass(
+            panel()
+                .id("glass-panel")
+                .child(button("").id("inside").size(10, 10).on_click("inside")),
+            0,
+        ))
+        .child(glass(
+            button("")
+                .id("glass-button")
+                .on_click("ignored")
+                .on_pointer_down("ignored")
+                .on_mount("mounted"),
+            30,
+        ))
+        .child(glass(scroll().id("glass-scroll").on_scroll("ignored"), 60))
+        .child(glass(label("T").id("glass-label").for_id("title"), 90))
+        .child(glass(
+            text_field("A").id("glass-field").on_change("edit"),
+            120,
+        ))
+}
+
+#[test]
+fn pointer_events_none_passes_through_intrinsic_targets_but_keeps_children() {
+    let surface = editor().compile().unwrap();
+    let target = |x| {
+        surface
+            .pointer_target(x, 1., |_| false)
+            .unwrap()
+            .id
+            .as_str()
+    };
+    assert_eq!(target(1.), "inside");
+    for x in [15., 31., 61., 91., 121.] {
+        let node = surface.node_at(x, 1.).unwrap();
+        assert!(
+            node.pointer_events_none && !node.takes_pointer(),
+            "{}",
+            node.id
+        );
+        assert_eq!(target(x), "canvas");
+    }
+    assert!(surface.scroll_at(61., 1.).is_none());
+    let button = surface.node("glass-button").unwrap();
+    assert!(button.intent.is_none() && button.events.is_empty());
+    assert!(button.lifecycle.is_some());
 }
 
 #[test]
@@ -211,4 +293,19 @@ fn lifecycle_follows_committed_trees_and_tears_down_children_first() {
         expected(&[("item", "unmount"), ("root", "unmount")])
     );
     assert_eq!(empty.lifecycle_intents(&replaced)[0].metadata["old"], true);
+}
+
+#[test]
+fn button_decoration_does_not_intercept_the_file_picker() {
+    let surface = file_picker("")
+        .id("browse")
+        .size(120, 40)
+        .label("Browse")
+        .child(div().child(panel().size(120, 40)))
+        .compile()
+        .unwrap();
+    assert_eq!(
+        surface.pointer_target(10., 10., |_| false).unwrap().id,
+        "browse"
+    );
 }

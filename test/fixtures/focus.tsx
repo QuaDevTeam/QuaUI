@@ -4,7 +4,7 @@
 // by hand, so neither language is the reference for the other.
 import type { NativeUiSurfaceNodeProjection as Node } from '../../src/compiler/runtime.js'
 import type { QuiChildren } from '../../src/jsx/index.js'
-import { Backdrop, Box, Button, Checkbox, Column, Embed, Label, Panel, Progress, Radio, Scroll, Span, Stack, Text, TextField } from '../../src/jsx/index.js'
+import { Backdrop, Box, Button, Checkbox, Column, Embed, Label, List, ListItem, Panel, Progress, Radio, Scroll, Span, Stack, Text, TextField } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const report = (id: string) => ({ onFocus: `+${id}`, onBlur: `-${id}` })
@@ -104,6 +104,14 @@ export const surfaces: Record<string, Node> = {
   splitter: surface(<Page><Box id="card" drag={{ data: 'card' }} onDrag="carry" /><Box id="split" drag={{ size: { value: 10 } }} onDrag="resize" /></Page>),
   hud: surface(<Page><Item id="menu" /><Item id="skip" /></Page>),
   overlay: surface(<Page over={<Ask />} />),
+  rows: surface(
+    <List id="log"><List id="feed" {...report('feed')}>
+      <ListItem id="row" onClick="select">Row</ListItem>
+      <ListItem id="details"><Item id="edit" /></ListItem>
+    </List></List>,
+  ),
+  newRows: surface(<List id="log"><List id="feed" {...report('feed')}><ListItem id="next" onClick="select">Next</ListItem></List></List>),
+  emptyList: surface(<List id="log" />),
 }
 
 /** Show a surface, several with prefixes, or none. Otherwise report input. */
@@ -131,6 +139,28 @@ export type Step = Action & {
 }
 
 export const sequences: Record<string, Step[]> = {
+  'unmounted rows return focus to the nearest retained list viewport': [
+    { show: 'rows' },
+    { focus: 'edit', sent: ['+edit!'] },
+    { show: 'newRows', current: 'feed', holder: 'feed', sent: ['+feed!'] },
+    { show: 'newRows', current: 'feed' },
+    { step: 'next', current: 'next', sent: ['-feed'] },
+    { show: 'emptyList', current: 'log' },
+    { show: 'rows' },
+    { press: 'row', current: 'row' },
+    { show: 'newRows', current: 'feed', visible: false, sent: ['+feed'] },
+  ],
+  'list fallback respects release, scope, autofocus and changes of role': [
+    { show: 'rows' }, { focus: 'row' }, { release: true },
+    { show: 'newRows', current: null, holder: null },
+    { show: 'rows' }, { focus: 'row' },
+    { show: 'form', current: null },
+    { focus: 'card' }, { show: 'emptyList', current: null },
+    { show: { 'a/': 'rows' } }, { focus: 'a/row' },
+    { show: { 'a/': 'newRows', 'b/': 'plainDialog' }, current: null, holder: 'b/ask' },
+    { show: { 'a/': 'rows' } }, { focus: 'a/row' },
+    { show: { 'a/': 'newRows', 'b/': 'pageAuto' }, current: 'b/more', sent: ['+more!'] },
+  ],
   'labels focus enabled controls in their own surface, including read-only fields': [
     { show: { 'form/': 'labels' }, order: ['form/field', 'form/check'], dismiss: null },
     { press: 'form/caption', current: 'form/field', visible: true, sent: ['+field!'] },

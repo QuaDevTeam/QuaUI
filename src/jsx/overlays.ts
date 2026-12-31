@@ -2,15 +2,29 @@
 // keyboard focus and backdrop dismissal. See native/src/author/overlays.rs.
 import type { NativeUiSurfaceRect as Rect } from '../compiler/model/surface.js'
 import { Backdrop, Panel, Stack } from './components.js'
-import type { ActionBinding, PanelProps, QuiNode, StackProps, UiStyle } from './types.js'
+import { flattenChildren } from './jsx-runtime.js'
+import type { ActionBinding, BackdropProps, PanelProps, QuiChildren, QuiNode, StackProps, UiStyle } from './types.js'
 
-interface OverlayProps extends Pick<PanelProps, 'children' | 'class' | 'style'>,
-  Pick<StackProps, 'show' | 'role' | 'ariaLabel' | 'onKeyDown'> {
+type PartProps<T> = Omit<T, 'id' | 'x' | 'y' | 'width' | 'height' | 'children'>
+
+/** Common props and events apply to the modal Stack. `class` and `style` style the panel. */
+export interface OverlayProps extends Omit<StackProps, 'x' | 'y' | 'width' | 'height' | 'modal'> {
   id: string
   /** Current logical stage size. Mount as a sibling of the page. */
   stage: Pick<Rect, 'width' | 'height'>
   /** The application closes the layer in response to this intent. */
   onDismiss: ActionBinding
+  /** Optional layout inside the hit-tested panel. Slots follow its own children. */
+  container?: QuiNode | null
+  /** In document order: header, close button, children, footer. */
+  header?: QuiChildren
+  /** Supply a button or an icon. An explicit onClick takes precedence over onDismiss. */
+  closeButton?: QuiNode | null | false
+  footer?: QuiChildren
+  /** Panel props override the corresponding `class` and `style` defaults. */
+  panel?: PartProps<PanelProps>
+  /** Override `backdropStyle` or the backdrop's click and default Escape action. */
+  backdrop?: PartProps<BackdropProps>
   backdropStyle?: UiStyle
   zIndex?: number
 }
@@ -33,53 +47,61 @@ export interface DrawerProps extends OverlayProps {
 
 const length = (n: number) => Number.isFinite(n) ? Math.max(0, n) : 0
 
-function overlay(props: OverlayProps, place: (w: number, h: number) => Rect, dim = true): QuiNode {
-  const { id, stage, onDismiss, onKeyDown, show, role = 'dialog', ariaLabel, zIndex = 1 } = props
+function overlay({
+  id, stage, onDismiss, role = 'dialog', zIndex = 1, class: panelClass, style,
+  panel, backdrop, backdropStyle, container, header, closeButton, children, footer, ...layer
+}: OverlayProps, place: (w: number, h: number) => Rect): QuiNode {
   const width = length(stage.width), height = length(stage.height)
+  // Slot nodes can be shared across overlays. Keep the original nodes intact.
+  const close = closeButton && closeButton.props.onClick == null && closeButton.props.onDismiss == null
+    ? { ...closeButton, props: { ...closeButton.props, onClick: onDismiss } }
+    : closeButton
+  const slots = [header, close, children, footer]
+  const content = container ? { ...container, children: [...container.children, ...flattenChildren(slots)] } : slots
   return Stack({
-    id, x: 0, y: 0, width, height, modal: true, show, role, ariaLabel, onKeyDown,
+    ...layer, id, x: 0, y: 0, width, height, modal: true, role,
     style: { zIndex },
     children: [
       Backdrop({
-        id: `${id}-backdrop`, x: 0, y: 0, width, height, onDismiss,
-        style: { cursor: 'default', ...(dim && { backgroundColor: '#00000066' }), ...props.backdropStyle },
+        ...backdrop, id: `${id}-backdrop`, x: 0, y: 0, width, height, children: undefined,
+        onDismiss: backdrop?.onDismiss ?? onDismiss,
+        style: { cursor: 'default', ...backdropStyle, ...backdrop?.style },
       }),
       Panel({
-        id: `${id}-panel`, ...place(width, height), class: props.class, children: props.children,
-        style: { boxSizing: 'border-box', overflow: 'hidden', zIndex: 0, backgroundColor: '#24262b', ...props.style },
+        ...panel, id: `${id}-panel`, ...place(width, height), children: content,
+        class: panel?.class ?? panelClass,
+        style: { boxSizing: 'border-box', overflow: 'hidden', zIndex: 0, ...style, ...panel?.style },
       }),
     ],
   })
 }
 
 /** A centered modal dialog. Put autoFocus on its initial control. */
-export function Dialog(props: DialogProps): QuiNode {
+export function Dialog({ width: panelWidth, height: panelHeight, ...props }: DialogProps): QuiNode {
   return overlay(props, (w, h) => {
-    const width = Math.min(length(props.width), w), height = Math.min(length(props.height), h)
+    const width = Math.min(length(panelWidth), w), height = Math.min(length(panelHeight), h)
     return { x: (w - width) / 2, y: (h - height) / 2, width, height }
   })
 }
 
 /** A modal drawer flush with a stage edge. */
-export function Drawer(props: DrawerProps): QuiNode {
+export function Drawer({ side, size, ...props }: DrawerProps): QuiNode {
   return overlay(props, (w, h) => {
-    const { side } = props
     const vertical = side === 'left' || side === 'right'
-    const width = vertical ? Math.min(length(props.size), w) : w
-    const height = vertical ? h : Math.min(length(props.size), h)
+    const width = vertical ? Math.min(length(size), w) : w
+    const height = vertical ? h : Math.min(length(size), h)
     return { x: side === 'right' ? w - width : 0, y: side === 'bottom' ? h - height : 0, width, height }
   })
 }
 
 /** A light-dismiss popup. Prefer below the anchor, flip above, then clamp. */
-export function Popup(props: PopupProps): QuiNode {
+export function Popup({ anchor, width: panelWidth, height: panelHeight, ...props }: PopupProps): QuiNode {
   return overlay(props, (w, h) => {
-    const { anchor } = props
-    const width = Math.min(length(props.width), w), height = Math.min(length(props.height), h)
+    const width = Math.min(length(panelWidth), w), height = Math.min(length(panelHeight), h)
     const x = Math.min(length(anchor.x), w - width)
     const top = Number.isFinite(anchor.y) ? anchor.y : 0
     const below = top + length(anchor.height ?? 0)
     const y = below + height <= h || h - below >= top ? below : top - height
     return { x, y: Math.max(0, Math.min(y, h - height)), width, height }
-  }, false)
+  })
 }

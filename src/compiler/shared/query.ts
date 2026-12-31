@@ -256,13 +256,14 @@ export function nativeUiNodeAt(surface: Surface, x: number, y: number): Node | u
  * `Scroll` there. Boxes painted over it do not hide it.
  */
 export function nativeUiScrollAt(surface: Surface, x: number, y: number): Node | undefined {
-  return topmost(surface, x, y, node => node.kind === 'Scroll')
+  return topmost(surface, x, y, node => node.kind === 'Scroll' && !node.pointerEventsNone)
 }
 
 const pointerEvents = nativeUiSurfaceEvents.filter(name => !['keyDown', 'scroll', 'focus', 'blur'].includes(name))
 
 /** Whether a node takes the pointer from what is painted below it, as `pointer-events: auto` does in the DOM backend. */
 export function nativeUiTakesPointer(node: Node): boolean {
+  if (node.pointerEventsNone) return false
   return ['Button', 'Panel', 'Scroll'].includes(node.kind) || !!node.intent || !!node.control || !!node.labelFor || !!node.sticky || !!node.drag
     || (node.kind === 'Backdrop' && !!node.accessibility?.disabled)
     || !!node.runs?.some(run => run.intent) || (!!node.events && pointerEvents.some(name => node.events![name]))

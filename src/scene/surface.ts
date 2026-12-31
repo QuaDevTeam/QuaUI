@@ -170,7 +170,8 @@ function paintEntry<Handle>(
     nodes.setNodeColor?.(handle, style.backgroundColor)
   // A text field paints its value, or its placeholder while empty. The host owns the caret.
   const field = node.control?.kind === 'textField' ? node.control : undefined
-  const painted = node.runs?.length ? undefined : nativeUiPaintedText(node)
+  // A retained field with no placeholder must also erase its previous value.
+  const painted = node.runs?.length ? undefined : nativeUiPaintedText(node) ?? (field ? { text: '', placeholder: false } : undefined)
   if (painted) {
     const { text, placeholder } = painted
     nodes.setNodeText(handle, text, {

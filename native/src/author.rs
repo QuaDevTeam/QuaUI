@@ -11,9 +11,11 @@ use taffy::MaybeResolve;
 pub use taffy::TaffyError as LayoutError;
 
 mod builders;
+mod content;
 mod canvas;
 mod events;
 mod kinds;
+mod list;
 mod misc;
 mod overlays;
 mod spans;
@@ -24,17 +26,21 @@ mod table;
 mod transform;
 mod unit;
 pub use builders::{
-    audio, button, checkbox, column, div, embed, grid, image, label, panel, progress, radio, row,
-    scroll, span, text, text_area, text_field, video, MediaSource,
+    audio, button, checkbox, column, div, embed, file_picker, grid, image, label, panel, progress,
+    radio, row, scroll, span, text, text_area, text_field, video, MediaSource,
 };
 pub use canvas::{canvas, CanvasBuilder, CanvasText, PathBuilder};
+pub use content::IntoContent;
+// Keep the original public name for existing cell implementations.
+pub use content::IntoContent as IntoCell;
 pub use kinds::{
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
+pub use list::{list, list_item, virtual_list, ListWindow};
 pub use overlays::{dialog, drawer, popup, DrawerSide, Overlay};
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;
-pub use table::{table, table_cell, table_row, IntoCell};
+pub use table::{table, table_cell, table_row};
 pub use transform::{StateStyle, Transform, TransformList, Transformable, Translate};
 pub use unit::{
     auto, black, fr, max_content, min_content, minmax, px, relative, rgb, rgba, transparent,
@@ -57,6 +63,8 @@ pub struct Element {
     /// Paint from [`checked`](Element::checked), applied when compiled if the
     /// checkbox or radio is checked, as CSS `:checked`.
     checked_paint: Option<Box<crate::UiSurfaceResolvedStyle>>,
+    /// Resolve password visibility once, after applying all modifiers.
+    password_visible: bool,
     /// The handle that resizes the column of a table cell, from [`on_resize`](Element::on_resize).
     handle: Option<Box<Element>>,
     /// Stage position, transforms and the authored kind name; boxed because
@@ -82,8 +90,6 @@ pub(crate) struct Placement {
     pub table: Option<table::TablePart>,
     /// The handle that resizes the column of the cell before it, with that column from 0.
     pub resizes: Option<usize>,
-    /// CSS `pointer-events: none`: input passes through, so no intents are sent.
-    pub pointer_events_none: bool,
 }
 
 /// Anything accepted by `child` and `children`. Strings become text elements.
@@ -147,6 +153,7 @@ impl Element {
             children: Vec::new(),
             spans: Vec::new(),
             checked_paint: None,
+            password_visible: false,
             handle: None,
             placement: None,
         }
@@ -448,15 +455,21 @@ impl Element {
                 self.node.style = *checked;
             }
         }
+        if self.password_visible {
+            self.reveal_password();
+        }
         // TSX omits empty text, such as an icon button with no label.
         if self.node.text.as_deref() == Some("") {
             self.node.text = None;
         }
-        if self
-            .placement
-            .as_ref()
-            .is_some_and(|p| p.pointer_events_none)
+        // Decide after joining spans, which may supply the only text.
+        if self.node.kind == Kind::Text
+            && self.node.text.is_none()
+            && matches!(self.kind_name(), "ListItem" | "TableCell")
         {
+            self.node.kind = Kind::Box;
+        }
+        if self.node.pointer_events_none {
             self.node.intent = None;
             self.node.events = Default::default();
             self.node.drag = None;
@@ -723,8 +736,34 @@ fn resolve(
             }
         }
     }
+    if node.intent.is_some()
+        || node.control.is_some()
+        || node.label_for.is_some()
+        || node.kind == Kind::Button
+    {
+        node.children.iter_mut().for_each(pass_through_decoration);
+    }
     kinds::fill_select_parts(&mut node);
     Ok((node, layout_box))
+}
+
+// See passThroughDecoration in the TSX compiler. Keep custom content painted
+// and let the owning control take the click, up to an independent hit target.
+fn pass_through_decoration(node: &mut Node) {
+    if node.modal
+        || node.intent.is_some()
+        || node.control.is_some()
+        || node.label_for.is_some()
+        || !node.events.is_empty()
+        || node.drag.is_some()
+        || matches!(node.kind, Kind::Button | Kind::Scroll | Kind::Backdrop)
+    {
+        return;
+    }
+    if node.kind == Kind::Panel {
+        node.pointer_events_none = true;
+    }
+    node.children.iter_mut().for_each(pass_through_decoration);
 }
 
 /// A circular radial gradient reaches the farthest corner of its box, so its

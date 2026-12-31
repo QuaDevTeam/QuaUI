@@ -193,18 +193,20 @@ pub struct Target {
     pub rank: usize,
     pub disabled: bool,
     pub field: bool,
+    pointer_events_none: bool,
     /// The nearest scrolling ancestor, so keyboard focus can reveal the node.
     pub scroller: Option<String>,
 }
 
 impl Target {
     fn hit(&self, x: f32, y: f32) -> bool {
-        self.rect.contains(x, y) && self.clip.contains(x, y)
+        !self.pointer_events_none && self.rect.contains(x, y) && self.clip.contains(x, y)
     }
 }
 
 pub struct Scroller {
     pub id: String,
+    pointer_events_none: bool,
     pub viewport: Rect,
     pub clip: Rect,
     pub rank: usize,
@@ -282,7 +284,9 @@ impl Scene {
     pub fn scroller_at(&self, x: f32, y: f32) -> Option<&Scroller> {
         self.scrollers
             .iter()
-            .filter(|s| s.viewport.contains(x, y) && s.clip.contains(x, y))
+            .filter(|s| {
+                !s.pointer_events_none && s.viewport.contains(x, y) && s.clip.contains(x, y)
+            })
             .max_by_key(|s| s.rank)
     }
 
@@ -366,11 +370,12 @@ impl NativePaintHost for Builder<'_> {
         let control = toggle
             || matches!(
                 node.control,
-                Some(Control::Range { .. } | Control::Select { .. })
+                Some(Control::Range { .. } | Control::Select { .. } | Control::File { .. })
             );
         // A passive panel still shields the backdrop underneath it.
         let drag = node.drag.is_some();
-        if node.takes_pointer() {
+        // Tab still needs control geometry for revealing focus and anchoring a popup.
+        if node.takes_pointer() || (node.pointer_events_none && (field || control)) {
             self.scene.targets.push(Target {
                 id: node.id.clone(),
                 rect,
@@ -378,6 +383,7 @@ impl NativePaintHost for Builder<'_> {
                 rank,
                 disabled: disabled(node) || (!field && !control && !label && !drag && node.intent.is_none()),
                 field,
+                pointer_events_none: node.pointer_events_none,
                 scroller: self.scrollers.last().cloned(),
             });
         }
@@ -392,6 +398,7 @@ impl NativePaintHost for Builder<'_> {
         if node.kind == Kind::Scroll {
             self.scene.scrollers.push(Scroller {
                 id: node.id.clone(),
+                pointer_events_none: node.pointer_events_none,
                 viewport: style.padding_box(bounds).into(),
                 clip,
                 rank,
@@ -668,6 +675,7 @@ impl Builder<'_> {
                     rank,
                     disabled,
                     field: false,
+                    pointer_events_none: node.pointer_events_none,
                     scroller: self.scrollers.last().cloned(),
                 });
             }
@@ -1043,7 +1051,7 @@ mod tests {
 #[cfg(test)]
 mod paint_tests {
     use super::*;
-    use quaui::prelude::{button, div, span, text, Styled, Transformable};
+    use quaui::prelude::{button, div, scroll, span, text, text_field, Styled, Transformable};
 
     fn render(surface: Surface, hover: Option<&str>) -> Scene {
         let mut state = Interaction::default();
@@ -1054,6 +1062,36 @@ mod paint_tests {
             &mut Text::new().unwrap(),
             Rect::new(0., 0., 800., 640.),
         )
+    }
+
+    #[test]
+    fn pointer_events_none_keeps_keyboard_geometry_out_of_pointer_hits() {
+        let surface = div()
+            .size(100, 100)
+            .child(button("Go").id("go").size(100, 100).on_click("go"))
+            .child(
+                scroll()
+                    .id("scroll")
+                    .at(0, 0)
+                    .size(100, 100)
+                    .pointer_events_none()
+                    .child(
+                        text_field("A")
+                            .id("field")
+                            .size(100, 100)
+                            .pointer_events_none(),
+                    ),
+            )
+            .compile()
+            .unwrap();
+        let scene = render(surface, None);
+        assert_eq!(scene.target_at(5., 5.).unwrap().id, "go");
+        assert!(scene.scroller_at(5., 5.).is_none());
+        assert!(scene.scroller("scroll").is_some());
+        assert_eq!(
+            scene.target("field").unwrap().scroller.as_deref(),
+            Some("scroll")
+        );
     }
 
     #[test]

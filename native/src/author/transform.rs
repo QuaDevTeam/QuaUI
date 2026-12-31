@@ -285,7 +285,7 @@ impl Element {
     /// CSS `pointer-events: none`: input passes through this element, so it
     /// sends no click, key, pointer or scroll intents.
     pub fn pointer_events_none(mut self) -> Self {
-        self.placement_mut().pointer_events_none = true;
+        self.node.pointer_events_none = true;
         self
     }
 

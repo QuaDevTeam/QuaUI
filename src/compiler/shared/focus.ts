@@ -25,6 +25,7 @@ interface Entry {
   focusable: boolean
   /** Content the host mounted, which can take focus on its own terms. */
   embed: boolean
+  listViewport?: boolean
   modal: boolean
   autoFocus: boolean
   textField: boolean
@@ -139,7 +140,20 @@ export class SurfaceFocus {
     const auto = this.entries.find(entry => entry.autoFocus && entry.focusable && !previous(entry)?.shown && this.accepts(entry))
     // A dialog can lose its modal flag while its controls remain mounted.
     const restored = changed && this.held ? available(this.restore.get(this.front)) : undefined
-    const next = auto?.id ?? restored ?? (survives ? available(old.id) : undefined)
+    let next = auto?.id ?? restored ?? (survives ? available(old.id) : undefined)
+    // A disappearing row leaves keyboard navigation on its nearest surviving list.
+    if (next === undefined && old && !survives && this.held && !changed) {
+      for (let at = old.parent; at >= 0; at = before[at]!.parent) {
+        const ancestor = before[at]!
+        if (ancestor.modal) break
+        if (!ancestor.listViewport) continue
+        const list = retained(ancestor.id)
+        if (list?.listViewport && this.accepts(list)) {
+          next = list.id
+          break
+        }
+      }
+    }
     this.restore.delete(this.front)
     this.held = next !== undefined || opened || (this.held && this.front !== undefined)
     if (!survives) this.focused = undefined
@@ -256,6 +270,7 @@ export class SurfaceFocus {
       type: control ? `${node.kind}/${control.kind}` : node.kind,
       focusable: shown && isFocusable(node),
       embed: shown && enabled && node.kind === 'Embed',
+      listViewport: node.kind === 'Scroll' && node.role === 'list',
       modal: node.modal === true,
       autoFocus: node.autoFocus === true,
       textField: control?.kind === 'textField',

@@ -3,12 +3,12 @@
 // must resolve identical surfaces, rects and hits at every scroll offset;
 // test/chromium/sticky.mjs compares them with independently written CSS.
 import { action, Box, Button, Column, Grid, Scroll, Span, Table, TableCell, TableRow } from '../../src/jsx/index.js'
-import type { QuiNode, UiStyle } from '../../src/jsx/types.js'
+import type { JSX, UiStyle } from '../../src/jsx/types.js'
 import { compileQuiTsxProjection, nativeUiClientRect, nativeUiNodeAt, nativeUiScrollMetrics } from '../../src/compiler/runtime.js'
 import type { NativeUiSurfaceNodeProjection } from '../../src/compiler/runtime.js'
 
 type Offsets = Record<string, [number, number]>
-interface Case { tree: QuiNode, scroll?: Offsets[] }
+interface Case { tree: JSX.Element, scroll?: Offsets[] }
 
 const box = (id: string, width: number | undefined, height: number, style: UiStyle = {}) =>
   <Box id={id} style={{ ...(width === undefined ? {} : { width }), height, ...style }} />

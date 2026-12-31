@@ -2,11 +2,12 @@ import type {
   NativeUiSurfaceIntentProjection as Intent,
   NativeUiSurfaceNodeProjection as Node,
   NativeUiSurfaceRangeControlProjection as RangeControl,
+  NativeUiSurfaceTextFieldControlProjection as TextControl,
 } from '../compiler/model/surface.js'
 import type { NativeUiSurfaceCanvasProjection } from '../compiler/model/canvas.js'
 import type { LayerShader } from '../jsx/types.js'
 import { CanvasBuilder } from '../jsx/canvas.js'
-import { nativeUiAcceptedText, nativeUiFieldNumber, nativeUiRangeIntent, nativeUiRangeKeyIntents, nativeUiRangePosition, nativeUiStepNumber, nativeUiTextIntent, nativeUiToggleIntent, RangeDrag } from '../compiler/shared/controls.js'
+import { nativeUiAcceptedText, nativeUiFieldNumber, nativeUiFileIntent, nativeUiInsertText, nativeUiRangeIntent, nativeUiRangeKeyIntents, nativeUiRangePosition, nativeUiStepNumber, nativeUiTextIntent, nativeUiToggleIntent, RangeDrag } from '../compiler/shared/controls.js'
 import { nativeUiSurfaceIndicator, type NativeUiSurfaceIndicator } from '../compiler/shared/indicator.js'
 import { LAZY_IMAGE_MARGIN } from '../compiler/shared/assets.js'
 import { nativeUiSurfaceCanvasHitTest, sanitizeCanvasProjection } from '../compiler/shared/canvas.js'
@@ -19,11 +20,13 @@ import { contentBox, paintedRotation, paintedScale, placementBox, rotatePoint } 
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
+import { startFilePicker } from './files.js'
 import { createDomPointer, type DomPointer } from './pointer.js'
 import { canvasPixels, paintCanvasPixels } from './canvas.js'
 import { createDomRuns } from './runs.js'
 
 export { createDomPointer, type DomPointer } from './pointer.js'
+export { pickFiles, type PickFilesOptions } from './files.js'
 export { createDomTextMeasure, type DomTextMeasure } from './text-measure.js'
 export { paintDomCanvas } from './canvas.js'
 
@@ -41,6 +44,65 @@ function indicatorImage(mark: NativeUiSurfaceIndicator, origin: { x: number, y: 
 function borderInset(element: HTMLElement | null, side: 'Left' | 'Top') {
   if (!element || element.style[`border${side}Style`] === 'none') return 0
   return Number.parseFloat(element.style[`border${side}Width`]) || 0
+}
+
+function syncTextFieldType(input: HTMLInputElement, password: boolean, composing: boolean) {
+  const type = password ? 'password' : 'text'
+  // Changing the input type cancels the IME's replacement range. Defer a
+  // reveal until commit, but always conceal immediately, even without CSS.
+  if (composing && input.type !== type) {
+    if (!password) return
+    if (input.ownerDocument.defaultView?.CSS?.supports?.('-webkit-text-security', 'disc')) {
+      input.style.setProperty('-webkit-text-security', 'disc', 'important')
+      return
+    }
+  }
+  if (input.type !== type) input.type = type
+  input.style.removeProperty('-webkit-text-security')
+}
+
+type Field = HTMLInputElement | HTMLTextAreaElement
+function fieldSelection(input: Field) {
+  return {
+    value: input.value, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0,
+    direction: input.selectionDirection ?? 'none',
+  }
+}
+type FieldSelection = ReturnType<typeof fieldSelection> & { inserted?: string }
+
+// DOM selections count UTF-16 units. The surface limits the inserted text in
+// Unicode scalar values, keeping both sides of the original selection intact.
+function insertFieldText(control: TextControl, value: string, start: number, end: number, inserted: string) {
+  const from = Array.from(value.slice(0, start)).length
+  const to = from + Array.from(value.slice(start, end)).length
+  return nativeUiInsertText(control, value, from, to, inserted)
+}
+
+function acceptInsertion(input: Field, control: TextControl, before: FieldSelection): boolean {
+  const { value, direction } = before
+  let { start, end } = before
+  // Autofill and spell correction can replace more than the selection.
+  if (!input.value.startsWith(value.slice(0, start)) || !input.value.endsWith(value.slice(end))
+    || input.value.length < start + value.length - end) {
+    start = 0
+    end = value.length
+  }
+  const actual = input.value.slice(start, input.value.length - (value.length - end))
+  const inserted = before.inserted ?? actual
+  if (inserted === actual && (control.maxLength === undefined || input.value.length <= control.maxLength)
+    && inserted && nativeUiAcceptedText(control, inserted) === inserted) return true
+  const result = insertFieldText(control, value, start, end, inserted)
+  if (!result) {
+    input.value = value
+    input.setSelectionRange(before.start, before.end, direction)
+    return false
+  }
+  if (input.value !== result.text || before.inserted !== undefined) {
+    input.value = result.text
+    const caret = result.text.length - (value.length - end)
+    input.setSelectionRange(caret, caret)
+  }
+  return true
 }
 
 /** A key or pointer may move the slider again before the application responds. */
@@ -177,6 +239,33 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function runElement(id: string) {
     return runOwners.get(id)?.runs?.element(id)
   }
+  let pendingFile: { current: () => boolean, release: () => void } | undefined
+  function openFiles(entry: Entry, direct: boolean): boolean {
+    const { element, modalId, effectiveVisible, node: { control } } = entry
+    if (control?.kind !== 'file' || (direct && !effectiveVisible)) return false
+    const modalRevision = focus.modalRevision
+    const config = JSON.stringify(control)
+    const current = () => !disposed && entries.get(entry.id) === entry && element.isConnected
+      && entry.effectiveVisible === effectiveVisible && !entry.node.accessibility?.disabled
+      && entry.modalId === modalId && focus.scope === modalId && focus.modalRevision === modalRevision
+      && JSON.stringify(entry.node.control) === config
+    // Explicit activation keeps focus on the author's trigger. Direct activation
+    // can synchronously replace the picker in an onFocus handler.
+    if (!current() || (direct && (!focus.focus(entry.id) || !current()))) return false
+    const clear = () => {
+      if (pendingFile?.current === current) pendingFile = undefined
+    }
+    const release = startFilePicker(element.ownerDocument, control, files => {
+      clear()
+      if (!current()) return
+      if (files.length) entry.files = files
+      const intent = nativeUiFileIntent(control, files.map(file => file.name))
+      if (intent) deliver(intent)
+    }, clear)
+    if (!release) return false
+    pendingFile = { current, release }
+    return true
+  }
   const tagFor = (node: Node) => node.video || node.kind === 'Video' ? 'video' : node.audio || node.kind === 'Audio' ? 'audio' :
      node.control?.kind === 'select' ? 'select' : node.control?.kind === 'textField' && node.control.multiline ? 'textarea'
        : ['range', 'textField', 'checkbox', 'radio'].includes(node.control?.kind ?? '') ? 'input' : node.kind === 'Button' ? 'button' : node.kind === 'Image' ? 'img' : 'div'
@@ -230,11 +319,14 @@ export function createDomSurface(options: DomSurfaceOptions) {
       hover: false,
       pressed: false,
       focused: false,
+      composition: undefined as (FieldSelection & { controlled: string }) | undefined,
+      fieldValue: undefined as string | undefined,
       focusVisible: false,
       rangeBox,
       thumbOutline: '',
       rangePosition: 0,
       selectIndex: -1,
+      files: undefined as readonly File[] | undefined,
       modalId: undefined as string | undefined,
       effectiveVisible: true,
       source: { key: '' } as AssetSlot,
@@ -289,6 +381,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     element.onblur = () => {
       entry.focused = false
+      entry.composition = undefined
       entry.pressed = false
       paint()
     }
@@ -311,6 +404,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
         if (entries.get(target.id) === target && target.focused && target.effectiveVisible && !target.node.accessibility?.disabled
           && (kind === 'checkbox' || kind === 'radio' || kind === 'switch' || target.node.kind === 'Button'))
           target.element.click()
+      }
+      else if (entry.node.control?.kind === 'file') {
+        openFiles(entry, true)
       }
       else if (entry.node.control?.kind === 'switch') {
         dispatch(nativeUiToggleIntent(entry.node.control))
@@ -337,28 +433,76 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const enabled = () => entry.effectiveVisible && !entry.node.accessibility?.disabled
     // A text field reports its edited text with each intent. The application
     // decides the next value; the browser keeps the caret and IME composition.
-    const edited = (submit = false) => {
+    let before: FieldSelection | undefined
+    const edited = (submit = false, insertion?: FieldSelection) => {
       const control = entry.node.control
-      const input = element as HTMLInputElement
-      if (control?.kind !== 'textField' || !enabled())
+      const input = element as Field
+      if (control?.kind !== 'textField' || !enabled() || (!submit && control.readOnly))
         return
-      if (!submit && control.type === 'number') {
-        const accepted = nativeUiAcceptedText(control, input.value)
-        if (accepted !== input.value) {
-          const caret = nativeUiAcceptedText(control, input.value.slice(0, input.selectionStart ?? undefined)).length
-          input.value = accepted
-          input.setSelectionRange(caret, caret)
-          if (accepted === control.value)
-            return
-        }
-      }
+      if (insertion && !acceptInsertion(input, control, insertion)) return
+      entry.fieldValue = input.value
       dispatch(nativeUiTextIntent(control, input.value, submit))
+    }
+    if (node.control?.kind === 'textField') {
+      const input = element as Field
+      // Single-line inputs turn pasted line breaks into spaces. WebKit does
+      // so even before beforeinput. Pass the original text to the shared rule.
+      if (tag === 'input') element.addEventListener('paste', (event) => {
+        if (event.defaultPrevented || !event.cancelable || input.readOnly || !enabled()) return
+        const inserted = (event as ClipboardEvent).clipboardData?.getData('text/plain')
+        if (!inserted || !/[\r\n]/.test(inserted)) return
+        event.preventDefault()
+        edited(false, { ...fieldSelection(input), inserted })
+      })
+      element.addEventListener('beforeinput', (event) => {
+        const { data, inputType, isComposing } = event as InputEvent
+        if (entry.composition || isComposing) return
+        before = inputType?.startsWith('insert') ? fieldSelection(input) : undefined
+        const control = entry.node.control
+        if (!before || !data || control?.kind !== 'textField') return
+        // WebKit can also turn tabs into non-breaking spaces in a textarea.
+        if (/[\r\n\t]/.test(data)) before.inserted = data
+        // Refuse a wholly invalid edit before it can clear the browser's undo history.
+        const { value, start, end } = before
+        if (event.cancelable && (control.maxLength !== undefined && value.length - (end - start) >= control.maxLength
+          || control.type === 'number') && !insertFieldText(control, value, start, end, data)) {
+          event.preventDefault()
+          before = undefined
+        }
+      })
+      element.addEventListener('compositionstart', () => {
+        const control = entry.node.control
+        before = undefined
+        if (control?.kind === 'textField')
+          entry.composition = { ...fieldSelection(input), controlled: control.value }
+      })
+      element.addEventListener('compositionend', (event) => {
+        const original = entry.composition
+        entry.composition = undefined
+        paint()
+        if (!original) return
+        const data = (event as CompositionEvent).data
+        if (data && /[\r\n\t]/.test(data)) original.inserted = data
+        edited(false, original)
+      })
     }
     element.oninput = (event) => {
       const control = entry.node.control
-      // Rejecting characters would break a composition in progress.
-      if (control?.kind === 'textField' && !(control.type === 'number' && (event as InputEvent).isComposing))
-        edited()
+      if (control?.kind === 'textField') {
+        const { inputType, isComposing } = event as InputEvent
+        // Firefox's final composition input follows compositionend. Chromium's precedes it.
+        if (entry.composition || isComposing || inputType === 'insertCompositionText') return
+        const input = element as Field
+        // Browsers can send one input per line of a single insertion, each
+        // carrying the complete result, even before a controlled update.
+        if (!before && inputType?.startsWith('insert') && input.value === entry.fieldValue) return
+        // Autofill can provide just an input event, replacing the entire field.
+        const insertion = before ?? ((!inputType || inputType.startsWith('insert')) && input.value
+          ? { value: control.value, start: 0, end: control.value.length, direction: 'none' as const }
+          : undefined)
+        before = undefined
+        edited(false, insertion)
+      }
       else if (control?.kind === 'range' && drag) {
         // The browser also drags its own, inset thumb. It can keep sending
         // input until pointerup even after a dialog interrupted the gesture.
@@ -380,10 +524,6 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (tag === 'input') {
       const input: HTMLElement = element
-      input.addEventListener('compositionend', () => {
-        if (entry.node.control?.kind === 'textField' && entry.node.control.type === 'number')
-          edited()
-      })
       // Browsers inset the range by their own thumb. The authored thumb covers
       // the whole width, so find the value under the pointer here.
       const dragTo = (event: PointerEvent) => {
@@ -436,7 +576,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (tag === 'input') {
       element.onkeydown = (event) => {
         const control = entry.node.control
-        if (event.isComposing || event.defaultPrevented)
+        if (event.isComposing || entry.composition || event.defaultPrevented)
           return
         if (control?.kind === 'range' && control.scale && (control.change || control.commit) && enabled() && !drag) {
           // A native range can round a whole key step away before firing input.
@@ -569,7 +709,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
     if (node.modal)
       element.tabIndex = -1
     if (node.control?.kind === 'switch') {
-      element.tabIndex = node.accessibility?.disabled ? -1 : 0
+      if (node.accessibility?.disabled) {
+        // WebKit keeps the current focus after tabindex is removed.
+        if (entry.focused) element.blur()
+        element.removeAttribute('tabindex')
+      }
+      else element.tabIndex = 0
       element.setAttribute('role', 'switch')
       element.setAttribute('aria-checked', String(node.control.selectedIndex === 1))
     }
@@ -578,8 +723,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       const { type, readOnly = false, min } = node.control
       if (element.tagName === 'INPUT') {
         // A browser's own number input hides partial text such as `-` from the application.
-        const inputType = type === 'password' ? 'password' : 'text'
-        if (input.type !== inputType) input.type = inputType
+        syncTextFieldType(input, type === 'password', !!entry.composition)
         // Decimal keyboards have no minus sign.
         const mode = type === 'number' ? (min !== undefined && min >= 0 ? 'decimal' : 'text') : type === 'password' ? undefined : type
         if (mode) input.inputMode = mode
@@ -594,9 +738,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
       else element.style.resize = 'none'
       input.readOnly = readOnly
       input.placeholder = node.control.placeholder ?? ''
-      // The DOM setter converts to a signed long and throws on a wrapped u32.
+      // WebKit clips to maxlength in UTF-16 before beforeinput, losing emoji
+      // and valid digits after filtered characters. Enforce the limit on edit.
       if (node.control.maxLength === undefined) input.removeAttribute('maxlength')
-      else input.maxLength = Math.min(node.control.maxLength, 0x7fffffff)
+      else input.maxLength = entry.focused ? 0x7fffffff : Math.min(0x7fffffff, Math.max(node.control.maxLength, input.value.length))
       input.autocomplete = 'off'
       Object.assign(element.style, { pointerEvents: 'auto', cursor: style.cursor ?? (node.accessibility?.disabled ? 'default' : 'text') })
     }
@@ -638,6 +783,12 @@ export function createDomSurface(options: DomSurfaceOptions) {
     }
     if (node.labelFor)
       Object.assign(element.style, { pointerEvents: 'auto', cursor: style.cursor ?? 'default' })
+    // An explicit opt-out wins over intrinsic controls and event bindings.
+    // A range has two potential targets: its visible box and the native input.
+    if (node.pointerEventsNone) {
+      element.style.pointerEvents = 'none'
+      if (entry.rangeBox) entry.rangeBox.style.pointerEvents = 'none'
+    }
     if (node.control && ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName))
       (element as HTMLInputElement | HTMLSelectElement).disabled = node.accessibility?.disabled === true
     if (node.control?.kind === 'select') {
@@ -1090,6 +1241,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   function removeEntry(entry: Entry, sharedErrors?: unknown[]) {
     const errors = sharedErrors ?? []
     entries.delete(entry.id)
+    entry.files = undefined
     if (entry.source.resume) imageObserver?.unobserve(entry.element)
     if (entry.canvasMount) release(() => disposeCanvasMount(entry), errors)
     if (entry.embedMount) release(() => disposeEmbedMount(entry), errors)
@@ -1116,6 +1268,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     lastRoot = root
     pointer.changed()
     const focused = focus.commit(root)
+    if (pendingFile && !pendingFile.current()) pendingFile.release()
     if (errors.length) {
       release(() => lifecycle.commit(root, focused), errors)
       reportCleanup(errors)
@@ -1149,7 +1302,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       entry.parentY = parentY
       const element = entry.element
       if (reused) {
-        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'aria-sort', 'aria-rowcount', 'aria-rowindex', 'aria-colspan', 'aria-orientation', 'aria-valuenow', 'aria-valuemin', 'aria-valuemax', 'tabindex'])
+        for (const name of ['role', 'aria-level', 'aria-disabled', 'aria-label', 'aria-expanded', 'aria-selected', 'aria-modal', 'aria-sort', 'aria-rowcount', 'aria-rowindex', 'aria-posinset', 'aria-setsize', 'aria-colspan', 'aria-orientation', 'aria-valuenow', 'aria-valuemin', 'aria-valuemax', 'tabindex'])
           element.removeAttribute(name)
       }
       entry.syncEvents?.()
@@ -1173,7 +1326,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         element.setAttribute('aria-expanded', String(node.accessibility.expanded))
       if (node.accessibility?.selected !== undefined)
         element.setAttribute('aria-selected', String(node.accessibility.selected))
-      for (const [name, value] of [['sort', node.accessibility?.sort], ['rowcount', node.accessibility?.rowCount], ['rowindex', node.accessibility?.rowIndex], ['colspan', node.accessibility?.colSpan]] as const) {
+      for (const [name, value] of [['sort', node.accessibility?.sort], ['rowcount', node.accessibility?.rowCount], ['rowindex', node.accessibility?.rowIndex], ['posinset', node.accessibility?.posInSet], ['setsize', node.accessibility?.setSize], ['colspan', node.accessibility?.colSpan]] as const) {
         if (value !== undefined) element.setAttribute(`aria-${name}`, String(value))
       }
       // What a controller can activate or adjust, whatever its role.
@@ -1198,9 +1351,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
         entry.runs ??= createDomRuns(element, (intent) => {
           if (intent && !disposed && owner.effectiveVisible && entries.get(owner.id) === owner) deliver(intent)
         })
-        entry.runs.update(node.runs)
+        entry.runs.update(node.runs, node.pointerEventsNone)
       }
-      else if (!node.control && node.kind !== 'Embed' && node.kind !== 'Canvas') {
+      else if ((!node.control || node.control.kind === 'file') && node.kind !== 'Embed' && node.kind !== 'Canvas') {
         // Own only the text node. Clearing textContent would detach retained
         // children and can take focus from a nested control.
         entry.runs?.update([])
@@ -1216,8 +1369,15 @@ export function createDomSurface(options: DomSurfaceOptions) {
         else if (entry.plainText.data !== node.text) entry.plainText.data = node.text
       }
       // Only a new surface resets controls, so repaints keep in-progress edits.
-      if (node.control?.kind === 'textField' && (element as HTMLInputElement).value !== node.control.value)
-        (element as HTMLInputElement).value = node.control.value
+      if (node.control?.kind === 'textField') {
+        const input = element as Field
+        // An unchanged controlled value must not replace the browser's preedit.
+        if (entry.composition?.controlled !== node.control.value) {
+          entry.composition = undefined
+          if (input.value !== node.control.value) input.value = node.control.value
+          entry.fieldValue = input.value
+        }
+      }
       if (node.control?.kind === 'select') {
         const select = element as HTMLSelectElement
         const { options: choices, selectedIndex } = node.control
@@ -1283,7 +1443,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         entry.requestedScrollX = x
         entry.requestedScrollY = y
       }
-      if (node.control && !node.accessibility?.label) {
+      if (node.control && node.control.kind !== 'file' && !node.accessibility?.label) {
         const labelId = node.id.replace(/-(slider-control|select|switch-track)$/, '-label')
         element.setAttribute('aria-label', entries.get(labelId)?.node.text || node.text
           || (node.control.kind === 'textField' ? node.control.placeholder : undefined) || node.id)
@@ -1317,6 +1477,15 @@ export function createDomSurface(options: DomSurfaceOptions) {
   }
   return {
     update,
+    /** Open a mounted picker, even if hidden, without moving focus. Call during user activation. */
+    openFilePicker(nodeId: string): boolean {
+      const entry = entries.get(nodeId)
+      return !!entry && openFiles(entry, false)
+    },
+    /** The mounted file picker's last selection. Cancelling keeps it, unmounting releases it. */
+    files(nodeId: string): readonly File[] {
+      return entries.get(nodeId)?.files ?? []
+    },
     /** Paint a page transition without changing its tree or replaying lifecycle events. */
     setPageOpacity(value: number) {
       const next = Number.isFinite(value) ? Math.max(0, Math.min(value, 1)) : 1
@@ -1426,6 +1595,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     dispose() {
       if (disposed) return
       disposed = true
+      pendingFile?.release()
       embedBindings.clear()
       lastRoot = undefined
       imageObserver?.disconnect()

@@ -75,6 +75,17 @@ impl UiSurfaceTextFieldType {
     rename_all_fields = "camelCase"
 )]
 pub enum UiSurfaceControlProjection {
+    /// A button that opens the host file chooser. No files are stored on the surface.
+    File {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accept: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        multiple: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<UiIntentProjection>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cancel: Option<UiIntentProjection>,
+    },
     /// A slider over labelled `options`, or over numbers when it has a `scale`.
     /// A numeric slider has no options and sends `change` while it moves and
     /// `commit` once it rests, both with the number in `metadata.value` (see

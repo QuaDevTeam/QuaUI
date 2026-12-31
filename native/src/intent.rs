@@ -50,6 +50,15 @@ impl UiIntentProjection {
         self.metadata.get("value").and_then(Value::as_str)
     }
 
+    /// The zero-based option requested by a select, switch or stepped slider.
+    pub fn selected_index(&self) -> Option<usize> {
+        self.metadata
+            .get("selectedIndex")?
+            .as_u64()?
+            .try_into()
+            .ok()
+    }
+
     /// The number of a numeric slider's `change` or `commit` intent, or the text
     /// of a number field when it is one.
     pub fn number(&self) -> Option<f64> {

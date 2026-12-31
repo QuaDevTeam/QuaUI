@@ -192,6 +192,7 @@ function surfaceNodeFromQuiNode(
   const surfaceNode: NativeUiCompilerSurfaceNodeProjection = {
     id,
     kind: node.name as NativeUiSurfaceNodeKind,
+    ...(resolvedStyle.interactive === false ? { pointerEventsNone: true as const } : {}),
     bounds: rect,
     clipChildren: resolvedStyle.clipChildren,
     visible: templateBooleanProp(node.props, 'show', context.scope) ?? resolvedStyle.visible ?? true,

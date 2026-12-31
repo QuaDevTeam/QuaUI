@@ -4,6 +4,9 @@ import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { checkCanvasRendering } from './chromium/canvas.mjs'
 import { checkControls } from './chromium/controls.mjs'
+import { checkComponentApi } from './chromium/components.mjs'
+import { checkLists } from './chromium/lists.mjs'
+import { checkFiles } from './chromium/files.mjs'
 import { checkFocus } from './chromium/focus.mjs'
 import { checkOverlays } from './chromium/overlays.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
@@ -265,6 +268,9 @@ try {
   await checkLazyImages(page)
   await checkComponentLifetime(page)
   await checkControls(page)
+  await checkFiles(page)
+  await checkLists(page)
+  await checkComponentApi(page)
   await checkFocus(page)
   await checkOverlays(page)
   const dragged = await checkPointer(page)

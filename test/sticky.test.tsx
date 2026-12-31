@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { Box, Fragment, Scroll, Table, TableCell, TableRow, Text } from '../src/jsx/index.js'
+import { gridLayout } from '../src/compiler/projection/intrinsic.js'
+import { gridArea, tableFromNode } from '../src/compiler/projection/table.js'
 import { compileQuiTsxProjection } from '../src/compiler/runtime.js'
 import { renderSceneSurface } from '../src/scene/surface.js'
 import { compiled } from './fixtures/sticky'
@@ -67,6 +69,23 @@ describe('sticky boxes and tables', () => {
     const { root } = compileQuiTsxProjection(
       <Table><Fragment><TableRow><Fragment><TableCell>a</TableCell>{null}</Fragment></TableRow></Fragment>{false}</Table>)
     expect(root!.children![0].children![0]).toMatchObject({ kind: 'Text', role: 'cell', text: 'a' })
+  })
+
+  it('limits grid tracks before allocation and keeps excess cells and rows on the final track', () => {
+    const huge = Number.MAX_SAFE_INTEGER
+    expect(gridLayout({ columns: 100, rows: huge }, undefined)).toMatchObject({ gridColumns: 100, gridRows: 32766 })
+    expect(gridLayout({ columns: huge }, undefined).gridColumns).toBe(32766)
+    expect(gridArea(32767, 1, 1).gridRow?.start).toEqual({ kind: 'line', value: 32766 })
+
+    const wide = TableCell({ colSpan: huge })
+    const node = Table({ children: TableRow({ children: [TableCell({}), wide, TableCell({}), TableCell({})] }) })
+    const table = tableFromNode(node, undefined)
+    expect(table.columns).toBe(32766)
+    expect(table.rows[0].cells.map(({ column, span }) => [column, span])).toEqual([
+      [1, 1], [2, 32765], [32766, 1], [32766, 1],
+    ])
+    expect(table.rows[0].cells[1].node.props.colSpan).toBe(32765)
+    expect(wide.props.colSpan).toBe(huge)
   })
 
   it('leaves an authored stacking level alone', () => {

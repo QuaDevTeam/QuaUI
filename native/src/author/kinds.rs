@@ -60,6 +60,33 @@ impl<L: Into<String>, I: Into<UiIntentProjection>> From<(L, I)> for ControlOptio
     }
 }
 
+/// A plain label for a group of choices using `.on_change(...)`.
+impl From<String> for ControlOption {
+    fn from(label: String) -> Self {
+        Self {
+            label,
+            intent: UiIntentProjection {
+                event: crate::default_ui_intent_event(),
+                action: None,
+                choice_id: None,
+                metadata: Default::default(),
+            },
+        }
+    }
+}
+
+impl From<&str> for ControlOption {
+    fn from(label: &str) -> Self {
+        label.to_owned().into()
+    }
+}
+
+impl From<&String> for ControlOption {
+    fn from(label: &String) -> Self {
+        label.clone().into()
+    }
+}
+
 /// An asset name of the `images` type, as QSS `asset("name")`.
 impl From<&str> for UiSurfaceImageProjection {
     fn from(asset_name: &str) -> Self {

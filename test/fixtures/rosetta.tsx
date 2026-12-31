@@ -12,9 +12,15 @@ import {
   canvasConicGradient,
   canvasLinearGradient,
   canvasRadialGradient,
+  Column,
   Divider,
+  Grid,
   Image,
+  Label,
   Layer,
+  Panel,
+  Row,
+  Scroll,
   RichText,
   SafeArea,
   Select,
@@ -24,6 +30,8 @@ import {
   Stack,
   Switch,
   Text,
+  TextField,
+  VirtualList,
   type UiStyle,
 } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
@@ -33,6 +41,28 @@ const box = (style: UiStyle) => <Box style={{ ...size, ...style }} />
 const text = (style: UiStyle) => <Text style={{ ...size, ...style }}>Hi</Text>
 
 export const trees = {
+  // Shared activation, content slots and controlled selection
+  clickableRow: <Row {...size} onClick="open"><Panel {...size} /></Row>,
+  disabledColumn: <Column {...size} onClick="ignored" disabled />,
+  clickableGrid: <Grid {...size} onClick="grid" />,
+  clickableStack: <Stack {...size} onClick="stack" />,
+  clickableLayer: <Layer {...size} onClick="layer" />,
+  clickableArea: <SafeArea {...size} onClick="area" />,
+  clickableScroll: <Scroll {...size} onClick="scroll" />,
+  clickableText: <Text {...size} onClick="text">Title</Text>,
+  clickableRich: <RichText {...size} onClick="rich">Title</RichText>,
+  clickableImage: <Image {...size} src="icon.png" onClick="image" />,
+  clickableDivider: <Divider {...size} onClick="split" />,
+  spanButton: <Button {...size} onClick="save"><Span style={{ fontStyle: 'italic' }}>OK</Span></Button>,
+  numericButton: <Button {...size}>{12}</Button>,
+  customButton: <Button {...size} onClick="save"><Row {...size}><Panel {...size} /></Row></Button>,
+  customLabel: <Label {...size} for="flag"><Panel {...size} /></Label>,
+  nestedTarget: <Row {...size} onClick="outer"><Panel {...size} onClick="inner" /></Row>,
+  sharedSelect: <Select {...size} selectedIndex={1} options={['A', 'B']} onChange={action('pick', { field: 'size' })} />,
+  sharedSwitch: <Switch {...size} selectedIndex={0} options={['Off', 'On']} onChange="toggle"><Panel {...size} /></Switch>,
+  sharedSlider: <Slider {...size} selectedIndex={0} options={['A', 'B']} onChange="step"><Panel {...size} /></Slider>,
+  customRange: <Slider {...size} value={3} onChange="slide"><Panel {...size} /></Slider>,
+  virtualLabels: <VirtualList id="labels" {...size} itemHeight={20} itemCount={2} scrollY={0} onScroll="move" renderItem={i => `item${i}`} />,
   // Borders
   borderTopColor: box({ borderTopColor: '#ff0000' }),
   borderRightColor: box({ borderRightColor: '#00ff00' }),
@@ -153,6 +183,9 @@ export const trees = {
   backdrop: <Backdrop onDismiss="close" style={size} />,
   disabledBackdrop: <Backdrop disabled onDismiss="close" style={size} />,
   richText: <RichText style={size}>Rich</RichText>,
+  passwordVisible: <TextField type="password" value="é🔐字" passwordVisible placeholder="PIN" onChange="edit" onSubmit="confirm" style={size} />,
+  passwordHidden: <TextField type="password" value="é🔐字" passwordVisible={false} style={size} />,
+  passwordIgnored: <TextField type="number" value="1" passwordVisible step={2} style={size} />,
   slider: (
     <Slider
       id="volume"

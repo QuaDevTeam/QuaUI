@@ -4,7 +4,7 @@ import type { NativeUiCompilerSurfaceNodeProjection as Node } from './layout.js'
 import type { QuiNode } from './tsx-compiler.js'
 import { layoutBox } from '../shared/space.js'
 import { shift } from './flow.js'
-import { gridLayout, type TsxLayoutConstraint } from './intrinsic.js'
+import { gridLayout, MAX_GRID_TRACKS, type TsxLayoutConstraint } from './intrinsic.js'
 
 interface TableRow {
   node: QuiNode
@@ -42,7 +42,7 @@ function flatten(owner: QuiNode, children: readonly QuiNode[], kind: string): Qu
   })
 }
 
-/** Without enough authored columns, the longest row adds `auto` ones. */
+/** The longest row adds `auto` columns. Excess cells share the last track. */
 export function tableFromNode(node: QuiNode, authored: NativeQssResolvedLayout | undefined): Table {
   const layout = gridLayout(node.props, authored)
   const tracks = [...layout.gridTemplateColumns
@@ -52,10 +52,14 @@ export function tableFromNode(node: QuiNode, authored: NativeQssResolvedLayout |
     const cells = flatten(row, row.children, 'TableCell').map((cell) => {
       const { colSpan } = cell.props
       if (cell.props.rowSpan !== undefined) throw new TypeError(`${named(cell)} cannot have rowSpan`)
-      const span = Number.isInteger(colSpan) ? Math.max(1, Number(colSpan)) : 1
-      if (span > 1 && cell.props.onResize !== undefined) throw new TypeError(`${named(cell)} cannot have both colSpan and onResize`)
-      column += span
-      return { node: cell, column: column - span, span }
+      const requested = Number.isInteger(colSpan) ? Math.max(1, Number(colSpan)) : 1
+      if (requested > 1 && cell.props.onResize !== undefined) throw new TypeError(`${named(cell)} cannot have both colSpan and onResize`)
+      const start = Math.min(column, MAX_GRID_TRACKS)
+      const span = Math.min(requested, MAX_GRID_TRACKS + 1 - start)
+      column = start + span
+      // The accessibility projection reads colSpan from the authored props.
+      const node = span === requested ? cell : { ...cell, props: { ...cell.props, colSpan: span } }
+      return { node, column: start, span }
     })
     while (tracks.length < column - 1) tracks.push({ kind: 'auto' })
     return { node: row, cells }
@@ -68,10 +72,10 @@ export function tableFromNode(node: QuiNode, authored: NativeQssResolvedLayout |
   }
 }
 
-/** The grid lines of a row or cell. */
+/** Like excess cells, excess rows stay mounted on the last track. */
 export function gridArea(row: number, column: number, span: number): Pick<NativeQssResolvedLayout, 'gridColumn' | 'gridRow'> {
   return {
-    gridRow: { start: { kind: 'line', value: row }, end: { kind: 'span', value: 1 } },
+    gridRow: { start: { kind: 'line', value: Math.min(row, MAX_GRID_TRACKS) }, end: { kind: 'span', value: 1 } },
     gridColumn: { start: { kind: 'line', value: column }, end: { kind: 'span', value: span } },
   }
 }

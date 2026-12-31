@@ -566,6 +566,95 @@ mod tests {
     }
 
     #[test]
+    fn revealing_a_password_keeps_the_value_caret_and_composition() {
+        use crate::window::scene::Item;
+
+        #[derive(Default)]
+        struct Login {
+            value: String,
+            visible: bool,
+            submitted: Option<String>,
+        }
+
+        impl App for Login {
+            fn surface(&self, width: f32, height: f32) -> Surface {
+                column()
+                    .size(width, height)
+                    .child(
+                        text_field(&self.value)
+                            .id("pass")
+                            .password()
+                            .password_visible(self.visible)
+                            .placeholder("Password")
+                            .on_key_down("key")
+                            .on_change("edit")
+                            .on_submit("submit")
+                            .size(180, 32),
+                    )
+                    .child(
+                        button(if self.visible { "Hide" } else { "Show" })
+                            .id("show")
+                            .on_click("toggle")
+                            .size(80, 32),
+                    )
+                    .compile()
+                    .unwrap()
+            }
+
+            fn update(&mut self, intent: &Intent) -> bool {
+                match intent.action.as_deref() {
+                    Some("edit") => self.value = intent.value().unwrap().into(),
+                    Some("submit") => self.submitted = intent.value().map(str::to_owned),
+                    Some("key") if intent.key() == Some("Escape") => self.visible = false,
+                    Some("toggle") => self.visible = !self.visible,
+                    _ => return false,
+                }
+                true
+            }
+        }
+
+        fn painted(host: &Host<Login>) -> &str {
+            host.scene
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    Item::Text(run) => Some(run.buffer.lines[0].text()),
+                    _ => None,
+                })
+                .unwrap()
+        }
+
+        let mut host = Host::new(Login::default(), 240., 100., false).unwrap();
+        assert_eq!(painted(&host), "Password");
+        host.keyboard_focus("pass");
+        assert!(host.insert("é🔐字"));
+        assert!(host.key(Key::Left));
+        assert_eq!(painted(&host), "•••");
+        let caret = host.ime_area();
+        assert!(host.preedit("你好".into(), Some(3)));
+        assert_eq!(painted(&host), "•••••");
+        host.dispatch(&action("toggle"));
+        assert_eq!(painted(&host), "é🔐你好字");
+        assert_eq!(host.model().value, "é🔐字");
+        host.dispatch(&action("toggle"));
+        assert_eq!(painted(&host), "•••••");
+        assert!(host.preedit(String::new(), None));
+        assert_eq!(host.ime_area(), caret);
+        assert!(host.insert("中国"));
+        assert!(host.key(Key::Enter));
+        assert_eq!(host.model().submitted.as_deref(), Some("é🔐中国字"));
+        assert!(host.key(Key::Tab { back: false }));
+        assert!(host.key(Key::Space));
+        assert_eq!(painted(&host), "é🔐中国字");
+        assert!(host.key(Key::Tab { back: true }));
+        assert!(host.key(Key::Escape));
+        assert_eq!(host.state.focus.current(), Some("pass"));
+        assert_eq!(painted(&host), "•••••");
+        click(&mut host, "show");
+        assert_eq!(painted(&host), "é🔐中国字");
+    }
+
+    #[test]
     fn the_todo_list_changes_order() {
         let mut host = Host::new(Todos::new(), 480.0, 640.0, false).unwrap();
         for title in ["One", "Two"] {

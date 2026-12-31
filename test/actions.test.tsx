@@ -19,6 +19,28 @@ import { compileQuiTsxProjection, createQuiActions } from '../src/compiler/runti
 const RUST_SAFE_DISPATCH_ACTION = /^[A-Za-z0-9._-]+$/
 
 describe('createQuiActions and TSX callback lowering', () => {
+  it('binds one change callback per choice control and sends the requested index', () => {
+    const actions = createQuiActions()
+    const onChange = vi.fn()
+    const props = { selectedIndex: 0, options: ['Low', 'High'] as const, onChange }
+    const tree = <Column>
+      <Select id="size" {...props} />
+      <Switch id="music" {...props} />
+      <Slider id="level" {...props} />
+    </Column>
+    const { root } = compileQuiTsxProjection(tree, { actions })
+    expect(actions.size).toBe(3)
+    for (const { id, control } of root!.children!) {
+      if (!control || !('options' in control) || !control.options) throw new Error(id)
+      for (const [selectedIndex, { intent }] of control.options.entries()) {
+        expect(intent.action).toBe(`cb.default.${id}.change`)
+        expect(actions.dispatch(intent.action!, intent)).toBe(true)
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ metadata: { selectedIndex } }))
+      }
+    }
+    expect(onChange).toHaveBeenCalledTimes(6)
+  })
+
   it('lowers Button.onClick, Backdrop.onDismiss, TextField, Checkbox, Radio, Slider, Switch, Select, and node events into pure JSON intents', async () => {
     const calls: Array<{ name: string, payload: unknown }> = []
     const actions = createQuiActions({ scope: 'shop/panel' })

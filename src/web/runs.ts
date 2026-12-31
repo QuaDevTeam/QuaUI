@@ -23,12 +23,13 @@ export function applyRunStyle(element: HTMLElement, style: Run['style'] = {}) {
  */
 export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | undefined) => void) {
   const entries = new Map<string, RunEntry>()
+  let pointerEventsNone = false
 
   function paint({ element, focused, hover, pressed, run }: RunEntry) {
     const focusVisible = focused && element.matches(':focus-visible')
     const state = nativeUiInteractionState(run, { hovered: hover, pressed, focused, focusVisible })
     applyRunStyle(element, { ...run.style, ...state && run.stateStyles?.[state] })
-    if (run.intent || run.accessibility?.disabled || run.stateStyles) {
+    if (!pointerEventsNone && (run.intent || run.accessibility?.disabled || run.stateStyles)) {
       element.style.pointerEvents = 'auto'
       element.style.cursor = run.accessibility?.disabled ? 'default' : run.intent ? 'pointer' : 'inherit'
     }
@@ -67,7 +68,8 @@ export function createDomRuns(parent: HTMLElement, dispatch: (intent: Intent | u
   return {
     /** The mounted link or named span with this id. */
     element: (id: string) => entries.get(`#${id}`)?.element,
-    update(runs: NonNullable<Node['runs']>) {
+    update(runs: NonNullable<Node['runs']>, ignorePointer = false) {
+      pointerEventsNone = ignorePointer
       const seen = new Set<string>()
       runs.forEach((run, index) => {
         const key = run.id === undefined ? String(index) : `#${run.id}`

@@ -1,4 +1,662 @@
 {
+  "clickableRow": {
+    "root": {
+      "id": "Row:2",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "open"
+      },
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "pointerEventsNone": true
+        }
+      ]
+    }
+  },
+  "disabledColumn": {
+    "root": {
+      "id": "Column:1",
+      "kind": "Column",
+      "accessibility": {
+        "disabled": true
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true
+    }
+  },
+  "clickableGrid": {
+    "root": {
+      "id": "Grid:1",
+      "kind": "Grid",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "grid"
+      }
+    }
+  },
+  "clickableStack": {
+    "root": {
+      "id": "Stack:1",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "stack"
+      }
+    }
+  },
+  "clickableLayer": {
+    "root": {
+      "id": "Layer:1",
+      "kind": "Layer",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "layer"
+      }
+    }
+  },
+  "clickableArea": {
+    "root": {
+      "id": "SafeArea:1",
+      "kind": "SafeArea",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "area"
+      }
+    }
+  },
+  "clickableScroll": {
+    "root": {
+      "id": "Scroll:1",
+      "kind": "Scroll",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "scroll"
+      }
+    }
+  },
+  "clickableText": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Title",
+      "intent": {
+        "event": "ui/intent",
+        "action": "text"
+      }
+    }
+  },
+  "clickableRich": {
+    "root": {
+      "id": "RichText:1",
+      "kind": "RichText",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "Title",
+      "intent": {
+        "event": "ui/intent",
+        "action": "rich"
+      }
+    }
+  },
+  "clickableImage": {
+    "root": {
+      "id": "Image:1",
+      "kind": "Image",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "image": {
+        "assetName": "icon.png",
+        "assetType": "images"
+      },
+      "intent": {
+        "event": "ui/intent",
+        "action": "image"
+      }
+    }
+  },
+  "clickableDivider": {
+    "root": {
+      "id": "Divider:1",
+      "kind": "Divider",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "split"
+      }
+    }
+  },
+  "spanButton": {
+    "root": {
+      "id": "Button:1",
+      "kind": "Button",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "OK",
+      "runs": [
+        {
+          "text": "OK",
+          "style": {
+            "fontStyle": "italic"
+          }
+        }
+      ],
+      "intent": {
+        "event": "ui/intent",
+        "action": "save"
+      }
+    }
+  },
+  "numericButton": {
+    "root": {
+      "id": "Button:1",
+      "kind": "Button",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "text": "12"
+    }
+  },
+  "customButton": {
+    "root": {
+      "id": "Button:3",
+      "kind": "Button",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "save"
+      },
+      "children": [
+        {
+          "id": "Row:2",
+          "kind": "Row",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "Panel:1",
+              "kind": "Panel",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 40,
+                "height": 20
+              },
+              "visible": true,
+              "pointerEventsNone": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "customLabel": {
+    "root": {
+      "id": "Label:2",
+      "kind": "Label",
+      "labelFor": "flag",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "pointerEventsNone": true
+        }
+      ]
+    }
+  },
+  "nestedTarget": {
+    "root": {
+      "id": "Row:2",
+      "kind": "Row",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "intent": {
+        "event": "ui/intent",
+        "action": "outer"
+      },
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "intent": {
+            "event": "ui/intent",
+            "action": "inner"
+          }
+        }
+      ]
+    }
+  },
+  "sharedSelect": {
+    "root": {
+      "id": "Select:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "select",
+        "selectedIndex": 1,
+        "options": [
+          {
+            "label": "A",
+            "intent": {
+              "event": "ui/intent",
+              "action": "pick",
+              "metadata": {
+                "field": "size",
+                "selectedIndex": 0
+              }
+            }
+          },
+          {
+            "label": "B",
+            "intent": {
+              "event": "ui/intent",
+              "action": "pick",
+              "metadata": {
+                "field": "size",
+                "selectedIndex": 1
+              }
+            }
+          }
+        ],
+        "parts": {
+          "value": "Select:1:select-value",
+          "chevron": "Select:1:select-chevron"
+        }
+      },
+      "children": [
+        {
+          "id": "Select:1:select-value",
+          "kind": "Text",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "B",
+          "clipChildren": true,
+          "style": {
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "ellipsis"
+          }
+        },
+        {
+          "id": "Select:1:select-chevron",
+          "kind": "Text",
+          "bounds": {
+            "x": 20,
+            "y": 0,
+            "width": 20,
+            "height": 20
+          },
+          "visible": true,
+          "text": "▾",
+          "clipChildren": true,
+          "style": {
+            "textAlign": "center",
+            "lineHeight": 20,
+            "whiteSpace": "nowrap",
+            "textOverflow": "clip"
+          }
+        }
+      ]
+    }
+  },
+  "sharedSwitch": {
+    "root": {
+      "id": "Switch:2",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "switch",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "Off",
+            "intent": {
+              "event": "ui/intent",
+              "action": "toggle",
+              "metadata": {
+                "selectedIndex": 0
+              }
+            }
+          },
+          {
+            "label": "On",
+            "intent": {
+              "event": "ui/intent",
+              "action": "toggle",
+              "metadata": {
+                "selectedIndex": 1
+              }
+            }
+          }
+        ],
+        "parts": {
+          "track": "switch-track",
+          "thumb": "switch-thumb",
+          "value": "switch-value"
+        }
+      },
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "pointerEventsNone": true
+        }
+      ]
+    }
+  },
+  "sharedSlider": {
+    "root": {
+      "id": "Slider:2",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "range",
+        "selectedIndex": 0,
+        "options": [
+          {
+            "label": "A",
+            "intent": {
+              "event": "ui/intent",
+              "action": "step",
+              "metadata": {
+                "selectedIndex": 0
+              }
+            }
+          },
+          {
+            "label": "B",
+            "intent": {
+              "event": "ui/intent",
+              "action": "step",
+              "metadata": {
+                "selectedIndex": 1
+              }
+            }
+          }
+        ],
+        "parts": {
+          "progress": "slider-progress",
+          "thumb": "slider-thumb",
+          "value": "slider-value"
+        }
+      },
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "pointerEventsNone": true
+        }
+      ]
+    }
+  },
+  "customRange": {
+    "root": {
+      "id": "Slider:2",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "range",
+        "selectedIndex": 0,
+        "options": [],
+        "parts": {
+          "progress": "slider-progress",
+          "thumb": "slider-thumb",
+          "value": "slider-value"
+        },
+        "scale": {
+          "value": 3,
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        "change": {
+          "event": "ui/intent",
+          "action": "slide"
+        }
+      },
+      "children": [
+        {
+          "id": "Panel:1",
+          "kind": "Panel",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "pointerEventsNone": true
+        }
+      ]
+    }
+  },
+  "virtualLabels": {
+    "root": {
+      "id": "labels",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "scrollOffsetY": 0,
+      "events": {
+        "scroll": {
+          "event": "ui/intent",
+          "action": "move"
+        }
+      },
+      "children": [
+        {
+          "id": "labels:item:0",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 1,
+            "setSize": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "item0"
+        },
+        {
+          "id": "labels:item:1",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 2,
+            "setSize": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 20,
+            "width": 40,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "item1"
+        }
+      ]
+    }
+  },
   "borderTopColor": {
     "root": {
       "id": "Box:1",
@@ -84,6 +742,7 @@
     "root": {
       "id": "Box:1",
       "kind": "Box",
+      "pointerEventsNone": true,
       "bounds": {
         "x": 0,
         "y": 0,
@@ -1675,6 +2334,69 @@
       },
       "visible": true,
       "text": "Rich"
+    }
+  },
+  "passwordVisible": {
+    "root": {
+      "id": "TextField:1",
+      "kind": "TextField",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "textField",
+        "value": "é🔐字",
+        "placeholder": "PIN",
+        "change": {
+          "event": "ui/intent",
+          "action": "edit"
+        },
+        "submit": {
+          "event": "ui/intent",
+          "action": "confirm"
+        }
+      }
+    }
+  },
+  "passwordHidden": {
+    "root": {
+      "id": "TextField:1",
+      "kind": "TextField",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "textField",
+        "value": "é🔐字",
+        "type": "password"
+      }
+    }
+  },
+  "passwordIgnored": {
+    "root": {
+      "id": "TextField:1",
+      "kind": "TextField",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "control": {
+        "kind": "textField",
+        "value": "1",
+        "type": "number",
+        "step": 2
+      }
     }
   },
   "slider": {

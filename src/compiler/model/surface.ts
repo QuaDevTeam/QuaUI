@@ -213,8 +213,18 @@ export interface NativeUiSurfaceProgressControlProjection {
   max: number
 }
 
+/** A file selection button. Local files and their paths stay with the host. */
+export interface NativeUiSurfaceFileControlProjection {
+  kind: 'file'
+  accept?: string
+  multiple?: true
+  change?: NativeUiSurfaceIntentProjection
+  cancel?: NativeUiSurfaceIntentProjection
+}
+
 export type NativeUiSurfaceControlProjection
   = | NativeUiSurfaceRangeControlProjection
+    | NativeUiSurfaceFileControlProjection
     | NativeUiSurfaceSelectControlProjection
     | NativeUiSurfaceSwitchControlProjection
     | NativeUiSurfaceTextFieldControlProjection
@@ -289,6 +299,10 @@ export interface NativeUiSurfaceAccessibilityProjection {
   rowCount?: number
   /** The place of a row among them, from 1. */
   rowIndex?: number
+  /** One-based position in a partially mounted list. */
+  posInSet?: number
+  /** Full count including unmounted items. */
+  setSize?: number
   /** The columns a table cell covers, when more than one. */
   colSpan?: number
   disabled?: boolean
@@ -341,6 +355,8 @@ export interface NativeUiSurfaceNodeProjection {
   /** Keyboard, pointer, scroll and focus intents beyond activation. */
   events?: NativeUiSurfaceEventsProjection
   drag?: NativeUiSurfaceDragProjection
+  /** Omit this node from pointer hit testing. Children keep their own targets. */
+  pointerEventsNone?: true
   kind: NativeUiSurfaceNodeKind
   /** A Label's target, like `<label for>`. Activating the label activates or focuses that node. */
   labelFor?: string

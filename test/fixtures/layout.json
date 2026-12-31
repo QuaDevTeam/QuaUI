@@ -43,8 +43,7 @@
                 "action": "cancel"
               },
               "style": {
-                "cursor": "default",
-                "backgroundColor": "#00000066"
+                "cursor": "default"
               }
             },
             {
@@ -61,7 +60,6 @@
               "zIndex": 0,
               "stackingContext": true,
               "style": {
-                "backgroundColor": "#24262b",
                 "padding": {
                   "top": 10,
                   "right": 10,
@@ -88,6 +86,284 @@
                   }
                 }
               ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dialogSlots": {
+    "root": {
+      "id": "edit",
+      "kind": "Stack",
+      "role": "dialog",
+      "modal": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 200
+      },
+      "visible": true,
+      "zIndex": 1,
+      "children": [
+        {
+          "id": "edit-backdrop",
+          "kind": "Backdrop",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 200
+          },
+          "visible": true,
+          "intent": {
+            "event": "ui/intent",
+            "action": "cancel"
+          },
+          "style": {
+            "cursor": "default",
+            "backgroundColor": "#15233166"
+          }
+        },
+        {
+          "id": "edit-panel",
+          "kind": "Panel",
+          "bounds": {
+            "x": 40,
+            "y": 30,
+            "width": 220,
+            "height": 140
+          },
+          "visible": true,
+          "clipChildren": true,
+          "zIndex": 0,
+          "stackingContext": true,
+          "style": {
+            "padding": {
+              "top": 10,
+              "right": 10,
+              "bottom": 10,
+              "left": 10
+            },
+            "backgroundColor": "#f1f3f4"
+          },
+          "children": [
+            {
+              "id": "form",
+              "kind": "Column",
+              "bounds": {
+                "x": 50,
+                "y": 40,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "children": [
+                {
+                  "id": "title",
+                  "kind": "Text",
+                  "bounds": {
+                    "x": 50,
+                    "y": 40,
+                    "width": 100,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "text": "Settings"
+                },
+                {
+                  "id": "dismiss",
+                  "kind": "Button",
+                  "accessibility": {
+                    "label": "Close"
+                  },
+                  "bounds": {
+                    "x": 226,
+                    "y": 40,
+                    "width": 24,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "text": "×",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "cancel"
+                  }
+                },
+                {
+                  "id": "body",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 50,
+                    "y": 66,
+                    "width": 100,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "text": "Rename",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "rename"
+                  }
+                },
+                {
+                  "id": "save",
+                  "kind": "Button",
+                  "bounds": {
+                    "x": 50,
+                    "y": 92,
+                    "width": 80,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "text": "Save",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "apply"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dialogParts": {
+    "root": {
+      "id": "details",
+      "kind": "Stack",
+      "role": "dialog",
+      "modal": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 200
+      },
+      "visible": true,
+      "zIndex": 1,
+      "events": {
+        "pointerEnter": {
+          "event": "ui/intent",
+          "action": "entered"
+        }
+      },
+      "lifecycle": {
+        "mount": {
+          "event": "ui/intent",
+          "action": "setup"
+        },
+        "update": {
+          "event": "ui/intent",
+          "action": "refresh"
+        },
+        "unmount": {
+          "event": "ui/intent",
+          "action": "cleanup"
+        }
+      },
+      "children": [
+        {
+          "id": "details-backdrop",
+          "kind": "Backdrop",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 200
+          },
+          "visible": true,
+          "intent": {
+            "event": "ui/intent",
+            "action": "outside"
+          },
+          "style": {
+            "cursor": "default",
+            "backgroundColor": "#15233166"
+          }
+        },
+        {
+          "id": "details-panel",
+          "kind": "Panel",
+          "accessibility": {
+            "label": "Details"
+          },
+          "bounds": {
+            "x": 50,
+            "y": 40,
+            "width": 200,
+            "height": 120
+          },
+          "visible": true,
+          "clipChildren": true,
+          "zIndex": 0,
+          "stackingContext": true,
+          "events": {
+            "pointerDown": {
+              "event": "ui/intent",
+              "action": "inside"
+            }
+          },
+          "style": {
+            "padding": {
+              "top": 8,
+              "right": 8,
+              "bottom": 8,
+              "left": 8
+            },
+            "backgroundColor": "#f1f3f4"
+          },
+          "children": [
+            {
+              "id": "exit",
+              "kind": "Button",
+              "bounds": {
+                "x": 58,
+                "y": 48,
+                "width": 80,
+                "height": 24
+              },
+              "visible": true,
+              "text": "Close",
+              "intent": {
+                "event": "ui/intent",
+                "action": "close"
+              }
+            },
+            {
+              "id": "back",
+              "kind": "Button",
+              "bounds": {
+                "x": 58,
+                "y": 72,
+                "width": 80,
+                "height": 24
+              },
+              "visible": true,
+              "text": "Back",
+              "intent": {
+                "event": "ui/intent",
+                "action": "back"
+              }
+            },
+            {
+              "id": "next",
+              "kind": "Button",
+              "bounds": {
+                "x": 58,
+                "y": 96,
+                "width": 80,
+                "height": 24
+              },
+              "visible": true,
+              "text": "Next",
+              "intent": {
+                "event": "ui/intent",
+                "action": "next"
+              }
             }
           ]
         }
@@ -141,9 +417,40 @@
           "clipChildren": true,
           "zIndex": 0,
           "stackingContext": true,
-          "style": {
-            "backgroundColor": "#24262b"
-          }
+          "children": [
+            {
+              "id": "cross",
+              "kind": "Box",
+              "accessibility": {
+                "label": "Close"
+              },
+              "bounds": {
+                "x": 220,
+                "y": 0,
+                "width": 24,
+                "height": 24
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "confirm"
+              },
+              "children": [
+                {
+                  "id": "Text:1",
+                  "kind": "Text",
+                  "bounds": {
+                    "x": 220,
+                    "y": 0,
+                    "width": 24,
+                    "height": 24
+                  },
+                  "visible": true,
+                  "text": "×"
+                }
+              ]
+            }
+          ]
         }
       ]
     }
@@ -199,10 +506,511 @@
           "visible": true,
           "clipChildren": true,
           "zIndex": 0,
-          "stackingContext": true,
+          "stackingContext": true
+        }
+      ]
+    }
+  },
+  "list": {
+    "root": {
+      "id": "List:4",
+      "kind": "Scroll",
+      "role": "list",
+      "accessibility": {
+        "label": "Files"
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 60
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "ListItem:1",
+          "kind": "Text",
+          "role": "listitem",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 22
+          },
+          "visible": true,
+          "text": "First",
           "style": {
-            "backgroundColor": "#24262b"
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 6
+            }
           }
+        },
+        {
+          "id": "ListItem:2",
+          "kind": "Box",
+          "role": "listitem",
+          "bounds": {
+            "x": 0,
+            "y": 22,
+            "width": 200,
+            "height": 32
+          },
+          "visible": true,
+          "children": [
+            {
+              "id": "choose",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 22,
+                "width": 110,
+                "height": 32
+              },
+              "visible": true,
+              "text": "Choose",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ListItem:3",
+          "kind": "Text",
+          "role": "listitem",
+          "bounds": {
+            "x": 0,
+            "y": 54,
+            "width": 200,
+            "height": 26
+          },
+          "visible": true,
+          "text": "More",
+          "intent": {
+            "event": "ui/intent",
+            "action": "more"
+          }
+        }
+      ]
+    }
+  },
+  "listContent": {
+    "root": {
+      "id": "List:3",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 28.796875
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "ListItem:1",
+          "kind": "Text",
+          "role": "listitem",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 140,
+            "height": 28.796875
+          },
+          "visible": true,
+          "text": "Hi",
+          "runs": [
+            {
+              "text": "Hi",
+              "style": {
+                "color": "#225588"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ListItem:2",
+          "kind": "Box",
+          "role": "listitem",
+          "bounds": {
+            "x": 0,
+            "y": 28.796875,
+            "width": 140,
+            "height": 0
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "hiddenFiles": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 72
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "hidden",
+          "kind": "Button",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          "visible": false,
+          "text": "Files",
+          "control": {
+            "kind": "file",
+            "change": {
+              "event": "ui/intent",
+              "action": "pick"
+            }
+          }
+        },
+        {
+          "id": "trigger",
+          "kind": "Button",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 40
+          },
+          "visible": true,
+          "text": "Browse",
+          "intent": {
+            "event": "ui/intent",
+            "action": "browse"
+          }
+        },
+        {
+          "id": "reserved",
+          "kind": "Button",
+          "bounds": {
+            "x": 0,
+            "y": 40,
+            "width": 200,
+            "height": 32
+          },
+          "visible": false,
+          "text": "More",
+          "control": {
+            "kind": "file",
+            "change": {
+              "event": "ui/intent",
+              "action": "pick"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "virtualList": {
+    "root": {
+      "id": "feed",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 45
+      },
+      "visible": true,
+      "scrollOffsetY": 205,
+      "events": {
+        "scroll": {
+          "event": "ui/intent",
+          "action": "scroll"
+        }
+      },
+      "children": [
+        {
+          "id": "feed:before",
+          "kind": "Spacer",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 180
+          },
+          "visible": true
+        },
+        {
+          "id": "feed:item:9",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 10,
+            "setSize": 10000
+          },
+          "bounds": {
+            "x": 0,
+            "y": 180,
+            "width": 200,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "Row 9",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open-9"
+          },
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 4
+            }
+          }
+        },
+        {
+          "id": "feed:item:10",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 11,
+            "setSize": 10000
+          },
+          "bounds": {
+            "x": 0,
+            "y": 200,
+            "width": 200,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "Row 10",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open-10"
+          },
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 4
+            }
+          }
+        },
+        {
+          "id": "feed:item:11",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 12,
+            "setSize": 10000
+          },
+          "bounds": {
+            "x": 0,
+            "y": 220,
+            "width": 200,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "Row 11",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open-11"
+          },
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 4
+            }
+          }
+        },
+        {
+          "id": "feed:item:12",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 13,
+            "setSize": 10000
+          },
+          "bounds": {
+            "x": 0,
+            "y": 240,
+            "width": 200,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "Row 12",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open-12"
+          },
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 4
+            }
+          }
+        },
+        {
+          "id": "feed:item:13",
+          "kind": "Text",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 14,
+            "setSize": 10000
+          },
+          "bounds": {
+            "x": 0,
+            "y": 260,
+            "width": 200,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "text": "Row 13",
+          "intent": {
+            "event": "ui/intent",
+            "action": "open-13"
+          },
+          "style": {
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 4
+            }
+          }
+        },
+        {
+          "id": "feed:after",
+          "kind": "Spacer",
+          "bounds": {
+            "x": 0,
+            "y": 280,
+            "width": 200,
+            "height": 199720
+          },
+          "visible": true
+        }
+      ]
+    }
+  },
+  "virtualEnd": {
+    "root": {
+      "id": "files",
+      "kind": "Scroll",
+      "role": "list",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 30
+      },
+      "visible": true,
+      "scrollOffsetY": 70,
+      "events": {
+        "scroll": {
+          "event": "ui/intent",
+          "action": "scroll"
+        }
+      },
+      "children": [
+        {
+          "id": "files:before",
+          "kind": "Spacer",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 160,
+            "height": 60
+          },
+          "visible": true
+        },
+        {
+          "id": "files:item:3",
+          "kind": "Box",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 4,
+            "setSize": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": 60,
+            "width": 160,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "children": [
+            {
+              "id": "file-3",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 60,
+                "width": 120,
+                "height": 20
+              },
+              "visible": true,
+              "text": "File 3",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              }
+            }
+          ]
+        },
+        {
+          "id": "files:item:4",
+          "kind": "Box",
+          "role": "listitem",
+          "accessibility": {
+            "posInSet": 5,
+            "setSize": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": 80,
+            "width": 160,
+            "height": 20
+          },
+          "visible": true,
+          "clipChildren": true,
+          "children": [
+            {
+              "id": "file-4",
+              "kind": "Button",
+              "bounds": {
+                "x": 0,
+                "y": 80,
+                "width": 120,
+                "height": 20
+              },
+              "visible": true,
+              "text": "File 4",
+              "intent": {
+                "event": "ui/intent",
+                "action": "open"
+              }
+            }
+          ]
         }
       ]
     }

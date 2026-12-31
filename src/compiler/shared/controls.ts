@@ -26,6 +26,15 @@ export function nativeUiToggleIntent(control: Control | undefined): Intent | und
   return control.change && { ...control.change, metadata: { ...control.change.metadata, checked: !control.checked } }
 }
 
+/** Pass the selected file names, or an empty list when the chooser was cancelled. */
+export function nativeUiFileIntent(control: Control | undefined, names: readonly string[]): Intent | undefined {
+  if (control?.kind !== 'file') return
+  if (!names.length) return control.cancel
+  const name = names[0]!.split(/[/\\]/).at(-1)!
+  const count = control.multiple ? names.length : 1
+  return control.change && { ...control.change, metadata: { ...control.change.metadata, count, name } }
+}
+
 // ─── Ranges ─────────────────────────────────────────────────────────────────
 
 /**

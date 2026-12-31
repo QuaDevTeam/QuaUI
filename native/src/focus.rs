@@ -59,6 +59,7 @@ struct Entry {
     focusable: bool,
     /// Content the host mounted, which can take focus on its own terms.
     embed: bool,
+    list_viewport: bool,
     modal: bool,
     auto_focus: bool,
     text_field: bool,
@@ -102,6 +103,7 @@ impl Entries {
             shown,
             focusable: shown && is_focusable(node),
             embed: shown && enabled && node.kind == Kind::Embed,
+            list_viewport: node.kind == Kind::Scroll && node.role.as_deref() == Some("list"),
             modal: node.modal,
             auto_focus: node.auto_focus,
             text_field: matches!(node.control, Some(Control::TextField { .. })),
@@ -136,6 +138,7 @@ impl Entries {
                 shown,
                 focusable: shown && !run.accessibility.as_ref().is_some_and(|a| a.disabled),
                 embed: false,
+                list_viewport: false,
                 modal: false,
                 auto_focus: false,
                 text_field: false,
@@ -330,7 +333,20 @@ impl Focus {
                 entry.auto_focus && entry.focusable && !was_shown(entry) && self.accepts(entry)
             })
             .or(restored)
-            .or(survivor.filter(|entry| self.accepts(entry)));
+            .or(survivor.filter(|entry| self.accepts(entry)))
+            .or_else(|| {
+                // A disappearing row leaves keyboard navigation on its nearest surviving list.
+                if survivor.is_some() || !self.held || changed {
+                    return None;
+                }
+                let parent = before.get(self.current()?)?.parent?;
+                before
+                    .around(parent)
+                    .take_while(|ancestor| !ancestor.modal)
+                    .filter(|ancestor| ancestor.list_viewport)
+                    .filter_map(|ancestor| retained(&ancestor.id))
+                    .find(|list| list.list_viewport && self.accepts(list))
+            });
         let next = next.map(|entry| entry.id.clone());
         let blur = survivor.and_then(blur_of);
         self.held = next.is_some() || opened || (self.held && self.front.is_some());

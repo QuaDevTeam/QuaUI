@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Checkbox, Label, Progress, Radio, Select, Slider, Switch, TextArea, TextField } from '@quajs/quaui'
 import { analyzeQssSource, compileQuiTsxProjection, nativeUiSurfaceIndicator, type NativeUiSurfaceNodeProjection as Node } from '@quajs/quaui/runtime'
-import { renderSceneSurface } from '@quajs/quaui/scene'
+import { paintSceneNode, renderSceneSurface } from '@quajs/quaui/scene'
 import { createDomSurface } from '@quajs/quaui/web'
 import { describe, expect, it, vi } from 'vitest'
 import { compiled } from './fixtures/controls'
@@ -128,6 +128,28 @@ describe('base form tags', () => {
     expect(scale({ value: Number.NaN, min: 2, step: -1 })).toEqual({ value: 2, min: 2, max: 100, step: 1 })
     // Limits belong to number fields and `text` is the default.
     expect(compileQuiTsxProjection(<TextField value="" type="text" min={1} step={2} />).root!.control).toEqual({ kind: 'textField', value: '' })
+  })
+
+  it('only reveals a password on an explicit true and clears retained scene text', () => {
+    const value = 'é🔐字'
+    const field = (passwordVisible?: boolean, text = value, placeholder?: string) =>
+      compileQuiTsxProjection(<TextField type="password" value={text} passwordVisible={passwordVisible} placeholder={placeholder} />).root!
+    let drawn: string | undefined
+    const nodes = { setNodeTransform: vi.fn(), setNodeText: (_: string, text: string) => { drawn = text } }
+    const paint = (node: Node) => {
+      paintSceneNode(nodes, node, 'same-handle', { x: 0, y: 0 })
+      return drawn
+    }
+    const { control, ...rest } = field()
+    expect(control).toEqual({ kind: 'textField', type: 'password', value })
+    expect(JSON.stringify(rest)).not.toContain(value)
+    expect(paint(field())).toBe('•••')
+    expect(paint(field(true))).toBe(value)
+    expect(paint(field(false))).toBe('•••')
+    expect(paint(field('true' as unknown as boolean))).toBe('•••')
+    expect(paint(field(true, '', 'Password'))).toBe('Password')
+    expect(paint(field(true))).toBe(value)
+    expect(paint(field(false, ''))).toBe('')
   })
 
   it('only projects option indices and text limits representable on native hosts', () => {

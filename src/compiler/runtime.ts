@@ -36,6 +36,7 @@ export {
   nativeUiDeleteText,
   nativeUiFieldNumber,
   nativeUiFieldText,
+  nativeUiFileIntent,
   nativeUiInsertText,
   nativeUiPaintedText,
   nativeUiRangeAt,

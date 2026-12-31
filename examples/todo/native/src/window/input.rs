@@ -5,6 +5,7 @@
 //! Behavior mirrors the DOM backend in `src/web/surface.ts`.
 use std::collections::HashMap;
 use std::ops::Range;
+use std::path::PathBuf;
 
 use quaui::focus::{Focus, NodeIntent, Step};
 use quaui::motion::Motion;
@@ -109,7 +110,7 @@ impl Edit {
                 text.insert_str(at, preedit);
                 Display {
                     text,
-                    caret: at + cursor.unwrap_or(preedit.len()).min(preedit.len()),
+                    caret: at + preedit.floor_char_boundary(cursor.unwrap_or(preedit.len())),
                     preedit: Some(at..at + preedit.len()),
                 }
             }
@@ -207,7 +208,20 @@ pub trait App {
     fn surface(&self, width: f32, height: f32) -> Surface;
     /// Returns false for an unknown action.
     fn update(&mut self, intent: &Intent) -> bool;
+
+    /// Route an ordinary button's click to a mounted file picker by id.
+    /// Returning `None` leaves the click on the regular update path.
+    fn file_picker_for(&self, _intent: &Intent) -> Option<&str> {
+        None
+    }
+
+    /// Local paths never travel with the serializable change intent.
+    fn files_selected(&mut self, _id: &str, _files: Vec<PathBuf>, change: Option<&Intent>) -> bool {
+        change.is_some_and(|intent| self.update(intent))
+    }
 }
+
+type ChooseFiles = Box<dyn FnMut(&Control) -> Vec<PathBuf>>;
 
 impl App for Todos {
     fn surface(&self, width: f32, height: f32) -> Surface {
@@ -221,6 +235,7 @@ impl App for Todos {
 
 pub struct Host<A: App = Todos> {
     app: A,
+    choose_files: Option<ChooseFiles>,
     transparent: bool,
     pub model_changed: bool,
     text: Text,
@@ -237,6 +252,7 @@ impl<A: App> Host<A> {
     pub fn new(app: A, width: f32, height: f32, transparent: bool) -> Result<Self, &'static str> {
         let mut host = Self {
             app,
+            choose_files: None,
             transparent,
             model_changed: false,
             text: Text::new()?,
@@ -295,6 +311,42 @@ impl<A: App> Host<A> {
             self.model_changed = true;
             self.recompile();
         }
+    }
+
+    /// A headless host never opens a system dialog.
+    pub fn set_file_picker(&mut self, pick: impl FnMut(&Control) -> Vec<PathBuf> + 'static) {
+        self.choose_files = Some(Box::new(pick));
+    }
+
+    /// Open an enabled picker in the active modal or page, even if the picker
+    /// is hidden. Focus stays on the trigger. Returns true when a chooser ran,
+    /// including cancellation.
+    pub fn open_file_picker(&mut self, id: &str) -> bool {
+        let Some(control @ Control::File { multiple, .. }) =
+            self.surface.file_picker(id, self.state.focus.scope())
+        else {
+            return false;
+        };
+        let Some(pick) = self.choose_files.as_mut() else {
+            return false;
+        };
+        let mut files = pick(control);
+        if !multiple {
+            files.truncate(1);
+        }
+        let intent = control.file_intent(&files);
+        let changed = if files.is_empty() {
+            intent.is_some_and(|cancel| self.app.update(&cancel))
+        } else {
+            self.app.files_selected(id, files, intent.as_ref())
+        };
+        if changed {
+            self.model_changed = true;
+            self.recompile();
+        } else {
+            self.rebuild();
+        }
+        true
     }
 
     pub fn model(&self) -> &A {
@@ -588,15 +640,33 @@ impl<A: App> Host<A> {
         let Some(scroller) = scroller else {
             return false;
         };
-        let id = scroller.id.clone();
-        let current = self.state.scroll.get(&id).copied().unwrap_or(0.0);
+        let current = self.state.scroll.get(&scroller.id).copied().unwrap_or(0.0);
         let next = (current - dy / scroller.scale).clamp(0.0, scroller.max);
-        if next == current {
+        self.scroll_to(scroller.id.clone(), next)
+    }
+
+    /// Report only input-driven moves. A handler may replace the visible rows
+    /// or request a different offset. Recompiling that surface stays silent.
+    fn scroll_to(&mut self, id: String, next: f32) -> bool {
+        let Some(node) = self.node(&id) else {
+            return false;
+        };
+        if !next.is_finite() || node.scroll_offset_y == f64::from(next) {
             return false;
         }
+        let intent = node
+            .events
+            .scroll
+            .clone()
+            .map(|intent| intent.with_scroll(node.scroll_offset_x, next.into()));
         self.state.scroll.insert(id, next);
-        self.apply_scroll();
-        self.rebuild();
+        if intent.is_some_and(|intent| self.app.update(&intent)) {
+            self.model_changed = true;
+            self.recompile();
+        } else {
+            self.apply_scroll();
+            self.rebuild();
+        }
         true
     }
 
@@ -830,6 +900,20 @@ impl<A: App> Host<A> {
         } else {
             node
         };
+        let picker = match &node.control {
+            Some(Control::File { .. }) => Some(node.id.as_str()),
+            None if node.kind == Kind::Button => node
+                .intent
+                .as_ref()
+                .and_then(|intent| self.app.file_picker_for(intent)),
+            _ => None,
+        };
+        if let Some(picker) = picker.map(str::to_owned) {
+            if self.state.focus.current() != Some(&node.id) || !self.open_file_picker(&picker) {
+                self.rebuild();
+            }
+            return;
+        }
         let intent = match &node.control {
             Some(Control::Select { .. }) => return self.toggle_popup(id),
             Some(control) => control.toggle_intent(),
@@ -900,13 +984,7 @@ impl<A: App> Host<A> {
             _ => scroller.max,
         }
         .clamp(0.0, scroller.max);
-        if next == current {
-            return false;
-        }
-        self.state.scroll.insert(id.to_owned(), next);
-        self.apply_scroll();
-        self.rebuild();
-        true
+        self.scroll_to(id.to_owned(), next)
     }
 
     /// Scroll the nearest scroll container so a focused node is fully visible.
@@ -923,17 +1001,17 @@ impl<A: App> Host<A> {
         };
         let (rect, view) = (target.rect, scroller.viewport);
         let current = self.state.scroll.get(&scroller.id).copied().unwrap_or(0.0);
-        let delta = if rect.y - REVEAL_MARGIN < view.y {
-            rect.y - REVEAL_MARGIN - view.y
-        } else if rect.bottom() + REVEAL_MARGIN > view.bottom() {
-            rect.bottom() + REVEAL_MARGIN - view.bottom()
+        // A short viewport may have room for the focused row alone.
+        let margin = REVEAL_MARGIN.min((view.h - rect.h).max(0.) / 2.);
+        let delta = if rect.y - margin < view.y {
+            rect.y - margin - view.y
+        } else if rect.bottom() + margin > view.bottom() {
+            rect.bottom() + margin - view.bottom()
         } else {
             return;
         };
         let next = (current + delta / scroller.scale).clamp(0.0, scroller.max);
-        self.state.scroll.insert(scroller.id.clone(), next);
-        self.apply_scroll();
-        self.rebuild();
+        self.scroll_to(scroller.id.clone(), next);
     }
 
     fn edit_key(&mut self, key: Key) -> bool {
@@ -1084,6 +1162,10 @@ mod tests {
         assert_eq!(display.text, "a中文b");
         assert_eq!(display.caret, 4);
         assert_eq!(display.preedit, Some(1..7));
+        // A cursor within a multibyte character cannot be used as a byte
+        // boundary when converting the composed password to marks.
+        edit.preedit = Some(("中文".into(), Some(4)));
+        assert_eq!(edit.display().caret, 4);
     }
 
     fn host() -> Host {
@@ -1095,6 +1177,237 @@ mod tests {
         host.pointer_moved(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
         host.pointer_down();
         host.pointer_up();
+    }
+
+    #[test]
+    fn file_picker_keeps_paths_local_and_cancellation_preserves_the_selection() {
+        #[derive(Default)]
+        struct Attachments {
+            files: Vec<PathBuf>,
+            events: Vec<Intent>,
+        }
+        impl App for Attachments {
+            fn surface(&self, width: f32, height: f32) -> Surface {
+                use quaui::prelude::*;
+                column()
+                    .size(width, height)
+                    .child(label("From disk").id("label").for_id("files").size(160, 32))
+                    .child(
+                        file_picker("Choose")
+                            .id("files")
+                            .accept(".png")
+                            .multiple(true)
+                            .on_change("picked")
+                            .on_cancel("cancel")
+                            .size(160, 32),
+                    )
+                    .child(
+                        file_picker("Locked")
+                            .id("locked")
+                            .disabled(true)
+                            .size(160, 32),
+                    )
+                    .child(button("Next").id("next").on_click("next").size(160, 32))
+                    .compile()
+                    .unwrap()
+            }
+            fn update(&mut self, intent: &Intent) -> bool {
+                self.events.push(intent.clone());
+                true
+            }
+            fn files_selected(
+                &mut self,
+                id: &str,
+                files: Vec<PathBuf>,
+                change: Option<&Intent>,
+            ) -> bool {
+                assert_eq!(id, "files");
+                self.files = files;
+                self.update(change.unwrap())
+            }
+        }
+        let mut host = Host::new(Attachments::default(), 200., 160., false).unwrap();
+        let paths = vec![PathBuf::from("/tmp/图.png"), PathBuf::from("/tmp/b.png")];
+        let mut responses = [paths.clone(), Vec::new(), paths.clone()].into_iter();
+        host.set_file_picker(move |control| {
+            assert!(matches!(control, Control::File { accept: Some(a), multiple: true, .. } if a == ".png"));
+            responses.next().unwrap()
+        });
+        click(&mut host, "locked");
+        assert!(host.app.events.is_empty());
+        click(&mut host, "label");
+        assert_eq!(host.app.files, paths);
+        assert_eq!(
+            host.app.events,
+            [Intent::new("picked")
+                .param("name", "图.png")
+                .param("count", 2)]
+        );
+        assert_eq!(host.state.focus.current(), Some("files"));
+        host.key(Key::Enter);
+        assert_eq!(host.app.events.last(), Some(&Intent::new("cancel")));
+        assert_eq!(host.app.files, paths);
+        host.key(Key::Tab { back: false });
+        assert_eq!(host.state.focus.current(), Some("next"));
+        click(&mut host, "files");
+        assert_eq!(host.app.events.len(), 3);
+        assert_eq!(host.app.events[0], host.app.events[2]);
+    }
+
+    #[test]
+    fn a_button_can_open_a_hidden_file_picker_in_its_own_scope() {
+        #[derive(Default)]
+        struct Documents {
+            modal: bool,
+            selected: Vec<(String, Vec<PathBuf>)>,
+            events: Vec<Intent>,
+        }
+        impl App for Documents {
+            fn surface(&self, width: f32, height: f32) -> Surface {
+                use quaui::prelude::*;
+                let picker = |id: &str| {
+                    file_picker("")
+                        .id(id)
+                        .accept(".txt")
+                        .on_change("picked")
+                        .on_cancel("cancel")
+                };
+                column()
+                    .size(width, height)
+                    .child(picker("files").hidden())
+                    .child(picker("disabled").disabled(true).hidden())
+                    .child(button("Browse").id("browse").on_click("open").size(160, 32))
+                    .child(button("Other").id("other").on_click("normal").size(160, 32))
+                    .when(self.modal, |page| {
+                        page.child(
+                            dialog("dialog", (width, height), (180, 100), "dismiss")
+                                .child(picker("inside").invisible())
+                                .child(
+                                    button("Browse")
+                                        .id("modal-button")
+                                        .on_click("modal-open")
+                                        .size(160, 32),
+                                ),
+                        )
+                    })
+                    .compile()
+                    .unwrap()
+            }
+
+            fn file_picker_for(&self, intent: &Intent) -> Option<&str> {
+                match intent.action.as_deref()? {
+                    "open" => Some("files"),
+                    "modal-open" => Some("inside"),
+                    _ => None,
+                }
+            }
+
+            fn files_selected(
+                &mut self,
+                id: &str,
+                paths: Vec<PathBuf>,
+                change: Option<&Intent>,
+            ) -> bool {
+                self.selected.push((id.to_owned(), paths));
+                self.update(change.unwrap())
+            }
+
+            fn update(&mut self, intent: &Intent) -> bool {
+                self.events.push(intent.clone());
+                true
+            }
+        }
+        let mut host = Host::new(Documents::default(), 280., 180., false).unwrap();
+        assert!(
+            !host.open_file_picker("files"),
+            "no system picker installed"
+        );
+        assert!(host.scene.target("files").is_none());
+        let path = PathBuf::from("/tmp/local/notes.txt");
+        let selected = vec![path.clone(), PathBuf::from("/tmp/extra.txt")];
+        let mut answers = [selected.clone(), vec![], selected, vec![]].into_iter();
+        host.set_file_picker(move |control| {
+            assert!(matches!(control, Control::File { accept: Some(a), multiple: false, .. } if a == ".txt"));
+            answers.next().unwrap()
+        });
+        for id in ["disabled", "other", "missing"] {
+            assert!(!host.open_file_picker(id));
+        }
+        click(&mut host, "browse");
+        assert_eq!(host.state.focus.current(), Some("browse"));
+        assert_eq!(host.app.selected, [("files".into(), vec![path.clone()])]);
+        assert_eq!(
+            host.app.events,
+            [Intent::new("picked")
+                .param("count", 1)
+                .param("name", "notes.txt")]
+        );
+        assert!(host.key(Key::Space));
+        assert_eq!(host.app.events.last(), Some(&Intent::new("cancel")));
+        assert_eq!(host.app.selected.len(), 1);
+        assert_eq!(host.state.focus.current(), Some("browse"));
+        click(&mut host, "other");
+        assert_eq!(host.app.events.last(), Some(&Intent::new("normal")));
+
+        host.app.modal = true;
+        host.recompile();
+        assert!(!host.open_file_picker("files"));
+        assert!(host.scene.target("inside").is_none());
+        click(&mut host, "modal-button");
+        assert_eq!(host.state.focus.current(), Some("modal-button"));
+        assert_eq!(host.app.selected[1], ("inside".into(), vec![path]));
+        assert!(host.open_file_picker("inside"));
+        assert_eq!(host.app.events.last(), Some(&Intent::new("cancel")));
+        assert_eq!(host.state.focus.current(), Some("modal-button"));
+    }
+
+    #[test]
+    fn a_file_picker_with_a_custom_icon_and_caption_has_one_hit_target() {
+        use crate::window::scene::Item;
+
+        #[derive(Default)]
+        struct Upload(usize);
+        impl App for Upload {
+            fn surface(&self, _: f32, _: f32) -> Surface {
+                use quaui::prelude::*;
+                file_picker("")
+                    .id("upload")
+                    .label("Upload file")
+                    .size(140, 36)
+                    .bg("#eeeeee")
+                    .on_change("upload")
+                    .child(
+                        row()
+                            .size(100, 24)
+                            .child(text("+").size(24, 24).text_color("#ff0000"))
+                            .child(text("Upload").size(76, 24).text_color("#0000ff")),
+                    )
+                    .compile()
+                    .unwrap()
+            }
+
+            fn update(&mut self, intent: &Intent) -> bool {
+                assert_eq!(intent.action.as_deref(), Some("upload"));
+                self.0 += 1;
+                true
+            }
+        }
+        let mut host = Host::new(Upload::default(), 180., 60., false).unwrap();
+        host.set_file_picker(|_| vec![PathBuf::from("file")]);
+        for (text, color) in [("+", [1., 0., 0., 1.]), ("Upload", [0., 0., 1., 1.])] {
+            assert!(host.scene.items.iter().any(|item| {
+                matches!(item, Item::Text(run) if run.color == color
+                    && run.buffer.layout_runs().any(|line| line.text == text && !line.glyphs.is_empty()))
+            }));
+        }
+        for (x, y) in [(8., 12.), (42., 12.), (138., 34.)] {
+            assert_eq!(host.scene.target_at(x, y).unwrap().id, "upload");
+            host.pointer_moved(x, y);
+            host.pointer_down();
+            host.pointer_up();
+        }
+        assert_eq!(host.app.0, 3);
+        assert_eq!(host.state.focus.current(), Some("upload"));
     }
 
     #[derive(Default)]
@@ -1541,6 +1854,129 @@ mod tests {
         assert!(host.state.focus.focus_visible());
         host.key(Key::Enter);
         assert_eq!(host.app.filter, quaui_todo::Filter::Done);
+    }
+
+    #[derive(Default)]
+    struct ScrollingRows {
+        offset: f64,
+        moves: Vec<(f64, f64)>,
+        observe_only: bool,
+    }
+
+    impl App for ScrollingRows {
+        fn surface(&self, _: f32, height: f32) -> Surface {
+            use quaui::prelude::*;
+
+            let window = ListWindow::new(20, 20, height, self.offset).overscan(1);
+            virtual_list("rows", window, |i| {
+                list_item(
+                    button(i.to_string())
+                        .id(format!("row-{i}"))
+                        .size(140, 20)
+                        .on_click("pick"),
+                )
+                .w(140)
+            })
+            .w(120)
+            .scroll_x(5)
+            .on_scroll(action("moved").param("list", "rows"))
+            .compile()
+            .unwrap()
+        }
+
+        fn update(&mut self, intent: &Intent) -> bool {
+            match intent.action.as_deref() {
+                Some("jump") => self.offset = 80.,
+                Some("moved") => {
+                    assert_eq!(intent.metadata["list"], "rows");
+                    let position = intent.scroll_offset().unwrap();
+                    self.moves.push(position);
+                    if self.observe_only {
+                        return false;
+                    }
+                    self.offset = position.1;
+                }
+                _ => return false,
+            }
+            true
+        }
+    }
+
+    #[test]
+    fn wheel_and_keys_report_only_user_scrolls_and_replace_visible_rows() {
+        let mut host = Host::new(ScrollingRows::default(), 180., 80., false).unwrap();
+        host.keyboard_focus("rows");
+        host.pointer_moved(8., 8.);
+        assert_eq!(host.state.hover.as_deref(), Some("row-0"));
+        assert!(host.wheel(0., -110.5));
+        assert_eq!(host.model().moves, [(5., 110.5)]);
+        assert_eq!(host.surface.node("rows").unwrap().scroll_offset_y, 110.5);
+        assert!(host.scene.target("row-0").is_none());
+        assert_eq!(host.state.hover.as_deref(), Some("row-5"));
+        assert_eq!(host.state.focus.current(), Some("rows"));
+        assert!(host.key(Key::Down));
+        assert!(host.key(Key::PageDown));
+        assert!(host.key(Key::End));
+        assert!(!host.key(Key::End));
+        assert!(!host.wheel(0., -1.));
+        assert_eq!(host.state.hover.as_deref(), Some("row-16"));
+        assert!(host.key(Key::Home));
+        assert_eq!(
+            host.model().moves,
+            [(5., 110.5), (5., 150.5), (5., 220.5), (5., 320.), (5., 0.)]
+        );
+    }
+
+    #[test]
+    fn scrolling_rows_accept_new_offsets_and_resize_without_echoing_requests() {
+        let mut host = Host::new(ScrollingRows::default(), 180., 80., false).unwrap();
+        host.pointer_moved(8., 8.);
+        assert!(host.wheel(0., -200.));
+        assert_eq!(host.state.hover.as_deref(), Some("row-10"));
+        host.dispatch(&quaui::action("jump"));
+        assert_eq!(host.state.scroll["rows"], 80.);
+        assert_eq!(host.state.hover.as_deref(), Some("row-4"));
+        host.resize(180., 360.);
+        assert_eq!(host.state.scroll["rows"], 40.);
+        assert_eq!(host.state.hover.as_deref(), Some("row-2"));
+        host.resize(180., 80.);
+        assert_eq!(host.state.scroll["rows"], 80.);
+        assert_eq!(host.state.hover.as_deref(), Some("row-4"));
+        assert_eq!(host.model().moves, [(5., 200.)]);
+    }
+
+    #[test]
+    fn tab_keeps_a_whole_row_visible_in_a_one_row_viewport() {
+        let mut host = Host::new(ScrollingRows::default(), 180., 20., false).unwrap();
+        host.keyboard_focus("row-0");
+        for (back, row) in [(false, "row-1"), (false, "row-2"), (true, "row-1")] {
+            assert!(host.key(Key::Tab { back }));
+            assert_eq!(host.state.focus.current(), Some(row));
+            assert_eq!(host.scene.target_at(8., 1.).unwrap().id, row);
+            assert_eq!(host.scene.target_at(8., 19.).unwrap().id, row);
+        }
+        assert_eq!(host.model().moves, [(5., 20.), (5., 40.), (5., 20.)]);
+    }
+
+    #[test]
+    fn tab_reveals_a_row_once_and_keeps_its_focus_after_recompile() {
+        let mut host = Host::new(ScrollingRows::default(), 180., 80., false).unwrap();
+        host.keyboard_focus("row-3");
+        assert!(host.key(Key::Tab { back: false }));
+        assert_eq!(host.model().moves, [(5., 32.)]);
+        assert_eq!(host.state.focus.current(), Some("row-4"));
+        assert_eq!(host.scene.target_at(8., 50.).unwrap().id, "row-4");
+        assert!(host.key(Key::Tab { back: false }));
+        assert_eq!(host.state.focus.current(), Some("row-5"));
+        assert_eq!(host.model().moves, [(5., 32.), (5., 52.)]);
+        assert!(host.key(Key::Tab { back: true }));
+        assert_eq!(host.model().moves.len(), 2);
+        // An observer can decline to render. The host still moves the viewport.
+        host.app_mut().observe_only = true;
+        host.pointer_moved(8., 50.);
+        assert!(host.wheel(0., 20.));
+        assert_eq!(host.model().moves.last(), Some(&(5., 32.)));
+        assert_eq!(host.state.hover.as_deref(), Some("row-4"));
     }
 
     #[test]

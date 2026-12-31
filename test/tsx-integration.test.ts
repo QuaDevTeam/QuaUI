@@ -6,6 +6,8 @@ import {
   compileQuiTsxProjection,
 } from '../src/compiler/index'
 import type { NativeQuiDocument } from '../src/compiler/index'
+import { createQuiActions } from '../src/compiler/runtime.js'
+
 describe('@quajs/quaui Button children → projection text', () => {
   it('maps Button string children to text field in projection', () => {
     const root = Button({ id: 'btn', x: 0, y: 0, width: 100, height: 40, children: 'CLICK ME' })
@@ -225,6 +227,30 @@ describe('disabled native controls', () => {
 })
 
 describe('Embed compilation in TSX and .qui', () => {
+  it('keeps host callbacks out of typed embed props and preserves custom on-prefixed keys', () => {
+    const Meter = defineQuiEmbed<{ onPeak: string }>('meter', props => {
+      expect(props).toEqual({ onPeak: 'red' })
+      return props
+    })
+    const actions = createQuiActions()
+    const calls: string[] = []
+    const { root } = compileQuiTsxProjection(Meter({
+      id: 'meter', onPeak: 'red',
+      onMount: () => { calls.push('mount') },
+      onPointerDown: ({ metadata }) => { calls.push(`down:${metadata?.x}`) },
+      onFocus: () => { calls.push('focus') },
+      drag: { axis: 'x', data: 'level' },
+      onDrag: 'adjust',
+    }), { actions })
+    expect(root?.embed?.props).toEqual({ onPeak: 'red' })
+    expect(root?.drag).toEqual({ axis: 'x', data: 'level' })
+    expect(root?.events?.drag?.action).toBe('adjust')
+    expect(actions.dispatch(root!.lifecycle!.mount!.action!)).toBe(true)
+    expect(actions.dispatch(root!.events!.pointerDown!.action!, { metadata: { x: 7 } })).toBe(true)
+    expect(actions.dispatch(root!.events!.focus!.action!)).toBe(true)
+    expect(calls).toEqual(['mount', 'down:7', 'focus'])
+  })
+
   it('validates embed identifiers/src and lowers TSX & .qui Embed attributes including id-only embeds', () => {
     expect(() => compileQuiTsxProjection(Embed({ id: 'bad', type: 'bad type!' }))).toThrow(/safe non-empty type/i)
     expect(() => compileQuiTsxProjection(Embed({ id: 'bad-src', src: '../secret.png' }))).toThrow(/safe package-relative src/i)
@@ -265,8 +291,12 @@ describe('Embed compilation in TSX and .qui', () => {
         ],
       }],
     }
-    const surface = compileNativeUiSurfaceProjection(doc, { context: { currentSkin: 'summer' } })
+    const surface = compileNativeUiSurfaceProjection(doc, {
+      context: { currentSkin: 'summer' },
+      qss: analyzeQssSource('Embed { pointer-events: none; }'),
+    })
     expect(surface.root?.kind).toBe('Embed')
+    expect(surface.root?.pointerEventsNone).toBe(true)
     expect(surface.root?.bounds).toMatchObject({ width: 300, height: 400 })
     expect(surface.root?.embed).toEqual({
       type: 'spine',

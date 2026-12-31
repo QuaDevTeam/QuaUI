@@ -12,11 +12,14 @@ export type QuiNodeKind
     | 'Column'
     | 'Divider'
     | 'Embed'
+    | 'FilePicker'
     | 'Fragment'
     | 'Grid'
     | 'Image'
     | 'Label'
     | 'Layer'
+    | 'List'
+    | 'ListItem'
     | 'Panel'
     | 'Progress'
     | 'Radio'
@@ -81,7 +84,7 @@ export type UiStyle = InlineProperties & {
   readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled' | ':checked']?: StateProperties
 }
 
-/** What `Text`, `Label` and `Button` contain: text, numbers and `Span`. */
+/** Inline text and spans, or element children in a custom content slot. */
 export type TextChildren
   = | QuiNode
     | string
@@ -135,6 +138,8 @@ export interface DragOptions {
 }
 
 export interface QuiBaseProps {
+  /** Disable this element's own activation, drag and input bindings. */
+  disabled?: boolean
   style?: UiStyle
   shaders?: readonly LayerShader[]
   /** Resolved logical-stage geometry. Explicit values override QSS bounds. */
@@ -160,6 +165,10 @@ export interface QuiBaseProps {
   ariaRowCount?: number
   /** The place of a row among all rows of such a table, from 1. */
   ariaRowIndex?: number
+  /** One-based position in a partially mounted list. */
+  ariaPosInSet?: number
+  /** Full count including unmounted items. */
+  ariaSetSize?: number
   /** Take focus when this node is first shown. */
   autoFocus?: boolean
   /**
@@ -213,51 +222,53 @@ export interface QuiBaseProps {
 
 // ─── Per-component prop types ───────────────────────────────────────────────
 
-export interface ContainerProps extends QuiBaseProps {
+/** Elements activated directly, by pointer or keyboard. */
+export interface ClickableProps extends QuiBaseProps {
+  onClick?: ActionBinding
+}
+
+export interface ContainerProps extends ClickableProps {
   children?: QuiChildren
 }
 
-export type StackProps = ContainerProps
-export interface BoxProps extends ContainerProps {
-  onClick?: ActionBinding
+/** A caption with optional spans, or custom element children. */
+export interface ContentProps extends QuiBaseProps {
+  children?: TextChildren
 }
+
+export type StackProps = ContainerProps
+export interface BoxProps extends ContainerProps {}
 export type RowProps = ContainerProps
 export type ColumnProps = ContainerProps
 export type LayerProps = ContainerProps
-export interface PanelProps extends ContainerProps {
-  onClick?: ActionBinding
-}
+export interface PanelProps extends ContainerProps {}
+export interface SafeAreaProps extends ContainerProps {}
 
-export interface GridProps extends QuiBaseProps {
+export interface GridProps extends ContainerProps {
   columns?: number
   rows?: number
   gap?: number
   columnGap?: number
   rowGap?: number
-  children?: QuiChildren
 }
 
 /** A grid of `TableRow`s, whose columns are as wide as their widest cell. */
-export interface TableProps extends QuiBaseProps {
+export interface TableProps extends ContainerProps {
   /** Tracks as in `grid-template-columns`, or a number of equal ones. Defaults to an `auto` one per cell. */
   columns?: string | number
   gap?: number
   columnGap?: number
   rowGap?: number
-  children?: QuiChildren
 }
 
 /** A row of `TableCell`s. It covers its row of the table; a height is a minimum. */
-export interface TableRowProps extends QuiBaseProps {
+export interface TableRowProps extends ContainerProps {
   /** Its cells are column headers. */
   header?: boolean
-  onClick?: ActionBinding
-  disabled?: boolean
-  children?: QuiChildren
 }
 
 /** A cell with text and `Span`s, or with other elements as in a `Box`. */
-export interface TableCellProps extends QuiBaseProps {
+export interface TableCellProps extends ContentProps, ClickableProps {
   /** Columns it covers. Defaults to 1. */
   colSpan?: number
   /**
@@ -268,45 +279,40 @@ export interface TableCellProps extends QuiBaseProps {
   onResize?: ActionBinding
   /** The limits of `onResize`. */
   resize?: { min?: number, max?: number }
-  onClick?: ActionBinding
-  disabled?: boolean
-  children?: TextChildren
 }
 
-export interface SafeAreaProps extends QuiBaseProps {
-  children?: QuiChildren
-}
-
-export interface ScrollProps extends QuiBaseProps {
+export interface ScrollProps extends ContainerProps {
   direction?: 'horizontal' | 'vertical'
-  children?: QuiChildren
 }
 
 export type SpacerProps = QuiBaseProps
-export type DividerProps = QuiBaseProps
+export type DividerProps = ClickableProps
 
 export interface BackdropProps extends QuiBaseProps {
-  /** Block pointer input without requesting dismissal. */
-  disabled?: boolean
   /** Intent fired when the backdrop is tapped/clicked. */
   onDismiss?: ActionBinding
   children?: QuiChildren
 }
 
-export interface ButtonProps extends QuiBaseProps {
-  /**
-   * Button text — supply as JSX children:
-   *   <Button onClick={ui.open('story')}>START</Button>
-   */
-  children?: TextChildren
-  /** Intent fired when the button is activated. */
-  onClick?: ActionBinding
-  disabled?: boolean
+export interface ButtonProps extends ContentProps, ClickableProps {}
+
+/** Controls report changes to application-owned state. */
+export interface ControlProps extends QuiBaseProps {
+  onChange?: ActionBinding
+}
+
+/** A user-activated file chooser. Style its button and supply text or custom content. */
+export interface FilePickerProps extends ContentProps, ControlProps {
+  /** Comma-separated extensions (with a dot) or MIME types, as in HTML. */
+  accept?: string
+  multiple?: boolean
+  /** Cancelling leaves the previous selection intact. */
+  onCancel?: ActionBinding
 }
 
 // ─── Control components ─────────────────────────────────────────────────────
 
-/** A labelled option in a Slider or Select control. */
+/** A labelled option with an individual action in a Slider, Switch or Select. */
 export interface QuiControlOption {
   label: string
   intent: ActionBinding
@@ -314,22 +320,25 @@ export interface QuiControlOption {
 
 interface SliderBaseProps extends QuiBaseProps {
   children?: QuiChildren
-  disabled?: boolean
   parts?: { progress?: string, thumb?: string, thumbHalo?: string, value?: string }
 }
 
+/** Give all labels one change handler, or bind actions to individual options. */
+export type ChoiceProps<Labels extends readonly string[] = readonly string[]>
+  = { selectedIndex: number } & (
+    | { options: Labels, onChange: ActionBinding }
+    | { options: { [I in keyof Labels]: QuiControlOption }, onChange?: never }
+  )
+
 /** A slider over labelled options. */
-export interface OptionSliderProps extends SliderBaseProps {
-  selectedIndex: number
-  options: readonly QuiControlOption[]
-}
+export type OptionSliderProps = SliderBaseProps & ChoiceProps
 
 /**
  * A slider over numbers, like `<input type="range">`. `onChange` reports each
  * value while it moves and `onCommit` the one it rests at, both as a number in
  * `metadata.value`.
  */
-export interface NumberSliderProps extends SliderBaseProps {
+export interface NumberSliderProps extends SliderBaseProps, ControlProps {
   value: number
   /** Defaults to 0. */
   min?: number
@@ -337,26 +346,19 @@ export interface NumberSliderProps extends SliderBaseProps {
   max?: number
   /** Distance between allowed values, counted from `min`. Defaults to 1; 0 allows every value. */
   step?: number
-  onChange?: ActionBinding
   onCommit?: ActionBinding
 }
 
 /** Draw the track, thumb and value as children, and place them from the current value. */
 export type SliderProps = OptionSliderProps | NumberSliderProps
 
-export interface SwitchProps extends QuiBaseProps {
+export type SwitchProps = QuiBaseProps & ChoiceProps<readonly [string, string]> & {
   children?: QuiChildren
-  disabled?: boolean
-  selectedIndex: number
-  options: readonly [QuiControlOption, QuiControlOption]
   parts?: { track?: string, thumb?: string, value?: string }
 }
 
-export interface SelectProps extends QuiBaseProps {
+export type SelectProps = QuiBaseProps & ChoiceProps & {
   children?: QuiChildren
-  disabled?: boolean
-  selectedIndex: number
-  options: readonly QuiControlOption[]
   parts?: { value?: string, chevron?: string }
 }
 
@@ -365,7 +367,7 @@ export interface SelectProps extends QuiBaseProps {
  * application state and update it from the `onChange` action, whose intent
  * carries the edited text in `metadata.value`. Enter emits `onSubmit`.
  */
-export interface TextFieldProps extends QuiBaseProps {
+export interface TextFieldProps extends ControlProps {
   value: string
   /**
    * `password` hides its text. `number` accepts only the characters of a
@@ -373,6 +375,8 @@ export interface TextFieldProps extends QuiBaseProps {
    * such as `-` while typing. The others choose a touch keyboard. Defaults to `text`.
    */
   type?: import('../compiler/model/surface.js').NativeUiSurfaceTextFieldType
+  /** Show a password as plain text while true. Other field types ignore this. */
+  passwordVisible?: boolean
   /** Keep the text focusable and selectable but not editable. */
   readOnly?: boolean
   /** Limits and step of the arrow keys in a `number` field. Check typed values yourself. */
@@ -383,13 +387,11 @@ export interface TextFieldProps extends QuiBaseProps {
   placeholder?: string
   /** Maximum length in Unicode scalar values. */
   maxLength?: number
-  disabled?: boolean
-  onChange?: ActionBinding
   onSubmit?: ActionBinding
 }
 
 /** A controlled multi-line text entry. Enter inserts a line break; `onChange` reports each edit. */
-export type TextAreaProps = Omit<TextFieldProps, 'onSubmit' | 'type' | 'min' | 'max' | 'step'>
+export type TextAreaProps = Omit<TextFieldProps, 'onSubmit' | 'type' | 'passwordVisible' | 'min' | 'max' | 'step'>
 
 /**
  * A controlled checkbox, like `<input type="checkbox">`. Style it as any box;
@@ -397,12 +399,10 @@ export type TextAreaProps = Omit<TextFieldProps, 'onSubmit' | 'type' | 'min' | '
  * `':checked'` style applies while `checked` is true. `onChange` receives the
  * requested state in `metadata.checked`.
  */
-export interface CheckboxProps extends QuiBaseProps {
+export interface CheckboxProps extends ControlProps {
   checked: boolean
   /** Show a dash instead of the check, as for a partly selected group. */
   indeterminate?: boolean
-  disabled?: boolean
-  onChange?: ActionBinding
 }
 
 /**
@@ -410,11 +410,9 @@ export interface CheckboxProps extends QuiBaseProps {
  * `name` form a group that arrow keys move through. A checked radio paints a
  * dot in `color` filling its content box.
  */
-export interface RadioProps extends QuiBaseProps {
+export interface RadioProps extends ControlProps {
   checked: boolean
   name?: string
-  disabled?: boolean
-  onChange?: ActionBinding
 }
 
 /**
@@ -428,12 +426,11 @@ export interface ProgressProps extends QuiBaseProps {
 }
 
 /** Text that activates or focuses the control with ID `for`, like `<label for>`. */
-export interface LabelProps extends QuiBaseProps {
+export interface LabelProps extends ContentProps {
   for: string
-  children?: TextChildren
 }
 
-export interface TextProps extends QuiBaseProps {
+export interface TextProps extends ClickableProps {
   /** Text content — prefer JSX children: <Text>Hello <Span class="name">{name}</Span></Text> */
   children?: TextChildren
 }
@@ -452,13 +449,9 @@ export interface SpanProps {
   children?: TextChildren
 }
 
-export interface RichTextProps extends QuiBaseProps {
-  /** Disable the links in this text. */
-  disabled?: boolean
-  children?: TextChildren
-}
+export interface RichTextProps extends TextProps {}
 
-export interface ImageProps extends QuiBaseProps {
+export interface ImageProps extends ClickableProps {
   src: string
   assetType?: string
   alt?: string
@@ -490,8 +483,6 @@ export interface EmbedProps extends ContainerProps {
   type?: string
   src?: string
   props?: Record<string, unknown>
-  onClick?: ActionBinding
-  disabled?: boolean
   objectFit?: ImageProps['objectFit']
   objectPosition?: string
 }
@@ -508,18 +499,13 @@ export interface CanvasProps extends ContainerProps {
   viewBox?: import('../compiler/model/surface.js').NativeUiSurfaceRect
   /** Cache token for host GPU/texture reuse. */
   revision?: number
-  onClick?: ActionBinding
-  disabled?: boolean
 }
 
+export type EmbedContainerProps = Omit<EmbedProps, 'type' | 'props'>
+// Omit host keys from each variant separately so a discriminated union keeps
+// fields specific to each kind of embedded component.
 export type EmbedComponentProps<P extends object = Record<string, unknown>>
-  = Omit<ContainerProps, keyof P> & {
-    src?: string
-    onClick?: ActionBinding
-    disabled?: boolean
-    objectFit?: ImageProps['objectFit']
-    objectPosition?: string
-  } & P
+  = P extends unknown ? EmbedContainerProps & Omit<P, keyof EmbedContainerProps> : never
 
 // ─── JSX namespace ──────────────────────────────────────────────────────────
 // Consumed by TypeScript when jsxImportSource = "@quajs/quaui".

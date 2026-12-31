@@ -390,6 +390,40 @@ fn only_rows_and_cells_belong_in_a_table() {
 }
 
 #[test]
+fn oversized_tracks_keep_cells_on_the_last_column() {
+    use quaui::author::taffy::style_helpers::evenly_sized_tracks;
+
+    let template = grid().grid_cols(100).grid_rows(u16::MAX).row_track(fr(1));
+    assert_eq!(
+        template.layout.grid_template_columns,
+        evenly_sized_tracks::<String>(100)
+    );
+    assert_eq!(
+        template.layout.grid_template_rows,
+        evenly_sized_tracks::<String>(32766)
+    );
+
+    let surface = table()
+        .w(32766)
+        .grid_cols(u16::MAX)
+        .child(
+            table_row()
+                .h(20)
+                .child(table_cell(""))
+                .child(table_cell("").id("wide").col_span(u16::MAX))
+                .child(table_cell("").id("last"))
+                .child(table_cell("").id("extra")),
+        )
+        .compile()
+        .unwrap();
+    let wide = surface.node("wide").unwrap();
+    assert_eq!(wide.accessibility.as_ref().unwrap().col_span, Some(32765));
+    let last = surface.rect("last").unwrap();
+    assert_eq!(last.x, 32765.);
+    assert_eq!(surface.rect("extra").unwrap(), last);
+}
+
+#[test]
 fn a_column_handle_takes_a_style() {
     let cell = table_cell("Name")
         .id("name")

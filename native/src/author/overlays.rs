@@ -18,18 +18,82 @@ pub struct Overlay {
     layer: Element,
     backdrop: Element,
     panel: Element,
+    dismiss: UiIntentProjection,
+    container: Option<Box<Element>>,
+    header: Option<Box<Element>>,
+    close_button: Option<Box<Element>>,
+    footer: Option<Box<Element>>,
 }
 
 impl IntoElement for Overlay {
-    fn into_element(self) -> Element {
+    fn into_element(mut self) -> Element {
+        // Resolve slots here so builder call order never changes the tab order.
+        let children = &mut self.panel.children;
+        if let Some(mut close) = self.close_button {
+            if close.node.intent.is_none() {
+                close.node.intent = Some(self.dismiss);
+            }
+            children.insert(0, *close);
+        }
+        if let Some(header) = self.header {
+            children.insert(0, *header);
+        }
+        if let Some(footer) = self.footer {
+            children.push(*footer);
+        }
+        if let Some(mut container) = self.container {
+            container.children.append(children);
+            children.push(*container);
+        }
         self.layer.child(self.backdrop).child(self.panel)
     }
 }
 
 impl Overlay {
+    /// Use a custom layout inside the hit-tested panel. The slots follow
+    /// the container's own children in header, close button, body, footer order.
+    pub fn container(mut self, container: Element) -> Self {
+        self.container = Some(Box::new(container));
+        self
+    }
+
+    /// Place a header before the close button and body.
+    pub fn header(mut self, header: impl IntoElement) -> Self {
+        self.header = Some(Box::new(header.into_element()));
+        self
+    }
+
+    /// Supply a button or icon. Its own click intent takes precedence over dismiss.
+    pub fn close_button(mut self, button: impl IntoElement) -> Self {
+        self.close_button = Some(Box::new(button.into_element()));
+        self
+    }
+
+    /// Place a footer after the body.
+    pub fn footer(mut self, footer: impl IntoElement) -> Self {
+        self.footer = Some(Box::new(footer.into_element()));
+        self
+    }
+
     /// Add content inside the panel.
     pub fn child(mut self, child: impl IntoElement) -> Self {
         self.panel = self.panel.child(child);
+        self
+    }
+
+    /// Append body elements in iteration order, between the close button and footer.
+    pub fn children<I>(mut self, children: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: IntoElement,
+    {
+        self.panel = self.panel.children(children);
+        self
+    }
+
+    /// Customize the modal stack, including its lifecycle and input bindings.
+    pub fn layer(mut self, apply: impl FnOnce(Element) -> Element) -> Self {
+        self.layer = apply(self.layer);
         self
     }
 
@@ -39,7 +103,8 @@ impl Overlay {
         self
     }
 
-    /// Customize the scrim and its bindings.
+    /// Customize the scrim. Its click intent also handles default Escape,
+    /// independently of the close button's intent.
     pub fn backdrop(mut self, apply: impl FnOnce(Element) -> Element) -> Self {
         self.backdrop = apply(self.backdrop);
         self
@@ -65,10 +130,10 @@ fn overlay(
     id: impl Into<String>,
     stage: (impl Into<f64>, impl Into<f64>),
     dismiss: impl Into<UiIntentProjection>,
-    dim: bool,
     place: impl FnOnce(f64, f64) -> (f64, f64, f64, f64),
 ) -> Overlay {
     let id = id.into();
+    let dismiss = dismiss.into();
     let (w, h) = (length(stage.0), length(stage.1));
     let (x, y, width, height) = place(w, h);
     Overlay {
@@ -77,16 +142,19 @@ fn overlay(
             .at(0, 0)
             .size(w, h)
             .cursor_default()
-            .when(dim, |b| b.bg("#00000066"))
-            .on_click(dismiss),
+            .on_click(dismiss.clone()),
+        dismiss,
         panel: panel()
             .id(format!("{id}-panel"))
             .at(x, y)
             .size(width, height)
             .border_box()
             .overflow_hidden()
-            .z_index(0)
-            .bg("#24262b"),
+            .z_index(0),
+        container: None,
+        header: None,
+        close_button: None,
+        footer: None,
         layer: stack()
             .id(id)
             .at(0, 0)
@@ -105,7 +173,7 @@ fn overlay(
 ///     dialog("settings", (600, 400), (320, 180), "close")
 ///         .label("Settings")
 ///         .panel(|p| p.p(16))
-///         .child(button("Close").on_click("close").auto_focus(true)),
+///         .close_button(button("Close").auto_focus(true)),
 /// );
 /// assert_eq!(view.compile()?.rect("settings-panel").unwrap().x, 140.0);
 /// # Ok::<(), LayoutError>(())
@@ -116,7 +184,7 @@ pub fn dialog(
     size: (impl Into<f64>, impl Into<f64>),
     dismiss: impl Into<UiIntentProjection>,
 ) -> Overlay {
-    overlay(id, stage, dismiss, true, |w, h| {
+    overlay(id, stage, dismiss, |w, h| {
         let (width, height) = (length(size.0).min(w), length(size.1).min(h));
         ((w - width) / 2., (h - height) / 2., width, height)
     })
@@ -130,7 +198,7 @@ pub fn drawer(
     size: impl Into<f64>,
     dismiss: impl Into<UiIntentProjection>,
 ) -> Overlay {
-    overlay(id, stage, dismiss, true, |w, h| {
+    overlay(id, stage, dismiss, |w, h| {
         let size = length(size);
         match side {
             DrawerSide::Left => (0., 0., size.min(w), h),
@@ -151,7 +219,7 @@ pub fn popup(
     size: (impl Into<f64>, impl Into<f64>),
     dismiss: impl Into<UiIntentProjection>,
 ) -> Overlay {
-    overlay(id, stage, dismiss, false, |w, h| {
+    overlay(id, stage, dismiss, |w, h| {
         let (width, height) = (length(size.0).min(w), length(size.1).min(h));
         let x = length(anchor.x).min(w - width);
         let top = if anchor.y.is_finite() { anchor.y } else { 0. };

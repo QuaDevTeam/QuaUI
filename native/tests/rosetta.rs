@@ -29,6 +29,104 @@ fn stop(color: &str, position: f64) -> Stop {
     }
 }
 
+fn component_trees() -> Vec<(&'static str, Element)> {
+    vec![
+        (
+            "clickableRow",
+            sized(row()).on_click("open").child(sized(panel())),
+        ),
+        (
+            "disabledColumn",
+            sized(column()).on_click("ignored").disabled(true),
+        ),
+        ("clickableGrid", sized(grid()).on_click("grid")),
+        ("clickableStack", sized(stack()).on_click("stack")),
+        ("clickableLayer", sized(layer()).on_click("layer")),
+        ("clickableArea", sized(safe_area()).on_click("area")),
+        ("clickableScroll", sized(scroll()).on_click("scroll")),
+        ("clickableText", sized(text("Title")).on_click("text")),
+        ("clickableRich", sized(rich_text("Title")).on_click("rich")),
+        ("clickableImage", sized(image("icon.png")).on_click("image")),
+        ("clickableDivider", sized(divider()).on_click("split")),
+        (
+            "spanButton",
+            sized(button(span("OK").italic())).on_click("save"),
+        ),
+        ("numericButton", sized(button(12))),
+        (
+            "customButton",
+            sized(button(sized(row()).child(sized(panel())))).on_click("save"),
+        ),
+        ("customLabel", sized(label(sized(panel()))).for_id("flag")),
+        (
+            "nestedTarget",
+            sized(row())
+                .on_click("outer")
+                .child(sized(panel()).on_click("inner")),
+        ),
+        (
+            "sharedSelect",
+            sized(select(1, ["A", "B"])).on_change(action("pick").param("field", "size")),
+        ),
+        (
+            "sharedSwitch",
+            sized(switch(0, ["Off", "On"]))
+                .on_change("toggle")
+                .child(sized(panel())),
+        ),
+        (
+            "sharedSlider",
+            sized(slider(0, ["A", "B"]))
+                .on_change("step")
+                .child(sized(panel())),
+        ),
+        (
+            "customRange",
+            sized(range(3, 0..=100))
+                .on_change("slide")
+                .child(sized(panel())),
+        ),
+        (
+            "virtualLabels",
+            virtual_list("labels", ListWindow::new(2, 20, 20, 0), |i| {
+                format!("item{i}")
+            })
+            .w(40)
+            .on_scroll("move"),
+        ),
+    ]
+}
+
+#[test]
+fn composite_hit_targets_and_choices() {
+    for (name, tree) in component_trees() {
+        let surface = tree.compile().unwrap();
+        let root = surface.root.as_ref().unwrap();
+        if name == "disabledColumn" {
+            assert!(surface.pointer_target(10., 10., |_| false).is_none());
+        } else if name == "nestedTarget" {
+            let target = surface.pointer_target(10., 10., |_| false).unwrap();
+            assert_eq!(
+                target.intent.as_ref().unwrap().action.as_deref(),
+                Some("inner")
+            );
+        } else if name != "virtualLabels" {
+            assert_eq!(
+                surface.pointer_target(10., 10., |_| false).unwrap().id,
+                root.id,
+                "{name}"
+            );
+        }
+        if name.starts_with("shared") {
+            let options = root.control.as_ref().unwrap().options();
+            assert_eq!(options.len(), 2);
+            for (index, option) in options.iter().enumerate() {
+                assert_eq!(option.intent.selected_index(), Some(index));
+            }
+        }
+    }
+}
+
 fn trees() -> Vec<(&'static str, Element)> {
     vec![
         // Borders
@@ -279,6 +377,26 @@ fn trees() -> Vec<(&'static str, Element)> {
             sized(backdrop()).disabled(true).on_click("close"),
         ),
         ("richText", sized(rich_text("Rich"))),
+        (
+            "passwordVisible",
+            sized(text_field("é🔐字"))
+                .password()
+                .password_visible(true)
+                .placeholder("PIN")
+                .on_change("edit")
+                .on_submit("confirm"),
+        ),
+        (
+            "passwordHidden",
+            sized(text_field("é🔐字"))
+                .password()
+                .password_visible(true)
+                .password_visible(false),
+        ),
+        (
+            "passwordIgnored",
+            sized(text_field("1")).number().password_visible(true).step(2),
+        ),
         (
             "slider",
             sized(slider(
@@ -531,7 +649,8 @@ fn trees() -> Vec<(&'static str, Element)> {
 fn every_tsx_feature_has_an_identical_rust_spelling() {
     let expected: BTreeMap<String, Surface> =
         serde_json::from_str(include_str!("../../test/fixtures/rosetta.json")).unwrap();
-    let cases = trees();
+    let mut cases = trees();
+    cases.extend(component_trees());
     let names: Vec<_> = cases.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         names.len(),

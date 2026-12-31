@@ -2,7 +2,7 @@
 // Layout semantics both authors share. native/tests/layout.rs builds the same
 // trees with the Rust builder and must resolve identical surfaces. Each case
 // follows CSS as Chromium and Taffy implement it.
-import { Box, Button, Column, Dialog, Drawer, Grid, Panel, Popup, Row, Scroll, Slider, Stack, Text } from '../../src/jsx/index.js'
+import { Box, Button, Column, Dialog, Drawer, FilePicker, Grid, List, ListItem, Panel, Popup, Row, Scroll, Slider, Span, Stack, Text, VirtualList } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const t = (value: string) => <Text style={{ fontSize: 20 }}>{value}</Text>
@@ -17,11 +17,64 @@ export const trees = {
       </Dialog>
     </Stack>
   ),
+  dialogSlots: (
+    <Dialog id="edit" stage={stage} width={220} height={140} onDismiss="cancel"
+      style={{ padding: 10, backgroundColor: '#f1f3f4' }} backdropStyle={{ backgroundColor: '#15233166' }}
+      container={<Column id="form" style={{ width: '100%', height: '100%', gap: 2 }} />}
+      header={<Text id="title" width={100} height={24}>Settings</Text>}
+      closeButton={<Button id="dismiss" ariaLabel="Close" width={24} height={24}
+        style={{ position: 'absolute', top: 0, right: 0 }}>×</Button>}
+      footer={<Button id="save" width={80} height={24} onClick="apply">Save</Button>}>
+      <Button id="body" width={100} height={24} onClick="rename" autoFocus>Rename</Button>
+    </Dialog>
+  ),
+  dialogParts: (
+    <Dialog id="details" stage={stage} width={200} height={120} onDismiss="close"
+      onMount="setup" onUpdate="refresh" onUnmount="cleanup" onPointerEnter="entered"
+      style={{ padding: 8, backgroundColor: '#ffffff' }} backdropStyle={{ backgroundColor: '#111111' }}
+      panel={{ ariaLabel: 'Details', onPointerDown: 'inside', style: { backgroundColor: '#f1f3f4' } }}
+      backdrop={{ onDismiss: 'outside', style: { backgroundColor: '#15233166' } }}
+      closeButton={<Button id="exit" width={80} height={24}>Close</Button>}>
+      <Button id="back" width={80} height={24} onClick="back">Back</Button>
+      <Button id="next" width={80} height={24} onClick="next">Next</Button>
+    </Dialog>
+  ),
   drawer: (
-    <Drawer id="tools" side="right" stage={stage} size={80} onDismiss="hide" zIndex={3} backdropStyle={{ backgroundColor: '#123456' }} />
+    <Drawer id="tools" side="right" stage={stage} size={80} onDismiss="hide" zIndex={3} backdropStyle={{ backgroundColor: '#123456' }}
+      closeButton={<Box id="cross" ariaLabel="Close" width={24} height={24} onClick="confirm"><Text width={24} height={24}>×</Text></Box>} />
   ),
   popup: (
     <Popup id="menu" stage={stage} anchor={{ x: 265, y: 164, width: 24, height: 28 }} width={120} height={100} onDismiss="hide" role="menu" onKeyDown="navigate" />
+  ),
+  list: (
+    <List width={200} height={60} ariaLabel="Files">
+      <ListItem height={22} style={{ paddingLeft: 6 }}>First</ListItem>
+      <ListItem><Button id="choose" width={110} height={32} onClick="open">Choose</Button></ListItem>
+      <ListItem height={26} onClick="more">More</ListItem>
+    </List>
+  ),
+  listContent: (
+    <List width={140}>
+      <ListItem><Span style={{ color: '#225588' }}>Hi</Span></ListItem>
+      <ListItem />
+    </List>
+  ),
+  hiddenFiles: (
+    <Box width={200}>
+      <FilePicker id="hidden" width={90} height={32} style={{ display: 'none' }} onChange="pick">Files</FilePicker>
+      <Button id="trigger" height={40} onClick="browse">Browse</Button>
+      <FilePicker id="reserved" height={32} show={false} onChange="pick">More</FilePicker>
+    </Box>
+  ),
+  virtualList: (
+    <VirtualList id="feed" width={200} height={45} scrollY={205} onScroll="scroll"
+      itemCount={10000} itemHeight={20} overscan={1}
+      renderItem={i => <ListItem style={{ paddingLeft: 4 }} onClick={`open-${i}`}>Row {i}</ListItem>} />
+  ),
+  virtualEnd: (
+    <VirtualList id="files" width={160} height={30} scrollY={240} onScroll="scroll"
+      itemCount={5} itemHeight={20} overscan={0}
+      renderItem={i => <Button id={`file-${i}`} width={120} height={20} onClick="open">File {i}</Button>} />
   ),
   blockFlow: (
     <Box style={{ width: 200, padding: 4 }}>

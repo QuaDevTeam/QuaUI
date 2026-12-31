@@ -9,9 +9,54 @@ use std::borrow::Cow;
 use num_bigint::BigInt;
 
 use crate::{
-    UiIntentProjection as Intent, UiSurfaceControlProjection as Control, UiSurfaceNodeRect as Rect,
-    UiSurfaceRangeScaleProjection as Scale, UiSurfaceTextFieldType as FieldType,
+    Surface, UiIntentProjection as Intent, UiSurfaceControlProjection as Control,
+    UiSurfaceNodeRect as Rect, UiSurfaceRangeScaleProjection as Scale,
+    UiSurfaceTextFieldType as FieldType,
 };
+
+impl Surface {
+    /// Find an enabled file picker for an external trigger, including a
+    /// hidden picker. Pass [`Focus::scope`](crate::focus::Focus::scope) for
+    /// this surface so the trigger cannot open a picker in another modal.
+    /// Looking up a picker does not move focus or open a system dialog.
+    pub fn file_picker(&self, id: &str, scope: Option<&str>) -> Option<&Control> {
+        let mut ancestors = Vec::new();
+        let node = crate::query::find(self.root.as_ref()?, id, &mut ancestors)?;
+        let modal = std::iter::once(node)
+            .chain(ancestors.into_iter().rev())
+            .find(|ancestor| ancestor.modal)
+            .map(|ancestor| ancestor.id.as_str());
+        if modal != scope || node.accessibility.as_ref().is_some_and(|a| a.disabled) {
+            return None;
+        }
+        node.control
+            .as_ref()
+            .filter(|control| matches!(control, Control::File { .. }))
+    }
+}
+
+impl Control {
+    /// Report the count and first file name, keeping the paths in the host.
+    /// Pass an empty selection for cancellation.
+    pub fn file_intent(&self, files: &[impl AsRef<std::path::Path>]) -> Option<Intent> {
+        let Self::File {
+            multiple,
+            change,
+            cancel,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let Some(first) = files.first() else {
+            return cancel.clone();
+        };
+        let path = first.as_ref().to_string_lossy();
+        let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        let count = if *multiple { files.len() } else { 1 };
+        Some(change.clone()?.param("count", count).param("name", name))
+    }
+}
 
 /// Use the same shortest decimals as JSON and JavaScript, including ties.
 /// A span or step count can overflow f64 even with finite inputs.
