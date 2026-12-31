@@ -7,6 +7,8 @@ order: 1
 
 纯 Rust 路径不依赖任何 JavaScript 运行时或 JSON 序列化。调用编译函数后直接得到强类型 `Surface` 结构，原生宿主（例如基于 wgpu 的渲染器）可以直接遍历绘制。需要查阅完整方法签名或修饰符清单时，可以参考 [Rust API 参考](/docs/api/rust) 或 [Rust 与 TSX 对照](/docs/reference)。
 
+本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+
 ## 引入 crate
 
 把 [quaui](https://crates.io/crates/quaui) 加入项目。按需选用 `quaui-desktop` 创建 winit 窗口、`quaui-display` 检测刷新率、`quaui-vector` 绘制 SVG 和 Canvas。
@@ -176,7 +178,7 @@ let saved = text("已将 ")
 
 - `span` 可以设置字体、字号、颜色、背景、字间距、行高、装饰线和大小写，内边距等其他修饰会被忽略。未设置的属性继承自所在文本。
 - 伪状态样式只改变颜色、背景和装饰线，因此悬停链接不会挤动周围文字。
-- 带有 `.on_click(...)` 的 `span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。`.role("button")` 使其行为与按钮一致。`button` 与 `label` 本身已是一个整体点击目标，其中 `span` 的点击会被忽略。
+- 带有 `.on_click(...)` 的 `span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。`.role("button")` 使其行为与按钮一致。`button`、`file_picker` 和 `label` 本身已是一个整体点击目标，其中 `span` 的点击会被忽略。
 - 如果链接前面的其他链接可能增减，请为它设置 `.id(...)` 或 `.key(...)`，以便保持焦点。
 
 ## 表单与常用控件
@@ -222,6 +224,40 @@ let serial = text_field(state.serial.as_str()).id("serial").read_only(true);
 - `.password()` 隐藏文本。
 - `.number()` 只接受数字会用到的字符，上下方向键在 `.min` 与 `.max` 之间按步长增减，这些方法需在 `.number()` 之后调用。值仍是文本，因为输入过程中会出现 `-` 或 `1.`。用 `intent.number()` 读取，此时会返回 `None`；键入的值是否在范围内需自行检查。
 - `InputType::Email`、`Search`、`Tel` 和 `Url` 只选择触屏键盘类型，不做校验。
+
+### 密码显隐与文件选择
+
+将 `revealed` 初始化为 false。收到 `toggle-password` 时切换这个状态，用同一个字段 ID 重新渲染。掩码仅改变显示，字段值和编辑意图中仍有原文，避免将它们写入日志。
+
+```rust
+let password = row()
+    .child(text_field(&state.password).id("password").size(220, 36)
+        .password().password_visible(state.revealed).on_change("edit-password"))
+    .child(button(if state.revealed { "隐藏" } else { "显示" })
+        .pressed(state.revealed).on_click("toggle-password"));
+
+let attachment = file_picker("").id("attachments")
+    .span(span("＋ ").font_bold()).span("选择文件")
+    .size(156, 36).rounded(8).text_center()
+    .bg(rgb(0xa34161)).text_color(white())
+    .hover(|s| s.bg(rgb(0x85344f)))
+    .accept(".pdf,image/png").multiple(true)
+    .on_change("picked").on_cancel("cancel-files");
+```
+
+启用 `quaui-desktop` 的 `file-picker` 特性后，普通按钮也能直接打开系统文件选择器，无需创建 `file_picker` 控件。在 UI 线程处理 `button("导入文本").on_click("import-text")` 的动作时调用下面的代码。
+
+```rust
+let files = quaui_desktop::FilePickerOptions::default()
+    .accept(".txt")
+    .multiple(true)
+    .pick_files(Some(&window));
+if !files.is_empty() {
+    app.set_attachments(files);
+}
+```
+
+没有父窗口时可传入 `None`。取消选择会返回空列表。要复用已挂载的选择器，可在 Todo 示例宿主中将它设为 `.hidden()`，再从其他按钮按 ID 打开，详见[宿主指南](/docs/hosts)。
 
 ### 复选框、单选框、进度条与标签
 
@@ -314,7 +350,21 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+`select`、`switch` 和分档 `slider` 共用一种写法，例如 `select(state.quality_index, ["低", "高"]).on_change("set-quality")`。处理动作时用 `intent.selected_index()` 读取目标索引并更新状态。也可以给每个选项单独绑定动作。
+
 可以直接写 `select(0, [("低", "low"), ("高", "high")]).id("quality").size(180, 36)`。未提供子元素时，编译器在给定尺寸内生成截断的当前选项和箭头，ID 为 `quality:select-value` 和 `quality:select-chevron`。自行提供子元素时，默认部件 ID 仍为 `select-value` 和 `select-chevron`。原生宿主使用 `SelectPopup` 处理键盘选择和可见行。
+
+## 列表
+
+普通列表允许每行高度不同。行内容可以是文字、带样式的文本片段或自定义布局。设置高度后即可滚动，视口和行可以分别设样式。
+
+```rust
+let files = list().id("files").h(180).label("Files")
+    .child(list_item("Recent").h(28).pl(8))
+    .child(list_item(button("Notes").id("notes").on_click("open")));
+```
+
+长列表每行等高时，可以使用 [`virtual_list`](/docs/layout-state#虚拟列表模式)，只构建可见行及相邻几行。
 
 ## 粘性表头与表格
 
@@ -529,14 +579,20 @@ let splitter = div()
 let stage = (width, height);
 let settings = dialog("settings", stage, (320, 160), "cancel")
     .label("设置")
-    .panel(|p| p.p(16))
-    .child(text_field(name).id("name").size(260, 36).text_color(white())
+    .backdrop(|b| b.bg("#00000055"))
+    .panel(|p| p.p(16).bg(white()).rounded(12))
+    .container(column().gap(8))
+    .header(text("设置").h(28))
+    .close_button(button("×").label("关闭").absolute().right(0).top(0).size(28, 28))
+    .child(text_field(name).id("name").size(260, 36)
         .auto_focus(true).on_change("edit").on_submit("save"))
-    .child(button("保存").size(96, 36).text_color(white()).on_click("save"));
+    .footer(button("保存").size(96, 36).on_click("save"));
 
 let tools = drawer("tools", stage, DrawerSide::Right, 280, "cancel");
 let menu = popup("menu", stage, anchor, (180, 120), "cancel");
 ```
+
+这三个组件的面板和遮罩默认透明。可选的内部容器保留已有子节点，随后依次放入页头、关闭按钮、正文和页脚。关闭按钮未指定点击动作时自动复用关闭意图。若要在标题行内自由排版，也可直接在页头里放入带有自定义动作的按钮。
 
 对话框居中，抽屉沿指定边缘铺满。弹窗使用 `surface.client_rect(id)` 得到的锚点矩形，优先向下展开，下方放不下且上方空间更大时向上翻转。面板限制在舞台内并裁剪溢出内容，长表单可在内部放置 `scroll()`。用 `.panel(…)` / `.backdrop(…)` 设置面板和遮罩。弹层默认层级为 1，页面中有更高层级的内容时可通过 `.into_element().z_index(…)` 调整。
 

@@ -7,6 +7,8 @@ order: 2
 
 TSX 路径提供自动 JSX 运行时、编译期类型检查的 `UiStyle` 内联样式、QSS / SCSS 样式表工具，以及可运行在浏览器、Node.js 和嵌入式 JS 引擎中的布局编译器（`@quajs/quaui/runtime`）。完整的组件 Props、子路径导出和属性列表见 [TypeScript / TSX API 参考](/docs/api/tsx) 与 [QSS 样式与属性参考](/docs/api/qss)。
 
+本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+
 ## 安装与配置 JSX
 
 使用 Node.js 22.12 或更高版本，在应用目录中安装 npm 包。
@@ -131,7 +133,7 @@ const Saved = ({ count }: { count: number }) => (
 
 - `Span` 可以设置字体、字号、颜色、背景、字间距、行高、装饰线和 `text-transform`，内边距等其他属性会被忽略。未设置的属性继承自所在文本，QSS 可以像选择其他元素一样按类型、类名和 ID 选中它。
 - 伪状态样式只改变颜色、背景和装饰线，因此悬停链接不会挤动周围文字。
-- 带有 `onClick` 的 `Span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。行为更像按钮时使用 `role="button"`，此时空格也能激活。`Button` 与 `Label` 本身已是一个整体点击目标，其中的 `Span` 不能设置 `onClick`。
+- 带有 `onClick` 的 `Span` 就是链接：它是一个 Tab 停靠点，角色为 `link`，按回车激活。行为更像按钮时使用 `role="button"`，此时空格也能激活。`Button`、`FilePicker` 和 `Label` 本身已是一个整体点击目标，其中的 `Span` 不能设置 `onClick`。
 - `Span` 只能包含字符串和数字，不能嵌套。与普通 JSX 一样，行尾需要空格时写 `{' '}`。
 - 如果链接前面的其他链接可能增减，请为它设置 `id` 或 `key`，以便保持焦点。
 
@@ -163,7 +165,7 @@ const Saved = ({ count }: { count: number }) => (
 />
 ```
 
-`onChange` 和 `onSubmit` 都会把最新文本写入 `intent.metadata?.value`。输入法组字（IME composition）期间按回车只会确认候选词，不会误触发 `onSubmit`；悬停或聚焦触发的重绘不会冲掉用户尚未提交的编辑，直到下一次传入新的 `value`。`<TextArea>` 接受除 `onSubmit` 外的全部 `TextField` 属性（回车用于换行）。为输入框指定稳定的 `id`，才能在界面更新间保持焦点和光标位置。
+`onChange` 和 `onSubmit` 都会把最新文本写入 `intent.metadata?.value`。输入法组字（IME composition）期间按回车只会确认候选词，不会误触发 `onSubmit`；悬停或聚焦触发的重绘不会冲掉用户尚未提交的编辑，直到下一次传入新的 `value`。`<TextArea>` 不接受 `onSubmit` 及单行输入框的类型、密码和数字选项（回车用于换行）。为输入框指定稳定的 `id`，才能在界面更新间保持焦点和光标位置。
 
 `type` 说明 `TextField` 的用途，`readOnly` 让文本可以选中但不能编辑：
 
@@ -176,6 +178,50 @@ const Saved = ({ count }: { count: number }) => (
 - `password` 隐藏文本。
 - `number` 只接受数字会用到的字符，上下方向键在 `min` 与 `max` 之间按步长增减。值仍是文本，因为输入过程中会出现 `-` 或 `1.`。请用 `Number(value)` 转换，并自行检查键入的值是否在范围内。
 - `email`、`search`、`tel` 和 `url` 只选择触屏键盘类型，不做校验。
+
+### 密码显隐与文件选择
+
+将 `revealed` 初始化为 false。收到 `toggle-password` 时切换这个状态，用同一个字段 ID 重新渲染。掩码仅改变显示，字段值和编辑意图中仍有原文，避免将它们写入日志。
+
+```tsx
+const password = (
+  <Row>
+    <TextField id="password" width={220} height={36} type="password"
+      value={state.password} passwordVisible={state.revealed} onChange="edit-password" />
+    <Button ariaPressed={state.revealed} onClick="toggle-password">
+      {state.revealed ? '隐藏' : '显示'}
+    </Button>
+  </Row>
+)
+
+const attachment = (
+  <FilePicker id="attachments" accept=".pdf,image/png" multiple
+    onChange="picked" onCancel="cancel-files"
+    style={{ width: 156, height: 36, borderRadius: 8, textAlign: 'center',
+      backgroundColor: '#a34161', color: '#ffffff', ':hover': { backgroundColor: '#85344f' } }}>
+    <Span style={{ fontWeight: 700 }}>＋ </Span>选择文件
+  </FilePicker>
+)
+```
+
+在 DOM 后端的 `picked` 处理函数中调用 `surface.files("attachments")` 取得真实的 `File` 对象。取消选择会保留上一次结果。在移除控件前读取文件。
+
+普通按钮也能直接选文件。把 `<Button onClick="importText">导入文本</Button>` 的动作绑定到下面的 `importText`，在用户激活期间直接调用 `pickFiles`，无需挂载 `FilePicker`。
+
+```ts
+import { pickFiles } from '@quajs/quaui/web'
+
+async function importText() {
+  try {
+    const files = await pickFiles({ accept: '.txt', multiple: true })
+    if (files.length) attach(files)
+  } catch (error) {
+    reportError(error)
+  }
+}
+```
+
+用户取消时返回空数组。若要复用已挂载选择器的筛选条件和动作，可以用 `style={{ display: 'none' }}` 隐藏并移除占位，再从其他按钮的点击处理函数中调用 `surface.openFilePicker("attachments")`。详见[宿主接入](/docs/hosts)。
 
 ### 复选框、单选框、进度条与标签
 
@@ -225,7 +271,7 @@ const volume = (
 
 滑动过程中每次变化触发 `onChange`，停下时触发 `onCommit`，保存或网络请求应放在 `onCommit`。两者都把数值写入 `intent.metadata?.value`。指针处的值等于它在控件宽度上的比例，因此滑钮中心应放在同一比例处。`min`、`max`、`step` 默认为 0、100、1，`step={0}` 允许任意值。
 
-带 `selectedIndex` 和 `options` 的 `Slider` 则在带标签的档位间移动。`Switch` 和 `Select` 使用同样的选项，每项有自己的意图；再次选择当前项不会发送意图：
+`Select`、`Switch` 和分档 `Slider` 都支持 `selectedIndex`、字符串数组和同一个 `onChange`。例如 `<Select selectedIndex={state.qualityIndex} options={['低', '高']} onChange="set-quality" />`。在动作中读取 `metadata.selectedIndex`，更新应用状态。也可像下面这样为每个选项单独指定动作。
 
 ```tsx
 <Select
@@ -241,6 +287,19 @@ const volume = (
 ```
 
 给 `Select` 指定尺寸。未提供子元素时，编译器自动生成 `<id>:select-value` 和 `<id>:select-chevron` 两个带裁剪的文字部件，前者单行显示当前选项。自行提供子元素时，两个部件的默认 ID 仍为 `select-value` 和 `select-chevron`。浏览器使用原生 `<select>` 的箭头与列表，读取值部件的文字样式和左侧起点，背景、焦点样式和光标由选择框自身决定。
+
+## 列表
+
+普通列表允许每行高度不同。行内容可以是文字、带样式的文本片段或自定义布局。设置高度后即可滚动，视口和行可以分别设样式。
+
+```tsx
+<List id="files" height={180} ariaLabel="Files">
+  <ListItem height={28} style={{ paddingLeft: 8 }}>Recent</ListItem>
+  <ListItem><Button id="notes" onClick="open">Notes</Button></ListItem>
+</List>
+```
+
+长列表每行等高时，可以使用 [`VirtualList`](/docs/layout-state#虚拟列表模式)，只构建可见行及相邻几行。
 
 ## 粘性表头与表格
 
@@ -407,16 +466,24 @@ const editor = (
 const stage = { width, height }
 const settings = (
   <Dialog id="settings" stage={stage} width={320} height={160}
-    ariaLabel="设置" style={{ padding: 16 }} onDismiss="cancel">
+    ariaLabel="设置" onDismiss="cancel"
+    style={{ padding: 16, backgroundColor: '#fff', borderRadius: 12 }}
+    backdropStyle={{ backgroundColor: '#00000055' }}
+    container={<Column style={{ gap: 8 }} />}
+    header={<Text height={28}>设置</Text>}
+    closeButton={<Button ariaLabel="关闭" width={28} height={28}
+      style={{ position: 'absolute', right: 0, top: 0 }}>×</Button>}
+    footer={<Button width={96} height={36} onClick="save">保存</Button>}>
     <TextField id="name" value={name} width={260} height={36} autoFocus
-      style={{ color: '#fff' }} onChange="edit" onSubmit="save" />
-    <Button width={96} height={36} style={{ color: '#fff' }} onClick="save">保存</Button>
+      onChange="edit" onSubmit="save" />
   </Dialog>
 )
 
 const tools = <Drawer id="tools" stage={stage} side="right" size={280} onDismiss="cancel" />
 const menu = <Popup id="menu" stage={stage} anchor={anchor} width={180} height={120} onDismiss="cancel" />
 ```
+
+这三个组件的面板和遮罩默认透明。可选的内部容器保留已有子节点，随后依次放入页头、关闭按钮、正文和页脚。关闭按钮未指定点击动作时自动复用关闭意图。若要在标题行内自由排版，也可直接在页头里放入带有自定义动作的按钮。
 
 对话框居中，抽屉沿指定边缘铺满。弹窗使用 `nativeUiClientRect(surface, id)` 得到的锚点矩形，优先向下展开，下方放不下且上方空间更大时向上翻转。面板限制在舞台内并裁剪溢出内容，长表单可在内部放置 `<Scroll>`。用 `style` / `backdropStyle` 设置面板和遮罩。弹层默认层级为 1，页面中有更高层级的内容时可通过 `zIndex` 调整。
 

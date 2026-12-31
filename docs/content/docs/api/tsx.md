@@ -6,7 +6,9 @@ image: "/brand/quaui.png"
 order: 2
 ---
 
-`@quajs/quaui` 0.2.0 提供一个 JSX 主入口和七个子路径。
+`@quajs/quaui` 提供一个 JSX 主入口和七个子路径。
+
+本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
 
 ## `@quajs/quaui`
 
@@ -14,10 +16,11 @@ order: 2
 
 ### `QuiBaseProps`
 
-基础组件继承 `QuiBaseProps`，同时支持 JSX 内置的 `key?: string | number | null`。`Dialog`、`Drawer` 和 `Popup` 接受下文列出的弹层专用属性。
+组件共用下列基础属性和 JSX 的 `key?: string | number | null`。弹层共享 `OverlayProps`。
 
 ```ts
 export interface QuiBaseProps {
+  disabled?: boolean
   id?: string
   class?: string
   style?: UiStyle
@@ -35,6 +38,8 @@ export interface QuiBaseProps {
   ariaSort?: 'ascending' | 'descending' | 'other'
   ariaRowCount?: number
   ariaRowIndex?: number
+  ariaPosInSet?: number
+  ariaSetSize?: number
   autoFocus?: boolean
   modal?: boolean
   show?: boolean
@@ -42,6 +47,9 @@ export interface QuiBaseProps {
   scrollX?: number
   scrollY?: number
   onKeyDown?: ActionBinding
+  onMount?: ActionBinding
+  onUpdate?: ActionBinding
+  onUnmount?: ActionBinding
   onPointerDown?: ActionBinding
   onPointerUp?: ActionBinding
   onPointerMove?: ActionBinding
@@ -73,37 +81,61 @@ export interface DragOptions {
 
 ### 组件与专属 Props
 
+`QuiBaseProps` 提供统一的样式、可访问性、焦点、指针和生命周期事件。`disabled` 停用本节点的交互，子控件仍由各自的状态决定。`style={{ pointerEvents: 'none' }}` 让命中测试跳过本节点，键盘焦点规则保持独立。`defineQuiEmbed` 把这些公共属性留在宿主元素上，只将业务字段交给嵌入内容。
+
+- `ClickableProps` 提供 `onClick`。`ContainerProps` 还支持子元素。布局容器、列表、表格、`Text`、`RichText`、`Image`、`Divider`、`Canvas` 和 `Embed` 都能直接绑定动作。
+- `ContentProps` 适用于 `Button`、`Label`、`FilePicker`、`ListItem` 和 `TableCell`。可以传文字和 `Span`，也可以传自定义元素。图标和文字并排时，用 `Row` 包住 `Image` 和 `Text`。纯装饰的 `Panel` 会把点击交给外层激活目标。
+- `ControlProps` 提供 `onChange`。`Select`、`Switch` 和分档 `Slider` 共用 `ChoiceProps`。传字符串数组和一个 `onChange` 时，读取 `metadata.selectedIndex`，索引从 0 开始。也可给每个选项绑定独立动作，此时省略 `onChange`。`Switch` 固定使用两项。
+
 | 组件 | 专属 Props（含 `QuiBaseProps`） | 说明 |
 | --- | --- | --- |
-| `Box` / `Panel` | `children?: QuiChildren`, `onClick?: ActionBinding` | 块级容器，支持直接点击动作 |
-| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | 弹性行/列、叠放容器、层叠上下文、安全区 |
+| `Box` / `Panel` | `ContainerProps` | 块级容器，`Panel` 默认拦截点击 |
+| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `ContainerProps` | 弹性行/列、叠放容器、层叠上下文、安全区 |
 | `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 等宽/等高网格容器 |
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | 裁剪并托管滚动偏移的视口 |
+| `List` / `ListProps` | `ScrollProps` | 默认角色为 `list` 的滚动视口 |
+| `ListItem` / `ListItemProps` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | 支持文本与 `Span`，或自定义子元素。默认角色为 `listitem` |
+| `VirtualList` / `VirtualListProps` | `id: string`, `itemCount: number`, `itemHeight: number`, `height: number`, `scrollY: number`, `onScroll: ActionBinding`, `overscan?: number`, `renderItem: (index: number) => TextChildren` | 仅为可见行与两侧的预渲染行调用 `renderItem`，两侧默认各两行。可返回 `ListItem` 或行内容 |
 | `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | 由行组成的网格，列宽取最宽的单元格 |
 | `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | 一行及其背景、边框与动作；高度为最小高度 |
 | `TableCell` | `colSpan?: number`, `onResize?: ActionBinding`, `resize?: { min?: number, max?: number }`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | 文本与 `Span`，或像 `Box` 一样容纳其他元素 |
 | `Spacer` / `Divider` | 无额外 Props | 空白占位与视觉分割线 |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren`, `disabled?: boolean` | 点击请求关闭。禁用时仍拦截点击，不触发关闭。 |
-| `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | 按钮，默认按单行测量 |
+| `FilePicker` / `FilePickerProps` | `children?: TextChildren`, `accept?: string`, `multiple?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding`, `onCancel?: ActionBinding` | 使用自定义文字或图标的按钮，激活后打开宿主文件选择器 |
+| `Button` | `ContentProps` + `ClickableProps` | 文字标题默认单行测量，自定义图标按钮请设置 `ariaLabel` |
 | `Text` | `children?: TextChildren` | 文本叶节点，未设尺寸时编译期测量 |
 | `RichText` | `children?: TextChildren`, `disabled?: boolean` | 富文本叶节点，无固有尺寸。禁用时内部链接也会停用。 |
-| `Span` | `children?: string \| number` 或其数组, `onClick?: ActionBinding`, `disabled?: boolean` | 文本中带有自身样式的一段，设置 `onClick` 后成为链接。只能放在 `Text`、`RichText`、`Button` 与 `Label` 内，它们的 `TextChildren` 为字符串、数字与 `Span` |
+| `Span` | `children?: string \| number` 或其数组, `onClick?: ActionBinding`, `disabled?: boolean` | 在 `Text`、`RichText`、`ListItem` 和 `TableCell` 中可绑定独立链接。在 `Button`、`FilePicker` 和 `Label` 中仅用于文字样式，不能绑定 `onClick` |
 | `Label` | `for: string`, `children?: TextChildren` | 激活或聚焦 `for` 对应的控件 |
-| `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
-| `TextArea` | 同 `TextField`（不含 `type`、`min`、`max`、`step` 与 `onSubmit`） | 多行受控文本域 |
+| `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `passwordVisible?: boolean`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | 单行受控输入框 |
+| `TextArea` | 同 `TextField`（不含 `type`、`passwordVisible`、`min`、`max`、`step` 与 `onSubmit`） | 多行受控文本域 |
 | `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控复选框 |
 | `Radio` | `checked: boolean`, `name?: string`, `disabled?: boolean`, `onChange?: ActionBinding` | 受控单选框 |
 | `Progress` | `value?: number`, `max?: number` | 进度条；`max` 默认为 `1`，省略 `value` 为不确定态 |
 | `Slider` | `value: number`, `min?: number`, `max?: number`, `step?: number`, `onChange?: ActionBinding`, `onCommit?: ActionBinding`, `disabled?`, `parts?` | 数值滑块；范围默认为 `0` 到 `100`，`step` 默认为 `1` |
-| `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | 步进滑块 |
-| `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | 两态开关 |
-| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?: string, chevron?: string }`, `children?: QuiChildren` | 未指定内容时，编译器会生成选中项文本和箭头 `▾` |
+| `Slider` | `ChoiceProps`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | 步进滑块 |
+| `Switch` | `ChoiceProps`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | 两态开关 |
+| `Select` | `ChoiceProps`, `disabled?: boolean`, `parts?: { value?: string, chevron?: string }`, `children?: QuiChildren` | 未指定内容时，编译器会生成选中项文本和箭头 `▾` |
 | `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | 图片节点；`objectFit` 支持 `contain` / `cover` / `fill` / `none` / `scale-down` |
 | `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | 音频播放器节点 |
 | `Video` / `<video>` | 同 `Audio` + `objectFit`, `objectPosition` | 视频播放器节点 |
 | `Canvas` | `draw?: (c: CanvasBuilder) => void`, `canvas?`, `commands?`, `viewBox?`, `revision?`, `onClick?`, `disabled?`, `children?` | 2D 矢量画布节点，支持叠加子节点与图元 `hitId` |
 | `Embed` | `type?`, `src?`, `props?`, `objectFit?`, `objectPosition?`, `onClick?`, `disabled?`, `children?` | 宿主绑定的外部上屏槽位 |
 | `Fragment` | 展开子元素，不产出节点 | 也可使用 `<>…</>` |
+
+### 密码显隐
+
+`<TextField type="password" value={value} passwordVisible={show} />` 默认遮蔽密码。应用保存 `show` 状态，用自定义按钮切换。`show` 为 `true` 时编译为普通文本框，其他输入类型忽略 `passwordVisible`。输入法组字期间，DOM 后端会等到组字结束后再显示明文，切回遮蔽则立即生效。即使密码已遮蔽，界面树和输入意图仍包含明文值，请勿将其写入日志。
+
+### 文件选择器（`FilePicker`）
+
+`<FilePicker id="photos" accept=".png,image/jpeg" multiple onChange="picked" onCancel="cancel">选择文件</FilePicker>` 会编译成带 `NativeUiSurfaceFileControlProjection`（`kind: 'file'`）控件的 `Button`。可传入文字或自定义内容。若仅显示图标，请设置 `ariaLabel`。文件选择按钮整体响应点击，标题里的 `Span` 不可单独绑定 `onClick`。
+
+`accept` 接受用逗号分隔的扩展名或 MIME 类型提示，例如 `.png`、`image/jpeg` 或 `image/*`。应用仍需检查选中的文件。默认只选一个文件，设置 `multiple` 后可多选。用 `onChange` 处理选择，用 `onCancel` 处理取消。
+
+变更意图的 `metadata.count` 是文件数，`metadata.name` 是首个文件的名称，不含目录。文件和路径由宿主保管。使用 DOM 后端时，在变更处理函数中调用 `surface.files("photos")` 获取文件。取消时保留上次选择。
+
+也可以让另一个按钮在点击处理函数中调用 `surface.openFilePicker("photos")`。保持挂载时，用 `style={{ display: 'none' }}` 隐藏且不占位，或用 `show={false}` 隐藏并保留空间。焦点留在触发按钮上，结果仍由选择器的 `onChange` 或 `onCancel` 接收。
 
 ### `Select` 的默认部件
 
@@ -126,10 +158,16 @@ DOM 后端使用原生 `<select>` 绘制选中项、箭头和列表，并读取 
 | 可选属性 | 生效位置 |
 | --- | --- |
 | `show`、`role`、`ariaLabel`、`onKeyDown`、`zIndex?: number` | 覆盖舞台的外层 `Stack`，使用传入的 ID，`modal` 为 `true`，`role` 默认为 `'dialog'`，`zIndex` 默认为 `1` |
-| `backdropStyle?: UiStyle` | 遮罩 `{id}-backdrop`。对话框和抽屉默认使用半透明黑色，弹窗默认透明 |
-| `class?: string`、`style?: UiStyle`、`children?: QuiChildren` | 内容面板 `{id}-panel`。在需要初始焦点的控件上设置 `autoFocus` |
+| `panel` / `backdrop` | 复用 `PanelProps` 和 `BackdropProps`，保留组件管理的 ID、坐标、尺寸和子节点。部件样式逐项覆盖 `style` 和 `backdropStyle`，`panel.class` 优先于 `class` |
+| `backdropStyle?: UiStyle` | 遮罩 `{id}-backdrop`，默认透明 |
+| `class?: string`、`style?: UiStyle`、`children?: QuiChildren` | 内容面板 `{id}-panel`，默认透明。在需要初始焦点的控件上设置 `autoFocus` |
+| `container?: QuiNode \| null` | 可选的面板内部布局容器，例如 `<Column />`。默认由面板直接承载各个插槽 |
+| `header?: QuiChildren` / `footer?: QuiChildren` | 正文前后的内容 |
+| `closeButton?: QuiNode \| null \| false` | 自定义按钮或图标，例如 `<Button ariaLabel="关闭">×</Button>`。显式的 `onClick` 优先于 `onDismiss` |
 
-点击遮罩或按下未被处理的 Escape 会触发 `onDismiss`。应用收到意图后隐藏或移除弹层。自行管理键盘输入的宿主通过 `SurfaceFocus.dismiss()` 查询关闭意图。
+面板会裁剪溢出内容，点击面板空白处也不会穿透到遮罩。容器保留自身的子节点，之后依次排入 `header`、`closeButton`、`children` 和 `footer`。未指定的插槽不生成节点。
+
+公共事件和可访问性属性作用在外层 `Stack`。点击遮罩或按下未处理的 Escape 默认触发 `onDismiss`，可用 `backdrop.onDismiss` 单独覆盖。关闭按钮优先使用自己的 `onClick`，否则沿用外层 `onDismiss`。应用收到动作后隐藏或移除弹层。
 
 ### 动作函数与核心类型
 
@@ -253,6 +291,7 @@ export function compileQuiTsxProjection(
 | `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | 为同时显示的界面提供 `SurfacePointer` 所需的命中测试与坐标换算 |
 | `RangeDrag` | `new RangeDrag(control)`、`move(control, fraction)`、`end(control)`、`position` | 指针拖动滑块的过程，与 Rust `quaui::controls::RangeDrag` 一致 |
 | `SelectPopup` | `toggle(id, control)`、`commit(control)`、`key(key)`、`highlight(index)`、`choose(index?)`、`close()`、`layout(anchor, area, rowHeight)`、`id`、`highlighted` | 供自绘宿主使用的下拉列表状态，与 Rust `quaui::controls::SelectPopup` 一致 |
+| `nativeUiFileIntent` | `(control, names: readonly string[]) => intent \| undefined` | 传入文件名列表取得变更意图，传入空列表取得取消意图。控件类型不符或未绑定对应动作时返回 `undefined` |
 | `nativeUiToggleIntent` | `(control) => intent \| undefined` | 激活复选框、单选框或开关时发送的意图 |
 | `nativeUiRangePosition` / `nativeUiRangeFraction` / `nativeUiRangeAt` / `nativeUiRangeKey` / `nativeUiRangeIntent` / `nativeUiRangeKeyIntents` | 参数为 `range` 控件 | 滑块的值、它在控件宽度上的比例，以及指针和按键发送的意图 |
 | `nativeUiPaintedText` / `nativeUiFieldText` / `nativeUiAcceptedText` / `nativeUiInsertText` / `nativeUiDeleteText` / `nativeUiFieldNumber` / `nativeUiStepNumber` / `nativeUiTextIntent` | 文本输入规则 | 密码遮盖、可接受的字符、长度限制、数字步进与编辑发送的意图。位置按 Unicode 标量值计数 |
@@ -276,6 +315,21 @@ export function compileQuiTsxProjection(
 
 ## `@quajs/quaui/web`
 
+### `pickFiles(options?)`
+
+直接从用户点击或按键的处理函数中调用，调用前不要先 `await` 其他操作。无需创建界面或 `FilePicker`。
+
+```ts
+export interface PickFilesOptions {
+  accept?: string
+  multiple?: boolean
+  signal?: AbortSignal
+}
+export function pickFiles(options?: PickFilesOptions): Promise<readonly File[]>
+```
+
+默认单选，取消时返回空数组。缺少用户激活时，Promise 以 `NotAllowedError` 拒绝。同一文档再打开选择器会使前一次请求以 `AbortError` 拒绝。通过 `signal` 中止时，拒绝原因是 `signal.reason`。中止只停止等待，浏览器仍控制系统对话框。
+
 ### `createDomSurface(options)`
 
 ```ts
@@ -291,6 +345,9 @@ export interface DomSurfaceOptions {
     onChange: (url?: string, error?: Error) => void,
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
+  embeds?: Readonly<Record<string, DomEmbedBinding>>
+  resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
+  onShadersChange?: (nodeId: string, shaders: readonly LayerShader[]) => void
   pointer?: DomPointer
 }
 ```
@@ -298,6 +355,8 @@ export interface DomSurfaceOptions {
 | 返回方法 | 签名 | 说明 |
 | --- | --- | --- |
 | `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | 按节点 ID 增量调和并绘制 DOM 树；传 `undefined` 清空挂载内容 |
+| `openFilePicker` | `(nodeId: string) => boolean` | 在用户激活期间打开当前页面或活动弹窗中已挂载的选择器。支持隐藏控件。请求启动时返回 `true`，控件禁用、未连接、超出作用域或没有用户激活时返回 `false` |
+| `files` | `(nodeId: string) => readonly File[]` | 返回当前挂载的 `FilePicker` 最近一次选中的文件。取消时保留上次选择，首次选择前和卸载后返回空数组 |
 | `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | 将指定 `Scroll` 元素滚动至首端或尾端 |
 | `focus` | `(nodeId: string) => boolean` | 聚焦指定节点；节点当前无法获得焦点时（例如位于已打开的模态容器之外）返回 `false` |
 | `blur` | `() => void` | 让焦点离开该界面 |

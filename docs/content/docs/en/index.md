@@ -7,6 +7,8 @@ order: 0
 
 QuaUI embeds in existing applications and game engines. Compose interfaces in pure Rust with chainable modifiers, or author them in TypeScript JSX (TSX) with typed inline styles and QSS stylesheets. Both paths resolve to the exact same `Surface` snapshot—carrying stable node IDs, logical-pixel bounds, resolved paint properties, accessibility metadata, interaction intents, and media requests—for a browser DOM, a scene graph, or a native Rust/wgpu host to render.
 
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+
 ## Data flow
 
 Application state stays in the app while transient UI state stays in the host:

@@ -15,18 +15,31 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 
 | 语义 | Rust (`quaui::prelude`) | TSX |
 | --- | --- | --- |
-| 块级容器 | `panel()` | `<Panel>` / `<Box>` |
+| 块级容器 | `div()` / `panel()` | `<Box>` / `<Panel>` |
 | 横向弹性行 | `row()` | `<Row>` |
 | 纵向弹性列 | `column()` | `<Column>` |
 | 叠放层容器 | `stack()` | `<Stack>` |
 | 禁用遮罩关闭或富文本链接 | `backdrop().disabled(true)` / `rich_text(s).disabled(true)` | `<Backdrop disabled />` / `<RichText disabled>…</RichText>` |
+| 禁用自定义按钮或拖动区域 | `div().disabled(true)` | `<Box disabled />` |
+| 容器和内容的激活 | `row().on_click("open")` / `image(src).on_click("open")` | `<Row onClick="open" />` / `<Image src={src} onClick="open" />` |
+| 忽略本节点的指针命中 | `.pointer_events_none()` | `style={{ pointerEvents: 'none' }}` |
 | 模态对话框 | `dialog(id, (w, h), (320, 180), "close")` | `<Dialog id={id} stage={stage} width={320} height={180} onDismiss="close" />` |
 | 锚点弹窗 | `popup(id, (w, h), anchor, (200, 120), "close")` | `<Popup id={id} stage={stage} anchor={anchor} width={200} height={120} onDismiss="close" />` |
 | 边缘抽屉 | `drawer(id, (w, h), DrawerSide::Right, 280, "close")` | `<Drawer id={id} stage={stage} side="right" size={280} onDismiss="close" />` |
 | 面板与遮罩 | `.panel(…)` / `.backdrop(…)` | `class` / `style` / `backdropStyle` |
+| 弹层公共事件 | `.layer(\|s\| s.on_mount("shown"))` | `onMount="shown"` |
+| 面板与遮罩的属性 | `.panel(\|p\| p.p(8)).backdrop(\|b\| b.on_click("outside"))` | `panel={{ style: { padding: 8 } }} backdrop={{ onDismiss: 'outside' }}` |
+| 弹层主体子节点 | `.children([text("A"), text("B")])` | `<Text>A</Text><Text>B</Text>` |
+| 内部布局容器 | `.container(column().size_full())` | `container={<Column style={{ width: '100%', height: '100%' }} />}` |
+| 页眉与页脚 | `.header(text("编辑")).footer(row())` | `header={<Text>编辑</Text>} footer={<Row />}` |
+| 关闭按钮 | `.close_button(button("×").label("关闭"))` | `closeButton={<Button ariaLabel="关闭">×</Button>}` |
 | 弹层层级 | `.into_element().z_index(3)` | `zIndex={3}` |
 | 网格容器 | `grid()` | `<Grid>` |
 | 滚动容器 | `scroll()` | `<Scroll>` |
+| 列表与列表项 | `list().child(list_item("名称"))` | `<List><ListItem>名称</ListItem></List>` |
+| 等高虚拟列表 | `virtual_list("feed", ListWindow::new(count, row, height, y).overscan(2), render).on_scroll("scroll")` | `<VirtualList id="feed" itemCount={count} itemHeight={row} height={height} scrollY={y} overscan={2} renderItem={render} onScroll="scroll" />` |
+| 行内容可用文本、数字或元素 | `virtual_list("feed", window, \|i\| i)` / `list_item(1)` / `table_cell(1)` | `renderItem={i => i}` / `<ListItem>{1}</ListItem>` / `<TableCell>{1}</TableCell>` |
+| 列表项序号与总数 | `.pos_in_set(i + 1).set_size(n)` | `ariaPosInSet={i + 1} ariaSetSize={n}` |
 | 列对齐的表格 | `table()` | `<Table>` |
 | 表格行、表头行 | `table_row()` / `table_row().header()` | `<TableRow>` / `<TableRow header>` |
 | 单元格 | `table_cell("Size")` / `table_cell(element)` | `<TableCell>Size</TableCell>` |
@@ -35,6 +48,12 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 句内混排样式 | `text("已保存 ").span(span("3 个文件").font_bold())` | `<Text>已保存 <Span style={{ fontWeight: 700 }}>3 个文件</Span></Text>` |
 | 句内链接 | `span("桌面").on_click("open")` | `<Span onClick="open">桌面</Span>` |
 | 按钮 | `button("保存")` | `<Button>保存</Button>` |
+| 按钮自定义内容 | `button(image(src)).label("Save")` | `<Button ariaLabel="Save"><Image src={src} /></Button>` |
+| 共用内容插槽 | `button(12)` / `button(span("OK").italic())` / `file_picker(image(src))` | `<Button>{12}</Button>` / `<Button><Span style={{ fontStyle: 'italic' }}>OK</Span></Button>` / `<FilePicker><Image src={src} /></FilePicker>` |
+
+显式网格行列数和表格轨道每轴最多 32,766 条，超出范围的单元格会共用最后一条轨道。展示大量数据时建议使用虚拟列表。
+
+对话框、抽屉和弹窗的面板与遮罩默认透明。面板裁剪溢出内容并拦截点击。可选的内部容器保留自身的子节点，其后依次排入页眉、关闭按钮、正文和页脚。关闭按钮默认复用遮罩的关闭动作，显式绑定的 `.on_click(…)` 或 `onClick` 优先。
 
 ### 表单与媒体
 
@@ -44,6 +63,9 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 单选框 | `radio(checked).name("group")` | `<Radio checked={checked} name="group" />` |
 | 单行输入框 | `text_field(value)` | `<TextField value={value} />` |
 | 密码输入框 | `text_field(value).password()` | `<TextField type="password" value={value} />` |
+| 密码显隐 | `text_field(value).password().password_visible(show)` | `<TextField type="password" value={value} passwordVisible={show} />` |
+| 文件选择器 | `file_picker("选择文件").id("photos").on_change("picked").on_cancel("cancel")` | `<FilePicker id="photos" onChange="picked" onCancel="cancel">选择文件</FilePicker>` |
+| 文件类型提示与多选 | `.accept(".png,image/jpeg").multiple(true)` | `accept=".png,image/jpeg" multiple` |
 | 数字输入框 | `text_field(value).number().min(0).max(9).step(1)` | `<TextField type="number" min={0} max={9} step={1} value={value} />` |
 | 键盘类型 | `.input_type(InputType::Email)` | `type="email"`（另有 `search`、`tel`、`url`） |
 | 只读输入框 | `text_field(value).read_only(true)` | `<TextField readOnly value={value} />` |
@@ -53,7 +75,10 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 分档滑块 | `slider(index, options)` | `<Slider selectedIndex={index} options={options} />` |
 | 开关 | `switch(index, [off, on])` | `<Switch selectedIndex={index} options={[off, on]} />` |
 | 下拉选择 | `select(index, options)` | `<Select selectedIndex={index} options={options} />` |
+| 选择控件共用的变更动作 | `select(index, ["S", "L"]).on_change("pick")` | `<Select selectedIndex={index} options={['S', 'L']} onChange="pick" />` |
+| 读取目标索引，从 0 开始 | `intent.selected_index()` | `intent.metadata?.selectedIndex` |
 | 标签 | `label("标题").for_id("field")` | `<Label for="field">标题</Label>` |
+| 标签自定义内容 | `label(row()).for_id("field")` | `<Label for="field"><Row /></Label>` |
 | 图片 | `image("cover.png")` | `<Image src="cover.png" />` / `<img>` |
 | 视频 | `video(media)` | `<Video src="clip.mp4" />` / `<video>` |
 | 音频 | `audio(media)` | `<Audio src="voice.wav" />` / `<audio>` |
@@ -61,6 +86,20 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 嵌入槽位 | `embed().embed_type(...).embed_src(...)` | `<Embed type="..." src="..." />` |
 
 表单控件默认采用无外观模式，不依赖宿主的原生控件皮肤；应用负责托管值，宿主从共享几何函数绘制指示器标记，详细交互契约见 [宿主接入](/docs/hosts)。
+
+用自定义按钮切换应用状态中的 `show`。密码遮蔽仅影响显示，界面树和输入意图仍包含明文值，请勿将其写入日志。
+
+### 宿主获取所选文件
+
+`FilePicker` 编译为带 `file` 控件的 `Button`。文件或路径由宿主保管。变更意图的 `metadata.count` 是文件数，`metadata.name` 是首个文件的名称，不含目录。取消时保留上次选择。
+
+| 操作 | Rust 桌面 | TypeScript / DOM |
+| --- | --- | --- |
+| 无控件直接选择 | 启用 `file-picker` 特性后，在 UI 线程调用 `quaui_desktop::FilePickerOptions::default().accept(".txt").multiple(true).pick_files(None)` | 从 `@quajs/quaui/web` 导入 `pickFiles`，在用户点击时调用 `await pickFiles({ accept: ".txt", multiple: true })`。两端取消均返回空列表 |
+| 从其他按钮打开 | 用 `surface.file_picker("photos", focus.scope())` 查找 `.hidden()` 的选择器，传给 `quaui_desktop::pick_files` | 点击处理函数中调用 `surface.openFilePicker("photos")`，用 `style={{ display: 'none' }}` 隐藏且不占位。两端均保留触发按钮的焦点 |
+| 获取所选文件 | 启用 `quaui-desktop` 的 `file-picker` 特性，激活按钮时调用 `quaui_desktop::pick_files(control, Some(&window))`，得到 `Vec<PathBuf>` | DOM 后端打开选择器，用 `surface.files("photos")` 获取 `readonly File[]` |
+| 生成结果意图 | `control.file_intent(&paths)` | `nativeUiFileIntent(control, names)`，DOM 后端自动调用 |
+| 取消 | 路径列表为空时取 `.on_cancel(…)` 绑定的意图 | 文件名列表为空时取 `onCancel` 绑定的意图 |
 
 ## 布局与几何
 

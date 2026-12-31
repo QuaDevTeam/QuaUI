@@ -8,6 +8,8 @@ order: 4
 
 Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view resolves to the same typed, JSON-serializable (`camelCase`) surface tree. This page defines the wire schema and host contracts shared between `quaui` and `@quajs/quaui`.
 
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+
 ## `Surface` / `NativeUiSurfaceProjection`
 
 ```json
@@ -50,6 +52,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `intent` | `intent` | `UiIntentProjection?` | Activation / click intent |
 | `events` | `events` | `UiSurfaceEventsProjection?` | Keyboard, pointer, wheel, drag, scroll, and focus intent slots |
 | `drag` | `drag` | `{ axis?: 'x' \| 'y', data?, size?: { value, min?, max? } }?` | How the node is dragged. Omitted when only its drag events are set |
+| `pointerEventsNone` | `pointer_events_none` | `boolean` | Defaults to `false`. When true, skip this node for pointer hits. Its children retain independent targets |
 | `autoFocus` | `auto_focus` | `boolean` | Defaults to `false`; take focus when the node is first shown |
 | `modal` | `modal` | `boolean` | Defaults to `false`; keep focus inside this container while it is shown |
 | `labelFor` | `label_for` | `string?` | Target node ID for `<Label for>` |
@@ -57,7 +60,7 @@ Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view res
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | 2D vector draw list, `viewBox`, and cache `revision` for `Canvas` nodes |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | External target and props payload for `Embed` nodes |
 | `role` | `role` | `string?` | ARIA role, or a `ui-*` hint for the host. The DOM backend outputs only known ARIA roles |
-| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, colSpan?, disabled? }?` | Accessibility properties. `sort`, `rowCount`, `rowIndex` and `colSpan` describe tables |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, posInSet?, setSize?, colSpan?, disabled? }?` | Accessibility properties. `sort`, `rowCount`, `rowIndex` and `colSpan` describe tables |
 | `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | State transition definitions |
@@ -118,6 +121,7 @@ Discriminated by `"kind"` (`camelCase`):
 
 | `kind` | Fields | Host intent contract |
 | --- | --- | --- |
+| `"file"` | `accept?`, `multiple?`, `change?`, `cancel?` | Send `change` with `metadata.count` and the first file’s `metadata.name`, or `cancel` on cancellation. Keep files and paths in the host |
 | `"textField"` | `value`, `placeholder?`, `type?`, `readOnly?`, `min?`, `max?`, `step?`, `maxLength?`, `multiline?`, `change?`, `submit?` | Deliver `change` on edits and `submit` on Enter (single-line, outside IME composition), with `metadata.value: string` |
 | `"checkbox"` | `checked`, `indeterminate?`, `change?` | Deliver `change` on activation with `metadata.checked: !checked` |
 | `"radio"` | `checked`, `name?`, `change?` | Deliver `change` with `metadata.checked: true` when selecting an unchecked radio; no-op when already checked |
@@ -127,11 +131,13 @@ Discriminated by `"kind"` (`camelCase`):
 | `"switch"` | `options` (2 items), `parts: { track, thumb, value }`, `selectedIndex` | Deliver the opposite option's `intent` on toggle (`1` = on) |
 | `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | Deliver `options[i].intent` when option `i` is selected. The current option sends nothing |
 
+`List` compiles to `Scroll` and `ListItem` to `Text` or `Box`. A virtual row’s `accessibility.posInSet` is one-based and `setSize` counts all items. With a shared `onChange`, the compiler adds the zero-based `metadata.selectedIndex` to each option’s `intent`. Dispatch that intent once.
+
 A text field's `type` is `password`, `number`, `email`, `search`, `tel` or `url`, and is omitted for plain text. `min`, `max` and `step` are only written for `number`. In a `scale`, allowed values are whole steps from `min`, and a `step` of `0` allows every value.
 
 Sliders snap to decimal steps. A pointer exactly halfway between two allowed values selects the higher one. `End` selects the last step at or below `max`. If consecutive steps round to the same double, arrow keys on sliders and number fields move to the next distinct value. Browsers can round a native slider’s `.value`, so read the result from the intent’s `metadata.value`.
 
-`maxLength` is an unsigned 32-bit integer. The web backend caps it at the DOM property’s maximum of `2³¹ − 1`. A progress bar with a missing or non-finite value is indeterminate.
+`maxLength` is an unsigned 32-bit integer. Both backends count Unicode scalar values during editing. The DOM `maxlength` attribute alone does not represent that limit. A progress bar with a missing or non-finite value is indeterminate.
 
 ## Intent and event metadata
 

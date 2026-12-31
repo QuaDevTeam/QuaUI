@@ -131,7 +131,7 @@ try {
   const navbarByWidth = new Map();
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    for (const path of [prefix + '/', ...['', '/rust', '/tsx', '/layout', '/layout-state', '/media', '/hosts', '/reference', '/api', '/api/rust', '/api/tsx', '/api/qss', '/api/surface-contract'].map(p => '/docs' + prefix + p + '/')]) {
+    for (const path of [prefix + '/', ...['', '/rust', '/tsx', '/layout', '/layout-state', '/media', '/hosts', '/reference', '/migration', '/api', '/api/rust', '/api/tsx', '/api/qss', '/api/surface-contract'].map(p => '/docs' + prefix + p + '/')]) {
       await visit(staticPage, path);
       await checkPageLayout(staticPage, path, navbarByWidth);
       assert.equal(await staticPage.locator('html').getAttribute('lang'), lang === 'zh' ? 'zh-CN' : 'en');
@@ -142,6 +142,8 @@ try {
     }
   }
   for (const [path, status, content] of [
+    ['/docs/migration/index.md', 200, 'metadata.selectedIndex'],
+    ['/docs/en/migration/index.md', 200, 'IntoContent'],
     ['/docs/rust/index.md', 200, 'quaui::prelude'], ['/llms.txt', 200, 'QuaUI'],
     ['/llms-full.txt', 200, 'NativePaintHost'], ['/sitemap.xml', 200, production],
     ['/robots.txt', 200, 'Sitemap'], ['/does-not-exist/', 404, '404']
@@ -273,7 +275,7 @@ try {
   }
   await mobile.close();
   assert.deepEqual(errors, []);
-  console.log(`Verified WebKit preview startup, 28 prerendered pages and their navbar alignment at six viewport widths, Rust/TSX pointer and keyboard actions and state colors, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
+  console.log(`Verified WebKit preview startup, 30 prerendered pages and their navbar alignment at six viewport widths, Rust/TSX pointer and keyboard actions and state colors, both themes and locales, search, mobile navigation, Markdown, sitemap and HTTP 404 on ${origin.origin}`);
 } finally {
   await browser.close();
 }

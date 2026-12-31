@@ -6,17 +6,20 @@ image: "/brand/quaui.png"
 order: 1
 ---
 
-The `quaui` crate (`0.1.0`) provides pure-Rust UI builders, Taffy layout compilation, synchronous surface queries, and native paint traversal. Start typical UI modules with `use quaui::prelude::*;`.
+The `quaui` crate provides pure-Rust UI builders, Taffy layout compilation, synchronous surface queries, and native paint traversal. Start typical UI modules with `use quaui::prelude::*;`.
+
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
 
 ## `quaui::prelude` exports
 
 ```rust
 pub use quaui::author::{
-    audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
+    audio, auto, black, button, checkbox, class, column, div, file_picker, fr, grid, image, label,
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
-    GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+    GridTrack, IntoContent, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
+    list, list_item, virtual_list, ListWindow,
     table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
@@ -30,6 +33,7 @@ pub use quaui::{
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
     UiSurfaceSortProjection as Sort,
+    UiSurfaceTextFieldType as InputType,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
 };
@@ -48,6 +52,9 @@ pub use quaui::{
 | `grid()` | `Grid` | `Display::Grid`; pair with `grid_cols` / `grid_template_cols` |
 | `stack()` | `Stack` | `Display::Grid`; overlays in-flow children in one grid cell |
 | `scroll()` | `Scroll` | `Display::Block` + `Overflow::Scroll`; clips to padding box |
+| `list()` | `Scroll` | An unstyled viewport with the `list` role |
+| `list_item(content)` | `Text` / `Box` | A string or an element with the `listitem` role |
+| `virtual_list(id, window, render_item)` | `Scroll` | `ListWindow::new(count, item_height, height, scroll_y).overscan(2)`. `range()` returns the zero-based indices to render. The closure can return text, a number, an element or a `list_item` with its own ID and action |
 | `table()` | `Grid` | A grid of rows. Set columns with `grid_template_cols` or `grid_cols` |
 | `table_row()` | `Row` | A row; `.header()` makes its cells column headers. A height is a minimum |
 | `table_cell(content)` | `Text` / `Box` | Text, or an element as in a `div()` |
@@ -67,15 +74,21 @@ These constructors return an `Overlay` that implements `IntoElement`. Mount it a
 | `drawer(id, stage, side, size, dismiss)` | `DrawerSide::Left` / `Right` use the given width and full stage height. `DrawerSide::Top` / `Bottom` use the given height and full stage width |
 | `popup(id, stage, anchor, (width, height), dismiss)` | Pass a `UiSurfaceNodeRect` in stage coordinates, for example from `Surface::client_rect`. The panel aligns with the anchor’s left edge and opens below it. If it does not fit and there is more room above, it flips up. The final position is clamped to the stage. Use a zero-size anchor for a context menu |
 
-The full-stage `Stack` has the given ID, `role("dialog")`, `modal(true)` and `z_index(1)`. Adjust its stacking level with `.into_element().z_index(3)`. Its direct children are `{id}-backdrop` and `{id}-panel`. Dialogs and drawers dim the stage with a translucent black backdrop. Popups use a transparent backdrop.
+The full-stage `Stack` has the given ID, `role("dialog")`, `modal(true)` and `z_index(1)`. Adjust its stacking level with `.into_element().z_index(3)`. Its direct children are `{id}-backdrop` and `{id}-panel`. Both are transparent by default. The panel clips its contents and intercepts clicks even in empty space.
 
 | Chainable `Overlay` method | Effect |
 | --- | --- |
 | `.label(name)` | Sets the accessible name of the outer container |
-| `.child(child)` | Adds an `impl IntoElement` to the panel. Set `.auto_focus(true)` on the initial control |
+| `.layer(f)` | Apply the same closure form as `.panel(f)` to style the outer `Stack` and attach events and accessibility props |
+| `.container(element)` | Use an `Element` such as `column().size_full()` to lay out content inside the panel. By default the panel contains the slots directly |
+| `.header(child)` / `.footer(child)` | Supply an `impl IntoElement` before or after the body |
+| `.close_button(child)` | Supply an `impl IntoElement` such as `button("×").label("Close")` or an icon. Its `.on_click(…)` takes precedence over the backdrop’s dismiss action |
+| `.child(child)` / `.children(items)` | Append an `impl IntoElement` to the body. Set `.auto_focus(true)` on the initial control |
 | `.panel(f)` / `.backdrop(f)` | Customize the panel or backdrop with `f: impl FnOnce(Element) -> Element` |
 
-Clicking the backdrop triggers `dismiss`. Hosts can query the same intent for Escape with `Focus::dismiss()`. The application removes the overlay when it receives the intent.
+The container keeps its own children, then receives the header, close button, body and footer in that order, regardless of builder call order. Omitted slots add no nodes.
+
+Backdrop clicks and unhandled Escape use `dismiss` by default. Override both with `.backdrop(|b| b.on_click("outside"))`. The close button uses its own action or the original `dismiss`.
 
 ### Text, buttons, and media
 
@@ -84,15 +97,18 @@ Clicking the backdrop triggers `dismiss`. Hosts can query the same intent for Es
 | `text(value)` | `Text` | Accepts `impl Into<String>`; measured when unsized |
 | `rich_text(value)` | `RichText` | Accepts `impl Into<String>`; no intrinsic content size |
 | `span(value)` | `Text` | Part of a sentence with its own style, added with `.span(...)`. With `.on_click(...)` it is a link |
-| `label(text)` | `Label` | Accepts `impl Into<String>`; pair with `.for_id(target)` |
-| `button(label)` | `Button` | Accepts `impl Into<String>`; single-line measurement unless `white_space` overrides |
+| `label(content)` | `Label` | Accepts `impl IntoContent`; pair with `.for_id(target)` |
+| `button(content)` | `Button` | Accepts `impl IntoContent`; single-line measurement unless `white_space` overrides |
 | `image(asset)` | `Image` | Accepts `impl Into<String>`; defaults to `asset_type = "images"` |
 | `audio(source)` | `Audio` | Accepts an asset string or `UiSurfaceMedia` (`impl MediaSource`) |
 | `video(source)` | `Video` | Accepts an asset string or `UiSurfaceMedia` (`impl MediaSource`) |
 
+`button`, `label`, `file_picker`, `table_cell` and `list_item` accept `impl IntoContent`. Pass text, a number or an element directly, as in `button(image("save.png")).label("Save")`. A decorative `panel()` passes clicks to the enclosing activation target. `IntoCell` remains an alias for existing implementations.
+
 ### Form and composite controls
 
 ```rust
+pub fn file_picker(content: impl IntoContent) -> Element
 pub fn text_field(value: impl Into<String>) -> Element
 pub fn text_area(value: impl Into<String>) -> Element
 pub fn checkbox(checked: bool) -> Element
@@ -106,6 +122,7 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 
 | Control | `Kind` / `Control` | Behavior & default part IDs |
 | --- | --- | --- |
+| `file_picker` | `Button` / `Control::File` | A file chooser button with an authored caption or icon |
 | `text_field` | `TextField` / `Control::TextField { multiline: false, .. }` | Controlled single-line text input |
 | `text_area` | `TextArea` / `Control::TextField { multiline: true, .. }` | Controlled multi-line text entry |
 | `checkbox` | `Checkbox` / `Control::Checkbox` | Supports `.indeterminate(bool)` and `.checked(\|s\| ...)` |
@@ -119,6 +136,41 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 Give the `select` room in the layout. The compiler generates two `Text` parts after sizing, with default IDs `{id}:select-value` and `{id}:select-chevron`. They do not contribute to intrinsic size. Rename them with `.part("value", id)` and `.part("chevron", id)`. Supplying children disables generation of both parts. With custom children, the default part IDs are `select-value` and `select-chevron`.
 
 `ControlOption` (`UiSurfaceControlOptionProjection`) implements `From<(L, I)>`, accepting tuples such as `("Low", "volume-low")` or `("Low", action("volume").param("level", 0))`.
+
+For `select`, `switch` and `slider`, pass plain labels and one `.on_change(...)`, as in `select(0, ["S", "L"]).on_change("pick")`. Read the zero-based `Option<usize>` with `intent.selected_index()`. Omit `.on_change(...)` when binding each option separately.
+
+### Password visibility
+
+`text_field(value).password().password_visible(show)` masks the password by default. Keep `show` in application state and toggle it with a button of your own. When `show` is true the field compiles as plain text. Other input types ignore this modifier. The surface and input intents still contain the original value even when masked. Keep both out of logs.
+
+### File picker
+
+`file_picker("Choose").accept(".png,image/jpeg").multiple(true).on_change("picked").on_cancel("cancel")` creates a button with a `UiSurfaceControlProjection::File` control. For an icon button, use `file_picker(image("attach.png")).label("Choose file")`.
+
+| Method | Behavior |
+| --- | --- |
+| `.accept(types: impl AsRef<str>)` | Comma-separated hints such as `.png`, `image/jpeg` or `image/*`. Check selected files in the application |
+| `.multiple(enabled: bool)` | Allow several files. Defaults to a single file |
+| `.on_change(intent)` / `.on_cancel(intent)` | Bind selection and cancellation separately. Each accepts `impl Into<Intent>` |
+
+Enable the optional `file-picker` feature of `quaui-desktop` to open the system chooser directly on the UI thread. This works without a control or surface.
+
+```rust
+use quaui_desktop::FilePickerOptions;
+
+let paths = FilePickerOptions::default()
+    .accept(".txt")
+    .multiple(true)
+    .pick_files(Some(&window));
+```
+
+`FilePickerOptions::default()` allows one file of any type. The builders `.accept(types: impl AsRef<str>)` and `.multiple(enabled: bool)` work like their control counterparts. The method `.pick_files(&self, parent: Option<&winit::window::Window>)` waits for the dialog to close and returns a `Vec<PathBuf>`, empty on cancellation. Pass `None` if there is no parent window.
+
+Look up a mounted picker by ID with `Surface::file_picker(&self, id: &str, scope: Option<&str>) -> Option<&UiSurfaceControlProjection>`. Pass the current surface’s `focus.scope()`. The method returns only enabled `File` controls in that scope, including those marked `.hidden()` or `.invisible()`. It leaves focus unchanged.
+
+On activation, call `quaui_desktop::pick_files(control, Some(&window))` to use the control’s filters and selection mode. See the Todo example in [Host integration](/docs/en/hosts).
+
+`control.file_intent(&paths)` returns `Option<Intent>`. Dispatch the intent when present. The method accepts `&[impl AsRef<std::path::Path>]`. A selection adds `metadata.count` and `metadata.name` (the first file’s base name) to the change intent. An empty slice selects the cancel intent. An unbound outcome returns `None`. Keep full paths in the host and retain the previous selection on cancellation.
 
 ## Units, grid tracks, and colors
 
@@ -203,7 +255,7 @@ impl Element {
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
 | Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
 | Shaders | `.shader(LayerShader)` | Attaches a WGSL layer pass and sets `stacking_context = true` |
-| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
+| Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.pos_in_set(u32)` / `.set_size(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
 
 ### Controls and event bindings
 
@@ -211,10 +263,12 @@ impl Element {
 | --- | --- | --- |
 | Text entry | `.placeholder(s)` / `.max_length(u32)` / `.read_only(bool)` | Applies to `text_field` and `text_area` |
 | Text field type | `.input_type(InputType)` / `.password()` / `.number()` | Applies to `text_field` |
+| Password visibility | `.password_visible(bool)` | Reveals a single-line password while true |
+| File picker | `.accept(types)` / `.multiple(bool)` / `.on_change(intent)` / `.on_cancel(intent)` | Configure chooser hints and bind selection or cancellation |
 | Number limits | `.min(f64)` / `.max(f64)` / `.step(f64)` | Arrow-key limits of a `.number()` field, called after it. `.step` also applies to `range` |
 | Control metadata | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | Indeterminate state, radio groups, label target, composite part IDs, image loading |
 | Intents | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | Binds an action string or `Intent` |
-| Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | Registers closures in `Actions` |
+| Local callbacks | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | Registers closures in `Actions`. Use `.on_change_with` for text. For choices, use `.on_change(actions.bind(...))` and read `intent.selected_index()` |
 | Input events | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | Binds keyboard, pointer, scroll, and focus intents |
 | Wheel, menus and double-click | `.on_wheel(intent)` / `.on_context_menu(intent)` / `.on_double_click(intent)` | See [events](/docs/en/rust#keyboard-pointer-and-scroll-events) |
 | Drag and drop | `.drag(Drag)` / `.on_drag_start(intent)` / `.on_drag(intent)` / `.on_drag_end(intent)` / `.on_drag_enter(intent)` / `.on_drag_leave(intent)` / `.on_drop(intent)` | `Drag::new()` with `.data(s)` / `.axis_x()` / `.axis_y()` / `.size(f64)` / `.limits(range)`. See [Drag and drop](/docs/en/rust#drag-and-drop) |

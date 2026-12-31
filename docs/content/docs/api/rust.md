@@ -6,17 +6,20 @@ image: "/brand/quaui.png"
 order: 1
 ---
 
-`quaui` crate（`0.1.0`）提供纯 Rust 界面构造、Taffy 布局编译、界面树查询以及原生渲染遍历。日常编写界面通常只需导入 `quaui::prelude::*`。
+`quaui` crate 提供纯 Rust 界面构造、Taffy 布局编译、界面树查询以及原生渲染遍历。日常编写界面通常只需导入 `quaui::prelude::*`。
+
+本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
 
 ## `quaui::prelude` 导出
 
 ```rust
 pub use quaui::author::{
-    audio, auto, black, button, checkbox, class, column, div, fr, grid, image, label,
+    audio, auto, black, button, checkbox, class, column, div, file_picker, fr, grid, image, label,
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
-    GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+    GridTrack, IntoContent, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
+    list, list_item, virtual_list, ListWindow,
     table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
@@ -30,6 +33,7 @@ pub use quaui::{
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
     UiSurfaceSortProjection as Sort,
+    UiSurfaceTextFieldType as InputType,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
 };
@@ -48,6 +52,9 @@ pub use quaui::{
 | `grid()` | `Grid` | `Display::Grid`，配合 `grid_cols` / `grid_template_cols` 使用 |
 | `stack()` | `Stack` | `Display::Grid`，非绝对定位子元素叠放在同一网格单元 |
 | `scroll()` | `Scroll` | `Display::Block` + `Overflow::Scroll`，自动裁剪至内边距盒 |
+| `list()` | `Scroll` | 默认角色为 `list` 的无样式视口 |
+| `list_item(content)` | `Text` / `Box` | 接受字符串或元素，默认角色为 `listitem` |
+| `virtual_list(id, window, render_item)` | `Scroll` | `ListWindow::new(count, item_height, height, scroll_y).overscan(2)`。`range()` 返回从 0 开始的待渲染索引范围。闭包可返回文字、数字、元素或已有的 `list_item`。后者保留自己的 ID 和动作 |
 | `table()` | `Grid` | 由行组成的网格，用 `grid_template_cols` 或 `grid_cols` 设置列 |
 | `table_row()` | `Row` | 一行；`.header()` 使其单元格成为列标题。高度为最小高度 |
 | `table_cell(content)` | `Text` / `Box` | 文本，或像 `div()` 一样容纳元素 |
@@ -67,15 +74,21 @@ pub use quaui::{
 | `drawer(id, stage, side, size, dismiss)` | `DrawerSide::Left` / `Right` 采用指定宽度和舞台全高，`DrawerSide::Top` / `Bottom` 采用指定高度和舞台全宽 |
 | `popup(id, stage, anchor, (width, height), dismiss)` | `anchor` 是舞台坐标下的 `UiSurfaceNodeRect`，可取自 `Surface::client_rect`。面板与锚点左边缘对齐，优先放在下方。下方放不下且上方空间更大时翻到上方，最后将位置限制在舞台内。宽高为零的锚点可用于右键菜单 |
 
-外层是覆盖舞台的 `Stack`，使用传入的 ID、`role("dialog")`、`modal(true)` 和 `z_index(1)`。用 `.into_element().z_index(3)` 可以调整外层的层级。两个直接子节点是 `{id}-backdrop` 和 `{id}-panel`。对话框和抽屉默认使用半透明黑色遮罩，弹窗使用透明遮罩。
+外层是覆盖舞台的 `Stack`，使用传入的 ID、`role("dialog")`、`modal(true)` 和 `z_index(1)`。用 `.into_element().z_index(3)` 可以调整外层的层级。两个直接子节点是 `{id}-backdrop` 和 `{id}-panel`。遮罩与面板默认透明。面板会裁剪溢出内容，点击面板空白处也不会穿透到遮罩。
 
 | `Overlay` 链式方法 | 作用 |
 | --- | --- |
 | `.label(name)` | 为外层容器设置无障碍名称 |
-| `.child(child)` | 向面板添加一个 `impl IntoElement`。可在初始控件上设置 `.auto_focus(true)` |
+| `.layer(f)` | 使用与 `.panel(f)` 相同的闭包设置外层 `Stack` 的样式、事件与可访问性属性 |
+| `.container(element)` | 用 `Element` 定制面板内的布局，例如 `column().size_full()`。默认由面板直接承载各个插槽 |
+| `.header(child)` / `.footer(child)` | 在正文前后分别放置一个 `impl IntoElement` |
+| `.close_button(child)` | 传入 `impl IntoElement`，例如 `button("×").label("关闭")` 或图标。显式的 `.on_click(…)` 优先于遮罩的关闭动作 |
+| `.child(child)` / `.children(items)` | 向正文追加一个 `impl IntoElement`。可在初始控件上设置 `.auto_focus(true)` |
 | `.panel(f)` / `.backdrop(f)` | 用 `f: impl FnOnce(Element) -> Element` 分别定制面板或遮罩 |
 
-点击遮罩会触发 `dismiss`。宿主可通过 `Focus::dismiss()` 查询 Escape 对应的同一意图，应用收到意图后移除弹层。
+容器保留自身的子节点，之后依次排入页眉、关闭按钮、正文和页脚。排列顺序与构建方法的调用顺序无关，未指定的插槽不生成节点。
+
+遮罩点击和未被处理的 Escape 默认使用 `dismiss`，可用 `.backdrop(|b| b.on_click("outside"))` 单独改写。关闭按钮优先使用自己的点击动作，否则沿用构造时的 `dismiss`。
 
 ### 文本、按钮与媒体
 
@@ -84,15 +97,18 @@ pub use quaui::{
 | `text(value)` | `Text` | 接受 `impl Into<String>`；未设尺寸时编译期测量 |
 | `rich_text(value)` | `RichText` | 接受 `impl Into<String>`；无固有内容尺寸，需显式设宽高 |
 | `span(value)` | `Text` | 句子中带有自身样式的一段，通过 `.span(...)` 加入；设置 `.on_click(...)` 后成为链接 |
-| `label(text)` | `Label` | 接受 `impl Into<String>`；配合 `.for_id(target)` 关联控件 |
-| `button(label)` | `Button` | 接受 `impl Into<String>`；未设 `white_space` 时按单行测量 |
+| `label(content)` | `Label` | 接受 `impl IntoContent`；配合 `.for_id(target)` 关联控件 |
+| `button(content)` | `Button` | 接受 `impl IntoContent`；未设 `white_space` 时按单行测量 |
 | `image(asset)` | `Image` | 接受 `impl Into<String>`，默认 `asset_type = "images"` |
 | `audio(source)` | `Audio` | 接受路径字符串或 `UiSurfaceMedia`（`impl MediaSource`） |
 | `video(source)` | `Video` | 接受路径字符串或 `UiSurfaceMedia`（`impl MediaSource`） |
 
+`button`、`label`、`file_picker`、`table_cell` 和 `list_item` 都接受 `impl IntoContent`。文字、数字和元素都能直接传入，例如 `button(image("save.png")).label("保存")`。装饰性的 `panel()` 不会拦截外层激活目标的点击。已有的 `IntoCell` 实现可以沿用原名。
+
 ### 表单与复合控件
 
 ```rust
+pub fn file_picker(content: impl IntoContent) -> Element
 pub fn text_field(value: impl Into<String>) -> Element
 pub fn text_area(value: impl Into<String>) -> Element
 pub fn checkbox(checked: bool) -> Element
@@ -106,6 +122,7 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 
 | 控件 | 产出 `Kind` / `Control` | 默认行为与部件 ID |
 | --- | --- | --- |
+| `file_picker` | `Button` / `Control::File` | 文件选择按钮，文字或图标由应用提供 |
 | `text_field` | `TextField` / `Control::TextField { multiline: false, .. }` | 单行受控输入框 |
 | `text_area` | `TextArea` / `Control::TextField { multiline: true, .. }` | 多行受控文本域 |
 | `checkbox` | `Checkbox` / `Control::Checkbox` | 配合 `.indeterminate(bool)` 与 `.checked(\|s\| ...)` |
@@ -119,6 +136,41 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 给 `select` 指定尺寸。编译器在布局后生成两个 `Text` 部件，默认 ID 为 `{id}:select-value` 和 `{id}:select-chevron`，不参与固有尺寸计算。可用 `.part("value", id)` 和 `.part("chevron", id)` 改名。自己提供子节点时，编译器不会补齐部件，默认查找的 ID 为 `select-value` 和 `select-chevron`。
 
 `ControlOption`（`UiSurfaceControlOptionProjection`）实现了 `From<(L, I)>`，可直接写 `("Low", "volume-low")` 或 `("Low", action("volume").param("level", 0))`。
+
+`select`、`switch` 和 `slider` 都支持字符串选项与统一的 `.on_change(...)`。例如 `select(0, ["S", "L"]).on_change("pick")`。用 `intent.selected_index()` 读取从 0 开始的 `Option<usize>`。若选择逐项绑定，请省略 `.on_change(...)`。
+
+### 密码显隐
+
+`text_field(value).password().password_visible(show)` 默认遮蔽密码。应用保存 `show` 状态，用自定义按钮切换。`show` 为 `true` 时编译为普通文本框，其他输入类型忽略此修饰符。即使密码已遮蔽，界面树和输入意图仍包含明文值，请勿将其写入日志。
+
+### 文件选择器
+
+`file_picker("选择文件").accept(".png,image/jpeg").multiple(true).on_change("picked").on_cancel("cancel")` 生成带 `UiSurfaceControlProjection::File` 控件的按钮。图标按钮可以直接写 `file_picker(image("attach.png")).label("选择文件")`。
+
+| 方法 | 行为 |
+| --- | --- |
+| `.accept(types: impl AsRef<str>)` | 用逗号分隔扩展名或 MIME 类型提示，例如 `.png`、`image/jpeg` 或 `image/*`。应用仍需检查选中的文件 |
+| `.multiple(enabled: bool)` | 允许多选，默认仅选一个文件 |
+| `.on_change(intent)` / `.on_cancel(intent)` | 分别绑定选择与取消动作，均接受 `impl Into<Intent>` |
+
+启用 `quaui-desktop` 的可选特性 `file-picker` 后，可以直接在 UI 线程打开系统文件选择器，无需创建控件。
+
+```rust
+use quaui_desktop::FilePickerOptions;
+
+let paths = FilePickerOptions::default()
+    .accept(".txt")
+    .multiple(true)
+    .pick_files(Some(&window));
+```
+
+`FilePickerOptions::default()` 默认单选且不限文件类型。`.accept(types: impl AsRef<str>)` 和 `.multiple(enabled: bool)` 与控件同义。`.pick_files(&self, parent: Option<&winit::window::Window>)` 等待对话框关闭，返回 `Vec<PathBuf>`，取消时为空。没有父窗口时传入 `None`。
+
+已有 `file_picker` 控件时，使用 `Surface::file_picker(&self, id: &str, scope: Option<&str>) -> Option<&UiSurfaceControlProjection>` 按 ID 查找。传入当前界面的 `focus.scope()`。该方法仅返回当前作用域内未禁用的 `File` 控件，包括以 `.hidden()` 或 `.invisible()` 隐藏的控件。查找不会移动焦点。
+
+激活时调用 `quaui_desktop::pick_files(control, Some(&window))` 即可沿用控件的筛选和多选设置。参见[宿主接入](/docs/hosts)中的 Todo 示例。
+
+调用 `control.file_intent(&paths)`，在返回的 `Option<Intent>` 有值时派发意图。该方法接受 `&[impl AsRef<std::path::Path>]`。选中文件时，变更意图的 `metadata.count` 是文件数，`metadata.name` 是首个文件的名称，不含目录。传入空切片会取取消意图，未绑定对应动作时返回 `None`。完整路径由宿主保管，取消时保留上次选择。
 
 ## 长度、网格轨道与颜色
 
@@ -203,7 +255,7 @@ impl Element {
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
 | 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
 | 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
-| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
+| 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.pos_in_set(u32)` / `.set_size(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
 
 ### 表单属性与事件绑定
 
@@ -211,10 +263,12 @@ impl Element {
 | --- | --- | --- |
 | 文本框属性 | `.placeholder(s)` / `.max_length(u32)` / `.read_only(bool)` | 仅作用于 `text_field` / `text_area` |
 | 输入框类型 | `.input_type(InputType)` / `.password()` / `.number()` | 仅作用于 `text_field` |
+| 密码显隐 | `.password_visible(bool)` | 为 `true` 时显示单行密码框的明文 |
+| 文件选择器 | `.accept(types)` / `.multiple(bool)` / `.on_change(intent)` / `.on_cancel(intent)` | 设置筛选提示并绑定选择与取消动作 |
 | 数字范围 | `.min(f64)` / `.max(f64)` / `.step(f64)` | `.number()` 输入框方向键的范围与步长，需在其后调用；`.step` 也作用于 `range` |
 | 控件属性 | `.indeterminate(bool)` / `.name(group)` / `.for_id(target)` / `.part(name, id)` / `.loading(ImageLoading)` | 半选/不确定态、单选分组、标签关联、复合部件 ID 与图片加载策略 |
 | 激活与变更 | `.on_click(intent)` / `.on_change(intent)` / `.on_submit(intent)` / `.on_commit(intent)` | 绑定命名动作或 `Intent` |
-| 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | 在 `Actions` 表上注册闭包回调 |
+| 本地回调 | `.on_click_with(&mut actions, \|\| ...)` / `.on_change_with(&mut actions, \|&str\| ...)` / `.on_submit_with(&mut actions, \|&str\| ...)` / `.on_toggle_with(&mut actions, \|bool\| ...)` / `.on_number_with(&mut actions, \|f64\| ...)` | 在 `Actions` 表上注册闭包回调。`.on_change_with` 用于文本，选项控件用 `.on_change(actions.bind(...))` 并读取 `intent.selected_index()` |
 | 底层输入事件 | `.on(Event, intent)` / `.on_with(&mut actions, Event, \|&Intent\| ...)` / `.on_key_down(intent)` / `.on_pointer_{down,up,move,enter,leave}(intent)` / `.on_scroll(intent)` / `.on_focus(intent)` / `.on_blur(intent)` | 绑定键盘、指针、滚动与焦点事件 |
 | 滚轮、菜单与双击 | `.on_wheel(intent)` / `.on_context_menu(intent)` / `.on_double_click(intent)` | 见[事件](/docs/rust#键盘指针与滚动事件) |
 | 拖放 | `.drag(Drag)` / `.on_drag_start(intent)` / `.on_drag(intent)` / `.on_drag_end(intent)` / `.on_drag_enter(intent)` / `.on_drag_leave(intent)` / `.on_drop(intent)` | `Drag::new()` 可接 `.data(s)` / `.axis_x()` / `.axis_y()` / `.size(f64)` / `.limits(range)`，见[拖放](/docs/rust#拖放) |

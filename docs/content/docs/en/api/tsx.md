@@ -6,7 +6,9 @@ image: "/brand/quaui.png"
 order: 2
 ---
 
-`@quajs/quaui` 0.2.0 provides a JSX entry and seven subpaths.
+`@quajs/quaui` provides a JSX entry and seven subpaths.
+
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
 
 ## `@quajs/quaui`
 
@@ -14,10 +16,11 @@ Exports UI components, `Fragment`, intent helpers, and TypeScript prop/style int
 
 ### `QuiBaseProps`
 
-Primitive components inherit `QuiBaseProps`, along with JSX `key?: string | number | null`. The overlay helpers `Dialog`, `Drawer` and `Popup` accept the specific props listed below.
+Components share these base props and JSX `key?: string | number | null`. Overlay helpers share `OverlayProps`.
 
 ```ts
 export interface QuiBaseProps {
+  disabled?: boolean
   id?: string
   class?: string
   style?: UiStyle
@@ -35,6 +38,8 @@ export interface QuiBaseProps {
   ariaSort?: 'ascending' | 'descending' | 'other'
   ariaRowCount?: number
   ariaRowIndex?: number
+  ariaPosInSet?: number
+  ariaSetSize?: number
   autoFocus?: boolean
   modal?: boolean
   show?: boolean
@@ -42,6 +47,9 @@ export interface QuiBaseProps {
   scrollX?: number
   scrollY?: number
   onKeyDown?: ActionBinding
+  onMount?: ActionBinding
+  onUpdate?: ActionBinding
+  onUnmount?: ActionBinding
   onPointerDown?: ActionBinding
   onPointerUp?: ActionBinding
   onPointerMove?: ActionBinding
@@ -73,37 +81,61 @@ export interface DragOptions {
 
 ### Components and specific props
 
+`QuiBaseProps` covers styling, accessibility, focus, pointer and lifecycle events. `disabled` applies to this element's own interactions. Child controls keep their own state. `style={{ pointerEvents: 'none' }}` skips this element in pointer hits and leaves keyboard focus rules independent. `defineQuiEmbed` keeps common props on the host and passes domain data to the embedded component.
+
+- `ClickableProps` supplies `onClick`. `ContainerProps` adds element children. Layout containers, lists, tables, `Text`, `RichText`, `Image`, `Divider`, `Canvas` and `Embed` all accept direct actions.
+- `ContentProps` lets `Button`, `Label`, `FilePicker`, `ListItem` and `TableCell` take either text with spans or custom elements. To pair an icon with text, put `Image` and `Text` inside a `Row`. A decorative `Panel` lets the enclosing activation target receive the click.
+- `ControlProps` supplies `onChange`. `Select`, `Switch` and the stepped `Slider` share `ChoiceProps`. Pass labels with one `onChange` to receive the zero-based `metadata.selectedIndex`, or omit it and bind an action on each option. `Switch` always takes two options.
+
 | Component | Specific props (beyond `QuiBaseProps`) | Notes |
 | --- | --- | --- |
-| `Box` / `Panel` | `children?: QuiChildren`, `onClick?: ActionBinding` | Block containers with optional click activation |
-| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `children?: QuiChildren` | Flex row/column, overlay stack, stacking context, safe area |
+| `Box` / `Panel` | `ContainerProps` | Block containers. A `Panel` normally intercepts clicks |
+| `Row` / `Column` / `Stack` / `Layer` / `SafeArea` | `ContainerProps` | Flex row/column, overlay stack, stacking context, safe area |
 | `Grid` | `columns?: number`, `rows?: number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | Equal-track grid container |
 | `Scroll` | `direction?: 'horizontal' \| 'vertical'`, `children?: QuiChildren` | Clipping scroll viewport |
+| `List` / `ListProps` | `ScrollProps` | Scroll viewport with `role="list"` |
+| `ListItem` / `ListItemProps` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Text with spans, or custom elements. Defaults to `role="listitem"` |
+| `VirtualList` / `VirtualListProps` | `id: string`, `itemCount: number`, `itemHeight: number`, `height: number`, `scrollY: number`, `onScroll: ActionBinding`, `overscan?: number`, `renderItem: (index: number) => TextChildren` | Calls `renderItem` for the visible range plus two extra rows on each side by default. Supply a `ListItem` or its contents |
 | `Table` | `columns?: string \| number`, `gap?: number`, `columnGap?: number`, `rowGap?: number`, `children?: QuiChildren` | A grid of rows. Columns are as wide as their widest cell |
 | `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | A row and its background, border and action. A height is a minimum |
 | `TableCell` | `colSpan?: number`, `onResize?: ActionBinding`, `resize?: { min?: number, max?: number }`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | Text and `Span`s, or other elements as in a `Box` |
-| `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
+| `Spacer` / `Divider` | `Divider` takes `onClick` | Unpainted spacing and visual separator |
 | `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren`, `disabled?: boolean` | Tapping requests dismissal. A disabled backdrop blocks clicks without dismissing. |
-| `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
+| `FilePicker` / `FilePickerProps` | `children?: TextChildren`, `accept?: string`, `multiple?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding`, `onCancel?: ActionBinding` | A button with an authored caption or icon that opens the host file chooser |
+| `Button` | `ContentProps` + `ClickableProps` | Text defaults to one line. Give an icon button an `ariaLabel` |
 | `Text` | `children?: TextChildren` | Text leaf; measured when unsized |
 | `RichText` | `children?: TextChildren`, `disabled?: boolean` | Rich text without intrinsic size. Disabling it disables the links inside. |
-| `Span` | `children?: string \| number`, or an array of them, `onClick?: ActionBinding`, `disabled?: boolean` | Part of a text with its own style. With `onClick` it is a link. Only inside `Text`, `RichText`, `Button` and `Label`, whose `TextChildren` are strings, numbers and `Span` elements |
+| `Span` | `children?: string \| number`, or an array of them, `onClick?: ActionBinding`, `disabled?: boolean` | Use `onClick` for a link in `Text`, `RichText`, `ListItem` or `TableCell`. In `Button`, `FilePicker` and `Label`, spans are for styling only and reject `onClick` |
 | `Label` | `for: string`, `children?: TextChildren` | Activates or focuses the node with ID `for` |
-| `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | Controlled single-line text entry |
-| `TextArea` | Same as `TextField` except `type`, `min`, `max`, `step` and `onSubmit` | Controlled multi-line text area |
+| `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `passwordVisible?: boolean`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | Controlled single-line text entry |
+| `TextArea` | Same as `TextField` except `type`, `passwordVisible`, `min`, `max`, `step` and `onSubmit` | Controlled multi-line text area |
 | `Checkbox` | `checked: boolean`, `indeterminate?: boolean`, `disabled?: boolean`, `onChange?: ActionBinding` | Controlled checkbox |
 | `Radio` | `checked: boolean`, `name?: string`, `disabled?: boolean`, `onChange?: ActionBinding` | Controlled radio button |
 | `Progress` | `value?: number`, `max?: number` | Progress bar; `max` defaults to `1`, omit `value` for indeterminate |
 | `Slider` | `value: number`, `min?: number`, `max?: number`, `step?: number`, `onChange?: ActionBinding`, `onCommit?: ActionBinding`, `disabled?`, `parts?` | Slider over numbers; the limits default to `0` and `100` and `step` to `1` |
-| `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | Stepped range control |
-| `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | Two-state switch |
-| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?: string, chevron?: string }`, `children?: QuiChildren` | For a select without children, the compiler generates the selected label and a `▾` arrow |
+| `Slider` | `ChoiceProps`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | Stepped range control |
+| `Switch` | `ChoiceProps`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | Two-state switch |
+| `Select` | `ChoiceProps`, `disabled?: boolean`, `parts?: { value?: string, chevron?: string }`, `children?: QuiChildren` | For a select without children, the compiler generates the selected label and a `▾` arrow |
 | `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | Image leaf; `objectFit` accepts `contain` / `cover` / `fill` / `none` / `scale-down` |
 | `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | Audio player node |
 | `Video` / `<video>` | Same as `Audio` + `objectFit`, `objectPosition` | Video player node |
 | `Canvas` | `draw?: (c: CanvasBuilder) => void`, `canvas?`, `commands?`, `viewBox?`, `revision?`, `onClick?`, `disabled?`, `children?` | 2D vector drawing surface with overlaid children and per-shape `hitId` |
 | `Embed` | `type?`, `src?`, `props?`, `objectFit?`, `objectPosition?`, `onClick?`, `disabled?`, `children?` | Host-bound external on-screen slot |
 | `Fragment` | Flattens children with no wrapper node | Also available as `<>…</>` |
+
+### Password visibility
+
+`<TextField type="password" value={value} passwordVisible={show} />` masks the password by default. Keep `show` in application state and toggle it with a button of your own. When true, the field compiles as plain text. Other input types ignore `passwordVisible`. During IME composition, the DOM backend defers revealing a masked password until composition ends and conceals a visible password immediately. The surface and input intents still contain the original value even when masked. Keep both out of logs.
+
+### `FilePicker`
+
+`<FilePicker id="photos" accept=".png,image/jpeg" multiple onChange="picked" onCancel="cancel">Choose</FilePicker>` compiles to a `Button` with a `NativeUiSurfaceFileControlProjection` (`kind: 'file'`). Supply a caption or custom content. For an icon-only button, set `ariaLabel`. The picker is a single target, so a `Span` in its caption cannot have its own `onClick`.
+
+`accept` gives the chooser comma-separated extension or MIME hints such as `.png`, `image/jpeg` or `image/*`. Check selected files in the application. Omit `multiple` for a single file. Use `onChange` for a selection and `onCancel` for cancellation.
+
+The change intent includes `metadata.count` and `metadata.name` (the first file’s base name). The host keeps the files and paths. With the DOM backend, read `surface.files("photos")` in the change handler. Cancellation keeps the previous selection.
+
+Another button can call `surface.openFilePicker("photos")` in its click handler. Hide the mounted picker with `style={{ display: 'none' }}` to remove its layout box, or `show={false}` to reserve the space. Focus stays on the trigger, and the picker’s `onChange` or `onCancel` receives the result.
 
 ### Default `Select` parts
 
@@ -126,10 +158,16 @@ Mount the overlay as a sibling after the page, outside scroll containers. All th
 | Optional props | Target |
 | --- | --- |
 | `show`, `role`, `ariaLabel`, `onKeyDown`, `zIndex?: number` | The full-stage `Stack` with the given ID and `modal` set to `true`. The defaults are `'dialog'` for `role` and `1` for `zIndex` |
-| `backdropStyle?: UiStyle` | The `{id}-backdrop` scrim. Dialogs and drawers default to translucent black. Popups use a transparent backdrop |
-| `class?: string`, `style?: UiStyle`, `children?: QuiChildren` | The `{id}-panel` content panel. Set `autoFocus` on the initial control |
+| `panel` / `backdrop` | Use `PanelProps` and `BackdropProps` with IDs, geometry and children managed by the overlay. Part styles override individual `style` and `backdropStyle` properties. `panel.class` takes precedence over `class` |
+| `backdropStyle?: UiStyle` | The `{id}-backdrop` scrim, transparent by default |
+| `class?: string`, `style?: UiStyle`, `children?: QuiChildren` | The `{id}-panel` content panel, transparent by default. Set `autoFocus` on the initial control |
+| `container?: QuiNode \| null` | An optional layout inside the panel, such as `<Column />`. By default the panel contains the slots directly |
+| `header?: QuiChildren` / `footer?: QuiChildren` | Content before and after the body |
+| `closeButton?: QuiNode \| null \| false` | A button or icon, for example `<Button ariaLabel="Close">×</Button>`. Its own `onClick` takes precedence over `onDismiss` |
 
-Clicking the backdrop or pressing an unhandled Escape triggers `onDismiss`. The application hides or removes the overlay when it receives the intent. Hosts that handle keyboard input can query this intent with `SurfaceFocus.dismiss()`.
+The panel clips its contents and intercepts clicks even in empty space. The container keeps its own children, then receives `header`, `closeButton`, `children` and `footer` in that order. Omitted slots add no nodes.
+
+Common events and accessibility props apply to the outer `Stack`. A backdrop click or unhandled Escape triggers `onDismiss` unless overridden by `backdrop.onDismiss`. The close button uses its own `onClick` or the original `onDismiss`. The application hides or removes the overlay on receipt.
 
 ### Intent helpers and core types
 
@@ -253,6 +291,7 @@ Let the input method, active drag or open select handle Escape first. If the key
 | `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | Hit tests and coordinates that `SurfacePointer` needs, for surfaces shown together |
 | `RangeDrag` | `new RangeDrag(control)`, `move(control, fraction)`, `end(control)`, `position` | One pointer dragging a slider, matching Rust `quaui::controls::RangeDrag` |
 | `SelectPopup` | `toggle(id, control)`, `commit(control)`, `key(key)`, `highlight(index)`, `choose(index?)`, `close()`, `layout(anchor, area, rowHeight)`, `id`, `highlighted` | The open list of a select, for hosts that draw it, matching Rust `quaui::controls::SelectPopup` |
+| `nativeUiFileIntent` | `(control, names: readonly string[]) => intent \| undefined` | Pass file names for a change intent, or an empty list for cancellation. Returns `undefined` for a different control or an unbound outcome |
 | `nativeUiToggleIntent` | `(control) => intent \| undefined` | What activating a checkbox, radio or switch sends |
 | `nativeUiRangePosition` / `nativeUiRangeFraction` / `nativeUiRangeAt` / `nativeUiRangeKey` / `nativeUiRangeIntent` / `nativeUiRangeKeyIntents` | Take a `range` control | Slider values, their share of the control's width, and the intents pointers and keys send |
 | `nativeUiPaintedText` / `nativeUiFieldText` / `nativeUiAcceptedText` / `nativeUiInsertText` / `nativeUiDeleteText` / `nativeUiFieldNumber` / `nativeUiStepNumber` / `nativeUiTextIntent` | Text entry rules | Password masking, accepted characters, length limits, number steps and the intents edits send. Positions count Unicode scalar values |
@@ -276,6 +315,21 @@ Re-exports everything from `/runtime` and adds build-time and editor services:
 
 ## `@quajs/quaui/web`
 
+### `pickFiles(options?)`
+
+Call this directly in a user click or key handler, before awaiting other work. It works without a surface or `FilePicker`.
+
+```ts
+export interface PickFilesOptions {
+  accept?: string
+  multiple?: boolean
+  signal?: AbortSignal
+}
+export function pickFiles(options?: PickFilesOptions): Promise<readonly File[]>
+```
+
+The default is single selection. Cancelling resolves to an empty array. The promise rejects with `NotAllowedError` without user activation. Starting another chooser in the same document rejects the earlier request with `AbortError`. Aborting via `signal` rejects with `signal.reason`. Aborting stops the wait while the browser retains control of the system dialog.
+
 ### `createDomSurface(options)`
 
 ```ts
@@ -291,6 +345,9 @@ export interface DomSurfaceOptions {
     onChange: (url?: string, error?: Error) => void,
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
+  embeds?: Readonly<Record<string, DomEmbedBinding>>
+  resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
+  onShadersChange?: (nodeId: string, shaders: readonly LayerShader[]) => void
   pointer?: DomPointer
 }
 ```
@@ -298,6 +355,8 @@ export interface DomSurfaceOptions {
 | Handle method | Signature | Notes |
 | --- | --- | --- |
 | `update` | `(root: NativeUiSurfaceNodeProjection \| undefined) => void` | Reconciles DOM elements, styles, controls, media players, and scroll offsets; pass `undefined` to clear |
+| `openFilePicker` | `(nodeId: string) => boolean` | Opens a mounted picker in the active page or modal, including a hidden picker. Returns `true` when the request starts and `false` for a disabled, detached or out-of-scope picker or missing user activation |
+| `files` | `(nodeId: string) => readonly File[]` | Last selection for a mounted `FilePicker`. Cancellation keeps it. Returns an empty array before selection and after unmount |
 | `scrollToEdge` | `(nodeId: string, edge: 'start' \| 'end') => void` | Scrolls a `Scroll` element to its start or end edge |
 | `focus` | `(nodeId: string) => boolean` | Focuses a node; returns `false` when it cannot take focus now, for example behind an open modal |
 | `blur` | `() => void` | Takes focus out of the surface |

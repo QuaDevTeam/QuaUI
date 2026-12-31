@@ -385,6 +385,67 @@ if let Some((text, caret)) = control.insert_text(&text, start, end, typed) {
 
 For a complete wgpu host example, see [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native) or explore runtime integration in [QuaEngine](https://quaengine.com).
 
+### File selection
+
+In a browser, open the chooser directly in a user click or key handler. For a one-time selection, import `pickFiles` from `@quajs/quaui/web` and call `await pickFiles({ accept: ".txt", multiple: true })`. Cancelling returns an empty array. Call the function before awaiting other work so the browser still recognizes user activation.
+
+To keep a selection on a mounted control, activate the `FilePicker` directly or use another button to open a hidden picker.
+
+```tsx
+const attachments = (
+  <Row>
+    <Button onClick="browse">Add attachments</Button>
+    <FilePicker id="docs" style={{ display: 'none' }} accept=".txt" multiple
+      onChange="picked" onCancel="cancel" />
+  </Row>
+)
+
+const surface = createDomSurface({
+  container: stage,
+  actions: {
+    browse() { surface.openFilePicker('docs') },
+    picked() { attach(surface.files('docs')) },
+    cancel() { showStatus('Cancelled') },
+  },
+})
+surface.update(compileQuiTsxProjection(attachments).root)
+```
+
+Use `display: 'none'` to remove the picker from layout or `show={false}` to reserve its space. Neither adds a Tab stop. You can style the trigger and the selection summary. The operating system controls the chooser window.
+
+`openFilePicker` returns whether the request started. Focus stays on the trigger. The picker must be connected, enabled and in the active page or modal. The selection survives cancellation and is released on unmount. The host ignores stale results if the picker becomes unavailable or a newer request takes over.
+
+On desktop, enable the `file-picker` feature of `quaui-desktop`. Call `quaui_desktop::FilePickerOptions::default().accept(".txt").pick_files(None)` directly on the UI thread. Pass `Some(&window)` when there is a parent window. For a button carrying `Control::File`, use its configuration on activation. Both calls wait for the chooser to close.
+
+Any Rust host can look up a picker for another button using `Surface::file_picker(&self, id: &str, scope: Option<&str>) -> Option<&UiSurfaceControlProjection>`. Commit the current surface to `Focus` first, then pass `focus.scope()`. The lookup rejects missing, disabled, out-of-scope and non-file controls.
+
+```rust
+if let Some(control) = surface.file_picker("docs", focus.scope()) {
+    let paths = quaui_desktop::pick_files(control, Some(&window));
+    let intent = control.file_intent(&paths);
+    if !paths.is_empty() {
+        app.set_attachments(paths);
+    }
+    if let Some(intent) = intent {
+        app.dispatch(intent);
+    }
+}
+```
+
+The native Todo example connects the system chooser through `Host::set_file_picker`. Call `host.open_file_picker("docs")` to open an enabled picker in the active scope by ID, including one marked `.hidden()` or `.invisible()`. Focus stays on the trigger. The method returns `true` whenever the chooser ran, including cancellation.
+
+For example, mount both `button("Add attachments").on_click("browse")` and `file_picker("").id("docs").hidden().on_change("picked").on_cancel("cancel")`. In the example’s `impl App`, map the button action to the picker.
+
+```rust
+fn file_picker_for(&self, intent: &Intent) -> Option<&str> {
+    (intent.action.as_deref() == Some("browse")).then_some("docs")
+}
+```
+
+Other buttons continue through `App::update`. On selection, `App::files_selected` receives the control ID, full paths and optional change intent. On cancellation, only the bound cancel intent goes to `App::update`.
+
+Use `nativeUiFileIntent(control, names)` in a custom TypeScript host. Both helpers send `change` with `metadata.count` and the first file’s `metadata.name`. An empty list sends `cancel` if bound. Keep paths, handles and data local. Treat `accept` as a filter hint and check the actual content before processing it.
+
 ## Desktop and headless targets
 
 The `desktop/` crate (`quaui-desktop`) attaches to the application's winit 0.30 event loop on macOS, Windows and Linux. Enable its optional `gpu` feature for a wgpu 30 swapchain, rounded-client compositor and offscreen readback. The core `native/` crate can compile and paint a surface with no desktop dependencies.

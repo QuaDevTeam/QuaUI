@@ -7,6 +7,8 @@ order: 2
 
 The TSX path includes an automatic JSX runtime, type-checked `UiStyle` inline styles, QSS/SCSS parsing and diagnostics, and a platform-neutral layout compiler (`@quajs/quaui/runtime`) suitable for browsers, scene graphs, and embedded JavaScript runtimes. See the [TypeScript / TSX API Reference](/docs/en/api/tsx) and [QSS Style & Property Reference](/docs/en/api/qss) for complete prop and property tables.
 
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+
 ## Install and configure JSX
 
 Use Node.js 22.12 or later and install the package in your application directory.
@@ -131,7 +133,7 @@ const Saved = ({ count }: { count: number }) => (
 
 - A span can set its font, size, color, background, letter spacing, line height, decoration and `text-transform`. Everything else, such as padding, is ignored. It inherits what it does not set, and QSS selects it by kind, class and ID like any element.
 - State styles change only the color, background and decoration, so hovering a link never moves the text around it.
-- A span with `onClick` is a link: a Tab stop with the `link` role that Enter activates. Use `role="button"` for one that acts like a button, which Space activates too. A `Button` or `Label` is already one target, so a span inside it cannot have `onClick`.
+- A span with `onClick` is a link: a Tab stop with the `link` role that Enter activates. Use `role="button"` for one that acts like a button, which Space activates too. A `Button`, `FilePicker` or `Label` is already one target, so a span inside it cannot have `onClick`.
 - Spans hold only strings and numbers, and do not nest. As everywhere in JSX, write `{' '}` for a space at the end of a line.
 - Give a link an `id` or a `key` when the links before it can change, so it keeps focus.
 
@@ -163,7 +165,7 @@ Form controls take their state from the application. The DOM backend renders rea
 />
 ```
 
-Both `onChange` and `onSubmit` carry the edited string in `intent.metadata?.value`. Pressing Enter during IME composition commits the composition instead of firing `onSubmit`, and repaints from hover or focus preserve edits until a new `value` arrives. `<TextArea>` accepts the same props except `onSubmit` (Enter inserts a line break). Assign a stable `id` so focus and caret position survive updates.
+Both `onChange` and `onSubmit` carry the edited string in `intent.metadata?.value`. Pressing Enter during IME composition commits the composition instead of firing `onSubmit`, and repaints from hover or focus preserve edits until a new `value` arrives. `<TextArea>` omits `onSubmit` and single-line type, password and numeric options (Enter inserts a line break). Assign a stable `id` so focus and caret position survive updates.
 
 `type` says what a `TextField` is for, and `readOnly` keeps its text selectable but not editable:
 
@@ -176,6 +178,50 @@ Both `onChange` and `onSubmit` carry the edited string in `intent.metadata?.valu
 - `password` hides the text.
 - `number` accepts only the characters of a number, and the up and down arrow keys step it between `min` and `max`. The value stays text, because `-` and `1.` are valid while typing. Convert it with `Number(value)` and check typed values against your limits.
 - `email`, `search`, `tel` and `url` choose a touch keyboard. They do not validate.
+
+### Password visibility and file selection
+
+Initialize `revealed` to false. In `toggle-password`, invert it and render the same field ID. The mask only changes what is drawn. The value and edit intents contain the original string, so keep them out of logs.
+
+```tsx
+const password = (
+  <Row>
+    <TextField id="password" width={220} height={36} type="password"
+      value={state.password} passwordVisible={state.revealed} onChange="edit-password" />
+    <Button ariaPressed={state.revealed} onClick="toggle-password">
+      {state.revealed ? 'Hide' : 'Show'}
+    </Button>
+  </Row>
+)
+
+const attachment = (
+  <FilePicker id="attachments" accept=".pdf,image/png" multiple
+    onChange="picked" onCancel="cancel-files"
+    style={{ width: 156, height: 36, borderRadius: 8, textAlign: 'center',
+      backgroundColor: '#a34161', color: '#ffffff', ':hover': { backgroundColor: '#85344f' } }}>
+    <Span style={{ fontWeight: 700 }}>+ </Span>Choose files
+  </FilePicker>
+)
+```
+
+In the DOM backend, read `surface.files("attachments")` in the `picked` handler. The result contains real `File` objects. Cancellation keeps the previous selection. Read the files before removing the picker.
+
+A regular button can also open the chooser directly. Bind the action on `<Button onClick="importText">Import text</Button>` to the following handler. It calls `pickFiles` during user activation and works without mounting a `FilePicker`.
+
+```ts
+import { pickFiles } from '@quajs/quaui/web'
+
+async function importText() {
+  try {
+    const files = await pickFiles({ accept: '.txt', multiple: true })
+    if (files.length) attach(files)
+  } catch (error) {
+    reportError(error)
+  }
+}
+```
+
+Cancelling returns an empty array. To reuse a mounted picker’s filters and actions, hide it with `style={{ display: 'none' }}` and call `surface.openFilePicker("attachments")` in another button’s click handler. See [Host integration](/docs/en/hosts).
 
 ### Checkboxes, radios, progress bars, and labels
 
@@ -225,7 +271,7 @@ const volume = (
 
 `onChange` reports each value while the thumb moves and `onCommit` reports the one it rests at, so save or send over the network from `onCommit`. Both carry a number in `intent.metadata?.value`. The value under the pointer is its share of the control's width, so center the thumb at that share. `min`, `max` and `step` default to 0, 100 and 1, and `step={0}` allows every value.
 
-A `Slider` with `selectedIndex` and `options` moves between labelled steps instead. `Switch` and `Select` take the same options, each with its own intent. Choosing the current option again sends nothing:
+`Select`, `Switch` and stepped `Slider` accept `selectedIndex`, labels and a single `onChange`. For example, `<Select selectedIndex={state.qualityIndex} options={['Low', 'High']} onChange="set-quality" />` reports the requested index in `metadata.selectedIndex`. Update application state from the action. You can also bind each option individually as shown below.
 
 ```tsx
 <Select
@@ -241,6 +287,19 @@ A `Slider` with `selectedIndex` and `options` moves between labelled steps inste
 ```
 
 Give `Select` a size. Without children it generates two clipped text parts, `<id>:select-value` and `<id>:select-chevron`. The first shows the selected option on one line. Supplying children gives you control of both parts, whose default IDs are then `select-value` and `select-chevron`. The browser uses a real `<select>` with its own arrow and list. It reads typography and the left inset from the value part. Background, focus styling and cursor belong to the select.
+
+## Lists
+
+Use a list for rows of different heights. Its items can hold text, spans or a custom layout. Set a height to scroll, and style the viewport and items independently.
+
+```tsx
+<List id="files" height={180} ariaLabel="Files">
+  <ListItem height={28} style={{ paddingLeft: 8 }}>Recent</ListItem>
+  <ListItem><Button id="notes" onClick="open">Notes</Button></ListItem>
+</List>
+```
+
+For long lists of equal-height rows, [`VirtualList`](/docs/en/layout-state#virtual-list-patterns) builds just the visible rows and a few neighbors.
 
 ## Sticky headers and tables
 
@@ -407,16 +466,24 @@ Mount the active overlay after the page in the root stack. Pass the current stag
 const stage = { width, height }
 const settings = (
   <Dialog id="settings" stage={stage} width={320} height={160}
-    ariaLabel="Settings" style={{ padding: 16 }} onDismiss="cancel">
+    ariaLabel="Settings" onDismiss="cancel"
+    style={{ padding: 16, backgroundColor: '#fff', borderRadius: 12 }}
+    backdropStyle={{ backgroundColor: '#00000055' }}
+    container={<Column style={{ gap: 8 }} />}
+    header={<Text height={28}>Settings</Text>}
+    closeButton={<Button ariaLabel="Close" width={28} height={28}
+      style={{ position: 'absolute', right: 0, top: 0 }}>×</Button>}
+    footer={<Button width={96} height={36} onClick="save">Save</Button>}>
     <TextField id="name" value={name} width={260} height={36} autoFocus
-      style={{ color: '#fff' }} onChange="edit" onSubmit="save" />
-    <Button width={96} height={36} style={{ color: '#fff' }} onClick="save">Save</Button>
+      onChange="edit" onSubmit="save" />
   </Dialog>
 )
 
 const tools = <Drawer id="tools" stage={stage} side="right" size={280} onDismiss="cancel" />
 const menu = <Popup id="menu" stage={stage} anchor={anchor} width={180} height={120} onDismiss="cancel" />
 ```
+
+All three components start with a transparent panel and backdrop. The optional container keeps its existing children, followed by the header, close button, body and footer. A close button without a click handler uses the dismissal action. You can also place a button with its own action anywhere in the header.
 
 A dialog is centered. A drawer spans its edge. A popup uses the anchor rectangle from `nativeUiClientRect(surface, id)`, opens below it and flips above when that side has more room and the popup would overflow. The panel stays within the stage and clips excess content. Use `<Scroll>` for long forms. Customize panel and backdrop with `style` / `backdropStyle`. The layer defaults to stack level 1. Use `zIndex` to place it above higher page content.
 

@@ -8,6 +8,8 @@ order: 4
 
 无论界面由 Rust 构造还是从 TSX 与 QSS 编译，最终都收敛为同一份强类型、可 JSON 序列化（`camelCase`）的界面树结构。本页列出 Rust `quaui` 与 TypeScript `@quajs/quaui` 之间的字段对应关系和宿主接口契约。
 
+本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+
 ## `Surface` / `NativeUiSurfaceProjection`
 
 ```json
@@ -50,6 +52,7 @@ order: 4
 | `intent` | `intent` | `UiIntentProjection?` | 点击/激活意图 |
 | `events` | `events` | `UiSurfaceEventsProjection?` | 键盘、指针、滚轮、拖动、滚动与焦点意图槽位 |
 | `drag` | `drag` | `{ axis?: 'x' \| 'y', data?, size?: { value, min?, max? } }?` | 节点的拖动方式；仅绑定拖动事件时省略 |
+| `pointerEventsNone` | `pointer_events_none` | `boolean` | 默认 `false`。设为 `true` 时，指针命中跳过此节点，子节点仍可独立命中 |
 | `autoFocus` | `auto_focus` | `boolean` | 默认 `false`；节点首次显示时获得焦点 |
 | `modal` | `modal` | `boolean` | 默认 `false`；容器显示期间把焦点限制在内部 |
 | `labelFor` | `label_for` | `string?` | `Label` 关联的目标节点 ID |
@@ -57,7 +60,7 @@ order: 4
 | `canvas` | `canvas` | `UiSurfaceCanvasProjection?` | `Canvas` 节点的 2D 矢量绘制指令、`viewBox` 与缓存版本号 `revision` |
 | `embed` | `embed` | `UiSurfaceEmbedProjection?` | `Embed` 节点的外部目标与属性载荷 |
 | `role` | `role` | `string?` | ARIA 角色，或供宿主读取的 `ui-*` 提示；DOM 后端只输出已知的 ARIA 角色 |
-| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, colSpan?, disabled? }?` | 无障碍属性；`sort`、`rowCount`、`rowIndex` 与 `colSpan` 描述表格 |
+| `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, posInSet?, setSize?, colSpan?, disabled? }?` | 无障碍属性；`sort`、`rowCount`、`rowIndex` 与 `colSpan` 描述表格 |
 | `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
 | `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | 交互伪态继承基础字段后的样式与变换边界 |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | 状态过渡列表 |
@@ -118,6 +121,7 @@ order: 4
 
 | `kind` | 字段 | 宿主上报意图规则 |
 | --- | --- | --- |
+| `"file"` | `accept?`, `multiple?`, `change?`, `cancel?` | 确认后发送 `change`，携带 `metadata.count` 和首个文件的 `metadata.name`。取消时发送 `cancel`。文件和路径保留在宿主 |
 | `"textField"` | `value`, `placeholder?`, `type?`, `readOnly?`, `min?`, `max?`, `step?`, `maxLength?`, `multiline?`, `change?`, `submit?` | 编辑发 `change`，非多行输入框非 IME 回车发 `submit`，均带 `metadata.value: string` |
 | `"checkbox"` | `checked`, `indeterminate?`, `change?` | 激活发 `change`，附带 `metadata.checked: !checked` |
 | `"radio"` | `checked`, `name?`, `change?` | 选中未选中的单选框发 `change`，附带 `metadata.checked: true`；已选中不重复发送 |
@@ -127,11 +131,13 @@ order: 4
 | `"switch"` | `options`（2 项）, `parts: { track, thumb, value }`, `selectedIndex` | 切换时发送另一项的 `intent`（索引 `1` 为开启） |
 | `"select"` | `options`, `parts: { value, chevron }`, `selectedIndex` | 选中选项 `i` 时发送 `options[i].intent`；选择当前项不发送 |
 
+`List` 编译为 `Scroll`，`ListItem` 编译为 `Text` 或 `Box`。虚拟行的 `accessibility.posInSet` 从 1 开始，`setSize` 是完整列表的条目数。选择控件共用 `onChange` 时，编译器已将从 0 开始的 `metadata.selectedIndex` 写入各选项的 `intent`，宿主只需分发一次。
+
 文本框的 `type` 为 `password`、`number`、`email`、`search`、`tel` 或 `url`，普通文本省略该字段。`min`、`max` 与 `step` 只在 `number` 时写出。`scale` 中允许的值为从 `min` 起的整数个步长，`step` 为 `0` 时允许任意值。
 
 滑块按十进制刻度吸附。指针落在两个可选值的正中间时取较大值。`End` 取不超过 `max` 的最后一个刻度。如果相邻刻度对应同一个双精度数，滑块和数字输入框的方向键会移到下一个能区分的值。浏览器可能舍入原生滑块的 `.value`，应用应从意图的 `metadata.value` 读取结果。
 
-`maxLength` 使用无符号 32 位整数。Web 端将它限制在 DOM 属性支持的最大值 `2³¹ − 1`。进度条的值缺失或非有限时，控件进入不确定状态。
+`maxLength` 使用无符号 32 位整数。编辑时两端都按 Unicode 标量值计数，DOM 的 `maxlength` 属性不能直接代表该限制。进度条的值缺失或非有限时，控件进入不确定状态。
 
 ## 意图与事件元数据
 

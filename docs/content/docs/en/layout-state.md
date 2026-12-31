@@ -64,7 +64,7 @@ Because layout resolves synchronously, an app can adjust scroll positions and re
 
 ## Hit-testing rules (`node_at`)
 
-`node_at` (`nativeUiNodeAt`) searches the painted order in reverse to return the topmost interactive target under `(x, y)`:
+`node_at` (`nativeUiNodeAt`) searches geometry in reverse paint order, including nodes with `pointer-events: none`. Use `pointer_target` (`nativeUiPointerTarget`) for input to skip nodes that do not take the pointer. Both queries follow these rules.
 
 - Accumulates active scroll offsets across nested scroll containers.
 - Finds sticky boxes where they are painted now, above the rows they cover.
@@ -73,47 +73,44 @@ Because layout resolves synchronously, an app can adjust scroll positions and re
 
 ## Virtual list patterns
 
-For large lists, slice only the visible window plus a small overscan buffer into the compiled surface tree.
+Use `List` and `ListItem` (`list` and `list_item` in Rust) when all items fit comfortably in memory. A virtual list builds only the current window. Both compile to the same scroll viewport and accept your styles.
 
 ### Fixed-height rows
 
-With constant row heights and a small buffer (for example `ROW = 40` and `OVERSCAN = 3`):
-
-1. Divide `scrollY` by `ROW` and subtract `OVERSCAN` for the start index, adding the visible row count plus `2 * OVERSCAN` for the end index.
-2. Render only `[startIndex, endIndex)` inside `<Scroll id="list" ...>`, maintaining total scrollable extent via container height (`items.length * ROW`) and top offset (`paddingTop: start * ROW` with `boxSizing: "border-box"`).
-3. For programmatic jumps to `targetIndex`, compute `targetIndex * ROW` and `clamp` it between `0` and `maxScrollY`.
+Feed `metadata.scrollY` from the scroll intent back into your state and recompile. Rust reads it with `intent.scroll_offset()`. To jump to an item, pass its zero-based index times its height. The list clamps the offset when the data shrinks.
 
 ```tsx
-const ROW = 40;
-const OVERSCAN = 3;
-
-function VirtualList({ items, scrollY, viewHeight }: Props) {
-  const start = Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN);
-  const count = Math.ceil(viewHeight / ROW) + OVERSCAN * 2;
-  const end = Math.min(items.length, start + count);
-
-  return (
-    <Scroll id="list" height={viewHeight} onScroll="list-scroll">
-      <Column
-        height={items.length * ROW}
-        style={{ paddingTop: start * ROW, boxSizing: "border-box" }}
-      >
-        {items.slice(start, end).map((item) => (
-          <Row id={`row-${item.id}`} height={ROW} key={item.id}>
-            <Text>{item.title}</Text>
-          </Row>
-        ))}
-      </Column>
-    </Scroll>
-  );
-}
+<VirtualList id="feed" width={280} height={200} scrollY={state.scrollY}
+  itemCount={items.length} itemHeight={40} overscan={2} onScroll="list-scroll"
+  renderItem={i => (
+    <ListItem id={`row-${items[i].id}`} style={{ paddingLeft: 8 }}>
+      <Button id={`open-${items[i].id}`} height={36}
+        onClick={action("open", { id: items[i].id })}>{items[i].title}</Button>
+    </ListItem>
+  )} />
 ```
+
+```rust
+let window = ListWindow::new(items.len(), 40, 200, state.scroll_y).overscan(2);
+let feed = virtual_list("feed", window, |i| {
+    let item = &items[i];
+    list_item(button(&item.title).id(format!("open-{}", item.id)).h(36)
+        .on_click(action("open").param("id", item.id)))
+        .id(format!("row-{}", item.id)).pl(8)
+}).w(280).on_scroll("list-scroll");
+```
+
+Each row occupies `itemHeight` logical pixels including borders and padding. Keep vertical spacing inside the row. The viewport height must match the space available to rows. `overscan` defaults to two extra rows on each side. `renderItem` receives the original index. It may return a styled item or its contents. Only mounted items participate in Tab order. Use stable ids for interactive descendants. If the focused row unmounts, focus returns to the list unless a dialog or another control takes it.
+
+Each row carries its one-based `posInSet` and full `setSize` for accessibility. The DOM renderer maps these to `aria-posinset` and `aria-setsize`. The viewport and items use the `List` and `ListItem` QSS selectors.
 
 ### Tables
 
 An empty `TableRow` with a height stands in for the rows above the window, and another for the rows below. Give the columns fixed or `fr` widths, because `auto` ones would change with the rows on screen.
 
 ```tsx
+const ROW = 40, OVERSCAN = 2
+
 function FileTable({ files, scrollY, viewHeight }: Props) {
   const start = Math.min(files.length, Math.max(0, Math.floor(scrollY / ROW) - OVERSCAN));
   const end = Math.min(files.length, start + Math.ceil(viewHeight / ROW) + OVERSCAN * 2);
@@ -140,6 +137,9 @@ function FileTable({ files, scrollY, viewHeight }: Props) {
 ```
 
 ```rust
+const ROW: f64 = 40.;
+const OVERSCAN: usize = 2;
+
 fn file_table(files: &[File], scroll_y: f64, view_height: f64) -> Element {
     let start = ((scroll_y / ROW) as usize).saturating_sub(OVERSCAN).min(files.len());
     let end = (start + (view_height / ROW).ceil() as usize + OVERSCAN * 2).min(files.len());

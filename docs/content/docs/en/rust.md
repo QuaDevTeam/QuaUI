@@ -7,6 +7,8 @@ order: 1
 
 The pure Rust path requires no JavaScript runtime and no JSON serialization. Compiling an element tree produces a strongly typed `Surface` that a native host (such as a wgpu renderer) can traverse and paint directly. For full method signatures and modifier lists, see the [Rust API Reference](/docs/en/api/rust) and the [Rust and TSX reference](/docs/en/reference).
 
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+
 ## Add the crate
 
 Add [quaui](https://crates.io/crates/quaui) to your project. Use `quaui-desktop` for winit windows, `quaui-display` for refresh detection or `quaui-vector` for SVG and Canvas rendering.
@@ -176,7 +178,7 @@ let saved = text("Saved ")
 
 - A span can set its font, size, color, background, letter spacing, line height, decoration and case. Its other modifiers, such as padding, are ignored. It inherits what it does not set.
 - State styles change only the color, background and decoration, so hovering a link never moves the text around it.
-- A span with `.on_click(...)` is a link: a Tab stop with the `link` role that Enter activates. `.role("button")` makes it act like a button. A `button` or `label` is already one target, so the clicks of spans inside it are dropped.
+- A span with `.on_click(...)` is a link: a Tab stop with the `link` role that Enter activates. `.role("button")` makes it act like a button. A `button`, `file_picker` or `label` is already one target, so the clicks of spans inside it are dropped.
 - Give a link an `.id(...)` or a `.key(...)` when the links before it can change, so it keeps focus.
 
 ## Form and composite controls
@@ -222,6 +224,40 @@ let serial = text_field(state.serial.as_str()).id("serial").read_only(true);
 - `.password()` hides the text.
 - `.number()` accepts only the characters of a number, and the up and down arrow keys step it between `.min` and `.max`. Call those after `.number()`. The value stays text, because `-` and `1.` are valid while typing. Read it with `intent.number()`, which is `None` for those, and check typed values against your limits.
 - `InputType::Email`, `Search`, `Tel` and `Url` choose a touch keyboard. They do not validate.
+
+### Password visibility and file selection
+
+Initialize `revealed` to false. In `toggle-password`, invert it and render the same field ID. The mask only changes what is drawn. The value and edit intents contain the original string, so keep them out of logs.
+
+```rust
+let password = row()
+    .child(text_field(&state.password).id("password").size(220, 36)
+        .password().password_visible(state.revealed).on_change("edit-password"))
+    .child(button(if state.revealed { "Hide" } else { "Show" })
+        .pressed(state.revealed).on_click("toggle-password"));
+
+let attachment = file_picker("").id("attachments")
+    .span(span("+ ").font_bold()).span("Choose files")
+    .size(156, 36).rounded(8).text_center()
+    .bg(rgb(0xa34161)).text_color(white())
+    .hover(|s| s.bg(rgb(0x85344f)))
+    .accept(".pdf,image/png").multiple(true)
+    .on_change("picked").on_cancel("cancel-files");
+```
+
+Enable the `file-picker` feature of `quaui-desktop` to open the system chooser from a regular button without creating a `file_picker` control. Run this on the UI thread when handling the action from `button("Import text").on_click("import-text")`.
+
+```rust
+let files = quaui_desktop::FilePickerOptions::default()
+    .accept(".txt")
+    .multiple(true)
+    .pick_files(Some(&window));
+if !files.is_empty() {
+    app.set_attachments(files);
+}
+```
+
+Pass `None` if there is no parent window. Cancelling returns an empty vector. To reuse a mounted picker in the Todo example host, mark it `.hidden()` and open it by ID from another button. See the [host guide](/docs/en/hosts).
 
 ### Checkboxes, radios, progress bars, and labels
 
@@ -314,7 +350,21 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+`select`, `switch` and stepped `slider` accept plain labels with a shared action, as in `select(state.quality_index, ["Low", "High"]).on_change("set-quality")`. Read `intent.selected_index()` and update application state. You can also bind actions individually.
+
 Give `select(0, [("Low", "low"), ("High", "high")]).id("quality").size(180, 36)` a size. Without children it draws the current label and arrow as clipped text parts named `quality:select-value` and `quality:select-chevron`. With authored children the default part IDs remain `select-value` and `select-chevron`. A native host uses `SelectPopup` for keyboard selection and visible rows.
+
+## Lists
+
+Use a list for rows of different heights. Its items can hold text, spans or a custom layout. Set a height to scroll, and style the viewport and items independently.
+
+```rust
+let files = list().id("files").h(180).label("Files")
+    .child(list_item("Recent").h(28).pl(8))
+    .child(list_item(button("Notes").id("notes").on_click("open")));
+```
+
+For long lists of equal-height rows, [`virtual_list`](/docs/en/layout-state#virtual-list-patterns) builds just the visible rows and a few neighbors.
 
 ## Sticky headers and tables
 
@@ -529,14 +579,20 @@ Mount the active overlay after the page in the root stack. Pass the current stag
 let stage = (width, height);
 let settings = dialog("settings", stage, (320, 160), "cancel")
     .label("Settings")
-    .panel(|p| p.p(16))
-    .child(text_field(name).id("name").size(260, 36).text_color(white())
+    .backdrop(|b| b.bg("#00000055"))
+    .panel(|p| p.p(16).bg(white()).rounded(12))
+    .container(column().gap(8))
+    .header(text("Settings").h(28))
+    .close_button(button("×").label("Close").absolute().right(0).top(0).size(28, 28))
+    .child(text_field(name).id("name").size(260, 36)
         .auto_focus(true).on_change("edit").on_submit("save"))
-    .child(button("Save").size(96, 36).text_color(white()).on_click("save"));
+    .footer(button("Save").size(96, 36).on_click("save"));
 
 let tools = drawer("tools", stage, DrawerSide::Right, 280, "cancel");
 let menu = popup("menu", stage, anchor, (180, 120), "cancel");
 ```
+
+All three components start with a transparent panel and backdrop. The optional container keeps its existing children, followed by the header, close button, body and footer. A close button without a click handler uses the dismissal action. You can also place a button with its own action anywhere in the header.
 
 A dialog is centered. A drawer spans its edge. A popup uses the anchor rectangle from `surface.client_rect(id)`, opens below it and flips above when that side has more room and the popup would overflow. The panel stays within the stage and clips excess content. Use `scroll()` for long forms. Customize panel and backdrop with `.panel(…)` / `.backdrop(…)`. The layer defaults to stack level 1. Use `.into_element().z_index(…)` to place it above higher page content.
 

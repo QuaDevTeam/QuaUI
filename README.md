@@ -14,6 +14,8 @@ Compose a typed surface in logical pixels and render it in the DOM, a scene grap
 
 Install [`quaui`](https://crates.io/crates/quaui) with `cargo add quaui` for Rust or run `pnpm add @quajs/quaui` for TSX. Desktop hosts can add `quaui-desktop`, `quaui-display` and `quaui-vector` as needed.
 
+This branch includes unreleased APIs. See the [migration guide](docs/content/docs/en/migration.md) if you use published packages or maintain a custom host.
+
 ## Write a menu in Rust
 
 ```rust
@@ -61,6 +63,12 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 Numeric lengths in `style` use logical pixels. Each interaction state lists only what changes. Extract a reusable object with `const primary = { … } satisfies UiStyle`, or share selector rules in QSS. The TSX guide covers installation, mounting and actions with parameters. [TSX guide](https://ui.quaengine.com/docs/en/tsx/)
 
 For forms over a page, use `dialog`, `drawer` or `popup` in Rust and `Dialog`, `Drawer` or `Popup` in TSX. They share backdrop dismissal, Tab navigation and focus restoration. See the [Rust examples](docs/content/docs/en/rust.md#focus-and-dialogs) and [TSX examples](docs/content/docs/en/tsx.md#focus-and-dialogs).
+
+Panels and backdrops are transparent by default. Supply the container, header, close button and footer that fit your design. Use a controlled password field with your own reveal button, or style a `FilePicker` / `file_picker` to open the system chooser.
+
+Any button can call `pickFiles()` from `@quajs/quaui/web` during a user gesture or `quaui_desktop::FilePickerOptions::default().pick_files(None)` on the UI thread with the `file-picker` feature. You can also [open a hidden picker by id](docs/content/docs/en/hosts.md#file-selection). The system owns the chooser window.
+
+Use `List` and `ListItem` (`list` and `list_item`) for a scrollable list. [`VirtualList` and `virtual_list`](docs/content/docs/en/layout-state.md#virtual-list-patterns) render only the visible equal-height rows and a small buffer.
 
 ## Page transitions
 

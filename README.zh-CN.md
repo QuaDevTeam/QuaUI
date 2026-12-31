@@ -14,6 +14,8 @@
 
 Rust 项目用 `cargo add quaui` 安装 [`quaui`](https://crates.io/crates/quaui)，TSX 项目用 `pnpm add @quajs/quaui`。桌面宿主可按需添加 `quaui-desktop`、`quaui-display` 和 `quaui-vector`。
 
+当前分支包含尚未发布的 API。使用已发布版本或维护自定义宿主时，请参阅[升级指南](docs/content/docs/migration.md)。
+
 ## 用 Rust 写一个菜单
 
 ```rust
@@ -61,6 +63,12 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 `style` 接受逻辑像素数值，交互态只填写变化的属性。复用时把对象提取为 `const primary = { … } satisfies UiStyle`。跨页面的选择器规则仍可放在 QSS 样式表。安装说明、带参数的动作与完整挂载示例见 [TSX 入门](https://ui.quaengine.com/docs/tsx/)。
 
 在页面上打开表单时，Rust 可用 `dialog`、`drawer`、`popup`，TSX 可用 `Dialog`、`Drawer`、`Popup`。两端共享遮罩关闭、Tab 导航和焦点恢复规则。参见 [Rust 示例](docs/content/docs/rust.md#焦点与对话框) 和 [TSX 示例](docs/content/docs/tsx.md#焦点与对话框)。
+
+面板和遮罩默认透明，可以自定义容器、页头、关闭按钮和页脚。密码框的显隐由应用控制，按钮样式可自行设计。使用 `FilePicker` / `file_picker` 可以通过自定义按钮打开系统文件选择器。
+
+任意按钮都可以直接选文件。Web 在用户点击时调用 `@quajs/quaui/web` 的 `pickFiles()`，桌面端启用 `file-picker` 特性后在 UI 线程调用 `quaui_desktop::FilePickerOptions::default().pick_files(None)`。也可以[按 ID 打开隐藏的选择器](docs/content/docs/hosts.md#文件选择)。选择窗口由系统绘制。
+
+用 `List` 和 `ListItem`（Rust 为 `list` 和 `list_item`）构建滚动列表。等高长列表可用 [`VirtualList` 和 `virtual_list`](docs/content/docs/layout-state.md#虚拟列表模式)，只渲染可见行和少量相邻行。
 
 ## 选择后端
 

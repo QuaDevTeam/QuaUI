@@ -385,6 +385,67 @@ if let Some((text, caret)) = control.insert_text(&text, start, end, typed) {
 
 完整的 wgpu 原生接入实现可参考仓库中的 [examples/todo/native](https://github.com/QuaDevTeam/QuaUI/tree/main/examples/todo/native)，或结合 [QuaEngine](https://quaengine.com) 查看跨屏幕整合方式。
 
+### 文件选择
+
+在浏览器中，直接从用户的点击或按键处理函数中打开选择器。若只需要一次选择，从 `@quajs/quaui/web` 导入 `pickFiles`，调用 `await pickFiles({ accept: ".txt", multiple: true })`。用户取消时得到空数组。调用前不要等待其他异步操作，以免失去用户激活。
+
+若希望由控件保管选择结果，可以直接激活 `FilePicker`，也可以在界面树中挂载一个隐藏的选择器，由其他按钮打开。
+
+```tsx
+const attachments = (
+  <Row>
+    <Button onClick="browse">添加附件</Button>
+    <FilePicker id="docs" style={{ display: 'none' }} accept=".txt" multiple
+      onChange="picked" onCancel="cancel" />
+  </Row>
+)
+
+const surface = createDomSurface({
+  container: stage,
+  actions: {
+    browse() { surface.openFilePicker('docs') },
+    picked() { attach(surface.files('docs')) },
+    cancel() { showStatus('已取消') },
+  },
+})
+surface.update(compileQuiTsxProjection(attachments).root)
+```
+
+`display: 'none'` 隐藏且不占位，`show={false}` 隐藏并保留布局空间。两者都不会增加 Tab 停靠点。触发按钮和选择结果可自行设计，系统选择窗口的外观由操作系统控制。
+
+`openFilePicker` 返回请求是否启动。焦点留在触发按钮上。选择器必须已连接、未禁用且位于当前活动的页面或弹窗内。取消时保留上次选择，卸载时释放。控件失效或新请求取代旧请求后，旧结果会被忽略。
+
+桌面宿主启用 `quaui-desktop` 的 `file-picker` 特性后，可在 UI 线程直接调用 `quaui_desktop::FilePickerOptions::default().accept(".txt").pick_files(None)`。有父窗口时可传入 `Some(&window)`。如果激活的是带 `Control::File` 的按钮，直接使用它的配置。两种调用都会等待对话框关闭。
+
+任意 Rust 宿主都能用 `Surface::file_picker(&self, id: &str, scope: Option<&str>) -> Option<&UiSurfaceControlProjection>` 从其他按钮查找选择器。先向 `Focus` 提交当前界面，再传入 `focus.scope()`。查找会排除禁用、缺失、类型不符或位于其他弹窗作用域的节点。
+
+```rust
+if let Some(control) = surface.file_picker("docs", focus.scope()) {
+    let paths = quaui_desktop::pick_files(control, Some(&window));
+    let intent = control.file_intent(&paths);
+    if !paths.is_empty() {
+        app.set_attachments(paths);
+    }
+    if let Some(intent) = intent {
+        app.dispatch(intent);
+    }
+}
+```
+
+Todo 原生示例用 `Host::set_file_picker` 接入系统选择器。`host.open_file_picker("docs")` 会按 ID 打开当前作用域内可用的选择器，支持 `.hidden()` 和 `.invisible()`。调用保留触发者的焦点。即使用户取消，只要调用了选择器就返回 `true`。
+
+例如，同时挂载 `button("添加附件").on_click("browse")` 和 `file_picker("").id("docs").hidden().on_change("picked").on_cancel("cancel")`，在示例的 `impl App` 中映射按钮动作。
+
+```rust
+fn file_picker_for(&self, intent: &Intent) -> Option<&str> {
+    (intent.action.as_deref() == Some("browse")).then_some("docs")
+}
+```
+
+其余按钮继续调用 `App::update`。选择成功后，`App::files_selected` 接收控件 ID、完整路径和可选的变更意图。取消时只将已绑定的取消意图交给 `App::update`。
+
+自绘 TypeScript 宿主使用 `nativeUiFileIntent(control, names)`。两端的变更意图包含 `metadata.count` 和首个文件名 `metadata.name`。传入空列表会返回已绑定的取消意图。完整路径、文件句柄和文件内容留在本地。`accept` 是筛选提示，处理前仍需检查文件内容。
+
 ## 桌面窗口和离屏目标
 
 `desktop/` 中的 `quaui-desktop` crate 接入应用已有的 winit 0.30 事件循环，支持 macOS、Windows 和 Linux。启用可选的 `gpu` feature 可以使用 wgpu 30 交换链、整个客户区的圆角合成和离屏像素读回。核心 `native/` crate 可在无桌面依赖的环境中编译并绘制界面。
