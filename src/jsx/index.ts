@@ -38,6 +38,8 @@ export {
   TextField,
   Video,
 } from './components.js'
+export { Dialog, Drawer, Popup } from './overlays.js'
+export type { DialogProps, DrawerProps, PopupProps } from './overlays.js'
 
 export {
   CanvasBuilder,

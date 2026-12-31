@@ -15,6 +15,7 @@ mod canvas;
 mod events;
 mod kinds;
 mod misc;
+mod overlays;
 mod spans;
 mod style;
 mod sticky;
@@ -30,6 +31,7 @@ pub use canvas::{canvas, CanvasBuilder, CanvasText, PathBuilder};
 pub use kinds::{
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
 };
+pub use overlays::{dialog, drawer, popup, DrawerSide, Overlay};
 pub use style::{class, ApplyClass, Class};
 pub use styled::Styled;
 pub use table::{table, table_cell, table_row, IntoCell};

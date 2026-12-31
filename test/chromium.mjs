@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import { checkCanvasRendering } from './chromium/canvas.mjs'
 import { checkControls } from './chromium/controls.mjs'
 import { checkFocus } from './chromium/focus.mjs'
+import { checkOverlays } from './chromium/overlays.mjs'
 import { checkLazyImages } from './chromium/lazy-images.mjs'
 import { checkComponentLifetime } from './chromium/lifecycle.mjs'
 import { checkMotion } from './chromium/motion.mjs'
@@ -265,6 +266,7 @@ try {
   await checkComponentLifetime(page)
   await checkControls(page)
   await checkFocus(page)
+  await checkOverlays(page)
   const dragged = await checkPointer(page)
   const stuck = await checkSticky(page)
   const placed = await checkText(page)

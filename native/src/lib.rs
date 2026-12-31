@@ -16,6 +16,7 @@ pub mod author;
 /// # Ok::<(), LayoutError>(())
 /// ```
 pub mod prelude {
+    pub use crate::author::{dialog, drawer, popup, DrawerSide, Overlay};
     pub use crate::author::{
         audio, auto, black, button, canvas, checkbox, class, column, div, embed, fr, grid, image,
         label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,

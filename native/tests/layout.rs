@@ -8,7 +8,48 @@ fn t(value: &str) -> Element {
 }
 
 fn trees() -> Vec<(&'static str, Element)> {
+    let stage = (300, 200);
     vec![
+        (
+            "dialog",
+            stack().id("root").size(300, 200).child(
+                dialog("settings", stage, (200, 120), "cancel")
+                    .label("Settings")
+                    .panel(|p| p.p(10))
+                    .child(
+                        button("Close")
+                            .id("close")
+                            .auto_focus(true)
+                            .on_click("cancel")
+                            .size(80, 32),
+                    ),
+            ),
+        ),
+        (
+            "drawer",
+            drawer("tools", stage, DrawerSide::Right, 80, "hide")
+                .backdrop(|b| b.bg("#123456"))
+                .into_element()
+                .z_index(3),
+        ),
+        (
+            "popup",
+            popup(
+                "menu",
+                stage,
+                quaui::UiSurfaceNodeRect {
+                    x: 265.,
+                    y: 164.,
+                    width: 24.,
+                    height: 28.,
+                },
+                (120, 100),
+                "hide",
+            )
+            .into_element()
+            .role("menu")
+            .on_key_down("navigate"),
+        ),
         (
             "blockFlow",
             div()
@@ -397,4 +438,53 @@ fn rust_and_tsx_resolve_identical_layouts() {
         );
     }
     assert_eq!(seen, expected.len(), "every TSX case has a Rust twin");
+}
+
+#[test]
+fn overlay_edges_and_hits_stay_inside_the_stage() {
+    let stage = (320, 180);
+    let bounds = |overlay: Overlay| {
+        let view = overlay.into_element().compile().unwrap();
+        let rect = view.client_rect("layer-panel").unwrap();
+        assert_eq!(
+            view.pointer_target(rect.x + 1., rect.y + 1., |_| false)
+                .unwrap()
+                .id,
+            "layer-panel"
+        );
+        (rect.x, rect.y, rect.width, rect.height)
+    };
+    for (edge, size, expected) in [
+        (DrawerSide::Left, 60, (0., 0., 60., 180.)),
+        (DrawerSide::Right, 60, (260., 0., 60., 180.)),
+        (DrawerSide::Top, 40, (0., 0., 320., 40.)),
+        (DrawerSide::Bottom, 40, (0., 140., 320., 40.)),
+        (DrawerSide::Bottom, 400, (0., 0., 320., 180.)),
+    ] {
+        assert_eq!(
+            bounds(drawer("layer", stage, edge, size, "close")),
+            expected
+        );
+    }
+    assert_eq!(
+        bounds(dialog("layer", stage, (400, 100), "close")),
+        (0., 40., 320., 100.)
+    );
+    for (x, y, height, expected) in [
+        (25., 10., 20., (25., 30., 90., 60.)),
+        (310., 150., 0., (230., 90., 90., 60.)),
+        (-100., -15., 0., (0., 0., 90., 60.)),
+        (400., 290., 0., (230., 120., 90., 60.)),
+    ] {
+        let anchor = quaui::UiSurfaceNodeRect {
+            x,
+            y,
+            height,
+            width: 0.,
+        };
+        assert_eq!(
+            bounds(popup("layer", stage, anchor, (90, 60), "close")),
+            expected
+        );
+    }
 }

@@ -2,13 +2,27 @@
 // Layout semantics both authors share. native/tests/layout.rs builds the same
 // trees with the Rust builder and must resolve identical surfaces. Each case
 // follows CSS as Chromium and Taffy implement it.
-import { Box, Column, Grid, Panel, Row, Scroll, Slider, Stack, Text } from '../../src/jsx/index.js'
+import { Box, Button, Column, Dialog, Drawer, Grid, Panel, Popup, Row, Scroll, Slider, Stack, Text } from '../../src/jsx/index.js'
 import { compileQuiTsxProjection } from '../../src/compiler/runtime.js'
 
 const t = (value: string) => <Text style={{ fontSize: 20 }}>{value}</Text>
 const b = (style: Record<string, string | number>) => <Box style={style} />
+const stage = { width: 300, height: 200 }
 
 export const trees = {
+  dialog: (
+    <Stack id="root" {...stage}>
+      <Dialog id="settings" stage={stage} width={200} height={120} ariaLabel="Settings" style={{ padding: 10 }} onDismiss="cancel">
+        <Button id="close" autoFocus onClick="cancel" width={80} height={32}>Close</Button>
+      </Dialog>
+    </Stack>
+  ),
+  drawer: (
+    <Drawer id="tools" side="right" stage={stage} size={80} onDismiss="hide" zIndex={3} backdropStyle={{ backgroundColor: '#123456' }} />
+  ),
+  popup: (
+    <Popup id="menu" stage={stage} anchor={{ x: 265, y: 164, width: 24, height: 28 }} width={120} height={100} onDismiss="hide" role="menu" onKeyDown="navigate" />
+  ),
   blockFlow: (
     <Box style={{ width: 200, padding: 4 }}>
       {t('a')}

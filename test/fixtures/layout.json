@@ -1,4 +1,212 @@
 {
+  "dialog": {
+    "root": {
+      "id": "root",
+      "kind": "Stack",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 200
+      },
+      "visible": true,
+      "children": [
+        {
+          "id": "settings",
+          "kind": "Stack",
+          "role": "dialog",
+          "modal": true,
+          "accessibility": {
+            "label": "Settings"
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 200
+          },
+          "visible": true,
+          "zIndex": 1,
+          "children": [
+            {
+              "id": "settings-backdrop",
+              "kind": "Backdrop",
+              "bounds": {
+                "x": 0,
+                "y": 0,
+                "width": 300,
+                "height": 200
+              },
+              "visible": true,
+              "intent": {
+                "event": "ui/intent",
+                "action": "cancel"
+              },
+              "style": {
+                "cursor": "default",
+                "backgroundColor": "#00000066"
+              }
+            },
+            {
+              "id": "settings-panel",
+              "kind": "Panel",
+              "bounds": {
+                "x": 50,
+                "y": 40,
+                "width": 200,
+                "height": 120
+              },
+              "visible": true,
+              "clipChildren": true,
+              "zIndex": 0,
+              "stackingContext": true,
+              "style": {
+                "backgroundColor": "#24262b",
+                "padding": {
+                  "top": 10,
+                  "right": 10,
+                  "bottom": 10,
+                  "left": 10
+                }
+              },
+              "children": [
+                {
+                  "id": "close",
+                  "kind": "Button",
+                  "autoFocus": true,
+                  "bounds": {
+                    "x": 60,
+                    "y": 50,
+                    "width": 80,
+                    "height": 32
+                  },
+                  "visible": true,
+                  "text": "Close",
+                  "intent": {
+                    "event": "ui/intent",
+                    "action": "cancel"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "drawer": {
+    "root": {
+      "id": "tools",
+      "kind": "Stack",
+      "role": "dialog",
+      "modal": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 200
+      },
+      "visible": true,
+      "zIndex": 3,
+      "children": [
+        {
+          "id": "tools-backdrop",
+          "kind": "Backdrop",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 200
+          },
+          "visible": true,
+          "intent": {
+            "event": "ui/intent",
+            "action": "hide"
+          },
+          "style": {
+            "cursor": "default",
+            "backgroundColor": "#123456"
+          }
+        },
+        {
+          "id": "tools-panel",
+          "kind": "Panel",
+          "bounds": {
+            "x": 220,
+            "y": 0,
+            "width": 80,
+            "height": 200
+          },
+          "visible": true,
+          "clipChildren": true,
+          "zIndex": 0,
+          "stackingContext": true,
+          "style": {
+            "backgroundColor": "#24262b"
+          }
+        }
+      ]
+    }
+  },
+  "popup": {
+    "root": {
+      "id": "menu",
+      "kind": "Stack",
+      "role": "menu",
+      "modal": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 300,
+        "height": 200
+      },
+      "visible": true,
+      "zIndex": 1,
+      "events": {
+        "keyDown": {
+          "event": "ui/intent",
+          "action": "navigate"
+        }
+      },
+      "children": [
+        {
+          "id": "menu-backdrop",
+          "kind": "Backdrop",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 300,
+            "height": 200
+          },
+          "visible": true,
+          "intent": {
+            "event": "ui/intent",
+            "action": "hide"
+          },
+          "style": {
+            "cursor": "default"
+          }
+        },
+        {
+          "id": "menu-panel",
+          "kind": "Panel",
+          "bounds": {
+            "x": 180,
+            "y": 64,
+            "width": 120,
+            "height": 100
+          },
+          "visible": true,
+          "clipChildren": true,
+          "zIndex": 0,
+          "stackingContext": true,
+          "style": {
+            "backgroundColor": "#24262b"
+          }
+        }
+      ]
+    }
+  },
   "blockFlow": {
     "root": {
       "id": "Box:4",
