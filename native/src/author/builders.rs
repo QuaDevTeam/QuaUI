@@ -129,7 +129,7 @@ pub fn progress(value: impl Into<f64>, max: impl Into<f64>) -> Element {
     let max = Some(max.into()).filter(|max| *max > 0.0 && max.is_finite());
     let mut element = Element::new(Kind::Progress);
     element.node.control = Some(UiSurfaceControlProjection::Progress {
-        value: Some(value.into()),
+        value: Some(value.into()).filter(|value| value.is_finite()),
         max: max.unwrap_or(1.0),
     });
     element

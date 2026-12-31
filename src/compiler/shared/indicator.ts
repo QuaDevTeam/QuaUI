@@ -36,7 +36,7 @@ export function nativeUiSurfaceIndicator(node: Node, bounds: Rect = node.bounds,
     height: side,
   }
   if (control.kind === 'progress') {
-    if (control.value === undefined || !(control.max > 0))
+    if (control.value === undefined || !Number.isFinite(control.value) || !Number.isFinite(control.max) || control.max <= 0)
       return undefined
     const fraction = Math.min(1, Math.max(0, control.value / control.max))
     const border = style.borderStyle === 'none' ? 0 : style.borderWidth ?? 0

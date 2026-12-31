@@ -18,16 +18,31 @@ const field = (extra: Partial<Field>): Field => ({ kind: 'textField', value: '',
 const rect = ([x, y, width, height]: number[]) => ({ x, y, width, height }) as Rect
 
 describe('shared control rules', () => {
-  it.each(rules.rangePrecision)('keeps the step and the offset from min for $scale', ({ scale, position, right, end }) => {
+  it.each([...rules.rangePrecision, ...rules.rangeExtremes])('keeps the step and the offset from min for $scale', ({ scale, position, right, end }) => {
     const control = range(scale)
     expect(nativeUiRangePosition(control)).toBe(position)
     expect(nativeUiRangeAt(control, 1)).toBe(end)
+    expect(nativeUiRangeKey(control, 'End')).toBe(end)
     expect(nativeUiRangeKey(control, 'Home')).toBe(scale.min)
     expect(nativeUiRangeKey(control, 'ArrowRight')).toBe(right)
     expect(nativeUiRangeKeyIntents(control, 'ArrowRight')).toEqual([
       { ...intent('move'), metadata: { value: right } },
       { ...intent('rest'), metadata: { value: right } },
     ])
+  })
+  it.each(rules.walk)('walks distinct values both ways from $min', ({ values, ...limits }) => {
+    const input = field({ type: 'number', ...limits })
+    for (const [i, value] of values.entries()) {
+      const control = range({ ...limits, value })
+      expect(nativeUiRangePosition(control)).toBe(value)
+      for (const up of [true, false]) {
+        const next = values[i + (up ? 1 : -1)]
+        const intents = nativeUiRangeKeyIntents(control, up ? 'ArrowUp' : 'ArrowDown')
+        expect(intents?.map(intent => intent.metadata?.value)).toEqual(next === undefined ? [] : [next, next])
+        const text = nativeUiStepNumber(input, String(value), up)
+        expect(text === undefined ? undefined : Number(text)).toBe(next)
+      }
+    }
   })
   it.each(rules.rangeKeys)('range %j %s', (scale, key, expected) => expect(nativeUiRangeKey(range(scale), key) ?? null).toBe(expected))
   it.each(rules.rangeAt)('range %j at %d', (scale, at, expected) => expect(nativeUiRangeAt(range(scale), at)).toBe(expected))
@@ -62,6 +77,13 @@ describe('shared control rules', () => {
     expect(run(rules.drag.stay)).toEqual(rules.drag.staySent)
     expect(nativeUiRangeKeyIntents(control, 'End')!.map(sent => [sent.action, sent.metadata!.value])).toEqual([['move', 100], ['rest', 100]])
     expect(nativeUiRangeKeyIntents(control, 'x')).toBeUndefined()
+  })
+
+  it('commits on the current grid if the scale changed during a drag', () => {
+    const { from, to, fraction, change, commit } = rules.dragLimits
+    const drag = new RangeDrag(range(from))
+    expect(drag.move(range(from), fraction)).toEqual([{ ...intent('move'), metadata: { value: change } }])
+    expect(drag.end(range(to))).toEqual([{ ...intent('rest'), metadata: { value: commit } }])
   })
 
   it('moves a stepped slider over its options', () => {

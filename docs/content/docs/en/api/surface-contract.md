@@ -129,6 +129,10 @@ Discriminated by `"kind"` (`camelCase`):
 
 A text field's `type` is `password`, `number`, `email`, `search`, `tel` or `url`, and is omitted for plain text. `min`, `max` and `step` are only written for `number`. In a `scale`, allowed values are whole steps from `min`, and a `step` of `0` allows every value.
 
+Sliders snap to decimal steps. A pointer exactly halfway between two allowed values selects the higher one. `End` selects the last step at or below `max`. If consecutive steps round to the same double, arrow keys on sliders and number fields move to the next distinct value. Browsers can round a native slider’s `.value`, so read the result from the intent’s `metadata.value`.
+
+`maxLength` is an unsigned 32-bit integer. The web backend caps it at the DOM property’s maximum of `2³¹ − 1`. A progress bar with a missing or non-finite value is indeterminate.
+
 ## Intent and event metadata
 
 ```json

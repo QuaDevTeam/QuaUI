@@ -16,6 +16,7 @@ exclude = ["/tests"]
 wgpu = ["dep:wgpu"]
 
 [dependencies]
+num-bigint = "0.4"
 wgpu = { version = "30", optional = true, default-features = false, features = ["std", "wgsl"] }
 serde = { version = "1", features = ["derive"] }
 # A one-ulp change to a slider's max can put its last step out of range.

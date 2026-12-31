@@ -3,8 +3,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Checkbox, Label, Progress, Radio, Slider, TextArea, TextField } from '@quajs/quaui'
-import { compileQuiTsxProjection, nativeUiSurfaceIndicator, type NativeUiSurfaceNodeProjection as Node } from '@quajs/quaui/runtime'
+import { Checkbox, Label, Progress, Radio, Select, Slider, Switch, TextArea, TextField } from '@quajs/quaui'
+import { analyzeQssSource, compileQuiTsxProjection, nativeUiSurfaceIndicator, type NativeUiSurfaceNodeProjection as Node } from '@quajs/quaui/runtime'
 import { renderSceneSurface } from '@quajs/quaui/scene'
 import { createDomSurface } from '@quajs/quaui/web'
 import { describe, expect, it, vi } from 'vitest'
@@ -51,6 +51,20 @@ describe('base form tags', () => {
     expect(mark('large')).toEqual({ kind: 'dot', rect: { x: 42, y: 102, width: 8, height: 8 } })
     expect(mark('upload')).toEqual({ kind: 'fill', rect: { x: 8, y: 124, width: 168, height: 8 }, radius: 4 })
     expect(mark('pending')).toBeUndefined()
+  })
+
+  it('keeps tiny progress values and treats non-finite progress as indeterminate', () => {
+    const qss = analyzeQssSource('Progress:indeterminate { color: #ffaa00; }')
+    const max = 2e-10
+    const bar = (value: number) => compileQuiTsxProjection(<Progress value={value} max={max} style={{ width: 100, height: 10 }} />, { qss }).root!
+    expect(nativeUiSurfaceIndicator(bar(1e-10))).toMatchObject({ kind: 'fill', rect: { width: 50 } })
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const node = bar(value)
+      expect(node.control).toEqual({ kind: 'progress', max })
+      expect(node.style?.color).toBe('#ffaa00')
+      expect(nativeUiSurfaceIndicator(node)).toBeUndefined()
+      expect(nativeUiSurfaceIndicator({ ...node, control: { kind: 'progress', max, value } })).toBeUndefined()
+    }
   })
 
   it('renders real inputs whose look is authored and whose state the application owns', () => {
@@ -114,6 +128,19 @@ describe('base form tags', () => {
     expect(scale({ value: Number.NaN, min: 2, step: -1 })).toEqual({ value: 2, min: 2, max: 100, step: 1 })
     // Limits belong to number fields and `text` is the default.
     expect(compileQuiTsxProjection(<TextField value="" type="text" min={1} step={2} />).root!.control).toEqual({ kind: 'textField', value: '' })
+  })
+
+  it('only projects option indices and text limits representable on native hosts', () => {
+    const options = [{ label: 'a', intent: 'a' }, { label: 'b', intent: 'b' }] as const
+    for (const selectedIndex of [-1, 0.5, NaN, Infinity, 0xffff_ffff, 2 ** 32]) {
+      for (const Tag of [Select, Switch, Slider])
+        expect(compileQuiTsxProjection(<Tag selectedIndex={selectedIndex} options={options} />).root!.control).toBeUndefined()
+    }
+    const select = compileQuiTsxProjection(<Select selectedIndex={0xffff_fffe} options={options} />)
+    expect(select.root!.control).toHaveProperty('selectedIndex', 0xffff_fffe)
+    const length = (maxLength: number) => compileQuiTsxProjection(<TextField value="" maxLength={maxLength} />).root!.control
+    expect(length(0xffff_ffff)).toHaveProperty('maxLength', 0xffff_ffff)
+    expect(length(2 ** 32)).not.toHaveProperty('maxLength')
   })
 
   it('renders field types as inputs that report text', () => {

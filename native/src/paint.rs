@@ -69,7 +69,7 @@ pub fn indicator(
         Control::Progress {
             value: Some(value),
             max,
-        } if *max > 0.0 => Some(Indicator::Fill {
+        } if value.is_finite() && max.is_finite() && *max > 0.0 => Some(Indicator::Fill {
             rect: Rect {
                 width: content.width * (value / max).clamp(0.0, 1.0),
                 ..content

@@ -2,11 +2,44 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const surface = JSON.parse(await readFile(new URL('../fixtures/controls.json', import.meta.url), 'utf8'))
-const { rangePrecision } = JSON.parse(await readFile(new URL('../fixtures/control-rules.json', import.meta.url), 'utf8'))
+const { rangePrecision, rangeExtremes, dragLimits, walk } = JSON.parse(await readFile(new URL('../fixtures/control-rules.json', import.meta.url), 'utf8'))
+const pageScale = { min: 0.51, max: 2.01, step: 0.1, value: 0.51 }
+const middleScale = { min: 0.02, max: 0.32, step: 0.1, value: 0.02 }
 
-/** Sliders, number fields and passwords driven by real input. The application applies each value it is sent. */
+/** Compare with an independent input, without the surface's keyboard or drag handlers. */
+async function checkNativeRange(page) {
+  await page.evaluate(() => {
+    const input = document.createElement('input')
+    input.type = 'range'
+    input.id = 'native-range'
+    input.style.cssText = 'position:fixed;left:10px;top:10px;width:200px;height:20px;z-index:999'
+    document.body.append(input)
+  })
+  const input = page.locator('#native-range')
+  const reset = scale => input.evaluate((el, { min, max, step, value }) => {
+    Object.assign(el, { min, max, step: step || 'any', value })
+  }, scale)
+  for (const { scale, position, right, end } of rangePrecision) {
+    await reset(scale)
+    assert.equal(Number(await input.inputValue()), position)
+    await input.press('ArrowRight')
+    assert.equal(Number(await input.inputValue()), right)
+    await input.press('End')
+    assert.equal(Number(await input.inputValue()), end)
+  }
+  await reset(pageScale)
+  await input.press('PageUp')
+  assert.equal(Number(await input.inputValue()), 0.71)
+  await reset(middleScale)
+  await input.click()
+  assert.equal(Number(await input.inputValue()), 0.22)
+  await input.evaluate(el => el.remove())
+}
+
+/** Sliders, number fields and passwords driven by real input. */
 export async function checkControls(page) {
   page.setDefaultTimeout(2000)
+  await checkNativeRange(page)
   await page.evaluate(async (surface) => {
     const { createDomSurface } = await import('/dist/web/surface.js')
     const host = document.createElement('div')
@@ -20,7 +53,7 @@ export async function checkControls(page) {
       onIntent: ({ action, metadata }) => {
         test.log.push([action, metadata?.value])
         const id = { volume: 'volume', amount: 'amount', secret: 'secret' }[action]
-        if (!id) return
+        if (!id || test.defer) return
         const { control } = test.find(id)
         if (control.scale) control.scale.value = metadata.value
         else control.value = metadata.value
@@ -31,6 +64,10 @@ export async function checkControls(page) {
   }, surface)
   const sent = () => page.evaluate(() => controlsTest.log.splice(0))
   const node = id => page.locator(`#controls-host [data-qui-id="${id}"]`)
+  const setScale = scale => page.evaluate((scale) => {
+    controlsTest.find('volume').control.scale = scale
+    controlsTest.dom.update(controlsTest.find('form'))
+  }, scale)
   const box = await node('volume').boundingBox()
   const middle = box.y + box.height / 2
 
@@ -63,18 +100,89 @@ export async function checkControls(page) {
   await page.keyboard.press('ArrowDown')
   assert.deepEqual(await sent(), [])
 
-  // Chromium handles keys, while the shared rules set the initial value and track drags.
+  // The DOM value, keyboard changes and pointer commits agree on these scales.
   for (const { scale, position, right, end } of rangePrecision) {
-    await page.evaluate((scale) => {
-      controlsTest.find('volume').control.scale = scale
-      controlsTest.dom.update(controlsTest.find('form'))
-    }, scale)
+    await setScale(scale)
     assert.equal(Number(await node('volume').inputValue()), position)
     await page.keyboard.press('ArrowRight')
     assert.deepEqual(await sent(), [['volume', right], ['volume-save', right]])
     await page.mouse.click(box.x + box.width - 1, middle)
     assert.deepEqual(await sent(), [['volume', end], ['volume-save', end]])
   }
+  await setScale(pageScale)
+  await page.keyboard.press('PageUp')
+  assert.deepEqual(await sent(), [['volume', 0.71], ['volume-save', 0.71]])
+  await setScale(middleScale)
+  await page.mouse.click(box.x + box.width / 2, middle)
+  assert.deepEqual(await sent(), [['volume', 0.22], ['volume-save', 0.22]])
+  await setScale(dragLimits.from)
+  await page.mouse.move(box.x + box.width * dragLimits.fraction, middle)
+  await page.mouse.down()
+  await setScale(dragLimits.to)
+  await page.mouse.up()
+  assert.deepEqual(await sent(), [['volume', dragLimits.change], ['volume-save', dragLimits.commit]])
+  assert.equal(Number(await node('volume').inputValue()), dragLimits.commit)
+
+  // Chromium rounds a native range's value to 15 significant digits. Keep the
+  // actual position for keys, including repeats before the application paints.
+  const exactValue = () => node('volume').evaluate(input => Number(input.getAttribute('aria-valuetext') ?? input.value))
+  const { values, ...limits } = walk[0]
+  await setScale({ ...limits, value: values[0] })
+  for (const value of values.slice(1)) {
+    await page.keyboard.press('ArrowRight')
+    assert.deepEqual(await sent(), [['volume', value], ['volume-save', value]])
+    assert.equal(await exactValue(), value)
+  }
+  await page.keyboard.press('ArrowRight')
+  assert.deepEqual(await sent(), [])
+  for (const { scale, position, right, end } of rangeExtremes) {
+    await setScale(scale)
+    assert.equal(await exactValue(), position)
+    await page.keyboard.press('ArrowRight')
+    assert.deepEqual(await sent(), [['volume', right], ['volume-save', right]])
+    assert.equal(await exactValue(), right)
+    await page.keyboard.press('End')
+    assert.deepEqual(await sent(), right === end ? [] : [['volume', end], ['volume-save', end]])
+    assert.equal(await exactValue(), end)
+  }
+  // Native input/change can also supply a rounded value below min.
+  const min = 100000000000000.1
+  await setScale({ min, max: 100000000000000.9, step: 0.1, value: 100000000000000.7 })
+  await node('volume').evaluate((input) => {
+    input.value = input.min
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+  })
+  assert.deepEqual(await sent(), [['volume', min], ['volume-save', min]])
+  await page.evaluate(() => {
+    const volume = controlsTest.find('volume')
+    volume.control.scale = { min: 0, max: 1, step: 1e-16, value: 0.5 }
+    volume.events = { keyDown: { event: 'ui/intent', action: 'key' } }
+    controlsTest.dom.update(controlsTest.find('form'))
+    controlsTest.defer = true
+  })
+  for (const value of [0.5000000000000001, 0.5000000000000002]) {
+    await page.keyboard.press('ArrowRight')
+    assert.deepEqual(await sent(), [['key', undefined], ['volume', value], ['volume-save', value]])
+    assert.equal(await exactValue(), value)
+    await page.mouse.move(box.x - 1, middle)
+  }
+  await node('volume').evaluate(input => { input.dir = 'rtl' })
+  await page.keyboard.press('ArrowRight')
+  assert.deepEqual(await sent(), [['key', undefined], ['volume', 0.5000000000000001], ['volume-save', 0.5000000000000001]])
+  await page.evaluate(() => {
+    controlsTest.defer = false
+    const volume = controlsTest.find('volume')
+    delete volume.events
+    volume.control.scale.value = 0.1234567890123456
+    controlsTest.dom.update(controlsTest.find('form'))
+  })
+  assert.equal(await exactValue(), 0.1234567890123456)
+  await page.keyboard.press('ArrowUp')
+  assert.deepEqual(await sent(), [['volume', 0.1234567890123457], ['volume-save', 0.1234567890123457]])
+  await page.keyboard.press('Home')
+  assert.deepEqual(await sent(), [['volume', 0], ['volume-save', 0]])
+  assert.equal(await node('volume').getAttribute('aria-valuetext'), null)
 
   // A number field keeps partial text, refuses letters and steps.
   await node('amount').click()
@@ -90,6 +198,17 @@ export async function checkControls(page) {
   await page.keyboard.type('z4')
   assert.deepEqual(await sent(), [['amount', '40.5']])
   assert.equal(await node('amount').inputValue(), '40.5')
+
+  // The surface can carry an unsigned 32-bit length. Both DOM setters take signed longs.
+  await page.evaluate(() => {
+    controlsTest.find('amount').control.maxLength = 2 ** 31
+    controlsTest.find('notes').control.maxLength = 2 ** 32 - 1
+    controlsTest.dom.update(controlsTest.find('form'))
+  })
+  for (const id of ['amount', 'notes'])
+    assert.equal(await node(id).evaluate(input => input.maxLength), 2 ** 31 - 1)
+  await page.keyboard.type('1')
+  assert.deepEqual(await sent(), [['amount', '410.5']])
 
   assert.equal(await node('secret').getAttribute('type'), 'password')
   await node('secret').click()

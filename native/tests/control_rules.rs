@@ -87,7 +87,11 @@ fn ranges_follow_the_shared_table() {
 
 #[test]
 fn ranges_preserve_the_step_and_the_offset_from_min() {
-    for case in cases(&rules(), "rangePrecision") {
+    let rules = rules();
+    for case in cases(&rules, "rangePrecision")
+        .into_iter()
+        .chain(cases(&rules, "rangeExtremes"))
+    {
         let control = numeric(&case["scale"]);
         let right = case["right"].as_f64().unwrap();
         assert_eq!(
@@ -96,6 +100,7 @@ fn ranges_preserve_the_step_and_the_offset_from_min() {
             "{case}"
         );
         assert_eq!(control.range_at(1.0), case["end"].as_f64(), "{case}");
+        assert_eq!(control.range_key("End"), case["end"].as_f64(), "{case}");
         assert_eq!(
             control.range_key("Home"),
             case["scale"]["min"].as_f64(),
@@ -107,6 +112,44 @@ fn ranges_preserve_the_step_and_the_offset_from_min() {
             ["move", "rest"].map(|name| action(name).param("value", right)),
             "{case}"
         );
+    }
+}
+
+#[test]
+fn both_controls_walk_distinct_values_in_both_directions() {
+    for mut limits in cases(&rules(), "walk") {
+        let values = limits["values"].take();
+        let values = values.as_array().unwrap();
+        let mut options = limits.clone();
+        options["type"] = "number".into();
+        let input = field(&options);
+        for (i, value) in values.iter().enumerate() {
+            limits["value"] = value.clone();
+            let range = numeric(&limits);
+            assert_eq!(range.range_position(), value.as_f64(), "{limits}");
+            for (up, key, next) in [
+                (true, "ArrowUp", values.get(i + 1)),
+                (false, "ArrowDown", values[..i].last()),
+            ] {
+                let expected = next.and_then(Value::as_f64);
+                let sent = range.range_key_intents(key).unwrap();
+                assert_eq!(
+                    sent.len(),
+                    if expected.is_some() { 2 } else { 0 },
+                    "{limits} {key}"
+                );
+                assert!(
+                    sent.iter().all(|intent| intent.number() == expected),
+                    "{limits} {key}"
+                );
+                let next = input.step_number(&value.to_string(), up);
+                assert_eq!(
+                    next.as_deref().and_then(field_number),
+                    expected,
+                    "{limits} {key}"
+                );
+            }
+        }
     }
 }
 
@@ -178,6 +221,19 @@ fn a_drag_reports_moves_and_where_it_rests() {
     let end = control.range_key_intents("End").unwrap();
     assert_eq!(sent(end), json!([["move", 100], ["rest", 100]]));
     assert_eq!(control.range_key_intents("x"), None);
+}
+
+#[test]
+fn drag_commits_on_the_current_grid_after_a_scale_change() {
+    let rule = &rules()["dragLimits"];
+    let from = numeric(&rule["from"]);
+    let mut drag = RangeDrag::new(&from).unwrap();
+    let moved = drag
+        .move_to(&from, rule["fraction"].as_f64().unwrap())
+        .unwrap();
+    assert_eq!(moved.number(), rule["change"].as_f64());
+    let commit = drag.end(&numeric(&rule["to"])).unwrap();
+    assert_eq!(commit.number(), rule["commit"].as_f64());
 }
 
 #[test]

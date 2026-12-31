@@ -1,5 +1,5 @@
 {
-  "about": "Hand-written expectations replayed by test/control-rules.test.ts and native/tests/control_rules.rs. Range and number keys were measured in Chromium.",
+  "about": "Hand-written expectations replayed by test/control-rules.test.ts and native/tests/control_rules.rs. Includes Chromium keyboard behavior and exact decimal grids outside native input precision.",
   "rangePrecision": [
     {"scale": {"value": 1.5e-10, "min": 1e-10, "max": 2e-10, "step": 1e-11}, "position": 1.5e-10, "right": 1.6e-10, "end": 2e-10},
     {"scale": {"value": 1000001.0001, "min": 1000000.0001, "max": 1000003.0001, "step": 1}, "position": 1000001.0001, "right": 1000002.0001, "end": 1000003.0001},
@@ -7,7 +7,30 @@
     {"scale": {"value": -1.51e-13, "min": -2e-13, "max": -1.05e-13, "step": 1.25e-14}, "position": -1.5e-13, "right": -1.375e-13, "end": -1.125e-13},
     {"scale": {"value": 1.5e-110, "min": 1e-110, "max": 2e-110, "step": 1e-111}, "position": 1.5e-110, "right": 1.6e-110, "end": 2e-110}
   ],
+  "rangeExtremes": [
+    {"scale": {"value": 0, "min": -1e16, "max": 1, "step": 1}, "position": 0, "right": 1, "end": 1},
+    {"scale": {"value": 1e15, "min": 1e15, "max": 1000000000000001, "step": 0.1}, "position": 1e15, "right": 1000000000000000.1, "end": 1000000000000001},
+    {"scale": {"value": 1, "min": 1, "max": 1.000000000000001, "step": 2e-16}, "position": 1, "right": 1.0000000000000002, "end": 1.000000000000001},
+    {"scale": {"value": 0, "min": -1e308, "max": 1e308, "step": 0}, "position": 0, "right": 2e306, "end": 1e308},
+    {"scale": {"value": 0, "min": -1e308, "max": 1e308, "step": 3e307}, "position": -1e307, "right": 2e307, "end": 8e307},
+    {"scale": {"value": 1e-323, "min": 0, "max": 3e-323, "step": 5e-324}, "position": 1e-323, "right": 1.5e-323, "end": 3e-323}
+  ],
+  "walk": [
+    {"min": 1e15, "max": 1000000000000001, "step": 0.1, "values": [1e15, 1000000000000000.1, 1000000000000000.2, 1000000000000000.4, 1000000000000000.5, 1000000000000000.6, 1000000000000000.8, 1000000000000000.9, 1000000000000001]},
+    {"min": -1e23, "max": -9.99999999999998e22, "step": 16777216, "values": [-1e23, -9.999999999999996e22, -9.999999999999992e22, -9.999999999999989e22, -9.999999999999986e22, -9.999999999999982e22]},
+    {"min": 1e-123, "max": 1.0000000000000016e-123, "step": 1.6794690268917722e-139, "values": [1e-123, 1.0000000000000002e-123, 1.0000000000000004e-123, 1.0000000000000006e-123, 1.0000000000000007e-123, 1.0000000000000009e-123, 1.000000000000001e-123, 1.0000000000000012e-123, 1.0000000000000014e-123, 1.0000000000000016e-123]}
+  ],
   "rangeKeys": [
+    [{"value": 1000000000000000.2, "min": 1e15, "max": 1000000000000001, "step": 0.1}, "ArrowUp", 1000000000000000.4],
+    [{"value": 1000000000000000.8, "min": 1e15, "max": 1000000000000001, "step": 0.1}, "ArrowDown", 1000000000000000.6],
+    [{"value": 0.5, "min": 0, "max": 1, "step": 1e-310}, "ArrowUp", 0.5000000000000001],
+    [{"value": -0.5, "min": -1, "max": 1, "step": 1e-310}, "ArrowUp", -0.49999999999999994],
+    [{"value": 0.5, "min": 0, "max": 0.5, "step": 1e-310}, "ArrowUp", 0.5],
+    [{"value": 0.51, "min": 0.51, "max": 2.01, "step": 0.1}, "PageUp", 0.71],
+    [{"value": 1.01, "min": 0.51, "max": 2.01, "step": 0.1}, "PageDown", 0.91],
+    [{"value": 1.1, "min": 1, "max": 1.3, "step": 0}, "ArrowLeft", 1.097],
+    [{"value": 0, "min": -1e308, "max": 1e308, "step": 0}, "PageDown", -2e307],
+    [{"value": 0, "min": -1e16, "max": 1, "step": 1}, "ArrowLeft", -1],
     [{"value": 0.2, "min": 0, "max": 1, "step": 0.1}, "ArrowRight", 0.3],
     [{"value": 0.2, "min": 0, "max": 1, "step": 0}, "ArrowUp", 0.21],
     [{"value": 0.205, "min": 0, "max": 1, "step": 0}, "PageDown", 0.105],
@@ -22,6 +45,13 @@
     [{"value": 3, "min": 5, "max": 5, "step": 1}, "ArrowUp", 5]
   ],
   "rangeAt": [
+    [{"value": 0.02, "min": 0.02, "max": 0.32, "step": 0.1}, 0.5, 0.22],
+    [{"value": 0.02, "min": 0.02, "max": 0.32, "step": 0.1}, 0.49999999999999994, 0.12],
+    [{"value": 0.02, "min": 0.02, "max": 0.32, "step": 0.1}, 0.5000000000000001, 0.22],
+    [{"value": 0, "min": -1e308, "max": 1e308, "step": 0}, 0, -1e308],
+    [{"value": 0, "min": -1e308, "max": 1e308, "step": 1e307}, 0.5, 0],
+    [{"value": 0, "min": -1e308, "max": 1e308, "step": 0}, 0.75, 5e307],
+    [{"value": 0, "min": -1e16, "max": 1, "step": 0}, 1, 1],
     [{"value": 0, "min": 0, "max": 100, "step": 1}, 0.25, 25],
     [{"value": 0, "min": 0, "max": 100, "step": 1}, -1, 0],
     [{"value": 0, "min": 0, "max": 100, "step": 1}, 2, 100],
@@ -35,6 +65,9 @@
     [{"value": 0, "min": 1, "max": 2, "step": 0.1}, 0.7, 1.7]
   ],
   "rangeFraction": [
+    [{"value": 0, "min": -1e308, "max": 1e308, "step": 0}, 0.5],
+    [{"value": 1e308, "min": -1e308, "max": 1e308, "step": 1e307}, 1],
+    [{"value": 1000000000000000.1, "min": 1e15, "max": 1000000000000001, "step": 0.1}, 0.1],
     [{"value": 25, "min": 0, "max": 100, "step": 1}, 0.25],
     [{"value": 200, "min": 0, "max": 100, "step": 1}, 1],
     [{"value": -5, "min": 0, "max": 100, "step": 1}, 0],
@@ -42,6 +75,20 @@
     [{"value": 0, "min": -10, "max": 10, "step": 5}, 0.5]
   ],
   "stepNumber": [
+    [{"min": 1e15, "step": 0.1}, "1000000000000000.1", true, "1000000000000000.2"],
+    [{"min": 1e15, "step": 0.1}, "1000000000000000.2", true, "1000000000000000.4"],
+    [{"min": 1e-17, "step": 1}, "1", true, "2"],
+    [{"min": -1e-17, "step": 1}, "2", false, "1"],
+    [{"min": 0, "max": 1, "step": 1e-310}, "0.5", true, "0.5000000000000001"],
+    [{"min": 0, "max": 1, "step": 1e-310}, "0.5", false, "0.49999999999999994"],
+    [{"min": -1e16, "max": 1, "step": 1}, "0", true, "1"],
+    [{"min": -1e16, "max": 1, "step": 1}, "0", false, "-1"],
+    [{"min": 0, "max": 1, "step": 1e-310}, "1", true, null],
+    [{"step": 1e308}, "1e308", true, null],
+    [{"step": 1e20}, "1e21", true, "1100000000000000000000"],
+    [{"step": 0.1, "max": -0.15}, "0", false, "-0.2"],
+    [{"step": 0.1}, "-0.15", true, "-0.1"],
+    [{"step": 0.1}, "-0.15", false, "-0.2"],
     [{}, "", true, "1"],
     [{}, "1.5", true, "2"],
     [{}, "1.5", false, "1"],
@@ -83,6 +130,7 @@
     ["1e999", null]
   ],
   "insertText": [
+    [{"maxLength": 3}, "ab", 2, 1, "x", null],
     [{}, "ab", 1, 1, "X", ["aXb", 2]],
     [{}, "abcd", 1, 3, "X", ["aXd", 2]],
     [{"maxLength": 3}, "ab", 2, 2, "cde", ["abc", 3]],
@@ -107,6 +155,7 @@
     ["a👋c", "•••"]
   ],
   "drag": {"scale": {"value": 20, "min": 0, "max": 100, "step": 10}, "moves": [0.21, 0.5, 0.52, 0.7], "sent": [["move", 50], ["move", 70], ["rest", 70]], "stay": [0.21, 0.5, 0.2], "staySent": [["move", 50], ["move", 20]]},
+  "dragLimits": {"from": {"value": 0, "min": 0, "max": 100, "step": 10}, "to": {"value": 80, "min": 0.1, "max": 55, "step": 10}, "fraction": 0.8, "change": 80, "commit": 50.1},
   "select": [
     {"options": 12, "selected": 0, "anchor": [10, 20, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": [], "bounds": [10, 54, 100, 328], "rows": [0, 1, 2, 3, 4, 5, 6, 7], "row0": [14, 58, 92, 40]},
     {"options": 12, "selected": 10, "anchor": [10, 20, 100, 30], "area": [0, 0, 400, 600], "rowHeight": 40, "keys": ["ArrowDown"], "bounds": [10, 54, 100, 328], "rows": [4, 5, 6, 7, 8, 9, 10, 11]},

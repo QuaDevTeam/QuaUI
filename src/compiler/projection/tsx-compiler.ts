@@ -152,6 +152,10 @@ function isResolvableAction(action: unknown): boolean {
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
+// A length fits Rust's u32. The largest JS array index is one less.
+const isUint32 = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff
+const isArrayIndex = (value: unknown): value is number => isUint32(value) && value < 0xffff_ffff
+
 /** A Slider without options moves over numbers. */
 const isNumberSlider = (props: Readonly<Record<string, unknown>>) => props.options === undefined && typeof props.value === 'number'
 
@@ -184,7 +188,7 @@ function partOwnerForControlProps(
 ): NativeQuiPartOwner | undefined {
   if (kind !== 'Slider' && kind !== 'Switch' && kind !== 'Select')
     return undefined
-  if (!(kind === 'Slider' && isNumberSlider(props)) && (typeof props.selectedIndex !== 'number' || !hasValidControlOptions(props.options)))
+  if (!(kind === 'Slider' && isNumberSlider(props)) && (!isArrayIndex(props.selectedIndex) || !hasValidControlOptions(props.options)))
     return undefined
   const parts = (typeof props.parts === 'object' && props.parts !== null)
     ? props.parts as Record<string, string>
@@ -344,7 +348,7 @@ function textFieldFromQuiProps(
           ...(finite(props.step) && props.step >= 0 ? { step: props.step } : {}),
         }
       : {}),
-    ...(typeof maxLength === 'number' && Number.isInteger(maxLength) && maxLength >= 0 ? { maxLength } : {}),
+    ...(isUint32(maxLength) ? { maxLength } : {}),
     ...(multiline ? { multiline: true as const } : {}),
     ...(change ? { change } : {}),
     ...(submit ? { submit } : {}),
@@ -367,8 +371,8 @@ function baseControlFromQuiProps(
     return { kind: 'radio', checked, ...(name ? { name } : {}), ...(change ? { change } : {}) }
   }
   if (kind === 'Progress') {
-    const max = typeof props.max === 'number' && props.max > 0 && Number.isFinite(props.max) ? props.max : 1
-    const value = typeof props.value === 'number' && Number.isFinite(props.value) ? props.value : undefined
+    const max = finite(props.max) && props.max > 0 ? props.max : 1
+    const value = finite(props.value) ? props.value : undefined
     return { kind: 'progress', max, ...(value !== undefined ? { value } : {}) }
   }
   return undefined
@@ -444,8 +448,8 @@ function controlFromQuiProps(
       ...(commit ? { commit } : {}),
     }
   }
-  const selectedIndex = typeof props.selectedIndex === 'number' ? props.selectedIndex : undefined
-  if (selectedIndex === undefined)
+  const { selectedIndex } = props
+  if (!isArrayIndex(selectedIndex))
     return undefined
   const options = controlOptionsFromProps(props.options, nodeId, actions)
   if (!options || options.length === 0)
@@ -717,7 +721,7 @@ function surfaceNodeFromQuiNode(
 
   const astAdapter = makeAstAdapter(node)
   const indeterminate = (node.kind === 'Checkbox' && node.props.indeterminate === true)
-    || (node.kind === 'Progress' && node.props.value === undefined)
+    || (node.kind === 'Progress' && !finite(node.props.value))
   const { resolved: ownStyle, variables: nodeVariables, effectiveFontSize, lineHeightRatio } = resolveStyleForNodeWithCascade({
     node: astAdapter,
     ancestors,

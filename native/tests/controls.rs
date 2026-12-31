@@ -1,7 +1,10 @@
 //! Base form tags authored in Rust must match `test/fixtures/controls.tsx`.
 use quaui::paint::{indicator, Indicator};
 use quaui::prelude::*;
-use quaui::{UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect};
+use quaui::{
+    UiSurfaceControlProjection as Control, UiSurfaceNodeProjection as Node,
+    UiSurfaceNodeRect as Rect,
+};
 
 fn form() -> Surface {
     let fill = rgb(0xa34161);
@@ -274,6 +277,34 @@ fn marks_use_the_shared_geometry() {
         })
     );
     assert_eq!(mark("pending"), None);
+}
+
+#[test]
+fn progress_preserves_small_values_and_treats_non_finite_values_as_indeterminate() {
+    let max = 2e-10;
+    let bar = |value: f64| {
+        progress(value, max)
+            .size(100, 10)
+            .compile()
+            .unwrap()
+            .root
+            .unwrap()
+    };
+    let mark = |node: &Node| indicator(node, node.bounds, &node.style);
+    let Some(Indicator::Fill { rect, .. }) = mark(&bar(1e-10)) else {
+        panic!("expected a progress fill")
+    };
+    assert_eq!(rect.width, 50.0);
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut node = bar(value);
+        assert_eq!(node.control, Some(Control::Progress { value: None, max }));
+        assert_eq!(mark(&node), None);
+        node.control = Some(Control::Progress {
+            value: Some(value),
+            max,
+        });
+        assert_eq!(mark(&node), None);
+    }
 }
 
 #[test]
