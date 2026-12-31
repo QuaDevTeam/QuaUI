@@ -294,6 +294,8 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 ```
 
 - The links in a text are stops of their own, after the text. `current` is then the link's ID. For a press, look for a link under the pointer before the node.
+- Let the IME, open select list or active drag consume Escape first. For a remaining Escape, dispatch the intent returned by `focus.dismiss()` once. Rust returns the backdrop ID and borrowed intent, TS returns `{ id, intent }`. If a key binding inside the active modal owns the key, dispatch it through the usual key path. The DOM backend and the native Todo host do this automatically.
+- Use `pointer_target` or `nativeUiPointerTarget` for clicks. Empty panel space blocks the backdrop. For a label, `press` focuses the associated control. Activate buttons and toggles on release, leaving text fields, ranges and selects focused.
 - Paint `:focus` on the node `current` names, and `:focus-visible` while `focusVisible` is true.
 - `focusable()` lists every node that can take focus now. A controller can apply its own spatial order to that list and pass the result to `focus(id)`. `order()` lists Tab stops, with one radio per group.
 - When a host shows several surfaces at once, commit them together with `commitAll([{ prefix, root }])` (`commit_all` in Rust). One session then keeps focus inside the front dialog and returns it to the surface behind. Every ID in the session starts with its surface's prefix.

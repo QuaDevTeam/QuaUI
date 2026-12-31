@@ -240,7 +240,7 @@ const volume = (
 />
 ```
 
-浏览器使用自带箭头和列表的 `<select>`，收起时的外观取自部件 ID 为 `value`（`select-value`）的子元素的样式和左边缘。其他宿主绘制全部子元素，并弹出自己的列表。
+给 `Select` 指定尺寸。未提供子元素时，编译器自动生成 `<id>:select-value` 和 `<id>:select-chevron` 两个带裁剪的文字部件，前者单行显示当前选项。自行提供子元素时，两个部件的默认 ID 仍为 `select-value` 和 `select-chevron`。浏览器使用原生 `<select>` 的箭头与列表，读取值部件的文字样式和左侧起点，背景、焦点样式和光标由选择框自身决定。
 
 ## 粘性表头与表格
 
@@ -401,6 +401,29 @@ const editor = (
 
 ## 焦点与对话框
 
+把当前打开的弹层放在根 Stack 中，排在页面之后。传入当前舞台的逻辑像素尺寸。应用保存字段值，收到保存或取消意图后移除弹层。
+
+```tsx
+const stage = { width, height }
+const settings = (
+  <Dialog id="settings" stage={stage} width={320} height={160}
+    ariaLabel="设置" style={{ padding: 16 }} onDismiss="cancel">
+    <TextField id="name" value={name} width={260} height={36} autoFocus
+      style={{ color: '#fff' }} onChange="edit" onSubmit="save" />
+    <Button width={96} height={36} style={{ color: '#fff' }} onClick="save">保存</Button>
+  </Dialog>
+)
+
+const tools = <Drawer id="tools" stage={stage} side="right" size={280} onDismiss="cancel" />
+const menu = <Popup id="menu" stage={stage} anchor={anchor} width={180} height={120} onDismiss="cancel" />
+```
+
+对话框居中，抽屉沿指定边缘铺满。弹窗使用 `nativeUiClientRect(surface, id)` 得到的锚点矩形，优先向下展开，下方放不下且上方空间更大时向上翻转。面板限制在舞台内并裁剪溢出内容，长表单可在内部放置 `<Scroll>`。用 `style` / `backdropStyle` 设置面板和遮罩。弹层默认层级为 1，页面中有更高层级的内容时可通过 `zIndex` 调整。
+
+三者都将 Tab 和 Shift+Tab 限制在弹层内，跳过隐藏和禁用控件，关闭时将焦点交还给仍可用的打开者。只读输入框仍可聚焦，同名单选组只占一个 Tab 停靠点，组内使用方向键切换。点击面板空白处保留弹层，点击外侧请求关闭。
+
+需要自定义布局时，也可以直接组合这些基础元素。
+
 容器设置 `modal` 后，显示期间键盘焦点会留在容器内，关闭时焦点回到原先的元素。设置 `autoFocus` 的元素会在首次显示时获得焦点：
 
 ```tsx
@@ -418,7 +441,7 @@ const confirm = (
 
 - 把 `modal` 设在包含 `Backdrop` 的元素上，这样按下遮罩仍能关闭对话框。
 - 容器内没有元素设置 `autoFocus` 时，由容器自身持有焦点，不显示焦点环。
-- Esc 键没有内置行为。容器上的 `onKeyDown` 会收到在其内部按下的所有按键。
+- Escape 默认派发最后一个可见、可用且绑定关闭动作的直属遮罩的意图。从焦点到弹层根节点之间的 `onKeyDown` 绑定优先处理。按键不会继续传给弹层外的绑定。
 - `onFocus` 与 `onBlur` 只报告该元素自身的焦点变化，不包括子元素。获得焦点事件的元数据带有 `focusVisible`，除文本框外，由指针按下获得焦点时为 `false`。元素在持有焦点时被移除或禁用，不会发送失焦事件。
 
 `role` 接受 [ARIA 角色](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles)，DOM 后端会将其写入元素。`ariaExpanded`、`ariaSelected` 与 `ariaLevel` 提供菜单、标签页、选项和标题所需的状态。表单控件保留自身的角色。

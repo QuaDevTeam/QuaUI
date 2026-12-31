@@ -19,6 +19,12 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 横向弹性行 | `row()` | `<Row>` |
 | 纵向弹性列 | `column()` | `<Column>` |
 | 叠放层容器 | `stack()` | `<Stack>` |
+| 禁用遮罩关闭或富文本链接 | `backdrop().disabled(true)` / `rich_text(s).disabled(true)` | `<Backdrop disabled />` / `<RichText disabled>…</RichText>` |
+| 模态对话框 | `dialog(id, (w, h), (320, 180), "close")` | `<Dialog id={id} stage={stage} width={320} height={180} onDismiss="close" />` |
+| 锚点弹窗 | `popup(id, (w, h), anchor, (200, 120), "close")` | `<Popup id={id} stage={stage} anchor={anchor} width={200} height={120} onDismiss="close" />` |
+| 边缘抽屉 | `drawer(id, (w, h), DrawerSide::Right, 280, "close")` | `<Drawer id={id} stage={stage} side="right" size={280} onDismiss="close" />` |
+| 面板与遮罩 | `.panel(…)` / `.backdrop(…)` | `class` / `style` / `backdropStyle` |
+| 弹层层级 | `.into_element().z_index(3)` | `zIndex={3}` |
 | 网格容器 | `grid()` | `<Grid>` |
 | 滚动容器 | `scroll()` | `<Scroll>` |
 | 列对齐的表格 | `table()` | `<Table>` |
@@ -137,6 +143,7 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | 组件挂载、更新、卸载 | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | 输入变更与提交 | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | 焦点事件 | `.on_focus("name")` / `.on_blur("name")` | `onFocus` / `onBlur` |
+| 默认 Escape 意图 | `focus.dismiss()` → `Option<(&str, &Intent)>` | `focus.dismiss()` → `SurfaceNodeIntent` 或 `undefined` |
 | 焦点控制 | `.auto_focus(b)` / `.modal(b)` | `autoFocus` / `modal` |
 | 滚动与输入事件 | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
 | 标识与初始滚动 | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |

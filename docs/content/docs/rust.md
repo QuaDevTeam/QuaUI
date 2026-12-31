@@ -314,6 +314,8 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+可以直接写 `select(0, [("低", "low"), ("高", "high")]).id("quality").size(180, 36)`。未提供子元素时，编译器在给定尺寸内生成截断的当前选项和箭头，ID 为 `quality:select-value` 和 `quality:select-chevron`。自行提供子元素时，默认部件 ID 仍为 `select-value` 和 `select-chevron`。原生宿主使用 `SelectPopup` 处理键盘选择和可见行。
+
 ## 粘性表头与表格
 
 `table` 让各行单元格按列对齐，列宽取所有行中最宽的单元格。`.grid_template_cols` 设置列宽：
@@ -521,6 +523,27 @@ let splitter = div()
 
 ## 焦点与对话框
 
+把当前打开的弹层放在根 Stack 中，排在页面之后。传入当前舞台的逻辑像素尺寸。应用保存字段值，收到保存或取消意图后移除弹层。
+
+```rust
+let stage = (width, height);
+let settings = dialog("settings", stage, (320, 160), "cancel")
+    .label("设置")
+    .panel(|p| p.p(16))
+    .child(text_field(name).id("name").size(260, 36).text_color(white())
+        .auto_focus(true).on_change("edit").on_submit("save"))
+    .child(button("保存").size(96, 36).text_color(white()).on_click("save"));
+
+let tools = drawer("tools", stage, DrawerSide::Right, 280, "cancel");
+let menu = popup("menu", stage, anchor, (180, 120), "cancel");
+```
+
+对话框居中，抽屉沿指定边缘铺满。弹窗使用 `surface.client_rect(id)` 得到的锚点矩形，优先向下展开，下方放不下且上方空间更大时向上翻转。面板限制在舞台内并裁剪溢出内容，长表单可在内部放置 `scroll()`。用 `.panel(…)` / `.backdrop(…)` 设置面板和遮罩。弹层默认层级为 1，页面中有更高层级的内容时可通过 `.into_element().z_index(…)` 调整。
+
+三者都将 Tab 和 Shift+Tab 限制在弹层内，跳过隐藏和禁用控件，关闭时将焦点交还给仍可用的打开者。只读输入框仍可聚焦，同名单选组只占一个 Tab 停靠点，组内使用方向键切换。点击面板空白处保留弹层，点击外侧请求关闭。
+
+需要自定义布局时，也可以直接组合这些基础元素。
+
 容器设置 `.modal(true)` 后，显示期间键盘焦点会留在容器内，关闭时焦点回到原先的元素。设置 `.auto_focus(true)` 的元素会在首次显示时获得焦点：
 
 ```rust
@@ -541,7 +564,7 @@ let confirm = stack()
 
 - 把 `.modal(true)` 设在包含 `backdrop()` 的元素上，这样按下遮罩仍能关闭对话框。
 - 容器内没有元素设置 `.auto_focus(true)` 时，由容器自身持有焦点，不显示焦点环。
-- Esc 键没有内置行为。容器上的 `.on_key_down` 会收到在其内部按下的所有按键。
+- Escape 默认派发最后一个可见、可用且绑定关闭动作的直属遮罩的意图。从焦点到弹层根节点之间的 `.on_key_down` 绑定优先处理。按键不会继续传给弹层外的绑定。
 - `.on_focus` 与 `.on_blur` 只报告该元素自身的焦点变化，不包括子元素。除文本框外，由指针按下获得焦点时 `intent.focus_visible()` 为 `Some(false)`。元素在持有焦点时被移除或禁用，不会发送失焦事件。
 
 `.role` 接受 [ARIA 角色](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles)，DOM 后端会将其写入元素。`.expanded`、`.selected` 与 `.level` 提供菜单、标签页、选项和标题所需的状态。表单控件保留自身的角色。

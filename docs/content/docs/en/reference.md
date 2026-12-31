@@ -19,6 +19,12 @@ All Rust element constructors, unit helpers, and `Styled` modifiers are re-expor
 | Horizontal flex row | `row()` | `<Row>` |
 | Vertical flex column | `column()` | `<Column>` |
 | Overlay stack | `stack()` | `<Stack>` |
+| Disabled backdrop or text links | `backdrop().disabled(true)` / `rich_text(s).disabled(true)` | `<Backdrop disabled />` / `<RichText disabled>…</RichText>` |
+| Modal dialog | `dialog(id, (w, h), (320, 180), "close")` | `<Dialog id={id} stage={stage} width={320} height={180} onDismiss="close" />` |
+| Anchored popup | `popup(id, (w, h), anchor, (200, 120), "close")` | `<Popup id={id} stage={stage} anchor={anchor} width={200} height={120} onDismiss="close" />` |
+| Edge drawer | `drawer(id, (w, h), DrawerSide::Right, 280, "close")` | `<Drawer id={id} stage={stage} side="right" size={280} onDismiss="close" />` |
+| Panel and backdrop | `.panel(…)` / `.backdrop(…)` | `class` / `style` / `backdropStyle` |
+| Overlay stack level | `.into_element().z_index(3)` | `zIndex={3}` |
 | Grid container | `grid()` | `<Grid>` |
 | Scroll container | `scroll()` | `<Scroll>` |
 | Table with aligned columns | `table()` | `<Table>` |
@@ -137,6 +143,7 @@ Form controls render unstyled by default (like CSS `appearance: none`). Applicat
 | Component mount, update, unmount | `.on_mount(...)` / `.on_update(...)` / `.on_unmount(...)` | `onMount` / `onUpdate` / `onUnmount` |
 | Edit and submit | `.on_change("name")` / `.on_submit("name")` | `onChange="name"` / `onSubmit="name"` |
 | Focus events | `.on_focus("name")` / `.on_blur("name")` | `onFocus` / `onBlur` |
+| Default Escape intent | `focus.dismiss()` → `Option<(&str, &Intent)>` | `focus.dismiss()` → `SurfaceNodeIntent` or `undefined` |
 | Focus control | `.auto_focus(b)` / `.modal(b)` | `autoFocus` / `modal` |
 | Scroll and input | `.on_scroll("name")` / `.on_key_down(...)` / `.on_pointer_{down,up,move,enter,leave}(...)` | `onScroll` / `onKeyDown` / `onPointer{Down,Up,Move,Enter,Leave}` |
 | Identity and scroll | `.id(id)` / `.role(s)` / `.label(s)` / `.pressed(b)` / `.disabled(b)` / `.scroll_x(x).scroll_y(y)` | `id` / `role` / `ariaLabel` / `ariaPressed` / `disabled` / `scrollX` / `scrollY` |

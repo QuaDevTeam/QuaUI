@@ -60,6 +60,8 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 
 `style` 接受逻辑像素数值，交互态只填写变化的属性。复用时把对象提取为 `const primary = { … } satisfies UiStyle`。跨页面的选择器规则仍可放在 QSS 样式表。安装说明、带参数的动作与完整挂载示例见 [TSX 入门](https://ui.quaengine.com/docs/tsx/)。
 
+在页面上打开表单时，Rust 可用 `dialog`、`drawer`、`popup`，TSX 可用 `Dialog`、`Drawer`、`Popup`。两端共享遮罩关闭、Tab 导航和焦点恢复规则。参见 [Rust 示例](docs/content/docs/rust.md#焦点与对话框) 和 [TSX 示例](docs/content/docs/tsx.md#焦点与对话框)。
+
 ## 选择后端
 
 | 宿主 | 入口 | 接入方式 |

@@ -60,6 +60,8 @@ function mountMenu(stage: HTMLElement, resume: () => void) {
 
 Numeric lengths in `style` use logical pixels. Each interaction state lists only what changes. Extract a reusable object with `const primary = { … } satisfies UiStyle`, or share selector rules in QSS. The TSX guide covers installation, mounting and actions with parameters. [TSX guide](https://ui.quaengine.com/docs/en/tsx/)
 
+For forms over a page, use `dialog`, `drawer` or `popup` in Rust and `Dialog`, `Drawer` or `Popup` in TSX. They share backdrop dismissal, Tab navigation and focus restoration. See the [Rust examples](docs/content/docs/en/rust.md#focus-and-dialogs) and [TSX examples](docs/content/docs/en/tsx.md#focus-and-dialogs).
+
 ## Page transitions
 
 Use `PageTransition.enter(now, durationMs)` or `PageTransition.exit(now, durationMs)` from `@quajs/quaui/runtime`. Rust hosts use `quaui::page::PageTransition` with the same millisecond clock. Sample `opacity(now)`, call `reverse` on interrupted navigation and remove outgoing paint when `done(now)` is true. Keep a common background mounted and disable input on outgoing pages. The Web surface's `setPageOpacity` preserves backdrop blur through transparent containers. A zero duration finishes immediately.

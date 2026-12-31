@@ -14,7 +14,7 @@ Exports UI components, `Fragment`, intent helpers, and TypeScript prop/style int
 
 ### `QuiBaseProps`
 
-Every component inherits `QuiBaseProps`, along with JSX `key?: string | number | null`.
+Primitive components inherit `QuiBaseProps`, along with JSX `key?: string | number | null`. The overlay helpers `Dialog`, `Drawer` and `Popup` accept the specific props listed below.
 
 ```ts
 export interface QuiBaseProps {
@@ -83,10 +83,10 @@ export interface DragOptions {
 | `TableRow` | `header?: boolean`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: QuiChildren` | A row and its background, border and action. A height is a minimum |
 | `TableCell` | `colSpan?: number`, `onResize?: ActionBinding`, `resize?: { min?: number, max?: number }`, `onClick?: ActionBinding`, `disabled?: boolean`, `children?: TextChildren` | Text and `Span`s, or other elements as in a `Box` |
 | `Spacer` / `Divider` | None | Unpainted spacing and visual separator |
-| `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren` | Overlay backdrop; fires `onDismiss` when tapped |
+| `Backdrop` | `onDismiss?: ActionBinding`, `children?: QuiChildren`, `disabled?: boolean` | Tapping requests dismissal. A disabled backdrop blocks clicks without dismissing. |
 | `Button` | `children?: TextChildren`, `onClick?: ActionBinding`, `disabled?: boolean` | Button measured on one line by default |
 | `Text` | `children?: TextChildren` | Text leaf; measured when unsized |
-| `RichText` | `children?: TextChildren` | Rich text leaf; no intrinsic content size |
+| `RichText` | `children?: TextChildren`, `disabled?: boolean` | Rich text without intrinsic size. Disabling it disables the links inside. |
 | `Span` | `children?: string \| number`, or an array of them, `onClick?: ActionBinding`, `disabled?: boolean` | Part of a text with its own style. With `onClick` it is a link. Only inside `Text`, `RichText`, `Button` and `Label`, whose `TextChildren` are strings, numbers and `Span` elements |
 | `Label` | `for: string`, `children?: TextChildren` | Activates or focuses the node with ID `for` |
 | `TextField` | `value: string`, `type?: 'text' \| 'password' \| 'number' \| 'email' \| 'search' \| 'tel' \| 'url'`, `readOnly?: boolean`, `min?: number`, `max?: number`, `step?: number`, `placeholder?: string`, `maxLength?: number`, `disabled?: boolean`, `onChange?: ActionBinding`, `onSubmit?: ActionBinding` | Controlled single-line text entry |
@@ -97,7 +97,7 @@ export interface DragOptions {
 | `Slider` | `value: number`, `min?: number`, `max?: number`, `step?: number`, `onChange?: ActionBinding`, `onCommit?: ActionBinding`, `disabled?`, `parts?` | Slider over numbers; the limits default to `0` and `100` and `step` to `1` |
 | `Slider` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { progress?, thumb?, thumbHalo?, value? }` | Stepped range control |
 | `Switch` | `selectedIndex: number`, `options: readonly [QuiControlOption, QuiControlOption]`, `disabled?: boolean`, `parts?: { track?, thumb?, value? }` | Two-state switch |
-| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?, chevron? }` | Drop-down selector |
+| `Select` | `selectedIndex: number`, `options: readonly QuiControlOption[]`, `disabled?: boolean`, `parts?: { value?: string, chevron?: string }`, `children?: QuiChildren` | For a select without children, the compiler generates the selected label and a `▾` arrow |
 | `Image` / `<img>` / `<image>` | `src: string`, `assetType?: string`, `alt?: string`, `loading?: 'lazy' \| 'eager'`, `objectFit?: ...`, `objectPosition?: string` | Image leaf; `objectFit` accepts `contain` / `cover` / `fill` / `none` / `scale-down` |
 | `Audio` / `<audio>` | `src: string`, `assetType?: string`, `autoplay?: boolean`, `loop?: boolean`, `looped?: boolean`, `muted?: boolean`, `volume?: number`, `playbackRate?: number` | Audio player node |
 | `Video` / `<video>` | Same as `Audio` + `objectFit`, `objectPosition` | Video player node |
@@ -105,10 +105,37 @@ export interface DragOptions {
 | `Embed` | `type?`, `src?`, `props?`, `objectFit?`, `objectPosition?`, `onClick?`, `disabled?`, `children?` | Host-bound external on-screen slot |
 | `Fragment` | Flattens children with no wrapper node | Also available as `<>…</>` |
 
+### Default `Select` parts
+
+Give the `Select` room in the layout. The compiler generates two `Text` parts after sizing, with default IDs `{id}:select-value` and `{id}:select-chevron`. They do not contribute to intrinsic size. Rename them with `parts.value` and `parts.chevron`. Supplying children disables generation of both parts. With custom children, the default part IDs are `select-value` and `select-chevron`.
+
+The DOM backend uses a native `<select>` to draw the selected label, arrow and list. It reads the text style from the `value` part.
+
+### Modal overlays (`Dialog`, `Drawer`, `Popup`)
+
+Mount the overlay as a sibling after the page, outside scroll containers. All three helpers require a unique `id: string`, the logical stage size `stage: { width: number, height: number }` and a close action `onDismiss: ActionBinding`. Panel dimensions are capped at the stage size.
+
+| Component and exported type | Additional required props | Placement and size |
+| --- | --- | --- |
+| `Dialog` / `DialogProps` | `width: number`, `height: number` | Centers the dialog on the stage |
+| `Drawer` / `DrawerProps` | `side: 'left' \| 'right' \| 'top' \| 'bottom'`, `size: number` | Left and right drawers use the given width and full stage height. Top and bottom drawers use the given height and full stage width |
+| `Popup` / `PopupProps` | `width: number`, `height: number`, `anchor: { x: number, y: number, width?: number, height?: number }` | Aligns with the anchor’s left edge and opens below it. If it does not fit and there is more room above, it flips up. The final position is clamped to the stage |
+
+`anchor` uses stage coordinates. Pass a rectangle from `nativeUiClientRect(surface, id)` or just `{ x, y }` to open a context menu at a point.
+
+| Optional props | Target |
+| --- | --- |
+| `show`, `role`, `ariaLabel`, `onKeyDown`, `zIndex?: number` | The full-stage `Stack` with the given ID and `modal` set to `true`. The defaults are `'dialog'` for `role` and `1` for `zIndex` |
+| `backdropStyle?: UiStyle` | The `{id}-backdrop` scrim. Dialogs and drawers default to translucent black. Popups use a transparent backdrop |
+| `class?: string`, `style?: UiStyle`, `children?: QuiChildren` | The `{id}-panel` content panel. Set `autoFocus` on the initial control |
+
+Clicking the backdrop or pressing an unhandled Escape triggers `onDismiss`. The application hides or removes the overlay when it receives the intent. Hosts that handle keyboard input can query this intent with `SurfaceFocus.dismiss()`.
+
 ### Intent helpers and core types
 
 ```ts
-export type ActionBinding = string | QuiIntent
+export type ActionBinding = string | QuiIntent | QuiActionCallback
+export type QuiActionCallback = (payload: QuiActionPayload) => void | Promise<void>
 export type QuiControlOption = { label: string, intent: ActionBinding }
 export type LayerShader = {
   wgsl: string
@@ -140,6 +167,7 @@ export interface CompileQuiTsxProjectionOptions {
   requiredRuntimePackages?: readonly string[]
   rootId?: string
   measureText?: NativeUiTextMeasure
+  actions?: QuiActionsBinder
   viewport?: { width: number, height: number }
 }
 
@@ -150,6 +178,8 @@ export function compileQuiTsxProjection(
 ```
 
 Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omitting it shrinks unsized root axes to content (matching `compile`). Multiple top-level nodes or an explicit `rootId` wrap the tree in a `kind: 'Fragment'` root node.
+
+For a function binding such as an `onDismiss` callback, create `actions` with `createQuiActions()` and pass it to `compileQuiTsxProjection(root, { actions })`. Use `actions.dispatch(action, payload)` to invoke the callback when its generated action name arrives.
 
 ### Text measurement
 
@@ -193,13 +223,32 @@ Passing `viewport` lays out inside a stage (matching Rust `compile_in`); omittin
 | `nativeUiPointerTarget` | `(surface, x, y, skip?) => Node \| undefined` | The topmost node at a stage point that takes pointer input, leaving out nodes that `skip` accepts |
 | `nativeUiLayoutChanges` | `(next, previous) => NativeUiLayoutChange[]` | Returns `added`, `removed`, `resized`, and `moved` diffs |
 
+### Focus session (`SurfaceFocus`)
+
+Hosts that manage focus create a session with `new SurfaceFocus()`, matching Rust’s `quaui::focus::Focus`. See [Focus](/docs/en/hosts#focus) for integration. Methods that move focus return `SurfaceNodeIntent[]`, with `{ id, intent }` per entry. Dispatch the `onBlur` and `onFocus` intents in the returned order, after the lifecycle intents of the same commit.
+
+The frontmost visible modal limits where focus can go. Paint order decides which modal is in front within one surface. The session remembers focus separately for the page and each covered modal. When a scope returns to the front and the host still holds focus, the previous control regains focus if it stayed visible and focusable with the same ID and type. A newly shown, focusable `autoFocus` control takes priority.
+
+| Member | Usage |
+| --- | --- |
+| `commit(root)` / `commitAll(surfaces)` | Adopt a new root or several `SurfaceFocusRoot` entries in back-to-front order. Each entry is `{ prefix, root }`. The session prepends `prefix` to the node IDs in that surface |
+| `focus(id?)` / `release()` | Focus a node. Omitting the ID moves focus to the active modal container or clears it if no modal is open. Call `release()` when focus leaves the surfaces |
+| `press(id?)` | Searches from the pressed node up for a focusable target. A label gives priority to its enabled control, including a read-only field |
+| `step(direction, accept?)` | Cycle within the scope with `1` (Tab) or `-1` (Shift+Tab). Use `accept(id)` to filter stops |
+| `focusable()` / `order(accept?)` | Return focusable IDs or Tab stops in document order. Each named radio group contributes the checked radio to Tab order if reachable, otherwise its first reachable radio |
+| `current` / `scope` / `holder` | IDs of the focused node, current modal and key recipient. The modal can receive keys while no control inside it has focus |
+| `setKeyboard(keyboard)` / `focusVisible` | Record whether the last input came from a key or controller and read whether the focused node matches `:focus-visible` |
+| `keyBinding()` | Finds the nearest `onKeyDown` binding from `holder` up to and including the current modal. Returns a `SurfaceNodeIntent` or `undefined` |
+| `dismiss()` | When focus is on or inside the modal and `keyBinding()` is `undefined`, finds the last visible, enabled `Backdrop` with an intent among the modal’s direct children. Returns its `SurfaceNodeIntent` or `undefined` if no match |
+
+Let the input method, active drag or open select handle Escape first. If the key remains unhandled, call `dismiss()` and dispatch any returned intent once. The query itself leaves the overlay open.
+
 ### Form indicators and asset helpers
 
 | Export | Signature / value | Notes |
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
 | `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs `transition` for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
-| `SurfaceFocus` | `commit(root)`, `commitAll(surfaces)`, `focus(id?)`, `press(id?)`, `step(direction, accept?)`, `focusable()`, `order(accept?)`, `setKeyboard(keyboard)`, `keyBinding()`, `release()`, `current`, `focusVisible`, `scope`, `holder` | Keyboard focus, modals and `autoFocus` for hosts that own focus, matching Rust `quaui::focus::Focus`. See [Focus](/docs/en/hosts#focus) |
 | `SurfacePointer` | `new SurfacePointer({ dragsOnly? })`, `commit(root)`, `commitAll(surfaces)`, `press(host, input)`, `move(host, input)`, `release(host, input)`, `cancel(host)`, `tick(host, time)`, `wheel(host, input)`, `key(host, focused, key, modifiers?)`, `cursor(host, x, y)`, `claimed(pointer?)`, `captures(dx, dy)`, `dragging`, `held`, `pointer`, `deadline` | Double-clicks, context menus, the wheel and drags for hosts that paint surfaces themselves, matching Rust `quaui::pointer::Pointer`. See [Wheel, menus, and drags](/docs/en/hosts#wheel-menus-and-drags) |
 | `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | Hit tests and coordinates that `SurfacePointer` needs, for surfaces shown together |
 | `RangeDrag` | `new RangeDrag(control)`, `move(control, fraction)`, `end(control)`, `position` | One pointer dragging a slider, matching Rust `quaui::controls::RangeDrag` |

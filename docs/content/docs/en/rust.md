@@ -314,6 +314,8 @@ let dark_mode = switch(
 .size(56, 28);
 ```
 
+Give `select(0, [("Low", "low"), ("High", "high")]).id("quality").size(180, 36)` a size. Without children it draws the current label and arrow as clipped text parts named `quality:select-value` and `quality:select-chevron`. With authored children the default part IDs remain `select-value` and `select-chevron`. A native host uses `SelectPopup` for keyboard selection and visible rows.
+
 ## Sticky headers and tables
 
 `table` lines up its cells in columns that fit the widest cell of any row. `.grid_template_cols` sets their widths:
@@ -521,6 +523,27 @@ It can take focus: arrow keys change the size by 10, and Home and End go to the 
 
 ## Focus and dialogs
 
+Mount the active overlay after the page in the root stack. Pass the current stage size in logical pixels. The app owns the field value and removes the layer when it receives a save or cancel intent.
+
+```rust
+let stage = (width, height);
+let settings = dialog("settings", stage, (320, 160), "cancel")
+    .label("Settings")
+    .panel(|p| p.p(16))
+    .child(text_field(name).id("name").size(260, 36).text_color(white())
+        .auto_focus(true).on_change("edit").on_submit("save"))
+    .child(button("Save").size(96, 36).text_color(white()).on_click("save"));
+
+let tools = drawer("tools", stage, DrawerSide::Right, 280, "cancel");
+let menu = popup("menu", stage, anchor, (180, 120), "cancel");
+```
+
+A dialog is centered. A drawer spans its edge. A popup uses the anchor rectangle from `surface.client_rect(id)`, opens below it and flips above when that side has more room and the popup would overflow. The panel stays within the stage and clips excess content. Use `scroll()` for long forms. Customize panel and backdrop with `.panel(…)` / `.backdrop(…)`. The layer defaults to stack level 1. Use `.into_element().z_index(…)` to place it above higher page content.
+
+All three trap Tab and Shift+Tab, skip hidden and disabled controls, and restore focus to the opener when available. A read-only field stays focusable. A radio group has one Tab stop and uses arrow keys within the group. Clicking blank panel space keeps the layer open. Clicking outside it requests dismissal.
+
+For a custom layout, compose the same primitives directly.
+
 `.modal(true)` keeps keyboard focus inside a container while it is shown, and gives it back to whatever had it when the container closes. `.auto_focus(true)` takes focus when an element is first shown:
 
 ```rust
@@ -541,7 +564,7 @@ let confirm = stack()
 
 - Put `.modal(true)` on the element that contains the `backdrop()`, so that a press on the backdrop can still dismiss the dialog.
 - When no element inside has `.auto_focus(true)`, the container itself holds focus, without a focus ring.
-- Escape has no built-in action. `.on_key_down` on the container receives every key pressed inside it.
+- Escape uses the last visible, enabled direct backdrop with a dismissal action. An `.on_key_down` handler between focus and the modal takes precedence. Bindings outside the modal do not receive its keys.
 - `.on_focus` and `.on_blur` report focus on that exact element, not on its children. `intent.focus_visible()` is `Some(false)` after a pointer press on anything but a text field. An element that is removed or disabled while focused sends no blur.
 
 `.role` takes an [ARIA role](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles), which the DOM backend writes to the element. `.expanded`, `.selected` and `.level` add the state that menus, tabs, options and headings need. Form controls keep their own role.

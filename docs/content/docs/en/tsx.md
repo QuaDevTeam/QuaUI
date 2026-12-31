@@ -240,7 +240,7 @@ A `Slider` with `selectedIndex` and `options` moves between labelled steps inste
 />
 ```
 
-Browsers show a `<select>` with their own arrow and list. The closed control uses the paint and left edge of the child with the `value` part ID (`select-value`). Other hosts draw every child and open their own list.
+Give `Select` a size. Without children it generates two clipped text parts, `<id>:select-value` and `<id>:select-chevron`. The first shows the selected option on one line. Supplying children gives you control of both parts, whose default IDs are then `select-value` and `select-chevron`. The browser uses a real `<select>` with its own arrow and list. It reads typography and the left inset from the value part. Background, focus styling and cursor belong to the select.
 
 ## Sticky headers and tables
 
@@ -401,6 +401,29 @@ It can take focus: arrow keys change the size by 10, and Home and End go to the 
 
 ## Focus and dialogs
 
+Mount the active overlay after the page in the root stack. Pass the current stage size in logical pixels. The app owns the field value and removes the layer when it receives a save or cancel intent.
+
+```tsx
+const stage = { width, height }
+const settings = (
+  <Dialog id="settings" stage={stage} width={320} height={160}
+    ariaLabel="Settings" style={{ padding: 16 }} onDismiss="cancel">
+    <TextField id="name" value={name} width={260} height={36} autoFocus
+      style={{ color: '#fff' }} onChange="edit" onSubmit="save" />
+    <Button width={96} height={36} style={{ color: '#fff' }} onClick="save">Save</Button>
+  </Dialog>
+)
+
+const tools = <Drawer id="tools" stage={stage} side="right" size={280} onDismiss="cancel" />
+const menu = <Popup id="menu" stage={stage} anchor={anchor} width={180} height={120} onDismiss="cancel" />
+```
+
+A dialog is centered. A drawer spans its edge. A popup uses the anchor rectangle from `nativeUiClientRect(surface, id)`, opens below it and flips above when that side has more room and the popup would overflow. The panel stays within the stage and clips excess content. Use `<Scroll>` for long forms. Customize panel and backdrop with `style` / `backdropStyle`. The layer defaults to stack level 1. Use `zIndex` to place it above higher page content.
+
+All three trap Tab and Shift+Tab, skip hidden and disabled controls, and restore focus to the opener when available. A read-only field stays focusable. A radio group has one Tab stop and uses arrow keys within the group. Clicking blank panel space keeps the layer open. Clicking outside it requests dismissal.
+
+For a custom layout, compose the same primitives directly.
+
 `modal` keeps keyboard focus inside a container while it is shown, and gives it back to whatever had it when the container closes. `autoFocus` takes focus when an element is first shown:
 
 ```tsx
@@ -418,7 +441,7 @@ const confirm = (
 
 - Put `modal` on the element that contains the `Backdrop`, so that a press on the backdrop can still dismiss the dialog.
 - When no element inside has `autoFocus`, the container itself holds focus, without a focus ring.
-- Escape has no built-in action. `onKeyDown` on the container receives every key pressed inside it.
+- Escape uses the last visible, enabled direct backdrop with a dismissal action. An `onKeyDown` handler between focus and the modal takes precedence. Bindings outside the modal do not receive its keys.
 - `onFocus` and `onBlur` report focus on that exact element, not on its children. Focus metadata has `focusVisible`, which is false after a pointer press on anything but a text field. An element that is removed or disabled while focused sends no blur.
 
 `role` takes an [ARIA role](https://developer.mozilla.org/docs/Web/Accessibility/ARIA/Reference/Roles), which the DOM backend writes to the element. `ariaExpanded`, `ariaSelected` and `ariaLevel` add the state that menus, tabs, options and headings need. Form controls keep their own role.

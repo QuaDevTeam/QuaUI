@@ -294,6 +294,8 @@ send(focus.step(event.shiftKey ? -1 : 1)); // Tab
 ```
 
 - 文本中的链接各自是一个停靠点，排在所在文本之后，此时 `current` 为链接的 ID。处理指针按下时，先查找指针下的链接，再查找节点。
+- 按下 Escape 时，先让输入法、展开的下拉列表或正在进行的拖动处理。若按键尚未被消费，调用 `focus.dismiss()`，将返回的意图派发一次。Rust 返回遮罩 ID 和意图引用，TS 返回 `{ id, intent }`。如果当前弹层内已有键盘绑定，则照常派发键盘意图。DOM 后端和原生 Todo 宿主已接入该流程。
+- 点击命中使用 `pointer_target` 或 `nativeUiPointerTarget`，面板空白处也能挡住下方的遮罩。按下标签时 `press` 会聚焦对应控件。松开时激活按钮或切换类控件，文本框、滑块和下拉选择框只获得焦点。
 - 在 `current` 指向的节点上绘制 `:focus`，`focusVisible` 为真时绘制 `:focus-visible`。
 - `focusable()` 列出当前可获得焦点的全部节点。手柄可在这个列表上应用自己的空间顺序，再把结果传给 `focus(id)`。`order()` 列出 Tab 停靠点，每个单选组只有一个。
 - 宿主同时显示多个界面时，用 `commitAll([{ prefix, root }])`（Rust 为 `commit_all`）一起提交。这样同一个会话会把焦点留在最前面的对话框内，关闭后再还给后面的界面。会话中的每个 ID 都以所属界面的前缀开头。

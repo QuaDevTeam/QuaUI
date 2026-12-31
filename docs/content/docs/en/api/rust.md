@@ -17,7 +17,7 @@ pub use quaui::author::{
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
-    table, table_cell, table_row,
+    table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
@@ -57,6 +57,26 @@ pub use quaui::{
 | `divider()` | `Divider` | Visual separator styled like any box |
 | `backdrop()` | `Backdrop` | Overlay backdrop; bind dismiss via `.on_click(...)` |
 
+### Modal overlays (`Overlay`)
+
+These constructors return an `Overlay` that implements `IntoElement`. Mount it as a sibling after the page, outside scroll containers. Pass the logical stage size `stage = (width, height)`, a unique `id` and a close action `dismiss: impl Into<Intent>`. Panel dimensions are capped at the stage size.
+
+| Constructor | Placement and size |
+| --- | --- |
+| `dialog(id, stage, (width, height), dismiss)` | Centers the dialog on the stage |
+| `drawer(id, stage, side, size, dismiss)` | `DrawerSide::Left` / `Right` use the given width and full stage height. `DrawerSide::Top` / `Bottom` use the given height and full stage width |
+| `popup(id, stage, anchor, (width, height), dismiss)` | Pass a `UiSurfaceNodeRect` in stage coordinates, for example from `Surface::client_rect`. The panel aligns with the anchor’s left edge and opens below it. If it does not fit and there is more room above, it flips up. The final position is clamped to the stage. Use a zero-size anchor for a context menu |
+
+The full-stage `Stack` has the given ID, `role("dialog")`, `modal(true)` and `z_index(1)`. Adjust its stacking level with `.into_element().z_index(3)`. Its direct children are `{id}-backdrop` and `{id}-panel`. Dialogs and drawers dim the stage with a translucent black backdrop. Popups use a transparent backdrop.
+
+| Chainable `Overlay` method | Effect |
+| --- | --- |
+| `.label(name)` | Sets the accessible name of the outer container |
+| `.child(child)` | Adds an `impl IntoElement` to the panel. Set `.auto_focus(true)` on the initial control |
+| `.panel(f)` / `.backdrop(f)` | Customize the panel or backdrop with `f: impl FnOnce(Element) -> Element` |
+
+Clicking the backdrop triggers `dismiss`. Hosts can query the same intent for Escape with `Focus::dismiss()`. The application removes the overlay when it receives the intent.
+
 ### Text, buttons, and media
 
 | Constructor | `Kind` | Parameters & notes |
@@ -94,7 +114,9 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 | `range` | `Box` (named `Slider`) / `Control::Range { scale: Some(..), .. }` | Slider over numbers; supports `.step(f64)`, `.on_change` and `.on_commit`. Part IDs as `slider` |
 | `slider` | `Box` (named `Slider`) / `Control::Range` | Part IDs: `slider-progress`, `slider-thumb`, `slider-value` |
 | `switch` | `Box` (named `Switch`) / `Control::Switch` | Option `1` is on; part IDs: `switch-track`, `switch-thumb`, `switch-value` |
-| `select` | `Box` (named `Select`) / `Control::Select` | Part IDs: `select-value`, `select-chevron` |
+| `select` | `Box` (named `Select`) / `Control::Select` | A select without children displays the selected label and a `▾` arrow |
+
+Give the `select` room in the layout. The compiler generates two `Text` parts after sizing, with default IDs `{id}:select-value` and `{id}:select-chevron`. They do not contribute to intrinsic size. Rename them with `.part("value", id)` and `.part("chevron", id)`. Supplying children disables generation of both parts. With custom children, the default part IDs are `select-value` and `select-chevron`.
 
 `ControlOption` (`UiSurfaceControlOptionProjection`) implements `From<(L, I)>`, accepting tuples such as `("Low", "volume-low")` or `("Low", action("volume").param("level", 0))`.
 
@@ -313,24 +335,27 @@ pub enum UiSurfaceEvent {
 
 ## Focus session (`quaui::focus`)
 
-`Focus` decides which node has keyboard focus, for hosts that own it. [Focus](/docs/en/hosts#focus) shows how to connect one. Methods that can move focus return `Vec<NodeIntent>`, the `on_focus` and `on_blur` intents to dispatch.
+Hosts that manage focus create a session with `Focus::new()`. See [Focus](/docs/en/hosts#focus) for integration. Methods that can move focus return `Vec<NodeIntent>`. Dispatch the `on_blur` and `on_focus` intents in the returned order, after the lifecycle intents of the same commit.
+
+The frontmost visible modal limits where focus can go. Paint order decides which modal is in front within one surface. The session remembers focus separately for the page and each covered modal. When a scope returns to the front and the host still holds focus, the previous control regains focus if it stayed visible and focusable with the same ID and type. A newly shown, focusable `auto_focus` control takes priority.
 
 | Method | Signature | Notes |
 | --- | --- | --- |
 | `commit` | `fn commit(&mut self, surface: &Surface) -> Vec<NodeIntent>` | Adopts a new surface: follows node IDs, opens and closes modals, applies `auto_focus` |
 | `commit_all` | `fn commit_all(&mut self, surfaces: impl IntoIterator<Item = (impl AsRef<str>, &Node)>) -> Vec<NodeIntent>` | Adopts several surfaces shown together, in stacking order. Each prefix goes before its surface's node IDs |
-| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Focuses a node, or clears focus |
-| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Focuses what a pointer press on a node focuses |
-| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | Moves as Tab does with `Step::Next` or `Step::Previous`; `accept` leaves out stops |
+| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Focuses a node. `None` moves focus to the active modal container or clears it if no modal is open |
+| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | Searches from the pressed node up for a focusable target. A label gives priority to its enabled control, including a read-only field |
+| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | Cycles within the scope with `Step::Next` (Tab) or `Step::Previous` (Shift+Tab). Use `accept` to filter stops |
 | `focusable` | `fn focusable(&self) -> impl Iterator<Item = &str>` | Every node that can take focus now, for controller navigation |
-| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab stops, with one radio per group |
+| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab stops. Each named radio group contributes the checked radio if reachable, otherwise its first reachable radio |
 | `set_keyboard` | `fn set_keyboard(&mut self, keyboard: bool)` | Records whether the last input came from a key or controller, which decides `focus_visible` |
-| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | The node and `on_key_down` intent that receive keys now |
+| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | Finds the nearest `on_key_down` binding from `holder()` up to and including the current modal |
+| `dismiss` | `fn dismiss(&self) -> Option<(&str, &Intent)>` | When focus is on or inside the modal and `key_binding()` is `None`, finds the last visible, enabled `Backdrop` with an intent among the modal’s direct children. Returns its ID and intent or `None` if no match |
 | `release` | `fn release(&mut self) -> Vec<NodeIntent>` | Focus went to something outside these surfaces |
 | `current` / `scope` / `holder` | `fn(&self) -> Option<&str>` | The focused node; the open modal; the node that receives keys, which is the modal while nothing in it has focus |
 | `focus_visible` | `fn focus_visible(&self) -> bool` | Whether `:focus-visible` matches `current` |
 
-`NodeIntent` has the public fields `id: String` and `intent: Intent`.
+`NodeIntent` has the public fields `id: String` and `intent: Intent`. Let the input method, active drag or open select handle Escape first. If the key remains unhandled, call `dismiss()` and dispatch any returned intent once. The query itself leaves the overlay open.
 
 ## Pointer session (`quaui::pointer`)
 

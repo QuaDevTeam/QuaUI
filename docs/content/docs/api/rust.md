@@ -17,7 +17,7 @@ pub use quaui::author::{
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoElement, LayoutError, StateStyle, Styled, Transformable,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
-    table, table_cell, table_row,
+    table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
 };
 pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
@@ -57,6 +57,26 @@ pub use quaui::{
 | `divider()` | `Divider` | 视觉分割线，按普通盒子设置尺寸与背景 |
 | `backdrop()` | `Backdrop` | 遮罩层，使用 `.on_click(...)` 绑定关闭意图 |
 
+### 模态弹层（`Overlay`）
+
+以下构造函数返回实现了 `IntoElement` 的 `Overlay`。把它作为页面之后的兄弟节点放在滚动容器外。传入以逻辑像素计的舞台尺寸 `stage = (width, height)`、唯一的 `id` 和关闭动作 `dismiss: impl Into<Intent>`。面板尺寸会限制在舞台内。
+
+| 构造函数 | 位置与尺寸 |
+| --- | --- |
+| `dialog(id, stage, (width, height), dismiss)` | 在舞台中央显示对话框 |
+| `drawer(id, stage, side, size, dismiss)` | `DrawerSide::Left` / `Right` 采用指定宽度和舞台全高，`DrawerSide::Top` / `Bottom` 采用指定高度和舞台全宽 |
+| `popup(id, stage, anchor, (width, height), dismiss)` | `anchor` 是舞台坐标下的 `UiSurfaceNodeRect`，可取自 `Surface::client_rect`。面板与锚点左边缘对齐，优先放在下方。下方放不下且上方空间更大时翻到上方，最后将位置限制在舞台内。宽高为零的锚点可用于右键菜单 |
+
+外层是覆盖舞台的 `Stack`，使用传入的 ID、`role("dialog")`、`modal(true)` 和 `z_index(1)`。用 `.into_element().z_index(3)` 可以调整外层的层级。两个直接子节点是 `{id}-backdrop` 和 `{id}-panel`。对话框和抽屉默认使用半透明黑色遮罩，弹窗使用透明遮罩。
+
+| `Overlay` 链式方法 | 作用 |
+| --- | --- |
+| `.label(name)` | 为外层容器设置无障碍名称 |
+| `.child(child)` | 向面板添加一个 `impl IntoElement`。可在初始控件上设置 `.auto_focus(true)` |
+| `.panel(f)` / `.backdrop(f)` | 用 `f: impl FnOnce(Element) -> Element` 分别定制面板或遮罩 |
+
+点击遮罩会触发 `dismiss`。宿主可通过 `Focus::dismiss()` 查询 Escape 对应的同一意图，应用收到意图后移除弹层。
+
 ### 文本、按钮与媒体
 
 | 构造方法 | 产出 `Kind` | 参数与说明 |
@@ -94,7 +114,9 @@ pub fn select(selected_index: usize, options: impl IntoIterator<Item = impl Into
 | `range` | `Box`（命名 `Slider`） / `Control::Range { scale: Some(..), .. }` | 数值滑块；支持 `.step(f64)`、`.on_change` 与 `.on_commit`，部件 ID 同 `slider` |
 | `slider` | `Box`（命名 `Slider`） / `Control::Range` | 默认部件 ID：`slider-progress`、`slider-thumb`、`slider-value` |
 | `switch` | `Box`（命名 `Switch`） / `Control::Switch` | 索引 `1` 为开启态；默认部件 ID：`switch-track`、`switch-thumb`、`switch-value` |
-| `select` | `Box`（命名 `Select`） / `Control::Select` | 默认部件 ID：`select-value`、`select-chevron` |
+| `select` | `Box`（命名 `Select`） / `Control::Select` | 未指定内容时，自动绘制选中项文本和箭头 `▾` |
+
+给 `select` 指定尺寸。编译器在布局后生成两个 `Text` 部件，默认 ID 为 `{id}:select-value` 和 `{id}:select-chevron`，不参与固有尺寸计算。可用 `.part("value", id)` 和 `.part("chevron", id)` 改名。自己提供子节点时，编译器不会补齐部件，默认查找的 ID 为 `select-value` 和 `select-chevron`。
 
 `ControlOption`（`UiSurfaceControlOptionProjection`）实现了 `From<(L, I)>`，可直接写 `("Low", "volume-low")` 或 `("Low", action("volume").param("level", 0))`。
 
@@ -313,24 +335,27 @@ pub enum UiSurfaceEvent {
 
 ## 焦点会话（`quaui::focus`）
 
-`Focus` 为自行管理焦点的宿主决定哪个节点拥有键盘焦点，接入方式见[焦点](/docs/hosts#焦点)。会移动焦点的方法返回 `Vec<NodeIntent>`，即需要派发的 `on_focus` 与 `on_blur` 意图。
+自行管理焦点的宿主用 `Focus::new()` 创建会话，接入方式见[焦点](/docs/hosts#焦点)。会移动焦点的方法返回 `Vec<NodeIntent>`。在同次提交的生命周期意图之后，按返回顺序派发 `on_blur` 和 `on_focus` 意图。
+
+最前面的可见模态容器限定焦点范围。同一界面按绘制顺序决定前后。会话分别记住页面和各层模态容器的焦点。恢复到某一层时，如果宿主仍持有焦点，且原控件持续可见、可聚焦、ID 和类型未变，会恢复到原控件。新显示且可聚焦的 `auto_focus` 控件优先。
 
 | 方法 | 签名 | 说明 |
 | --- | --- | --- |
 | `commit` | `fn commit(&mut self, surface: &Surface) -> Vec<NodeIntent>` | 接收新界面：按节点 ID 延续焦点，打开或关闭模态容器，应用 `auto_focus` |
 | `commit_all` | `fn commit_all(&mut self, surfaces: impl IntoIterator<Item = (impl AsRef<str>, &Node)>) -> Vec<NodeIntent>` | 按层叠顺序接收同时显示的多个界面，每个前缀会加在该界面的节点 ID 之前 |
-| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 聚焦某个节点，或清除焦点 |
-| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 聚焦指针按下某节点时应获得焦点的节点 |
-| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | 以 `Step::Next` 或 `Step::Previous` 像 Tab 一样移动，`accept` 可排除部分停靠点 |
+| `focus` | `fn focus(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 聚焦指定节点。`None` 将焦点交给当前模态容器，无模态容器时清除焦点 |
+| `press` | `fn press(&mut self, id: Option<&str>) -> Vec<NodeIntent>` | 从按下位置向上查找可聚焦节点。按下标签时优先聚焦其关联的可用控件，包括只读文本框 |
+| `step` / `step_through` | `fn step(&mut self, step: Step) -> Vec<NodeIntent>` / `fn step_through(&mut self, step: Step, accept: impl Fn(&str) -> bool) -> Vec<NodeIntent>` | 用 `Step::Next`（Tab）或 `Step::Previous`（Shift+Tab）在当前范围内循环，`accept` 可排除部分停靠点 |
 | `focusable` | `fn focusable(&self) -> impl Iterator<Item = &str>` | 当前可获得焦点的全部节点，供手柄导航使用 |
-| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab 停靠点，每个单选组只有一个 |
+| `order` | `fn order(&self, accept: impl Fn(&str) -> bool) -> Vec<&str>` | Tab 停靠点。同名单选组只保留可达的选中项，否则取首个可达项 |
 | `set_keyboard` | `fn set_keyboard(&mut self, keyboard: bool)` | 记录最近一次输入是否来自键盘或手柄，决定 `focus_visible` |
-| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | 当前接收按键的节点与 `on_key_down` 意图 |
+| `key_binding` | `fn key_binding(&self) -> Option<(&str, &Intent)>` | 从 `holder()` 向上查找最近的 `on_key_down` 绑定，查到当前模态容器自身为止 |
+| `dismiss` | `fn dismiss(&self) -> Option<(&str, &Intent)>` | 焦点在当前模态容器或其内部，且 `key_binding()` 为 `None` 时，取该容器最后一个可见、可用且绑定了意图的 `Backdrop` 直接子节点。返回该节点的 ID 和意图，无匹配时返回 `None` |
 | `release` | `fn release(&mut self) -> Vec<NodeIntent>` | 焦点移到了这些界面之外 |
 | `current` / `scope` / `holder` | `fn(&self) -> Option<&str>` | 获得焦点的节点；打开的模态容器；接收按键的节点（模态容器内无焦点时为容器自身） |
 | `focus_visible` | `fn focus_visible(&self) -> bool` | `current` 是否匹配 `:focus-visible` |
 
-`NodeIntent` 的公开字段为 `id: String` 与 `intent: Intent`。
+`NodeIntent` 的公开字段为 `id: String` 与 `intent: Intent`。先让输入法、拖动或展开的下拉列表处理 Escape。如果按键仍未被消费，宿主可调用 `dismiss()` 并派发一次返回的意图。查询本身不会关闭弹层。
 
 ## 指针会话（`quaui::pointer`）
 
