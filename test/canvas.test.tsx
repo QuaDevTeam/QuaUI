@@ -17,7 +17,9 @@ import {
   nativeUiCanvasBounds,
   nativeUiCanvasHitTest,
   PreparedSurface,
+  sanitizeCanvasProjection,
 } from '../src/compiler/runtime.js'
+import canvasHits from './fixtures/canvas-hit.json'
 import { collectNativeUiSurfaceProjectionRequirements } from '../src/compiler/projection/requirements.js'
 import { createDomSurface } from '../src/web/surface.js'
 import { renderSceneSurface } from '../src/scene/surface.js'
@@ -78,6 +80,14 @@ function mockCanvas2dContext() {
 }
 
 describe('Canvas, PreparedSurface and LayerShader data', () => {
+  it.each(canvasHits)('hit-tests $name', ({ canvas, bounds, hits }) => {
+    const drawing = sanitizeCanvasProjection(canvas)
+    const content = { x: 0, y: 0, width: 100, height: 100 }
+    if (bounds) expect(nativeUiCanvasBounds(drawing, content)).toEqual(bounds)
+    for (const [x, y, expected] of hits)
+      expect(nativeUiCanvasHitTest(drawing, content, Number(x), Number(y)) ?? null).toBe(expected)
+  })
+
   it('compiles TSX Canvas with draw builder, viewBox, overlaid children and requirements', () => {
     const surface = compileQuiTsxProjection(
       <Canvas

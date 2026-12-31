@@ -56,7 +56,13 @@ pub(crate) fn append_scaled_canvas(
             height: content_box.height,
         },
     );
-    let vb_affine = Affine::new(vb.0);
+    // Vello encodes geometry and transforms separately as f32. Apply the
+    // common view-box scale to lengths while they are still f64, as on Web.
+    // Keep only the residual axis scaling and translation on the transform.
+    let [sx, _, _, sy, tx, ty] = vb.0;
+    let unit = 1.0_f64.clamp(sx.min(sy), sx.max(sy));
+    let vb_affine = Affine::new([sx / unit, 0., 0., sy / unit, tx, ty]);
+    let point = |x: f64, y: f64| (x * unit, y * unit);
 
     // Clip all vector draw commands to the node's content box, matching DOM canvas behavior.
     let clip_rect = Rect::from_origin_size(
@@ -86,11 +92,13 @@ pub(crate) fn append_scaled_canvas(
                     continue;
                 }
                 let r = radius.clamp(0.0, width.min(*height) * 0.5);
+                let rect = Rect::from_origin_size(point(*x, *y), point(*width, *height));
                 if r > 0.0 {
-                    let shape = RoundedRect::new(*x, *y, x + width, y + height, r);
+                    let shape = RoundedRect::from_rect(rect, r * unit);
                     paint_shape(
                         scene,
                         current_transform,
+                        unit,
                         current_opacity,
                         Fill::NonZero,
                         fill.as_ref(),
@@ -98,15 +106,15 @@ pub(crate) fn append_scaled_canvas(
                         &shape,
                     );
                 } else {
-                    let shape = Rect::from_origin_size((*x, *y), (*width, *height));
                     paint_shape(
                         scene,
                         current_transform,
+                        unit,
                         current_opacity,
                         Fill::NonZero,
                         fill.as_ref(),
                         stroke.as_ref(),
-                        &shape,
+                        &rect,
                     );
                 }
             }
@@ -121,10 +129,11 @@ pub(crate) fn append_scaled_canvas(
                 if *radius <= 0.0 {
                     continue;
                 }
-                let shape = Circle::new((*cx, *cy), *radius);
+                let shape = Circle::new(point(*cx, *cy), *radius * unit);
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     Fill::NonZero,
                     fill.as_ref(),
@@ -145,10 +154,12 @@ pub(crate) fn append_scaled_canvas(
                 if *rx <= 0.0 || *ry <= 0.0 {
                     continue;
                 }
-                let shape = Ellipse::new((*cx, *cy), (*rx, *ry), rotation_deg.to_radians());
+                let shape =
+                    Ellipse::new(point(*cx, *cy), point(*rx, *ry), rotation_deg.to_radians());
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     Fill::NonZero,
                     fill.as_ref(),
@@ -164,10 +175,11 @@ pub(crate) fn append_scaled_canvas(
                 stroke,
                 ..
             } => {
-                let shape = Line::new((*x1, *y1), (*x2, *y2));
+                let shape = Line::new(point(*x1, *y1), point(*x2, *y2));
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     Fill::NonZero,
                     None,
@@ -187,9 +199,9 @@ pub(crate) fn append_scaled_canvas(
                     continue;
                 }
                 let mut path = BezPath::new();
-                path.move_to((points[0][0], points[0][1]));
+                path.move_to(point(points[0][0], points[0][1]));
                 for &[px, py] in &points[1..] {
-                    path.line_to((px, py));
+                    path.line_to(point(px, py));
                 }
                 if *closed {
                     path.close_path();
@@ -197,6 +209,7 @@ pub(crate) fn append_scaled_canvas(
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     to_fill_rule(*fill_rule),
                     fill.as_ref(),
@@ -220,10 +233,10 @@ pub(crate) fn append_scaled_canvas(
                     continue;
                 }
                 let path = build_arc_path(
-                    *cx,
-                    *cy,
-                    *radius,
-                    inner_radius.clamp(0.0, *radius),
+                    *cx * unit,
+                    *cy * unit,
+                    *radius * unit,
+                    inner_radius.clamp(0.0, *radius) * unit,
                     *start_angle_deg,
                     *end_angle_deg,
                     *counterclockwise,
@@ -232,6 +245,7 @@ pub(crate) fn append_scaled_canvas(
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     Fill::NonZero,
                     fill.as_ref(),
@@ -249,10 +263,11 @@ pub(crate) fn append_scaled_canvas(
                 if commands.is_empty() {
                     continue;
                 }
-                let path = build_bez_path(commands);
+                let path = build_bez_path(commands, unit);
                 paint_shape(
                     scene,
                     current_transform,
+                    unit,
                     current_opacity,
                     to_fill_rule(*fill_rule),
                     fill.as_ref(),
@@ -290,7 +305,8 @@ pub(crate) fn append_scaled_canvas(
                 }
             }
             UiSurfaceDrawCommand::Transform { matrix } => {
-                current_transform *= Affine::new(*matrix);
+                let [a, b, c, d, e, f] = *matrix;
+                current_transform *= Affine::new([a, b, c, d, e * unit, f * unit]);
             }
             UiSurfaceDrawCommand::ClipRect {
                 x,
@@ -302,12 +318,12 @@ pub(crate) fn append_scaled_canvas(
                 let w = width.max(0.0);
                 let h = height.max(0.0);
                 let r = radius.clamp(0.0, w.min(h) * 0.5);
+                let rect = Rect::from_origin_size(point(*x, *y), point(w, h));
                 if r > 0.0 {
-                    let shape = RoundedRect::new(*x, *y, x + w, y + h, r);
+                    let shape = RoundedRect::from_rect(rect, r * unit);
                     scene.push_clip_layer(Fill::NonZero, current_transform, &shape);
                 } else {
-                    let shape = Rect::from_origin_size((*x, *y), (w, h));
-                    scene.push_clip_layer(Fill::NonZero, current_transform, &shape);
+                    scene.push_clip_layer(Fill::NonZero, current_transform, &rect);
                 }
                 current_clip_layers += 1;
             }
@@ -315,7 +331,7 @@ pub(crate) fn append_scaled_canvas(
                 commands,
                 fill_rule,
             } => {
-                let path = build_bez_path(commands);
+                let path = build_bez_path(commands, unit);
                 scene.push_clip_layer(to_fill_rule(*fill_rule), current_transform, &path);
                 current_clip_layers += 1;
             }
@@ -334,9 +350,11 @@ pub(crate) fn append_scaled_canvas(
     scene.pop_layer();
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_shape(
     scene: &mut Scene,
     transform: Affine,
+    unit: f64,
     opacity: f32,
     fill_rule: Fill,
     fill: Option<&UiSurfaceCanvasPaint>,
@@ -347,14 +365,14 @@ fn paint_shape(
         return;
     }
     if let Some(fill_paint) = fill {
-        if let Some(brush) = to_brush(fill_paint, opacity) {
+        if let Some(brush) = to_brush(fill_paint, opacity, unit) {
             scene.fill(fill_rule, transform, &brush, None, shape);
         }
     }
     if let Some(stroke_cfg) = stroke {
         if stroke_cfg.width > 0.0 {
-            if let Some(brush) = to_brush(&stroke_cfg.paint, opacity) {
-                let s = to_stroke(stroke_cfg);
+            if let Some(brush) = to_brush(&stroke_cfg.paint, opacity, unit) {
+                let s = to_stroke(stroke_cfg, unit);
                 scene.stroke(&s, transform, &brush, None, shape);
             }
         }
@@ -368,8 +386,8 @@ fn to_fill_rule(rule: UiSurfaceFillRule) -> Fill {
     }
 }
 
-fn to_stroke(cfg: &UiSurfaceCanvasStroke) -> Stroke {
-    let mut stroke = Stroke::new(cfg.width)
+fn to_stroke(cfg: &UiSurfaceCanvasStroke, unit: f64) -> Stroke {
+    let mut stroke = Stroke::new(cfg.width * unit)
         .with_caps(match cfg.cap {
             UiSurfaceLineCap::Butt => Cap::Butt,
             UiSurfaceLineCap::Round => Cap::Round,
@@ -382,7 +400,7 @@ fn to_stroke(cfg: &UiSurfaceCanvasStroke) -> Stroke {
         })
         .with_miter_limit(cfg.miter_limit.unwrap_or(10.0));
     if !cfg.dash.is_empty() {
-        stroke = stroke.with_dashes(cfg.dash_offset, cfg.dash.iter().copied());
+        stroke = stroke.with_dashes(cfg.dash_offset * unit, cfg.dash.iter().map(|d| d * unit));
     }
     stroke
 }
@@ -402,7 +420,8 @@ fn to_stops(stops: &[UiSurfaceGradientStopProjection], opacity: f32) -> Vec<Colo
         .collect()
 }
 
-fn to_brush(paint: &UiSurfaceCanvasPaint, opacity: f32) -> Option<Brush> {
+fn to_brush(paint: &UiSurfaceCanvasPaint, opacity: f32, unit: f64) -> Option<Brush> {
+    let point = |x: f64, y: f64| (x * unit, y * unit);
     match paint {
         UiSurfaceCanvasPaint::Solid { color } => {
             Some(Brush::Solid(parse_css_color(color)?.multiply_alpha(opacity)))
@@ -419,7 +438,7 @@ fn to_brush(paint: &UiSurfaceCanvasPaint, opacity: f32) -> Option<Brush> {
             }
             let stops = to_stops(stops, opacity);
             Some(Brush::Gradient(
-                Gradient::new_linear((*x0, *y0), (*x1, *y1)).with_stops(stops.as_slice()),
+                Gradient::new_linear(point(*x0, *y0), point(*x1, *y1)).with_stops(stops.as_slice()),
             ))
         }
         UiSurfaceCanvasPaint::RadialGradient {
@@ -436,8 +455,13 @@ fn to_brush(paint: &UiSurfaceCanvasPaint, opacity: f32) -> Option<Brush> {
             }
             let stops = to_stops(stops, opacity);
             Some(Brush::Gradient(
-                Gradient::new_two_point_radial((*x0, *y0), *r0 as f32, (*x1, *y1), *r1 as f32)
-                    .with_stops(stops.as_slice()),
+                Gradient::new_two_point_radial(
+                    point(*x0, *y0),
+                    (*r0 * unit) as f32,
+                    point(*x1, *y1),
+                    (*r1 * unit) as f32,
+                )
+                .with_stops(stops.as_slice()),
             ))
         }
         UiSurfaceCanvasPaint::ConicGradient {
@@ -452,7 +476,7 @@ fn to_brush(paint: &UiSurfaceCanvasPaint, opacity: f32) -> Option<Brush> {
             let stops = to_stops(stops, opacity);
             let start = start_angle_deg.to_radians() as f32;
             Some(Brush::Gradient(
-                Gradient::new_sweep((*x, *y), start, start + TAU as f32)
+                Gradient::new_sweep(point(*x, *y), start, start + TAU as f32)
                     .with_stops(stops.as_slice()),
             ))
         }
@@ -537,29 +561,30 @@ fn build_arc_path(
     path
 }
 
-fn build_bez_path(commands: &[UiSurfacePathCommand]) -> BezPath {
+fn build_bez_path(commands: &[UiSurfacePathCommand], unit: f64) -> BezPath {
+    let point = |x: f64, y: f64| (x * unit, y * unit);
     let mut path = BezPath::new();
     let mut has_subpath = false;
     for cmd in commands {
         match *cmd {
             UiSurfacePathCommand::MoveTo { x, y } => {
-                path.move_to((x, y));
+                path.move_to(point(x, y));
                 has_subpath = true;
             }
             UiSurfacePathCommand::LineTo { x, y } => {
                 if !has_subpath {
-                    path.move_to((x, y));
+                    path.move_to(point(x, y));
                     has_subpath = true;
                 } else {
-                    path.line_to((x, y));
+                    path.line_to(point(x, y));
                 }
             }
             UiSurfacePathCommand::QuadTo { cx, cy, x, y } => {
                 if !has_subpath {
-                    path.move_to((cx, cy));
+                    path.move_to(point(cx, cy));
                     has_subpath = true;
                 }
-                path.quad_to((cx, cy), (x, y));
+                path.quad_to(point(cx, cy), point(x, y));
             }
             UiSurfacePathCommand::CubicTo {
                 c1x,
@@ -570,10 +595,10 @@ fn build_bez_path(commands: &[UiSurfacePathCommand]) -> BezPath {
                 y,
             } => {
                 if !has_subpath {
-                    path.move_to((c1x, c1y));
+                    path.move_to(point(c1x, c1y));
                     has_subpath = true;
                 }
-                path.curve_to((c1x, c1y), (c2x, c2y), (x, y));
+                path.curve_to(point(c1x, c1y), point(c2x, c2y), point(x, y));
             }
             UiSurfacePathCommand::Arc {
                 cx,
@@ -595,9 +620,9 @@ fn build_bez_path(commands: &[UiSurfacePathCommand]) -> BezPath {
                 };
                 append_arc_to_path(
                     &mut path,
-                    cx,
-                    cy,
-                    radius,
+                    cx * unit,
+                    cy * unit,
+                    radius * unit,
                     start_angle_deg.to_radians(),
                     sweep_rad,
                     !has_subpath,

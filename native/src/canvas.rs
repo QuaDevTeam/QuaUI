@@ -78,18 +78,36 @@ impl CanvasTransform {
 
     pub fn invert(self) -> Option<Self> {
         let [a, b, c, d, e, f] = self.0;
-        let det = a * d - b * c;
-        if !det.is_finite() || det.abs() < 1e-12 {
+        // Normalize each column so that a large view box cannot underflow
+        // the determinant of an otherwise invertible scale.
+        let sx = a.abs().max(b.abs());
+        let sy = c.abs().max(d.abs());
+        if sx == 0.0 || sy == 0.0 {
             return None;
         }
-        Some(Self([
-            d / det,
-            -b / det,
-            -c / det,
-            a / det,
-            (c * f - d * e) / det,
-            (b * e - a * f) / det,
-        ]))
+        let (ax, bx, cy, dy) = (a / sx, b / sx, c / sy, d / sy);
+        let det = ax * dy - bx * cy;
+        if !det.is_finite() || det == 0.0 {
+            return None;
+        }
+        let (ia, ib) = (dy / det / sx, -bx / det / sy);
+        let (ic, id) = (-cy / det / sx, ax / det / sy);
+        let inverse = [ia, ib, ic, id, -(ia * e + ic * f), -(ib * e + id * f)];
+        inverse
+            .iter()
+            .all(|v| v.is_finite())
+            .then_some(Self(inverse))
+    }
+
+    /// Cap extra hit tolerance in logical pixels using the largest singular
+    /// value (maximum stretch), including shear and unequal scales.
+    fn stroke_half_width(self, width: f64, minimum: f64) -> f64 {
+        if width >= 2.0 * minimum {
+            return width / 2.0;
+        }
+        let [a, b, c, d, _, _] = self.0;
+        let stretch = (a + d).hypot(b - c) / 2.0 + (a - d).hypot(b + c) / 2.0;
+        (width / 2.0).max(minimum / stretch.max(1.0))
     }
 }
 
@@ -280,6 +298,16 @@ pub fn canvas_bounds(
     let mut stack: Vec<CanvasTransform> = Vec::new();
 
     for cmd in &canvas.commands {
+        // A single transformed diagonal can lose one axis of the stroke
+        // padding. Project all four corners about the transformed point.
+        let mut include_stroke = |px, py, pad: f64| {
+            let (x, y) = transform.apply(px, py);
+            let [a, b, c, d, _, _] = transform.0;
+            let dx = (a * pad).abs() + (c * pad).abs();
+            let dy = (b * pad).abs() + (d * pad).abs();
+            include(x - dx, y - dy, 0.0);
+            include(x + dx, y + dy, 0.0);
+        };
         match cmd {
             UiSurfaceDrawCommand::Save => stack.push(transform),
             UiSurfaceDrawCommand::Restore => {
@@ -356,20 +384,13 @@ pub fn canvas_bounds(
                 ..
             } => {
                 let pad = stroke.width.max(0.0) * 0.5;
-                for (px, py) in [(*x1, *y1), (*x2, *y2)] {
-                    for (ox, oy) in [(-pad, -pad), (pad, pad)] {
-                        let (tx, ty) = transform.apply(px + ox, py + oy);
-                        include(tx, ty, 0.0);
-                    }
-                }
+                include_stroke(*x1, *y1, pad);
+                include_stroke(*x2, *y2, pad);
             }
             UiSurfaceDrawCommand::Polyline { points, stroke, .. } => {
                 let pad = stroke.as_ref().map_or(0.0, |s| s.width.max(0.0) * 0.5);
                 for &[px, py] in points {
-                    for (ox, oy) in [(-pad, -pad), (pad, pad)] {
-                        let (tx, ty) = transform.apply(px + ox, py + oy);
-                        include(tx, ty, 0.0);
-                    }
+                    include_stroke(px, py, pad);
                 }
             }
             UiSurfaceDrawCommand::Arc {
@@ -396,10 +417,7 @@ pub fn canvas_bounds(
                 let pad = stroke.as_ref().map_or(0.0, |s| s.width.max(0.0) * 0.5);
                 for sub in flatten_path(commands) {
                     for [px, py] in sub.points {
-                        for (ox, oy) in [(-pad, -pad), (pad, pad)] {
-                            let (tx, ty) = transform.apply(px + ox, py + oy);
-                            include(tx, ty, 0.0);
-                        }
+                        include_stroke(px, py, pad);
                     }
                 }
             }
@@ -545,7 +563,7 @@ pub fn hit_test_local<'a>(
             continue;
         };
         let (px, py) = inv.apply(local_x, local_y);
-        if command_contains_point(candidate.cmd, px, py) {
+        if command_contains_point(candidate.cmd, px, py, candidate.transform) {
             return Some(candidate.hit_id);
         }
     }
@@ -576,6 +594,9 @@ fn passes_clips(clips: &[ActiveClip<'_>], local_x: f64, local_y: f64) -> bool {
                 height,
                 radius,
             } => {
+                if *width <= 0.0 || *height <= 0.0 {
+                    return false;
+                }
                 let Some(inv) = transform.invert() else {
                     return false;
                 };
@@ -603,7 +624,12 @@ fn passes_clips(clips: &[ActiveClip<'_>], local_x: f64, local_y: f64) -> bool {
     true
 }
 
-fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool {
+fn command_contains_point(
+    cmd: &UiSurfaceDrawCommand,
+    px: f64,
+    py: f64,
+    transform: CanvasTransform,
+) -> bool {
     match cmd {
         UiSurfaceDrawCommand::Rect {
             x,
@@ -622,8 +648,8 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             if fill.is_some() && d <= 0.0 {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(0.5);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 0.5);
                 if d.abs() <= half {
                     return true;
                 }
@@ -638,15 +664,15 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             stroke,
             ..
         } => {
-            if *radius < 0.0 {
+            if *radius <= 0.0 {
                 return false;
             }
             let dist = (px - cx).hypot(py - cy);
             if fill.is_some() && dist <= *radius {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(0.5);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 0.5);
                 if (dist - *radius).abs() <= half {
                     return true;
                 }
@@ -676,8 +702,8 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             if fill.is_some() && norm <= 1.0 {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(0.5);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 0.5);
                 let outer = (lx / (rx + half)).hypot(ly / (ry + half));
                 let inner_rx = (rx - half).max(0.0);
                 let inner_ry = (ry - half).max(0.0);
@@ -698,7 +724,10 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             stroke,
             ..
         } => {
-            let half = (stroke.width.max(0.0) * 0.5).max(1.0);
+            if stroke.width <= 0.0 {
+                return false;
+            }
+            let half = transform.stroke_half_width(stroke.width, 1.0);
             point_segment_distance(px, py, *x1, *y1, *x2, *y2) <= half
         }
         UiSurfaceDrawCommand::Polyline {
@@ -720,8 +749,8 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(1.0);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 1.0);
                 if min_polyline_distance(points, *closed, px, py) <= half {
                     return true;
                 }
@@ -755,8 +784,8 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             if fill.is_some() && in_angle && dist >= inner && dist <= *radius {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(1.0);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 1.0);
                 if in_angle && (dist - *radius).abs() <= half {
                     return true;
                 }
@@ -803,8 +832,8 @@ fn command_contains_point(cmd: &UiSurfaceDrawCommand, px: f64, py: f64) -> bool 
             if fill.is_some() && subpaths_contain_point(&subpaths, px, py, *fill_rule) {
                 return true;
             }
-            if let Some(stroke) = stroke {
-                let half = (stroke.width.max(0.0) * 0.5).max(1.0);
+            if let Some(stroke) = stroke.as_ref().filter(|s| s.width > 0.0) {
+                let half = transform.stroke_half_width(stroke.width, 1.0);
                 for sub in &subpaths {
                     if min_polyline_distance(&sub.points, sub.closed, px, py) <= half {
                         return true;
@@ -829,11 +858,12 @@ fn rounded_rect_sdf(px: f64, py: f64, x: f64, y: f64, w: f64, h: f64, radius: f6
 fn point_segment_distance(px: f64, py: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
     let dx = x2 - x1;
     let dy = y2 - y1;
-    let len_sq = dx * dx + dy * dy;
-    if len_sq <= 1e-18 {
+    let length = dx.hypot(dy);
+    if length == 0.0 {
         return (px - x1).hypot(py - y1);
     }
-    let t = (((px - x1) * dx + (py - y1) * dy) / len_sq).clamp(0.0, 1.0);
+    let along = (px - x1) * (dx / length) + (py - y1) * (dy / length);
+    let t = (along / length).clamp(0.0, 1.0);
     (px - (x1 + t * dx)).hypot(py - (y1 + t * dy))
 }
 

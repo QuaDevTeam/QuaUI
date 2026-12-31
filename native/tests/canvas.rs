@@ -156,6 +156,43 @@ fn prepared_surface_recomputes_spans_when_shader_toggles_stacking_context() {
 }
 
 #[test]
+fn canvas_hits_follow_the_shared_scale_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        canvas: CanvasDrawing,
+        bounds: Option<Rect>,
+        hits: Vec<(f64, f64, Option<String>)>,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../test/fixtures/canvas-hit.json")).unwrap();
+    let content = Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 100.0,
+    };
+    for case in cases {
+        if let Some(expected) = case.bounds {
+            assert_eq!(
+                canvas_bounds(&case.canvas, content),
+                Some(expected),
+                "{}",
+                case.name
+            );
+        }
+        for (x, y, expected) in case.hits {
+            assert_eq!(
+                hit_test(&case.canvas, content, x, y),
+                expected.as_deref(),
+                "{} at ({x}, {y})",
+                case.name,
+            );
+        }
+    }
+}
+
+#[test]
 fn canvas_hit_test_respects_shapes_order_transforms_clips_and_scroll() {
     let drawing = {
         let mut c = CanvasBuilder::new();

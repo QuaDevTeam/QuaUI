@@ -410,6 +410,45 @@ fn canvas_cache_distinguishes_logical_extents_at_the_same_pixel_size() {
 }
 
 #[test]
+fn canvas_view_box_preserves_two_pixel_strokes_across_coordinate_scales() {
+    let Some((device, queue)) = gpu_context() else {
+        return;
+    };
+    let mut renderer = VectorRenderer::new(&device, VectorRendererOptions::default()).unwrap();
+    // Matches the clipped line in test/chromium/canvas.mjs. Advance the
+    // revision each time so every scale is rasterized independently.
+    for (revision, unit) in [1e-12, 0.01, 1e7, 1e40].into_iter().enumerate() {
+        let mut builder = CanvasBuilder::new();
+        builder
+            .revision(revision as u64)
+            .view_box(0., 0., 100. * unit, 100. * unit)
+            .clip_rect(10. * unit, 10. * unit, 80. * unit, 80. * unit)
+            .line(
+                10. * unit,
+                50. * unit,
+                90. * unit,
+                50. * unit,
+                CanvasStroke::new("#ff0000", 2. * unit),
+            );
+        let tex = renderer
+            .render_canvas_texture(&device, &queue, "stroke", &builder.build(), 100., 100., 1.)
+            .unwrap()
+            .unwrap();
+        let rgba = readback_rgba(&device, &queue, &tex);
+        for y in [49, 50] {
+            assert_eq!(
+                pixel(&rgba, 100, 50, y),
+                [255, 0, 0, 255],
+                "unit={unit:e}, y={y}"
+            );
+        }
+        for (x, y) in [(50, 20), (50, 48), (50, 51), (5, 50), (95, 50)] {
+            assert_eq!(pixel(&rgba, 100, x, y), [0; 4], "unit={unit:e}, ({x}, {y})");
+        }
+    }
+}
+
+#[test]
 fn canvas_restore_without_save_preserves_the_clip_and_fills_to_rounded_edges() {
     let Some((device, queue)) = gpu_context() else {
         return;

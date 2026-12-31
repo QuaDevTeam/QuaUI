@@ -35,6 +35,9 @@ export async function checkCanvasRendering(page) {
         c.clipRect(5, 0, 10, 50)
         c.fillRect(5, 0, 30, 4, '#ffff00')
         c.restore()
+        // Empty clips and circles must not paint or mask the red bar's hitId.
+        c.save().clipRect(25, 0, -20, 50).fillRect(0, 0, 100, 50, 'blue').hit('empty-clip').restore()
+        c.fillCircle(15, 25, 0, 'blue').hit('empty-circle')
       },
       children: [
         Text({ id: 'overlay', x: 8, y: 8, width: 48, height: 16, children: 'Q1' }),
@@ -82,6 +85,21 @@ export async function checkCanvasRendering(page) {
       clearedGrad: sample(90, 50),
       hitGreen: surface.canvasHitTest('chart', 30, 50),
     }
+
+    // Compare the same two-pixel line and its hit across coordinate scales.
+    const strokes = [1e-12, 0.01, 1e7, 1e40].map((unit) => {
+      surface.update(compileQuiTsxProjection(Canvas({
+        id: 'chart', width: 100, height: 100,
+        viewBox: { x: 0, y: 0, width: 100 * unit, height: 100 * unit },
+        draw(c) {
+          c.clipRect(10 * unit, 10 * unit, 80 * unit, 80 * unit)
+          c.translate(0, 10 * unit)
+          c.line(10 * unit, 40 * unit, 90 * unit, 40 * unit, { paint: 'red', width: 2 * unit }).hit('trace')
+          c.line(10 * unit, 10 * unit, 90 * unit, 10 * unit, { paint: 'blue', width: 0 }).hit('empty')
+        },
+      })).root)
+      return [50, 20].map(y => [sample(50, y)[3], surface.canvasHitTest('chart', 50, y)])
+    })
 
     // A nested quarter-turn swaps which parent scale magnifies each local
     // axis. A narrow stripe should still resolve to a solid physical pixel.
@@ -151,7 +169,7 @@ export async function checkCanvasRendering(page) {
     const extreme = bitmap()
     surface.dispose()
     stage.remove()
-    return { before, after, normal, hovered, retained, restored, hiddenRedraws, stripe, revealed, roundTrip, corners, paddingRedraws, extreme }
+    return { before, after, strokes, normal, hovered, retained, restored, hiddenRedraws, stripe, revealed, roundTrip, corners, paddingRedraws, extreme }
   })
 
   assert.equal(result.before.canvasFirst, true)
@@ -173,6 +191,8 @@ export async function checkCanvasRendering(page) {
   assert.deepEqual(result.after.greenBar, [0, 255, 0, 255])
   assert.equal(result.after.clearedGrad[3], 0, 'old commands must be cleared on setCanvas')
   assert.equal(result.after.hitGreen, 'bar-green')
+  for (const stroke of result.strokes)
+    assert.deepEqual(stroke, [[255, 'trace'], [0, undefined]])
   assert.deepEqual(result.normal, [36, 36])
   assert.deepEqual(result.stripe, [255, 0, 0, 255])
   assert.deepEqual(result.hovered, [72, 54])

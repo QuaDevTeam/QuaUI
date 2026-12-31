@@ -10,25 +10,26 @@ import { nativeUiCanvasViewBoxTransform, normalizedArcSweepDeg } from '../compil
 function resolvePaint(
   ctx: CanvasRenderingContext2D,
   paint: NativeUiSurfaceCanvasPaint,
+  unit: number,
 ): string | CanvasGradient {
   switch (paint.kind) {
     case 'solid':
       return paint.color
     case 'linearGradient': {
-      const grad = ctx.createLinearGradient(paint.x0, paint.y0, paint.x1, paint.y1)
+      const grad = ctx.createLinearGradient(paint.x0 * unit, paint.y0 * unit, paint.x1 * unit, paint.y1 * unit)
       for (const stop of paint.stops)
         grad.addColorStop(Math.max(0, Math.min(1, stop.position)), stop.color)
       return grad
     }
     case 'radialGradient': {
-      const grad = ctx.createRadialGradient(paint.x0, paint.y0, paint.r0, paint.x1, paint.y1, paint.r1)
+      const grad = ctx.createRadialGradient(paint.x0 * unit, paint.y0 * unit, paint.r0 * unit, paint.x1 * unit, paint.y1 * unit, paint.r1 * unit)
       for (const stop of paint.stops)
         grad.addColorStop(Math.max(0, Math.min(1, stop.position)), stop.color)
       return grad
     }
     case 'conicGradient': {
       if (typeof ctx.createConicGradient === 'function') {
-        const grad = ctx.createConicGradient((paint.startAngleDeg ?? 0) * Math.PI / 180, paint.x, paint.y)
+        const grad = ctx.createConicGradient((paint.startAngleDeg ?? 0) * Math.PI / 180, paint.x * unit, paint.y * unit)
         for (const stop of paint.stops)
           grad.addColorStop(Math.max(0, Math.min(1, stop.position)), stop.color)
         return grad
@@ -38,15 +39,18 @@ function resolvePaint(
   }
 }
 
-function applyStroke(ctx: CanvasRenderingContext2D, stroke: NativeUiSurfaceCanvasStroke): void {
-  ctx.strokeStyle = resolvePaint(ctx, stroke.paint)
-  ctx.lineWidth = stroke.width
+function strokePath(ctx: CanvasRenderingContext2D, stroke: NativeUiSurfaceCanvasStroke | undefined, unit: number): void {
+  // Canvas2D ignores lineWidth = 0 and would reuse the previous width.
+  if (!stroke || stroke.width <= 0) return
+  ctx.strokeStyle = resolvePaint(ctx, stroke.paint, unit)
+  ctx.lineWidth = stroke.width * unit
   ctx.lineCap = stroke.cap ?? 'butt'
   ctx.lineJoin = stroke.join ?? 'miter'
   ctx.miterLimit = stroke.miterLimit ?? 10
   if (typeof ctx.setLineDash === 'function')
-    ctx.setLineDash(stroke.dash ? [...stroke.dash] : [])
-  ctx.lineDashOffset = stroke.dashOffset ?? 0
+    ctx.setLineDash(stroke.dash ? stroke.dash.map(length => length * unit) : [])
+  ctx.lineDashOffset = (stroke.dashOffset ?? 0) * unit
+  ctx.stroke()
 }
 
 function traceRoundedRect(
@@ -77,27 +81,28 @@ function traceRoundedRect(
 function tracePathCommands(
   ctx: CanvasRenderingContext2D,
   commands: readonly NativeUiSurfacePathCommand[],
+  unit: number,
 ): void {
   for (const cmd of commands) {
     switch (cmd.op) {
       case 'moveTo':
-        ctx.moveTo(cmd.x, cmd.y)
+        ctx.moveTo(cmd.x * unit, cmd.y * unit)
         break
       case 'lineTo':
-        ctx.lineTo(cmd.x, cmd.y)
+        ctx.lineTo(cmd.x * unit, cmd.y * unit)
         break
       case 'quadTo':
-        ctx.quadraticCurveTo(cmd.cx, cmd.cy, cmd.x, cmd.y)
+        ctx.quadraticCurveTo(cmd.cx * unit, cmd.cy * unit, cmd.x * unit, cmd.y * unit)
         break
       case 'cubicTo':
-        ctx.bezierCurveTo(cmd.c1x, cmd.c1y, cmd.c2x, cmd.c2y, cmd.x, cmd.y)
+        ctx.bezierCurveTo(cmd.c1x * unit, cmd.c1y * unit, cmd.c2x * unit, cmd.c2y * unit, cmd.x * unit, cmd.y * unit)
         break
       case 'arc':
         if (cmd.radius > 0) {
           ctx.arc(
-            cmd.cx,
-            cmd.cy,
-            cmd.radius,
+            cmd.cx * unit,
+            cmd.cy * unit,
+            cmd.radius * unit,
             cmd.startAngleDeg * Math.PI / 180,
             cmd.endAngleDeg * Math.PI / 180,
             Boolean(cmd.counterclockwise),
@@ -155,9 +160,15 @@ export function paintCanvasPixels(
   ctx.save()
   ctx.setTransform(physicalWidth / width, 0, 0, physicalHeight / height, 0, 0)
 
+  let unit = 1
   if (drawing.viewBox) {
     const [a, b, c, d, e, f] = nativeUiCanvasViewBoxTransform(drawing.viewBox, contentBounds)
-    ctx.transform(a, b, c, d, e, f)
+    // Canvas2D can discard tiny paths before the viewBox transform or
+    // overflow large coordinates. Apply the common scale to lengths first
+    // and leave translation and any unequal scaling on the context.
+    if (a > 1 && d > 1) unit = Math.min(a, d)
+    if (a < 1 && d < 1) unit = Math.max(a, d)
+    ctx.transform(a / unit, b, c, d / unit, e, f)
   }
 
   let saveDepth = 0
@@ -166,69 +177,56 @@ export function paintCanvasPixels(
       case 'rect': {
         if (cmd.width <= 0 || cmd.height <= 0) break
         ctx.beginPath()
-        traceRoundedRect(ctx, cmd.x, cmd.y, cmd.width, cmd.height, cmd.radius ?? 0)
+        traceRoundedRect(ctx, cmd.x * unit, cmd.y * unit, cmd.width * unit, cmd.height * unit, (cmd.radius ?? 0) * unit)
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill()
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'circle': {
         if (cmd.radius <= 0) break
         ctx.beginPath()
-        ctx.arc(cmd.cx, cmd.cy, cmd.radius, 0, Math.PI * 2)
+        ctx.arc(cmd.cx * unit, cmd.cy * unit, cmd.radius * unit, 0, Math.PI * 2)
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill()
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'ellipse': {
         if (cmd.rx <= 0 || cmd.ry <= 0) break
         ctx.beginPath()
-        ctx.ellipse(cmd.cx, cmd.cy, cmd.rx, cmd.ry, (cmd.rotationDeg ?? 0) * Math.PI / 180, 0, Math.PI * 2)
+        ctx.ellipse(cmd.cx * unit, cmd.cy * unit, cmd.rx * unit, cmd.ry * unit, (cmd.rotationDeg ?? 0) * Math.PI / 180, 0, Math.PI * 2)
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill()
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'line': {
         ctx.beginPath()
-        ctx.moveTo(cmd.x1, cmd.y1)
-        ctx.lineTo(cmd.x2, cmd.y2)
-        applyStroke(ctx, cmd.stroke)
-        ctx.stroke()
+        ctx.moveTo(cmd.x1 * unit, cmd.y1 * unit)
+        ctx.lineTo(cmd.x2 * unit, cmd.y2 * unit)
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'polyline': {
         if (cmd.points.length === 0) break
         ctx.beginPath()
-        ctx.moveTo(cmd.points[0]![0], cmd.points[0]![1])
+        ctx.moveTo(cmd.points[0]![0] * unit, cmd.points[0]![1] * unit)
         for (let i = 1; i < cmd.points.length; i++)
-          ctx.lineTo(cmd.points[i]![0], cmd.points[i]![1])
+          ctx.lineTo(cmd.points[i]![0] * unit, cmd.points[i]![1] * unit)
         if (cmd.closed)
           ctx.closePath()
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill(cmd.fillRule ?? 'nonzero')
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'arc': {
@@ -242,60 +240,54 @@ export function paintCanvasPixels(
         ctx.beginPath()
         if (inner > 0) {
           if (fullCircle) {
-            ctx.arc(cmd.cx, cmd.cy, cmd.radius, 0, Math.PI * 2, false)
-            ctx.moveTo(cmd.cx + inner, cmd.cy)
-            ctx.arc(cmd.cx, cmd.cy, inner, 0, Math.PI * 2, true)
+            ctx.arc(cmd.cx * unit, cmd.cy * unit, cmd.radius * unit, 0, Math.PI * 2, false)
+            ctx.moveTo((cmd.cx + inner) * unit, cmd.cy * unit)
+            ctx.arc(cmd.cx * unit, cmd.cy * unit, inner * unit, 0, Math.PI * 2, true)
           }
           else {
-            ctx.arc(cmd.cx, cmd.cy, cmd.radius, startRad, endRad, ccw)
-            ctx.arc(cmd.cx, cmd.cy, inner, endRad, startRad, !ccw)
+            ctx.arc(cmd.cx * unit, cmd.cy * unit, cmd.radius * unit, startRad, endRad, ccw)
+            ctx.arc(cmd.cx * unit, cmd.cy * unit, inner * unit, endRad, startRad, !ccw)
             ctx.closePath()
           }
         }
         else if (cmd.fill && !fullCircle) {
-          ctx.moveTo(cmd.cx, cmd.cy)
-          ctx.arc(cmd.cx, cmd.cy, cmd.radius, startRad, endRad, ccw)
+          ctx.moveTo(cmd.cx * unit, cmd.cy * unit)
+          ctx.arc(cmd.cx * unit, cmd.cy * unit, cmd.radius * unit, startRad, endRad, ccw)
           ctx.closePath()
         }
         else {
-          ctx.arc(cmd.cx, cmd.cy, cmd.radius, startRad, endRad, ccw)
+          ctx.arc(cmd.cx * unit, cmd.cy * unit, cmd.radius * unit, startRad, endRad, ccw)
         }
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill()
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'path': {
         if (cmd.commands.length === 0) break
         ctx.beginPath()
-        tracePathCommands(ctx, cmd.commands)
+        tracePathCommands(ctx, cmd.commands, unit)
         if (cmd.fill) {
-          ctx.fillStyle = resolvePaint(ctx, cmd.fill)
+          ctx.fillStyle = resolvePaint(ctx, cmd.fill, unit)
           ctx.fill(cmd.fillRule ?? 'nonzero')
         }
-        if (cmd.stroke) {
-          applyStroke(ctx, cmd.stroke)
-          ctx.stroke()
-        }
+        strokePath(ctx, cmd.stroke, unit)
         break
       }
       case 'text': {
         const fontStyle = cmd.fontStyle === 'italic' ? 'italic ' : ''
         const fontWeight = cmd.fontWeight !== undefined ? `${cmd.fontWeight} ` : ''
         const families = cmd.fontFamily?.length ? cmd.fontFamily.join(', ') : 'sans-serif'
-        ctx.font = `${fontStyle}${fontWeight}${cmd.fontSize}px ${families}`
+        ctx.font = `${fontStyle}${fontWeight}${cmd.fontSize * unit}px ${families}`
         ctx.fillStyle = cmd.color
         ctx.textAlign = cmd.align ?? 'left'
         ctx.textBaseline = cmd.baseline ?? 'alphabetic'
         if (cmd.maxWidth !== undefined)
-          ctx.fillText(cmd.text, cmd.x, cmd.y, cmd.maxWidth)
+          ctx.fillText(cmd.text, cmd.x * unit, cmd.y * unit, cmd.maxWidth * unit)
         else
-          ctx.fillText(cmd.text, cmd.x, cmd.y)
+          ctx.fillText(cmd.text, cmd.x * unit, cmd.y * unit)
         break
       }
       case 'save':
@@ -317,18 +309,21 @@ export function paintCanvasPixels(
           cmd.matrix[1],
           cmd.matrix[2],
           cmd.matrix[3],
-          cmd.matrix[4],
-          cmd.matrix[5],
+          cmd.matrix[4] * unit,
+          cmd.matrix[5] * unit,
         )
         break
       case 'clipRect':
         ctx.beginPath()
-        traceRoundedRect(ctx, cmd.x, cmd.y, cmd.width, cmd.height, cmd.radius ?? 0)
+        // Nonpositive dimensions clip everything. Canvas2D would otherwise
+        // draw a negative rectangle in the opposite direction.
+        if (cmd.width > 0 && cmd.height > 0)
+          traceRoundedRect(ctx, cmd.x * unit, cmd.y * unit, cmd.width * unit, cmd.height * unit, (cmd.radius ?? 0) * unit)
         ctx.clip()
         break
       case 'clipPath':
         ctx.beginPath()
-        tracePathCommands(ctx, cmd.commands)
+        tracePathCommands(ctx, cmd.commands, unit)
         ctx.clip(cmd.fillRule ?? 'nonzero')
         break
     }

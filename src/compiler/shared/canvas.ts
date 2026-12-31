@@ -428,10 +428,18 @@ export function applyCanvasMatrix(m: CanvasMatrix, x: number, y: number): [numbe
 
 export function invertCanvasMatrix(m: CanvasMatrix): CanvasMatrix | undefined {
   const [a, b, c, d, e, f] = m
-  const det = a * d - b * c
-  if (!Number.isFinite(det) || Math.abs(det) < 1e-12)
+  // Normalize each column first. A large viewBox can make even a uniform
+  // scale's determinant tiny enough to underflow.
+  const sx = Math.max(Math.abs(a), Math.abs(b)), sy = Math.max(Math.abs(c), Math.abs(d))
+  if (!sx || !sy) return undefined
+  const ax = a / sx, bx = b / sx, cy = c / sy, dy = d / sy
+  const det = ax * dy - bx * cy
+  if (!Number.isFinite(det) || det === 0)
     return undefined
-  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]
+  const ia = dy / det / sx, ib = -bx / det / sy
+  const ic = -cy / det / sx, id = ax / det / sy
+  const inverse: CanvasMatrix = [ia, ib, ic, id, -(ia * e + ic * f), -(ib * e + id * f)]
+  return inverse.every(Number.isFinite) ? inverse : undefined
 }
 
 function remEuclid(value: number, modulus: number): number {
@@ -542,6 +550,16 @@ export function nativeUiCanvasBounds(canvas: NativeUiSurfaceCanvasProjection, co
     maxY = Math.max(maxY, y + pad)
   }
   let transform = nativeUiCanvasViewBoxTransform(canvas.viewBox, content)
+  // Project all four corners of the stroke padding. A single diagonal can
+  // become horizontal or vertical after rotation and lose the other extent.
+  const includeStroke = (px: number, py: number, pad: number) => {
+    const [x, y] = applyCanvasMatrix(transform, px, py)
+    const [a, b, c, d] = transform
+    const dx = Math.abs(a * pad) + Math.abs(c * pad)
+    const dy = Math.abs(b * pad) + Math.abs(d * pad)
+    include(x - dx, y - dy)
+    include(x + dx, y + dy)
+  }
   const stack: CanvasMatrix[] = []
   for (const cmd of canvas.commands) {
     switch (cmd.kind) {
@@ -585,22 +603,14 @@ export function nativeUiCanvasBounds(canvas: NativeUiSurfaceCanvasProjection, co
       }
       case 'line': {
         const pad = Math.max(0, cmd.stroke.width) * 0.5
-        for (const [px, py] of [[cmd.x1, cmd.y1], [cmd.x2, cmd.y2]] as const) {
-          for (const [ox, oy] of [[-pad, -pad], [pad, pad]] as const) {
-            const [tx, ty] = applyCanvasMatrix(transform, px + ox, py + oy)
-            include(tx, ty)
-          }
-        }
+        includeStroke(cmd.x1, cmd.y1, pad)
+        includeStroke(cmd.x2, cmd.y2, pad)
         break
       }
       case 'polyline': {
         const pad = Math.max(0, cmd.stroke?.width ?? 0) * 0.5
-        for (const [px, py] of cmd.points) {
-          for (const [ox, oy] of [[-pad, -pad], [pad, pad]] as const) {
-            const [tx, ty] = applyCanvasMatrix(transform, px + ox, py + oy)
-            include(tx, ty)
-          }
-        }
+        for (const [px, py] of cmd.points)
+          includeStroke(px, py, pad)
         break
       }
       case 'arc': {
@@ -613,14 +623,9 @@ export function nativeUiCanvasBounds(canvas: NativeUiSurfaceCanvasProjection, co
       }
       case 'path': {
         const pad = Math.max(0, cmd.stroke?.width ?? 0) * 0.5
-        for (const sub of nativeUiCanvasFlattenPath(cmd.commands)) {
-          for (const [px, py] of sub.points) {
-            for (const [ox, oy] of [[-pad, -pad], [pad, pad]] as const) {
-              const [tx, ty] = applyCanvasMatrix(transform, px + ox, py + oy)
-              include(tx, ty)
-            }
-          }
-        }
+        for (const sub of nativeUiCanvasFlattenPath(cmd.commands))
+          for (const [px, py] of sub.points)
+            includeStroke(px, py, pad)
         break
       }
       case 'text': {
@@ -651,9 +656,10 @@ function roundedRectSdf(px: number, py: number, x: number, y: number, w: number,
 function pointSegmentDistance(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1
   const dy = y2 - y1
-  const lenSq = dx * dx + dy * dy
-  if (lenSq <= 1e-18) return Math.hypot(px - x1, py - y1)
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq))
+  const length = Math.hypot(dx, dy)
+  if (length === 0) return Math.hypot(px - x1, py - y1)
+  const along = (px - x1) * (dx / length) + (py - y1) * (dy / length)
+  const t = Math.max(0, Math.min(1, along / length))
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 }
 
@@ -720,6 +726,7 @@ function passesClips(clips: readonly ActiveClip[], localX: number, localY: numbe
     if (!inv) return false
     const [px, py] = applyCanvasMatrix(inv, localX, localY)
     if (clip.kind === 'rect') {
+      if (clip.width <= 0 || clip.height <= 0) return false
       if (roundedRectSdf(px, py, clip.x, clip.y, clip.width, clip.height, clip.radius) > 0)
         return false
     }
@@ -731,20 +738,28 @@ function passesClips(clips: readonly ActiveClip[], localX: number, localY: numbe
   return true
 }
 
-function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: number): boolean {
+/** Cap the extra hit tolerance in logical pixels, even with shear or unequal
+ * scales. The largest singular value is the maximum stretch in any direction. */
+function strokeHalfWidth(width: number, minimum: number, [a, b, c, d]: CanvasMatrix): number {
+  if (width >= 2 * minimum) return width / 2
+  const stretch = Math.hypot(a + d, b - c) / 2 + Math.hypot(a - d, b + c) / 2
+  return Math.max(width / 2, minimum / Math.max(1, stretch))
+}
+
+function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: number, transform: CanvasMatrix): boolean {
   switch (cmd.kind) {
     case 'rect': {
       if (cmd.width <= 0 || cmd.height <= 0) return false
       const d = roundedRectSdf(px, py, cmd.x, cmd.y, cmd.width, cmd.height, cmd.radius ?? 0)
       if (cmd.fill && d <= 0) return true
-      if (cmd.stroke && Math.abs(d) <= Math.max(0.5, Math.max(0, cmd.stroke.width) * 0.5)) return true
+      if (cmd.stroke && cmd.stroke.width > 0 && Math.abs(d) <= strokeHalfWidth(cmd.stroke.width, 0.5, transform)) return true
       return false
     }
     case 'circle': {
-      if (cmd.radius < 0) return false
+      if (cmd.radius <= 0) return false
       const dist = Math.hypot(px - cmd.cx, py - cmd.cy)
       if (cmd.fill && dist <= cmd.radius) return true
-      if (cmd.stroke && Math.abs(dist - cmd.radius) <= Math.max(0.5, Math.max(0, cmd.stroke.width) * 0.5)) return true
+      if (cmd.stroke && cmd.stroke.width > 0 && Math.abs(dist - cmd.radius) <= strokeHalfWidth(cmd.stroke.width, 0.5, transform)) return true
       return false
     }
     case 'ellipse': {
@@ -757,8 +772,8 @@ function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: n
       const lx = dx * cos - dy * sin
       const ly = dx * sin + dy * cos
       if (cmd.fill && Math.hypot(lx / cmd.rx, ly / cmd.ry) <= 1) return true
-      if (cmd.stroke) {
-        const half = Math.max(0.5, Math.max(0, cmd.stroke.width) * 0.5)
+      if (cmd.stroke && cmd.stroke.width > 0) {
+        const half = strokeHalfWidth(cmd.stroke.width, 0.5, transform)
         const outer = Math.hypot(lx / (cmd.rx + half), ly / (cmd.ry + half))
         const irx = Math.max(0, cmd.rx - half)
         const iry = Math.max(0, cmd.ry - half)
@@ -768,7 +783,8 @@ function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: n
       return false
     }
     case 'line': {
-      const half = Math.max(1, Math.max(0, cmd.stroke.width) * 0.5)
+      if (cmd.stroke.width <= 0) return false
+      const half = strokeHalfWidth(cmd.stroke.width, 1, transform)
       return pointSegmentDistance(px, py, cmd.x1, cmd.y1, cmd.x2, cmd.y2) <= half
     }
     case 'polyline': {
@@ -778,8 +794,8 @@ function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: n
         closed: Boolean(cmd.closed || cmd.fill),
       }
       if (cmd.fill && subpathsContainPoint([sub], px, py, cmd.fillRule ?? 'nonzero')) return true
-      if (cmd.stroke) {
-        const half = Math.max(1, Math.max(0, cmd.stroke.width) * 0.5)
+      if (cmd.stroke && cmd.stroke.width > 0) {
+        const half = strokeHalfWidth(cmd.stroke.width, 1, transform)
         if (minPolylineDistance(cmd.points, Boolean(cmd.closed), px, py) <= half) return true
       }
       return false
@@ -795,8 +811,8 @@ function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: n
       const angleDeg = Math.atan2(dy, dx) * 180 / Math.PI
       const inAngle = fullCircle || angleInSweep(angleDeg, cmd.startAngleDeg, sweep)
       if (cmd.fill && inAngle && dist >= inner && dist <= cmd.radius) return true
-      if (cmd.stroke) {
-        const half = Math.max(1, Math.max(0, cmd.stroke.width) * 0.5)
+      if (cmd.stroke && cmd.stroke.width > 0) {
+        const half = strokeHalfWidth(cmd.stroke.width, 1, transform)
         if (inAngle && Math.abs(dist - cmd.radius) <= half) return true
         if (inner > 0 && inAngle && Math.abs(dist - inner) <= half) return true
         if (!fullCircle && (cmd.fill || inner > 0)) {
@@ -821,8 +837,8 @@ function commandContainsPoint(cmd: NativeUiSurfaceDrawCommand, px: number, py: n
     case 'path': {
       const subpaths = nativeUiCanvasFlattenPath(cmd.commands)
       if (cmd.fill && subpathsContainPoint(subpaths, px, py, cmd.fillRule ?? 'nonzero')) return true
-      if (cmd.stroke) {
-        const half = Math.max(1, Math.max(0, cmd.stroke.width) * 0.5)
+      if (cmd.stroke && cmd.stroke.width > 0) {
+        const half = strokeHalfWidth(cmd.stroke.width, 1, transform)
         for (const sub of subpaths) {
           if (minPolylineDistance(sub.points, sub.closed, px, py) <= half) return true
         }
@@ -887,7 +903,7 @@ export function nativeUiCanvasHitTestLocal(
     const inv = invertCanvasMatrix(candidate.transform)
     if (!inv) continue
     const [px, py] = applyCanvasMatrix(inv, localX, localY)
-    if (commandContainsPoint(candidate.cmd, px, py))
+    if (commandContainsPoint(candidate.cmd, px, py, candidate.transform))
       return candidate.hitId
   }
   return undefined
