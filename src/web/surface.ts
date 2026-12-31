@@ -1244,6 +1244,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
       }
       bindAsset(entry, 'source', node.audio || node.video || node.image, provenance, element.tagName === 'IMG' && node.imageLoading === 'lazy')
       paintEntry(entry, true)
+      // WebKit on macOS can skip implicit form stops, even when clicking a
+      // button. Named radios get their single group stop in focus.commit.
+      if (!node.modal && (node.control || node.kind === 'Button') && element.matches(':enabled'))
+        element.tabIndex = 0
       syncEmbed(entry, provenance)
       const siblings = order.get(parent) || []
       siblings.push(outerElement(entry))

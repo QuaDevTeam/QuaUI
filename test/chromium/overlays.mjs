@@ -75,6 +75,9 @@ export async function checkOverlays(page) {
   assert.equal(await node('edit').getAttribute('aria-label'), 'Settings')
   assert.equal(await node('edit-panel').evaluate(el => el.offsetLeft), 40)
   assert.equal(await node('check').getAttribute('aria-label'), 'check')
+  // WebKit needs explicit stops to include these controls in the same order.
+  for (const id of ['open', 'check', 'pick', 'level', 'more'])
+    assert.equal(await node(id).getAttribute('tabindex'), '0', id)
   assert.deepEqual(await page.evaluate(() => Array.from(overlays.host.querySelectorAll('input[type=radio]'), x => x.checked)), [true, true])
   await page.keyboard.type('hi')
   await key('Enter', 'field')
