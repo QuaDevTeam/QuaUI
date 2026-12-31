@@ -231,7 +231,7 @@ async function checkControlFocus(page) {
   await page.evaluate(async () => {
     const { createDomSurface } = await import('/dist/web/surface.js')
     const { compileQuiTsxProjection } = await import('/dist/compiler/runtime.js')
-    const { Box, Button, Panel, Slider } = await import('/dist/jsx/index.js')
+    const { Box, Button, Dialog, Panel, Slider } = await import('/dist/jsx/index.js')
     const host = document.createElement('div')
     host.id = 'rings'
     host.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:150px;z-index:999;background:white'
@@ -239,17 +239,19 @@ async function checkControlFocus(page) {
     const test = window.rings = { host, sent: [] }
     test.dom = createDomSurface({ container: host, onIntent: ({ action }) => test.sent.push(action) })
     const style = { width: 180, height: 24, color: '#123', backgroundColor: '#eee' }
-    test.show = covered => test.dom.update(compileQuiTsxProjection(Box({ width: 400, height: 150, children: [
+    test.show = (covered, value = 10) => test.dom.update(compileQuiTsxProjection(Box({ width: 400, height: 150, children: [
       Button({ id: 'hover', x: 8, y: 8, onClick: 'button', children: 'Button',
         style: { ...style, ':hover': { backgroundColor: '#ddd' } } }),
-      Slider({ id: 'level', x: 8, y: 48, value: 10, onChange: 'level', parts: { thumb: 'knob' }, style, children: [
+      Slider({ id: 'level', x: 8, y: 48, value, onChange: 'level', onCommit: 'save', parts: { thumb: 'knob' }, style, children: [
         Box({ id: 'track', style: { position: 'absolute', top: 8, width: 180, height: 8, backgroundColor: '#aae' } }),
         Box({ id: 'knob', style: { position: 'absolute', left: 10, top: 4, width: 16, height: 16, backgroundColor: '#307' } }),
       ] }),
       Slider({ id: 'bare', x: 8, y: 88, value: 40, onChange: 'bare', style: { ...style, zIndex: 0 } }),
       Button({ id: 'custom', x: 200, y: 8, onClick: 'custom', children: 'Custom',
         style: { ...style, ':focus-visible': { backgroundColor: '#cfc' } } }),
-      covered && Panel({ id: 'cover', x: 0, y: 40, onClick: 'cover', style: { width: 200, height: 84, backgroundColor: '#ccd', zIndex: 1 } }),
+      covered === true && Panel({ id: 'cover', x: 0, y: 40, onClick: 'cover', style: { width: 200, height: 84, backgroundColor: '#ccd', zIndex: 1 } }),
+      covered === 'dialog' && Dialog({ id: 'dialog', stage: { width: 400, height: 150 }, width: 300, height: 120, onDismiss: 'close' }),
+      covered === 'manual' && Box({ id: 'scope', modal: true, x: 300, y: 8, width: 40, height: 40 }),
     ] })).root)
     test.show(false)
   })
@@ -283,6 +285,29 @@ async function checkControlFocus(page) {
   assert.deepEqual(await hits(), ['cover', 'cover', 'cover'])
   await page.mouse.click(98, 60)
   assert.deepEqual(await page.evaluate(() => rings.sent), ['cover'])
+  // A dialog interrupts an already captured drag, even if it closes before release.
+  for (const close of [false, true]) {
+    await page.evaluate(() => { rings.show(false); rings.sent.length = 0 })
+    await page.mouse.down()
+    assert.deepEqual(await page.evaluate(() => rings.sent.splice(0)), ['level'])
+    await page.evaluate((close) => {
+      rings.show('dialog', 50)
+      if (close) rings.show(false, 50)
+    }, close)
+    await page.mouse.move(152, 60)
+    await page.mouse.up()
+    assert.deepEqual(await page.evaluate(() => rings.sent), [])
+    assert.equal(await item('level').inputValue(), '50')
+    await page.mouse.move(98, 60)
+  }
+  // A manual focus scope without a backdrop still allows a new pointer gesture.
+  await page.evaluate(() => rings.show('manual'))
+  await page.mouse.down()
+  await page.evaluate(() => rings.show('manual', 50))
+  await page.mouse.move(152, 60)
+  await page.mouse.up()
+  assert.deepEqual(await page.evaluate(() => rings.sent), ['level', 'level', 'save'])
+  assert.equal(await item('level').inputValue(), '80')
   await page.evaluate(() => { rings.dom.dispose(); rings.host.remove(); delete window.rings })
 }
 

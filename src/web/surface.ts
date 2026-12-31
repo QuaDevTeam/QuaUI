@@ -327,7 +327,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
         }
       }
     }
-    let drag: { pointer: number, range: RangeDrag } | undefined
+    let drag: { pointer: number, range: RangeDrag, modalRevision: number } | undefined
     /** The browser's own `change` still to come belongs to a finished drag. */
     let dragged = false
     // Native input (e.g. assistive technology) can round even the minimum
@@ -360,8 +360,9 @@ export function createDomSurface(options: DomSurfaceOptions) {
       if (control?.kind === 'textField' && !(control.type === 'number' && (event as InputEvent).isComposing))
         edited()
       else if (control?.kind === 'range' && drag) {
-        // The browser also drags its own, inset thumb.
-        setRangePosition(entry, drag.range.position)
+        // The browser also drags its own, inset thumb. It can keep sending
+        // input until pointerup even after a dialog interrupted the gesture.
+        setRangePosition(entry, drag.modalRevision === focus.modalRevision ? drag.range.position : entry.rangePosition)
       }
       else if (control?.kind === 'range' && !drag && enabled()) {
         dragged = false
@@ -387,7 +388,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       // the whole width, so find the value under the pointer here.
       const dragTo = (event: PointerEvent) => {
         const control = entry.node.control
-        if (!drag || drag.pointer !== event.pointerId || control?.kind !== 'range' || !enabled())
+        if (!drag || drag.pointer !== event.pointerId || drag.modalRevision !== focus.modalRevision || control?.kind !== 'range' || !enabled())
           return
         const width = entry.paintBounds.width
         const [x] = positionIn(element, entry.paintBounds, event.clientX, event.clientY)
@@ -399,19 +400,19 @@ export function createDomSurface(options: DomSurfaceOptions) {
         const control = entry.node.control
         if (!drag || drag.pointer !== event.pointerId)
           return
-        const { range } = drag
+        const { range, modalRevision } = drag
         drag = undefined
         dragged = true
-        if (control?.kind === 'range' && enabled()) {
+        if (modalRevision === focus.modalRevision && control?.kind === 'range' && enabled()) {
           setRangePosition(entry, nativeUiRangePosition(rangeAtPosition(control, range.position)))
           range.end(control).forEach(dispatch)
         }
       }
       input.addEventListener('pointerdown', (event) => {
         const control = entry.node.control
-        if (control?.kind !== 'range' || drag || event.button > 0 || !enabled())
+        if (control?.kind !== 'range' || drag?.modalRevision === focus.modalRevision || event.button > 0 || !enabled())
           return
-        drag = { pointer: event.pointerId, range: new RangeDrag(rangeAtPosition(control, entry.rangePosition)) }
+        drag = { pointer: event.pointerId, range: new RangeDrag(rangeAtPosition(control, entry.rangePosition)), modalRevision: focus.modalRevision }
         element.setPointerCapture?.(event.pointerId)
         dragTo(event)
       })

@@ -29,6 +29,7 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
   let opener: HTMLElement | undefined
   /** The active modal's container, which carries `data-qui-modal` for the host. */
   let marked: HTMLElement | undefined
+  let modalRevision = 0
   const radioStops = new Map<string, HTMLInputElement>()
 
   const send = (intents: SurfaceNodeIntent[]) => intents.forEach(({ intent }) => deliver(intent))
@@ -146,6 +147,8 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
   container.addEventListener('keydown', onKeyDown)
 
   return {
+    /** A gesture interrupted by a modal stays cancelled even if that modal closes again. */
+    get modalRevision() { return modalRevision },
     /** Reconcile the DOM without reporting the focus changes it causes. */
     quietly,
     /** Adopt the surface now in the DOM. Returns the intents to deliver. */
@@ -172,6 +175,7 @@ export function createDomFocus({ container, deliver, element }: DomFocusOptions)
         opener = at
       const dialog = session.scope === undefined ? undefined : element(session.scope)
       if (dialog !== marked) {
+        if (dialog) modalRevision++
         marked?.removeAttribute('data-qui-modal')
         dialog?.setAttribute('data-qui-modal', '')
         marked = dialog
