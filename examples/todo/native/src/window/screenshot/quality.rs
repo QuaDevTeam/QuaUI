@@ -198,6 +198,93 @@ fn capture_scene(
 
 #[test]
 #[ignore = "requires a GPU adapter and fonts"]
+fn a_bare_select_paints_the_label_arrow_and_open_options_without_overlap() {
+    use super::super::input::Interaction;
+    use quaui::prelude::*;
+
+    let viewport = WindowViewport::from_logical(WindowSize::new(160., 128.), 1.).unwrap();
+    let mut gpu = OffscreenRenderer::new(&WindowOptions::default(), viewport).unwrap();
+    let mut text = Text::new().unwrap();
+    let stage = Rect::new(0., 0., 160., 128.);
+    for scale in [1., 2.] {
+        let px = |v: f32| (v * scale) as u32;
+        gpu.output
+            .resize(&gpu.device, px(stage.w), px(stage.h))
+            .unwrap();
+        let mut draw = |selected, width: u32, open| {
+            let surface = select(
+                selected,
+                [("Milk", "one"), ("MMMMMMMMMMMMMMMMMMMMMMMMM", "two")],
+            )
+            .id("sort")
+            .at(8, 8)
+            .size(width, 32)
+            .text_size(18)
+            .text_color(black())
+            .bg(white())
+            .compile()
+            .unwrap();
+            let mut state = Interaction::default();
+            if open {
+                state
+                    .controls
+                    .popup
+                    .toggle("sort", surface.node("sort").unwrap().control.as_ref());
+            }
+            let scene = Scene::build(&surface, &mut state, &mut text, stage);
+            // A missing glyph can still leave a dark rectangle in the image.
+            for item in scene.items.iter() {
+                if let Item::Text(run) = item {
+                    assert!(run
+                        .buffer
+                        .layout_runs()
+                        .flat_map(|line| line.glyphs)
+                        .all(|g| g.glyph_id != 0));
+                }
+            }
+            let (_, frame) = capture_scene(&mut gpu, &mut text.fonts, &scene, scale);
+            (frame, scene.popup)
+        };
+        let ink = |frame: &Frame, r: Rect| {
+            (px(r.y)..px(r.bottom()))
+                .flat_map(|y| {
+                    (px(r.x)..px(r.right()))
+                        .filter(move |&x| frame.at(x, y)[3] > 200 && frame.green(x, y) < 128.)
+                })
+                .count()
+        };
+        let (short, _) = draw(0, 140, false);
+        let (long, _) = draw(1, 140, false);
+        let (open, list) = draw(1, 140, true);
+        let label = Rect::new(8., 8., 122., 32.);
+        let arrow = Rect::new(130., 8., 18., 32.);
+        assert!(ink(&short, label) > 10 && ink(&long, label) > ink(&short, label));
+        assert!(ink(&open, label) > 10 && ink(&open, arrow) > 3);
+        for y in px(arrow.y)..px(arrow.bottom()) {
+            for x in px(arrow.x)..px(arrow.right()) {
+                assert_eq!(
+                    short.at(x, y),
+                    long.at(x, y),
+                    "label covered the arrow at {x},{y}"
+                );
+                assert_eq!(long.at(x, y), open.at(x, y));
+            }
+        }
+        let (narrow, narrow_list) = draw(0, 16, true);
+        for (_, row) in narrow_list.unwrap().rows {
+            assert!(ink(&narrow, row) > 0, "padding hid a narrow option");
+        }
+        let list = list.unwrap();
+        assert_eq!(list.rows.len(), 2);
+        for (_, row) in list.rows {
+            assert!(ink(&open, row) > 10);
+            assert_eq!(ink(&open, Rect::new(row.right() - 5., row.y, 5., row.h)), 0);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter and fonts"]
 fn reused_buffers_follow_the_target_and_invalidate_on_edits_size_or_density() {
     let viewport = WindowViewport::from_logical(WindowSize::new(160., 80.), 1.).unwrap();
     let mut gpu = OffscreenRenderer::new(&WindowOptions::default(), viewport).unwrap();

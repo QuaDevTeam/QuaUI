@@ -17,7 +17,7 @@ use quaui::{
 use quaui_todo::Todos;
 
 use super::controls::{dom_key, Controls};
-use super::scene::{disabled, scroll_extent, Rect, Scene};
+use super::scene::{disabled, scroll_extent, Field, Rect, Scene};
 use super::text::Text;
 
 /// Pixels per wheel line, close to what browsers scroll.
@@ -26,7 +26,7 @@ pub const LINE_HEIGHT: f32 = 40.0;
 const REVEAL_MARGIN: f32 = 12.0;
 
 /// The focused text field. The application owns the value; the host owns the
-/// caret, the uncommitted IME composition and the horizontal scroll.
+/// caret, the uncommitted IME composition and the scroll offsets.
 pub struct Edit {
     pub id: String,
     pub text: String,
@@ -35,6 +35,11 @@ pub struct Edit {
     /// Composition text and its cursor, a byte offset into it.
     pub preedit: Option<(String, Option<usize>)>,
     pub scroll_x: f32,
+    pub scroll_y: f32,
+    /// At a soft wrap, show the caret at the end of the preceding line.
+    pub wrap_end: bool,
+    /// Keep the horizontal position when moving across shorter lines.
+    preferred_x: Option<f32>,
 }
 
 /// The field's text as painted, with any composition spliced in at the caret.
@@ -73,6 +78,9 @@ impl Edit {
             caret,
             preedit: None,
             scroll_x: 0.0,
+            scroll_y: 0.0,
+            wrap_end: false,
+            preferred_x: None,
         }
     }
 
@@ -85,6 +93,12 @@ impl Edit {
 
     fn len(&self) -> usize {
         self.text.chars().count()
+    }
+
+    fn move_to(&mut self, index: usize, wrap_end: bool) {
+        self.caret = index;
+        self.wrap_end = wrap_end;
+        self.preferred_x = None;
     }
 
     pub fn display(&self) -> Display {
@@ -105,6 +119,19 @@ impl Edit {
                 preedit: None,
             },
         }
+    }
+}
+
+impl Field {
+    fn nearest(&self, row: usize, x: f32) -> Option<(usize, bool)> {
+        let line = self.lines.get(row)?;
+        let slot = line.slots.clone().min_by(|&a, &b| {
+            (self.stops[a] - x)
+                .abs()
+                .total_cmp(&(self.stops[b] - x).abs())
+        })?;
+        let index = line.first + slot - line.slots.start;
+        Some((index, index == line.last()))
     }
 }
 
@@ -488,11 +515,12 @@ impl<A: App> Host<A> {
             .scene
             .target_at(x, y)
             .map(|target| (target.id.clone(), target.disabled, target.field));
+        let focused = self.state.focus.current() == target.as_ref().map(|t| t.0.as_str());
         self.focus_pressed();
         self.point(|session, stage, input| session.press(stage, input), 0);
         if let Some((id, false, field)) = target {
             if field {
-                self.place_caret(&id, x);
+                self.place_caret(&id, x, y, focused);
             }
             self.start_drag(&id);
             self.state.pressed = Some(id);
@@ -574,9 +602,19 @@ impl<A: App> Host<A> {
 
     /// Handle a key. Returns false when the key means nothing in this state.
     pub fn key(&mut self, key: Key) -> bool {
+        // Let the IME consume keys before shortcuts, Tab and modal dismissal.
+        if self.state.edit.as_ref().is_some_and(|edit| edit.preedit.is_some()) {
+            return false;
+        }
         self.state.focus.set_keyboard(true);
         if self.popup_key(key) || self.pointer_key(key) {
             return true;
+        }
+        if key == Key::Escape {
+            if let Some((_, intent)) = self.state.focus.dismiss() {
+                self.dispatch(&intent.clone());
+                return true;
+            }
         }
         // The application hears of a key before the host acts on it.
         let bound = self.state.focus.key_binding();
@@ -673,7 +711,7 @@ impl<A: App> Host<A> {
             return false;
         };
         edit.text = text;
-        edit.caret = caret;
+        edit.move_to(caret, true);
         self.send(false);
         true
     }
@@ -751,7 +789,7 @@ impl<A: App> Host<A> {
                 // the draft after a submit.
                 if edit.text != value {
                     edit.text = value;
-                    edit.caret = edit.caret.min(edit.len());
+                    edit.move_to(edit.caret.min(edit.len()), false);
                 }
             }
             (field, _) => self.state.edit = field.map(|(id, value)| Edit::new(id, value)),
@@ -774,18 +812,24 @@ impl<A: App> Host<A> {
         let Some(node) = self.node(id).filter(|node| !disabled(node)) else {
             return self.rebuild();
         };
-        // A label activates its control, or focuses one that takes a value, like `<label for>`.
-        if let Some(target) = node.label_for.clone() {
-            let entry = matches!(
-                self.enabled_control(&target),
-                Some(Control::TextField { .. } | Control::Range { .. } | Control::Select { .. })
-            );
-            if entry {
-                self.focus(Some(&target));
+        // Focus::press already forwarded focus. A label only activates a
+        // button or toggle that still has that focus after the app updated.
+        let node = if let Some(target) = node.label_for.as_deref() {
+            let Some(control) = self.node(target).filter(|node| {
+                self.state.focus.current() == Some(target)
+                    && node.label_for.is_none()
+                    && (node.kind == Kind::Button
+                        || matches!(
+                            node.control,
+                            Some(Control::Checkbox { .. } | Control::Radio { .. } | Control::Switch { .. })
+                        ))
+            }) else {
                 return self.rebuild();
-            }
-            return self.activate(&target);
-        }
+            };
+            control
+        } else {
+            node
+        };
         let intent = match &node.control {
             Some(Control::Select { .. }) => return self.toggle_popup(id),
             Some(control) => control.toggle_intent(),
@@ -809,11 +853,11 @@ impl<A: App> Host<A> {
             return false;
         };
         let radios: Vec<String> = self
-            .scene
-            .targets
-            .iter()
-            .filter(|target| self.node(&target.id).and_then(group).as_ref() == Some(&name))
-            .map(|target| target.id.clone())
+            .state
+            .focus
+            .focusable()
+            .filter(|id| self.node(id).and_then(group).as_ref() == Some(&name))
+            .map(str::to_owned)
             .collect();
         let Some(index) = radios.iter().position(|radio| radio == id) else {
             return false;
@@ -893,15 +937,21 @@ impl<A: App> Host<A> {
     }
 
     fn edit_key(&mut self, key: Key) -> bool {
+        let multiline = self.state.edit.as_ref().is_some_and(|edit| {
+            matches!(
+                self.enabled_control(&edit.id),
+                Some(Control::TextField {
+                    multiline: true,
+                    ..
+                })
+            )
+        });
         let Some(edit) = self.state.edit.as_mut() else {
             return false;
         };
-        if edit.preedit.is_some() {
-            // The IME consumes keys while composing.
-            return false;
-        }
         let len = edit.len();
         match key {
+            Key::Enter if multiline => return self.insert("\n"),
             Key::Enter => {
                 self.send(true);
                 return true;
@@ -909,10 +959,39 @@ impl<A: App> Host<A> {
             Key::Escape => {
                 self.focus(None);
             }
-            Key::Left => edit.caret = edit.caret.saturating_sub(1),
-            Key::Right => edit.caret = (edit.caret + 1).min(len),
-            Key::Home => edit.caret = 0,
-            Key::End => edit.caret = len,
+            Key::Left => edit.move_to(edit.caret.saturating_sub(1), false),
+            Key::Right => edit.move_to((edit.caret + 1).min(len), true),
+            Key::Home | Key::End | Key::Up | Key::Down if multiline => {
+                let Some(field) = self
+                    .scene
+                    .field
+                    .as_ref()
+                    .filter(|field| field.id == edit.id)
+                else {
+                    return false;
+                };
+                let Some(line) = field.lines.get(field.current) else {
+                    return false;
+                };
+                if key == Key::Home {
+                    edit.move_to(line.first, false);
+                } else if key == Key::End {
+                    edit.move_to(line.last(), true);
+                } else {
+                    let x = *edit.preferred_x.get_or_insert(field.caret.x);
+                    let next = if key == Key::Up {
+                        field.current.saturating_sub(1)
+                    } else {
+                        (field.current + 1).min(field.lines.len() - 1)
+                    };
+                    if let Some((index, wrap_end)) = field.nearest(next, x) {
+                        edit.caret = index;
+                        edit.wrap_end = wrap_end;
+                    }
+                }
+            }
+            Key::Home => edit.move_to(0, false),
+            Key::End => edit.move_to(len, true),
             Key::Backspace if edit.caret > 0 => {
                 return self.edit_with(|control, edit| {
                     control.delete_text(&edit.text, edit.caret - 1, edit.caret)
@@ -949,20 +1028,30 @@ impl<A: App> Host<A> {
         }
     }
 
-    /// Put the caret at the character boundary nearest to `x`.
-    fn place_caret(&mut self, id: &str, x: f32) {
+    /// Hit the text as it appeared before the click. A newly focused field
+    /// starts at the end, which would otherwise scroll a long value first.
+    fn place_caret(&mut self, id: &str, x: f32, y: f32, focused: bool) {
+        if !focused {
+            if let Some(edit) = self.state.edit.as_mut().filter(|edit| edit.id == id) {
+                edit.move_to(0, false);
+            }
+        }
         self.rebuild();
         let Some(field) = self.scene.field.as_ref().filter(|field| field.id == id) else {
             return;
         };
         let nearest = field
-            .stops
+            .lines
             .iter()
             .enumerate()
-            .min_by(|(_, a), (_, b)| (*a - x).abs().total_cmp(&(*b - x).abs()))
-            .map(|(index, _)| index);
-        if let (Some(index), Some(edit)) = (nearest, self.state.edit.as_mut()) {
-            edit.caret = index;
+            .min_by(|(_, a), (_, b)| {
+                (a.top + a.height / 2. - y)
+                    .abs()
+                    .total_cmp(&(b.top + b.height / 2. - y).abs())
+            })
+            .and_then(|(row, _)| field.nearest(row, x));
+        if let (Some((index, wrap_end)), Some(edit)) = (nearest, self.state.edit.as_mut()) {
+            edit.move_to(index, wrap_end);
         }
     }
 }
@@ -1001,11 +1090,131 @@ mod tests {
         Host::new(Todos::new(), quaui_todo::WIDTH, quaui_todo::HEIGHT, false).unwrap()
     }
 
-    fn click(host: &mut Host, id: &str) {
+    fn click(host: &mut Host<impl App>, id: &str) {
         let rect = host.scene.target(id).expect("target is painted").rect;
         host.pointer_moved(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
         host.pointer_down();
         host.pointer_up();
+    }
+
+    #[derive(Default)]
+    struct Editor {
+        open: bool,
+        value: String,
+        log: Vec<String>,
+    }
+
+    impl App for Editor {
+        fn surface(&self, width: f32, height: f32) -> Surface {
+            use quaui::prelude::*;
+            stack()
+                .size(width, height)
+                .on_key_down("outer")
+                .child(button("Edit").id("open").size(80, 32).on_click("edit"))
+                .child(
+                    radio(true)
+                        .id("under")
+                        .name("size")
+                        .on_change("wrong")
+                        .size(20, 20),
+                )
+                .when(self.open, |page| {
+                    page.child(
+                        dialog("editor", (width, height), (280, 220), "cancel")
+                            .label("Settings")
+                            .panel(|p| p.p(12))
+                            .child(
+                                text_field(&self.value)
+                                    .id("field")
+                                    .on_change("type")
+                                    .size(100, 32)
+                                    .auto_focus(true),
+                            )
+                            .child(
+                                button("Locked")
+                                    .disabled(true)
+                                    .on_click("wrong")
+                                    .size(100, 32),
+                            )
+                            .child(
+                                select(0, [("Low", "low"), ("High", "high")])
+                                    .id("pick")
+                                    .size(120, 32),
+                            )
+                            .child(
+                                radio(true)
+                                    .id("inside")
+                                    .name("size")
+                                    .on_change("wrong")
+                                    .size(20, 20),
+                            )
+                            .child(label("A").id("a").for_id("b").size(80, 24))
+                            .child(label("B").id("b").for_id("a").size(80, 24))
+                            .child(label("Bad").id("bad").for_id("under").size(80, 24)),
+                    )
+                })
+                .compile()
+                .unwrap()
+        }
+
+        fn update(&mut self, intent: &Intent) -> bool {
+            let name = intent.action.as_deref().unwrap();
+            self.log.push(name.to_owned());
+            match name {
+                "edit" => self.open = true,
+                "type" => self.value = intent.value().unwrap().into(),
+                "cancel" => self.open = false,
+                _ => return false,
+            }
+            true
+        }
+    }
+
+    #[test]
+    fn dialog_routes_input_to_its_form_then_restores_the_opener() {
+        let mut host = Host::new(Editor::default(), 400., 300., false).unwrap();
+        host.keyboard_focus("open");
+        host.key(Key::Enter);
+        assert_eq!(host.state.focus.current(), Some("field"));
+        assert!(host.preedit("中".into(), None));
+        assert!(!host.key(Key::Escape));
+        assert!(!host.key(Key::Tab { back: false }));
+        assert!(host.insert("中文"));
+        assert_eq!(host.model().value, "中文");
+        host.key(Key::Tab { back: true });
+        assert_eq!(host.state.focus.current(), Some("inside"));
+        host.key(Key::Right);
+        assert_eq!(host.state.focus.current(), Some("inside"));
+        host.key(Key::Tab { back: false });
+        host.key(Key::Tab { back: false });
+        assert_eq!(host.state.focus.current(), Some("pick"));
+        host.key(Key::Space);
+        assert!(host.popup_open());
+        host.key(Key::Escape);
+        assert!(!host.popup_open());
+        assert_eq!(host.state.focus.current(), Some("pick"));
+        host.key(Key::Escape);
+        assert_eq!(host.state.focus.current(), Some("open"));
+        assert_eq!(host.model().log, ["outer", "edit", "type", "cancel"]);
+
+        click(&mut host, "open");
+        click(&mut host, "a");
+        click(&mut host, "bad");
+        // An empty area inside the panel must block the backdrop.
+        host.pointer_moved(320., 240.);
+        host.pointer_down();
+        host.pointer_up();
+        assert!(host.model().open);
+        assert_eq!(host.state.focus.holder(), Some("editor"));
+        host.pointer_moved(40., 16.);
+        assert_eq!(host.cursor(), Cursor::Default);
+        host.pointer_down();
+        host.pointer_up();
+        assert_eq!(host.state.focus.current(), Some("open"));
+        assert_eq!(
+            host.model().log,
+            ["outer", "edit", "type", "cancel", "edit", "cancel"]
+        );
     }
 
     #[test]
@@ -1035,12 +1244,10 @@ mod tests {
         host.key(Key::Enter);
         click(&mut host, "toggle-1");
         assert!(host.app.items[0].done);
-        // The title is a label for the checkbox and does not take focus itself,
-        // so the press focuses the list around it.
+        // The title forwards both focus and activation to the checkbox.
         click(&mut host, "title-1");
         assert!(!host.app.items[0].done);
-        assert_eq!(host.state.focus.current(), Some("list"));
-        host.keyboard_focus("toggle-1");
+        assert_eq!(host.state.focus.current(), Some("toggle-1"));
         host.key(Key::Space);
         assert!(host.app.items[0].done);
         // Labels keep the default cursor; the checkbox shows a pointer.
@@ -1454,5 +1661,92 @@ mod tests {
         let edit = Edit::new("draft".into(), "é✓x".into());
         assert_eq!(edit.caret, 3);
         assert_eq!(edit.byte(2), "é✓".len());
+    }
+
+    struct Notes(String);
+
+    impl App for Notes {
+        fn surface(&self, width: f32, height: f32) -> Surface {
+            use quaui::prelude::*;
+            column()
+                .size(width, height)
+                .child(
+                    text_area(&self.0)
+                        .id("notes")
+                        .size(width - 8., 40)
+                        .p(4)
+                        .text_size(14)
+                        .line_height(20)
+                        .max_length(16)
+                        .on_change("write")
+                        .on_submit("wrong"),
+                )
+                .child(button("Save").id("save").on_click("save").size(80, 24))
+                .compile()
+                .unwrap()
+        }
+
+        fn update(&mut self, intent: &Intent) -> bool {
+            assert_eq!(intent.action.as_deref(), Some("write"));
+            self.0 = intent.value().unwrap().into();
+            true
+        }
+    }
+
+    #[test]
+    fn a_text_area_accepts_newlines_scrolls_the_caret_and_tabs_out() {
+        let mut host = Host::new(Notes("é✓".into()), 160., 100., false).unwrap();
+        host.keyboard_focus("notes");
+        assert!(host.key(Key::Enter));
+        assert_eq!(host.model().0, "é✓\n");
+        let second = host.ime_area().unwrap();
+        assert_eq!(second.x, 4.);
+        assert!(second.y >= 24. && second.bottom() <= 44., "{second:?}");
+        assert!(host.insert("é✓\né✓"));
+        assert_eq!(host.ime_area().unwrap().y, second.y);
+        for expected in [5, 2] {
+            assert!(host.key(Key::Up));
+            assert_eq!(host.state.edit.as_ref().unwrap().caret, expected);
+        }
+        assert!(host.ime_area().unwrap().y < 24.);
+        assert!(host.key(Key::Down));
+        assert!(host.key(Key::Home));
+        assert_eq!(host.state.edit.as_ref().unwrap().caret, 3);
+        assert!(host.key(Key::End));
+        assert_eq!(host.state.edit.as_ref().unwrap().caret, 5);
+        assert!(host.preedit("中文".into(), Some(3)));
+        let composing = host.ime_area().unwrap();
+        assert!(composing.x > second.x && composing.y == second.y);
+        assert!(!host.key(Key::Enter));
+        assert!(host.insert("中文"));
+        assert_eq!(host.model().0, "é✓\né✓中文\né✓");
+        assert!(host.key(Key::Tab { back: false }));
+        assert_eq!(host.state.focus.current(), Some("save"));
+        assert!(!host.editing());
+    }
+
+    #[test]
+    fn text_area_clicks_and_line_keys_follow_soft_wraps_and_blank_lines() {
+        let mut host = Host::new(Notes("WWWWWWWWWWWWWWWW".into()), 64., 100., false).unwrap();
+        host.pointer_moved(4., 32.);
+        host.pointer_down();
+        host.pointer_up();
+        let start = host.state.edit.as_ref().unwrap().caret;
+        assert!(start > 0 && start < host.model().0.len());
+        let second = host.ime_area().unwrap();
+        assert!(second.y >= 24. && second.bottom() <= 44., "{second:?}");
+        assert!(host.key(Key::Up));
+        assert_eq!(host.state.edit.as_ref().unwrap().caret, 0);
+        assert!(host.key(Key::End));
+        assert_eq!(host.state.edit.as_ref().unwrap().caret, start);
+        assert!(host.ime_area().unwrap().y < 24.);
+        assert!(!host.key(Key::Enter), "the field is full");
+        assert!(host.key(Key::Tab { back: false }));
+        host.adopt(Notes("é✓\n\nlast".into()));
+        host.pointer_moved(48., 32.);
+        host.pointer_down();
+        host.pointer_up();
+        assert!(host.insert("字"));
+        assert_eq!(host.model().0, "é✓\n字\nlast");
     }
 }

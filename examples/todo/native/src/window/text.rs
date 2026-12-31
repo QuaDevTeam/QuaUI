@@ -1,9 +1,9 @@
 //! Text shaping with system fonts. Layout happens in logical pixels; glyphon
 //! rasterizes each run at the window scale so glyphs stay crisp on HiDPI.
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 use glyphon::cosmic_text::{
-    fontdb, Align, Ellipsize, EllipsizeHeightLimit, Fallback, PlatformFallback,
+    fontdb, Align, Cursor, Ellipsize, EllipsizeHeightLimit, Fallback, PlatformFallback,
 };
 use glyphon::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style as Slant, Weight, Wrap};
 use quaui::paint::{resolve_font_size, resolve_line_height};
@@ -124,7 +124,7 @@ impl Text {
         (Some(name.clone()), *selected)
     }
 
-    /// Shape one line. With a width, the line aligns inside it and an
+    /// Shape text. With a width, the text aligns inside it and an
     /// overflowing line can end in an ellipsis; without one it keeps its
     /// natural width, which text fields scroll horizontally.
     pub fn layout(&mut self, text: &str, font: &Font, line: Line) -> Buffer {
@@ -260,22 +260,62 @@ pub fn width(buffer: &Buffer) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// The x position of the caret before byte `index` of a single left-aligned line.
-pub fn caret_x(buffer: &Buffer, index: usize) -> f32 {
-    let Some(run) = buffer.layout_runs().next() else {
-        return 0.0;
-    };
-    for glyph in run.glyphs {
-        if glyph.start >= index {
-            return glyph.x;
+/// One visual line. At a soft wrap the end of this line and start of the
+/// next have different positions for the same character offset.
+pub struct CaretLine {
+    pub first: usize,
+    pub slots: Range<usize>,
+    pub top: f32,
+    pub height: f32,
+    pub baseline: f32,
+}
+
+impl CaretLine {
+    pub fn last(&self) -> usize {
+        self.first + self.slots.len() - 1
+    }
+
+    pub fn slot(&self, character: usize) -> usize {
+        self.slots.start + character.clamp(self.first, self.last()) - self.first
+    }
+}
+
+/// Map glyphon's paragraph-local byte offsets to the character indices used
+/// by the shared edit rules. Keep empty lines, including a trailing newline.
+pub fn caret_lines(buffer: &Buffer, text: &str) -> (Vec<CaretLine>, Vec<f32>) {
+    let bytes: Vec<_> = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([text.len()])
+        .collect();
+    let mut stops = Vec::with_capacity(bytes.len());
+    let mut lines = Vec::new();
+    let (mut paragraph, mut base) = (0, 0);
+    for run in buffer.layout_runs() {
+        while paragraph < run.line_i {
+            let line = &buffer.lines[paragraph];
+            base += line.text().len() + line.ending().as_str().len();
+            paragraph += 1;
         }
-        // A cluster can cover several characters; place the caret proportionally.
-        if index < glyph.end {
-            let part = (index - glyph.start) as f32 / (glyph.end - glyph.start) as f32;
-            return glyph.x + glyph.w * part;
+        let from = run.glyphs.iter().map(|g| g.start).min().unwrap_or(0);
+        let to = run.glyphs.iter().map(|g| g.end).max().unwrap_or(from);
+        let first = bytes.partition_point(|&i| i < base + from);
+        let start = stops.len();
+        for &i in bytes[first..].iter().take_while(|&&i| i <= base + to) {
+            let cursor = Cursor::new(run.line_i, i - base);
+            stops.push(run.cursor_position(&cursor).unwrap_or(run.line_w));
+        }
+        if stops.len() > start {
+            lines.push(CaretLine {
+                first,
+                slots: start..stops.len(),
+                top: run.line_top,
+                height: run.line_height,
+                baseline: run.line_y,
+            });
         }
     }
-    run.line_w
+    (lines, stops)
 }
 
 /// The baseline and the top of the first line box, relative to the buffer.

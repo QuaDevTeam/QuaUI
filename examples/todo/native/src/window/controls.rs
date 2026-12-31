@@ -65,6 +65,12 @@ pub(super) fn dom_key(key: Key) -> &'static str {
 impl<A: App> Host<A> {
     /// The control of a node that can take input now.
     pub(super) fn enabled_control(&self, id: &str) -> Option<&Control> {
+        // The old page can stay mounted while a modal owns input.
+        if self.state.focus.scope().is_some()
+            && !self.state.focus.focusable().any(|item| item == id)
+        {
+            return None;
+        }
         let node = self.node(id).filter(|node| !disabled(node))?;
         node.control.as_ref()
     }
@@ -76,17 +82,25 @@ impl<A: App> Host<A> {
     /// Follow a new surface: a popup or drag ends with its control.
     pub(super) fn follow_controls(&mut self) {
         let mut controls = std::mem::take(&mut self.state.controls);
-        let open = controls.popup.id().map(str::to_owned);
-        let control = open.as_deref().and_then(|id| self.enabled_control(id));
+        let control = controls.popup.id().and_then(|id| self.enabled_control(id));
         controls.popup.commit(control);
-        controls.drag = controls
-            .drag
-            .filter(|(id, _)| self.enabled_control(id).is_some());
+        if controls.popup.id().is_none() {
+            controls.pressed_row = None;
+        }
+        if let Some((id, _)) = &controls.drag {
+            if !matches!(self.enabled_control(id), Some(Control::Range { .. })) {
+                if self.state.pressed.as_ref() == Some(id) {
+                    self.state.pressed = None;
+                }
+                controls.drag = None;
+            }
+        }
         self.state.controls = controls;
     }
 
     pub(super) fn toggle_popup(&mut self, id: &str) {
         let control = self.enabled_control(id).cloned();
+        self.state.controls.pressed_row = None;
         self.state.controls.popup.toggle(id, control.as_ref());
         self.rebuild();
     }
@@ -155,7 +169,10 @@ impl<A: App> Host<A> {
             Some(view) => {
                 self.state.controls.pressed_row = self.pointer.and_then(|(x, y)| view.row_at(x, y));
             }
-            None => self.state.controls.popup.close(),
+            None => {
+                self.state.controls.popup.close();
+                self.state.controls.pressed_row = None;
+            }
         }
         self.rebuild();
         true
@@ -182,6 +199,9 @@ impl<A: App> Host<A> {
 
     /// The wheel moves through the options of an open popup.
     pub(super) fn wheel_popup(&mut self, dy: f32) -> bool {
+        if !dy.is_finite() || dy == 0.0 {
+            return true;
+        }
         let popup = &mut self.state.controls.popup;
         let at = popup.highlighted();
         popup.highlight(if dy > 0.0 {
@@ -195,7 +215,11 @@ impl<A: App> Host<A> {
 
     /// Returns whether an open popup used the key.
     pub(super) fn popup_key(&mut self, key: Key) -> bool {
-        let Some(SelectKey::Handled(intent)) = self.state.controls.popup.key(dom_key(key)) else {
+        let key = self.state.controls.popup.key(dom_key(key));
+        if !self.popup_open() {
+            self.state.controls.pressed_row = None;
+        }
+        let Some(SelectKey::Handled(intent)) = key else {
             return false;
         };
         self.rebuild();
@@ -230,6 +254,7 @@ impl<A: App> Host<A> {
     /// Close the popup and let go of the slider.
     pub(super) fn release_controls(&mut self) {
         self.state.controls.popup.close();
+        self.state.controls.pressed_row = None;
         self.end_drag();
     }
 }
@@ -245,6 +270,7 @@ mod tests {
     /// Every control the todo list itself does not use.
     struct Form {
         volume: f64,
+        modal: bool,
         speed: usize,
         music: usize,
         quality: usize,
@@ -314,6 +340,15 @@ mod tests {
                         .for_id("quality")
                         .class(&line),
                 )
+                .when(self.modal, |form| {
+                    form.child(
+                        dialog("settings", (width, height), (200, 120), "close").child(
+                            select(0, [("Yes", "yes"), ("No", "no")])
+                                .id("answer")
+                                .size(120, 24),
+                        ),
+                    )
+                })
                 .compile()
                 .unwrap()
         }
@@ -330,6 +365,8 @@ mod tests {
             });
             match name {
                 "volume" => self.volume = intent.number().unwrap(),
+                "open" => self.modal = true,
+                "close" => self.modal = false,
                 "slow" => self.speed = 0,
                 "normal" => self.speed = 1,
                 "fast" => self.speed = 2,
@@ -349,6 +386,7 @@ mod tests {
     fn form(height: f32) -> Host<Form> {
         let form = Form {
             volume: 20.0,
+            modal: false,
             speed: 1,
             music: 0,
             quality: 0,
@@ -454,12 +492,44 @@ mod tests {
     }
 
     #[test]
+    fn a_modal_releases_background_popups_and_slider_drags() {
+        let mut host = form(600.0);
+        click(&mut host, "quality");
+        let (_, row) = host.scene.popup.as_ref().unwrap().rows[1];
+        host.pointer_moved(row.x + 5.0, row.y + 5.0);
+        assert_eq!(host.cursor(), Cursor::Default);
+        host.pointer_down();
+        assert_eq!(host.state.controls.pressed_row, Some(1));
+        host.dispatch(&action("open"));
+        assert_eq!(host.state.focus.scope(), Some("settings"));
+        assert!(!host.popup_open());
+        assert!(host.scene.popup.is_none());
+        assert_eq!(host.state.controls.pressed_row, None);
+        host.pointer_up();
+        assert_eq!(sent(&mut host), ["open"]);
+
+        click(&mut host, "answer");
+        assert!(host.popup_open());
+        host.key(Key::Escape);
+        host.dispatch(&action("close"));
+        press(&mut host, "volume", 0.5);
+        assert!(host.state.controls.drag.is_some());
+        host.dispatch(&action("open"));
+        assert!(host.state.controls.drag.is_none());
+        host.pointer_moved(50.0, 5.0);
+        host.pointer_up();
+        assert_eq!(sent(&mut host), ["close", "volume 50", "open"]);
+    }
+
+    #[test]
     fn a_short_window_shows_fewer_options() {
         let mut host = form(200.0);
         click(&mut host, "quality");
         let view = host.scene.popup.as_ref().unwrap();
         assert!(view.rows.len() < 8);
         assert!(view.bounds.y >= 0.0 && view.bounds.bottom() <= 200.0);
+        host.wheel(1.0, 0.0);
+        assert_eq!(host.state.controls.popup.highlighted(), 0);
         host.wheel(0.0, -1.0);
         assert_eq!(host.state.controls.popup.highlighted(), 1);
     }

@@ -12,6 +12,7 @@ use quaui::renderer::{NativePaintHost, PaintNode};
 use quaui::{
     Surface, UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceControlProjection as Control,
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect,
+    UiSurfacePseudoStateProjection as State,
     UiSurfaceResolvedStyle as Style,
     UiSurfaceScaleProjection as Scale, UiSurfaceTextDecorationProjection as Decoration,
     UiSurfaceTextOverflowProjection as Overflow, UiSurfaceTextRunProjection as Run,
@@ -216,8 +217,10 @@ pub struct Scroller {
 /// Where the focused text field's characters landed, for caret placement.
 pub struct Field {
     pub id: String,
-    /// The x of the caret slot before each character, and one past the end.
+    /// The x of each caret slot, grouped by visual line.
     pub stops: Vec<f32>,
+    pub lines: Vec<text::CaretLine>,
+    pub current: usize,
     /// The caret in stage coordinates, for the IME candidate window.
     pub caret: Rect,
 }
@@ -237,7 +240,7 @@ pub struct Scene {
 
 impl Scene {
     /// Build the frame for the current interaction state. A focused text field
-    /// may update its horizontal scroll so the caret stays visible.
+    /// may update its scroll so the caret stays visible.
     pub fn build(surface: &Surface, state: &mut Interaction, text: &mut Text, stage: Rect) -> Self {
         let mut motion = std::mem::take(&mut state.motion);
         motion.update(surface, state.now, |node| pointing(state, node));
@@ -365,10 +368,9 @@ impl NativePaintHost for Builder<'_> {
                 node.control,
                 Some(Control::Range { .. } | Control::Select { .. })
             );
-        // A button without an intent, such as a disabled one, still takes the
-        // pointer like a DOM button, so clicks do not fall through it.
+        // A passive panel still shields the backdrop underneath it.
         let drag = node.drag.is_some();
-        if node.intent.is_some() || field || control || label || drag || node.kind == Kind::Button {
+        if node.takes_pointer() {
             self.scene.targets.push(Target {
                 id: node.id.clone(),
                 rect,
@@ -450,12 +452,6 @@ impl Builder<'_> {
         let back = color(node.style.background_color.as_deref()).filter(|fill| fill[3] == 1.0);
         let bounds = Rect::from(layout.bounds);
         let clip = self.stage;
-        let line = Line {
-            width: None,
-            align: text::align(&Style::default()),
-            wrap: false,
-            ellipsis: false,
-        };
         let fill = back.unwrap_or([1.0; 4]);
         let mut items = vec![Item::Quad(Quad {
             borders: [1.0; 4],
@@ -473,13 +469,23 @@ impl Builder<'_> {
                     clip,
                 )));
             }
+            // Give at least one em to the option before allocating padding.
+            // Below that width clip the first glyph instead of an ellipsis.
+            let inset = ((rect.w - font.size) / 2.0).clamp(0.0, 8.0);
+            let label = rect.inset(inset, 0.0, inset, 0.0);
+            font.line_height = label.h;
+            let line = Line {
+                width: Some(label.w),
+                ellipsis: label.w >= font.size,
+                ..Line::SINGLE
+            };
             items.push(Item::Text(TextRun {
                 buffer: self.text.layout(&options[index].label, &font, line),
-                x: rect.x + 8.0,
-                y: rect.y,
+                x: label.x,
+                y: label.y,
                 scale: 1.0,
                 color: ink,
-                clip: rect.intersect(clip),
+                clip: label.intersect(clip),
             }));
             rows.push((index, rect));
         }
@@ -493,7 +499,7 @@ impl Builder<'_> {
     /// as a browser would draw.
     fn focus_ring(&self, node: &Node) -> bool {
         let on = pointing(self.state, node);
-        on.focus_visible && interaction_state(node, on).is_none()
+        on.focus_visible && !matches!(interaction_state(node, on), Some(State::Focus | State::FocusVisible))
     }
 
     /// A checkbox's check or dash, a radio's dot or a progress fill, with the
@@ -644,7 +650,7 @@ impl Builder<'_> {
                 self.items
                     .push((rank, Item::Quad(Quad::solid(line, ink, clip))));
             }
-            if on.focus_visible && state.is_none() {
+            if on.focus_visible && !matches!(state, Some(State::Focus | State::FocusVisible)) {
                 let ring = Quad {
                     borders: [2.0; 4],
                     fill: [0.0; 4],
@@ -699,7 +705,14 @@ impl Builder<'_> {
             },
         };
         let field = is_field(node);
-        let control = field || node.kind == Kind::Button;
+        let multiline = matches!(
+            node.control,
+            Some(Control::TextField {
+                multiline: true,
+                ..
+            })
+        );
+        let control = (field && !multiline) || node.kind == Kind::Button;
         // Lines break in the unscaled box, so a scaled node keeps its layout.
         let (padding, content) = boxes(zoom.unscaled, style);
         let mut font = self.text.font(style);
@@ -709,55 +722,93 @@ impl Builder<'_> {
             font.line_height = content.h;
         }
         let line = Line {
-            // Fields keep their natural width and scroll; other boxes align within theirs.
-            width: (!field).then_some(content.w),
+            // Single-line fields use their natural width. Text areas reserve
+            // room for the caret at the end of a full visual line.
+            width: if multiline {
+                Some((content.w - CARET_WIDTH).max(0.0))
+            } else {
+                (!field).then_some(content.w)
+            },
             align: text::align(style),
             wrap: !nowrap,
-            ellipsis: nowrap && style.text_overflow == Some(Overflow::Ellipsis),
+            ellipsis: !field && nowrap && style.text_overflow == Some(Overflow::Ellipsis),
         };
         let buffer = self.text.layout(&string, &font, line);
 
         let mut x = content.x;
+        let mut y = content.y;
         let mut caret_rect = None;
+        let mut decorations = Vec::new();
         if let (Some(caret), Some(edit)) = (caret, self.state.edit.as_mut()) {
-            let width = text::width(&buffer);
-            let caret_x = if placeholder {
-                0.0
+            let (mut lines, mut stops) = text::caret_lines(&buffer, &string);
+            let character = |byte| string.char_indices().take_while(|&(i, _)| i < byte).count();
+            let index = character(caret);
+            let current = if edit.wrap_end {
+                lines.iter().position(|line| index <= line.last())
             } else {
-                text::caret_x(&buffer, caret)
+                lines.iter().rposition(|line| line.first <= index)
+            }
+            .unwrap_or(0);
+            let Some(line) = lines.get(current) else {
+                return;
             };
+            let caret_x = stops[line.slot(index)];
             // Scroll just enough to keep the caret inside the content box.
             let room = (content.w - CARET_WIDTH).max(0.0);
             edit.scroll_x = edit
                 .scroll_x
                 .max(caret_x - room)
                 .min(caret_x)
-                .min((width - room).max(0.0))
+                .min((text::width(&buffer).max(caret_x) - room).max(0.0))
                 .max(0.0);
             x -= edit.scroll_x;
-            let height = (font.size * 1.2).min(content.h);
+            let bottom = lines.last().map_or(0., |line| line.top + line.height);
+            edit.scroll_y = edit
+                .scroll_y
+                .max(line.top + line.height.min(content.h) - content.h)
+                .min(line.top)
+                .min((bottom - content.h).max(0.));
+            y -= edit.scroll_y;
+            let height = (font.size * 1.2).min(line.height).min(content.h);
             let bar = Rect::new(
                 x + caret_x,
-                content.y + (content.h - height) / 2.0,
+                y + line.top + (line.height.min(content.h) - height) / 2.0,
                 CARET_WIDTH,
                 height,
             );
             caret_rect = Some(bar);
-            // While composing, the painted text is not the edit buffer, so
-            // clicks leave the caret alone.
-            let stops = if placeholder || edit.preedit.is_some() {
-                Vec::new()
-            } else {
-                string
-                    .char_indices()
-                    .map(|(index, _)| index)
-                    .chain([string.len()])
-                    .map(|index| zoom.x(x + text::caret_x(&buffer, index)))
-                    .collect()
-            };
+            if let Some(range) = preedit {
+                let (first, last) = (character(range.start), character(range.end));
+                for line in &lines {
+                    let start = stops[line.slot(first)];
+                    let end = stops[line.slot(last)];
+                    if start != end {
+                        decorations.push(Rect::new(
+                            x + start.min(end),
+                            y + line.baseline + 2.0,
+                            (end - start).abs(),
+                            1.0,
+                        ));
+                    }
+                }
+            }
+            // Neither a placeholder nor an IME composition is editable text.
+            if placeholder || edit.preedit.is_some() {
+                lines.clear();
+                stops.clear();
+            }
+            for stop in &mut stops {
+                *stop = zoom.x(x + *stop);
+            }
+            for line in &mut lines {
+                line.top = zoom.y(y + line.top);
+                line.height *= zoom.y;
+            }
             self.scene.field = Some(Field {
                 id: node.id.clone(),
                 stops,
+                lines,
+                current,
                 caret: zoom.rect(bar),
             });
         }
@@ -775,28 +826,16 @@ impl Builder<'_> {
             clip
         };
 
-        let mut decorations = Vec::new();
         if let Some(shift) = decoration_shift(style) {
             let thickness = (font.size / 16.0).max(1.0);
             decorations.extend(text::line_spans(&buffer).map(|(baseline, start, end)| {
                 Rect::new(
                     x + start,
-                    content.y + baseline + shift * font.size - thickness / 2.0,
+                    y + baseline + shift * font.size - thickness / 2.0,
                     end - start,
                     thickness,
                 )
             }));
-        }
-        if let (Some(range), Some((baseline, _))) = (preedit, text::first_line(&buffer)) {
-            // Underline the uncommitted composition, like platform text fields.
-            let start = text::caret_x(&buffer, range.start);
-            let end = text::caret_x(&buffer, range.end);
-            decorations.push(Rect::new(
-                x + start,
-                content.y + baseline + 2.0,
-                end - start,
-                1.0,
-            ));
         }
 
         self.items.push((
@@ -804,7 +843,7 @@ impl Builder<'_> {
             Item::Text(TextRun {
                 buffer,
                 x: zoom.x(x),
-                y: zoom.rect(content).y,
+                y: zoom.y(y),
                 scale: zoom.y,
                 color: ink,
                 clip: text_clip,
@@ -851,10 +890,14 @@ impl Zoom {
         self.unscaled.x + (x - self.unscaled.x) * self.x
     }
 
+    fn y(self, y: f32) -> f32 {
+        self.unscaled.y + (y - self.unscaled.y) * self.y
+    }
+
     fn rect(self, rect: Rect) -> Rect {
         Rect::new(
             self.x(rect.x),
-            self.unscaled.y + (rect.y - self.unscaled.y) * self.y,
+            self.y(rect.y),
             rect.w * self.x,
             rect.h * self.y,
         )
