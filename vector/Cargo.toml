@@ -1,6 +1,6 @@
 [package]
 name = "quaui-vector"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/QuaDevTeam/QuaUI"
@@ -13,7 +13,7 @@ categories = ["gui", "rendering"]
 exclude = ["/tests"]
 
 [dependencies]
-quaui = { version = "0.1.0", path = "../native" }
+quaui = { version = "0.2.0", path = "../native" }
 vello = { version = "0.12.1", default-features = false, features = ["wgpu"] }
 vello_svg = { version = "0.12.0", default-features = false, features = ["vello"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }

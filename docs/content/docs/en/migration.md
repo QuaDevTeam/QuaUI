@@ -5,15 +5,15 @@ image: "/brand/quaui.png"
 order: 9
 ---
 
-This page covers `@quajs/quaui` 0.3.0 and the unreleased Rust crates on `main`. Existing calls such as `button("Save")`, `<Button>Save</Button>` and choices with individual actions still work. If you maintain component wrappers or a custom renderer, check the changes below before upgrading.
+This page covers `@quajs/quaui` 0.3.0 and the Rust crates 0.2.0. Existing calls such as `button("Save")`, `<Button>Save</Button>` and choices with individual actions still work. If you maintain component wrappers or a custom renderer, check the changes below before upgrading.
 
 | Package | Starting version | New version |
 | --- | --- | --- |
 | `@quajs/quaui` | `0.2.0` | `0.3.0` |
-| `quaui`, `quaui-desktop`, `quaui-vector` | `0.1.0` | `0.2.0` (unreleased) |
+| `quaui`, `quaui-desktop`, `quaui-vector` | `0.1.0` | `0.2.0` |
 | `quaui-display` | `0.1.1` | Stays at `0.1.1` |
 
-To try the Rust changes before release, clone QuaUI and use Cargo `path` dependencies pointing to `native`, `desktop` or `vector` in that checkout. Adjust the relative paths to match your directories.
+Update the Rust crates you use together. `quaui-desktop` and `quaui-vector` 0.2 need `quaui` 0.2, and types from 0.1 do not match them.
 
 ## Choice controls
 

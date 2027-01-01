@@ -14,7 +14,7 @@ Compose a typed surface in logical pixels and render it in the DOM, a scene grap
 
 Install [`quaui`](https://crates.io/crates/quaui) with `cargo add quaui` for Rust or run `pnpm add @quajs/quaui` for TSX. Desktop hosts can add `quaui-desktop`, `quaui-display` and `quaui-vector` as needed.
 
-This branch matches `@quajs/quaui` 0.3 and includes unreleased Rust APIs. See the [migration guide](docs/content/docs/en/migration.md) if you upgrade, use the published crates or maintain a custom host.
+This branch matches `@quajs/quaui` 0.3 and the Rust crates 0.2. See the [migration guide](docs/content/docs/en/migration.md) if you upgrade or maintain a custom host.
 
 ## Write a menu in Rust
 

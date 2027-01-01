@@ -5,15 +5,15 @@ image: "/brand/quaui.png"
 order: 9
 ---
 
-本页介绍 `@quajs/quaui` 0.3.0，以及 `main` 分支中尚未发布的 Rust crate 改动。普通的 `button("保存")`、`<Button>保存</Button>` 和逐项绑定动作的选择控件可以继续使用。维护组件库或自定义渲染宿主时，请先检查下面的兼容性变化。
+本页介绍 `@quajs/quaui` 0.3.0，以及 Rust crate 0.2.0。普通的 `button("保存")`、`<Button>保存</Button>` 和逐项绑定动作的选择控件可以继续使用。维护组件库或自定义渲染宿主时，请先检查下面的兼容性变化。
 
 | 包 | 升级起点 | 新版本 |
 | --- | --- | --- |
 | `@quajs/quaui` | `0.2.0` | `0.3.0` |
-| `quaui`、`quaui-desktop`、`quaui-vector` | `0.1.0` | `0.2.0`（尚未发布） |
+| `quaui`、`quaui-desktop`、`quaui-vector` | `0.1.0` | `0.2.0` |
 | `quaui-display` | `0.1.1` | 保持 `0.1.1` |
 
-Rust 改动发布前，可以克隆 QuaUI 源码，用 Cargo 的 `path` 指向其中的 `native`、`desktop` 或 `vector` 来试用。请按实际位置调整相对路径。
+请同时升级用到的 Rust crate。`quaui-desktop` 和 `quaui-vector` 0.2 依赖 `quaui` 0.2，与 0.1 的类型不兼容。
 
 ## 选择控件
 

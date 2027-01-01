@@ -7,7 +7,7 @@ order: 1
 
 纯 Rust 路径不依赖任何 JavaScript 运行时或 JSON 序列化。调用编译函数后直接得到强类型 `Surface` 结构，原生宿主（例如基于 wgpu 的渲染器）可以直接遍历绘制。需要查阅完整方法签名或修饰符清单时，可以参考 [Rust API 参考](/docs/api/rust) 或 [Rust 与 TSX 对照](/docs/reference)。
 
-本页对应 `main` 分支。Rust crate 中的文件选择器、列表和统一的选项回调尚未发布。使用已发布的 crate 时，请先查看[升级指南](/docs/migration)。
+本页对应 Rust crate 0.2。从 0.1 升级时，请查看[升级指南](/docs/migration)。
 
 ## 引入 crate
 
@@ -15,14 +15,14 @@ order: 1
 
 ```toml
 [dependencies]
-quaui = "0.1"
+quaui = "0.2"
 ```
 
 如果宿主需要调用 `quaui::shader_pipeline::compile` 在 `wgpu::Device` 上编译 WGSL 图层着色器，可以打开可选的 `wgpu` feature：
 
 ```toml
 [dependencies]
-quaui = { version = "0.1", features = ["wgpu"] }
+quaui = { version = "0.2", features = ["wgpu"] }
 ```
 
 ## 组合一个暂停菜单

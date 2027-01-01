@@ -7,7 +7,7 @@ order: 0
 
 QuaUI embeds in existing applications and game engines. Compose interfaces in pure Rust with chainable modifiers, or author them in TypeScript JSX (TSX) with typed inline styles and QSS stylesheets. Both paths resolve to the exact same `Surface` snapshot—carrying stable node IDs, logical-pixel bounds, resolved paint properties, accessibility metadata, interaction intents, and media requests—for a browser DOM, a scene graph, or a native Rust/wgpu host to render.
 
-This page covers `@quajs/quaui` 0.3 and the Rust crates on `main`. In Rust, file pickers, lists and shared choice callbacks are unreleased. To upgrade, see the [migration guide](/docs/en/migration).
+This page covers `@quajs/quaui` 0.3 and the Rust crates 0.2. To upgrade, see the [migration guide](/docs/en/migration).
 
 ## Data flow
 

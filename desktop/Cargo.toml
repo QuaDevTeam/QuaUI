@@ -1,6 +1,6 @@
 [package]
 name = "quaui-desktop"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Desktop windows and optional wgpu presentation for QuaUI hosts"
@@ -17,7 +17,7 @@ gpu = ["dep:wgpu", "dep:bytemuck", "dep:windows-sys", "dep:quaui-display"]
 [dependencies]
 rfd = { version = "0.18", optional = true }
 mime_guess = { version = "2", optional = true }
-quaui = { version = "0.1.0", path = "../native" }
+quaui = { version = "0.2.0", path = "../native" }
 quaui-display = { version = "0.1.1", path = "../display", optional = true }
 winit = "0.30"
 wgpu = { version = "30", optional = true }

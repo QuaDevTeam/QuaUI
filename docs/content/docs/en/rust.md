@@ -7,7 +7,7 @@ order: 1
 
 The pure Rust path requires no JavaScript runtime and no JSON serialization. Compiling an element tree produces a strongly typed `Surface` that a native host (such as a wgpu renderer) can traverse and paint directly. For full method signatures and modifier lists, see the [Rust API Reference](/docs/en/api/rust) and the [Rust and TSX reference](/docs/en/reference).
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased in the Rust crates. If you use a published crate, see the [migration guide](/docs/en/migration).
+This page covers the Rust crates 0.2. To upgrade from 0.1, see the [migration guide](/docs/en/migration).
 
 ## Add the crate
 
@@ -15,14 +15,14 @@ Add [quaui](https://crates.io/crates/quaui) to your project. Use `quaui-desktop`
 
 ```toml
 [dependencies]
-quaui = "0.1"
+quaui = "0.2"
 ```
 
 If your host compiles WGSL layer shaders on a `wgpu::Device` using `quaui::shader_pipeline::compile`, enable the optional `wgpu` feature:
 
 ```toml
 [dependencies]
-quaui = { version = "0.1", features = ["wgpu"] }
+quaui = { version = "0.2", features = ["wgpu"] }
 ```
 
 ## Compose a pause menu
