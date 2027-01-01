@@ -161,7 +161,7 @@ let chart = canvas()
 
 Vector commands draw and clip inside `content_box()`, while overlaid children (such as tooltips or axis badges) render above the canvas using normal QuaUI layout and CSS `overflow`. The DOM backend mounts a DPR-scaled HTML `<canvas>`, scene hosts receive draw lists through `setNodeCanvas`, and native Rust hosts read `entry.node.canvas` (including cache token `revision`) in `NativePaintHost::paint` with shared pure-math helpers in `quaui::canvas::{hit_test, canvas_bounds, flatten_path}`.
 
-The DOM canvas bitmap follows the device pixel ratio and the resolved scale and rotation of its ancestors and itself. The two axes can have different sampling rates. Zoom adds resolution up to 8192 pixels per axis, preserving a larger unscaled DPR size. Hidden canvases defer drawing until visible. Reusing an unchanged drawing and bitmap size skips the redraw.
+The DOM canvas bitmap follows the device pixel ratio and the resolved scale and rotation of its ancestors and itself. Pass any scale applied outside the surface's container through [`setPixelRatio`](/docs/en/hosts#container-size-and-pixel-density). The two axes can have different sampling rates. Zoom adds resolution up to 8192 pixels per axis, preserving a larger unscaled DPR size. Hidden canvases defer drawing until visible. Reusing an unchanged drawing and bitmap size skips the redraw.
 
 ## Embed on-screen content
 

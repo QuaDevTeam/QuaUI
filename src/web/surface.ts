@@ -153,6 +153,9 @@ export interface DomSurfaceOptions {
   resolveEmbed?: (embed: NonNullable<Node['embed']>, context: DomEmbedMountContext) => DomEmbedBinding | undefined
   /** Shared by surfaces that nodes can be dragged between. A surface without one drags within itself. */
   pointer?: DomPointer
+  /** Physical pixels per CSS pixel of the container, for `Canvas` bitmaps. Include any scale applied
+   * outside the container, such as a fitted stage. Defaults to the window's device pixel ratio. */
+  pixelRatio?: number
   /** Receives unbound actions and custom events. */
   onIntent?: (intent: Intent) => void
   /** Optional observer notified when `setShaders` or `updateShader` mutates a node's layer shaders in place. */
@@ -207,6 +210,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
   let lastRoot: Node | undefined
   let layers: Set<string> | undefined
   let pageOpacity = 1
+  let pixelRatio = options.pixelRatio
   // Radio names are scoped to this surface so separate mounts never share a group.
   const radioScope = `qui-${Math.random().toString(36).slice(2)}`
   const deliver = (intent: Intent) => {
@@ -1009,7 +1013,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
    * retained styles so resizing a backing store never forces DOM layout. */
   function canvasResolution(entry: Entry, width: number, height: number) {
     const dpr = options.container.ownerDocument.defaultView?.devicePixelRatio || 1
-    let right: [number, number] = [dpr, 0], down: [number, number] = [0, dpr]
+    const ratio = pixelRatio && Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : dpr
+    let right: [number, number] = [ratio, 0], down: [number, number] = [0, ratio]
     for (let at: HTMLElement | null = entry.element; at && at !== options.container; at = at.parentElement) {
       const owner = entries.get(at.dataset.quiId ?? '')
       if (!owner || owner.element !== at) continue
@@ -1519,6 +1524,15 @@ export function createDomSurface(options: DomSurfaceOptions) {
     refreshAssets() {
       revision++
       update(lastRoot)
+    },
+    /** Redraw `Canvas` bitmaps at a new density, after the window's device pixel ratio or a scale
+     * outside the container changes. Omit the ratio to follow the window. */
+    setPixelRatio(ratio?: number) {
+      if (disposed) return
+      pixelRatio = ratio
+      for (const entry of entries.values()) {
+        if (entry.canvasMount) syncCanvas(entry)
+      }
     },
     setCanvas(nodeId: string, canvasOrDraw: NativeUiSurfaceCanvasProjection | ((canvas: CanvasBuilder) => void)): boolean {
       if (disposed) return false

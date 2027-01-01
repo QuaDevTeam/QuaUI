@@ -161,7 +161,7 @@ let chart = canvas()
 
 矢量指令绘制并裁剪在 `content_box()` 内；子节点（如悬浮 Tooltip、标题标签）按普通 QuaUI 节点叠加在画布上方。DOM 后端自动挂载按 DPR 缩放的 HTML `<canvas>`，场景图后端通过 `setNodeCanvas` 转发，原生 Rust 宿主在 `NativePaintHost::paint` 中读取 `entry.node.canvas`（含缓存版本号 `revision`），并可用 `quaui::canvas::{hit_test, canvas_bounds, flatten_path}` 复用纯数学几何与命中计算。
 
-DOM 画布根据设备像素比、节点和祖先的缩放与旋转，分别计算两个方向需要的像素数。放大时每个方向最多提升至 8192 像素，原本按设备像素比就超过此值的尺寸会保留。隐藏的画布在重新显示时绘制。绘制指令和画布尺寸不变时，重复更新会跳过重绘。
+DOM 画布根据设备像素比、节点和祖先的缩放与旋转，分别计算两个方向需要的像素数。界面容器外层的缩放需通过 [`setPixelRatio`](/docs/hosts#容器尺寸与像素密度) 传入。放大时每个方向最多提升至 8192 像素，原本按设备像素比就超过此值的尺寸会保留。隐藏的画布在重新显示时绘制。绘制指令和画布尺寸不变时，重复更新会跳过重绘。
 
 ## 嵌入任意上屏内容
 

@@ -214,4 +214,4 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 
 | 宿主测量 | Rust 桌面 | TypeScript Web |
 | --- | --- | --- |
-| 逻辑尺寸、物理像素与显示倍率 | `WindowSurface::viewport()`、`WindowViewport::from_window(window)`、`WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` 提供 `width`、`height`、`physicalWidth`、`physicalHeight` 和 `devicePixelRatio` |
+| 逻辑尺寸、物理像素与显示倍率 | `WindowSurface::viewport()`、`WindowViewport::from_window(window)`、`WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` 提供 `width`、`height`、`physicalWidth`、`physicalHeight` 和 `devicePixelRatio`；DOM 表面的 `setPixelRatio(ratio)` 设置 `Canvas` 位图密度 |

@@ -214,4 +214,4 @@ Cross-language parity cases for every style modifier and layout rule live in `te
 
 | Host measurement | Rust desktop | TypeScript Web |
 | --- | --- | --- |
-| Logical extent, backing pixels and display scale | `WindowSurface::viewport()`, `WindowViewport::from_window(window)`, `WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` reports `width`, `height`, `physicalWidth`, `physicalHeight` and `devicePixelRatio` |
+| Logical extent, backing pixels and display scale | `WindowSurface::viewport()`, `WindowViewport::from_window(window)`, `WindowViewport::from_logical(size, scale)` | `observeDomViewport(container, callback)` reports `width`, `height`, `physicalWidth`, `physicalHeight` and `devicePixelRatio`; `setPixelRatio(ratio)` on DOM surfaces sets the `Canvas` bitmap density |

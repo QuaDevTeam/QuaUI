@@ -272,6 +272,48 @@ describe('Canvas, PreparedSurface and LayerShader data', () => {
     }
   })
 
+  it('sizes DOM Canvas bitmaps by the host pixel ratio, including scale outside the container', () => {
+    const ctx = mockCanvas2dContext()
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx as unknown as CanvasRenderingContext2D) as typeof HTMLCanvasElement.prototype.getContext
+    const density = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1)
+    try {
+      const root = compileQuiTsxProjection(
+        <Canvas id="chart" width={200} height={100} draw={c => c.fillRect(0, 0, 40, 80, '#38bdf8')} />,
+      ).root!
+      const container = document.createElement('div')
+      const dom = createDomSurface({ container, pixelRatio: 2 })
+      dom.update(root)
+      const canvas = container.querySelector<HTMLCanvasElement>('canvas.qui-canvas-surface')!
+      const size = () => [canvas.width, canvas.height]
+      expect(size()).toEqual([400, 200])
+
+      const painted = ctx.calls.length
+      dom.setPixelRatio(2)
+      expect(ctx.calls.length).toBe(painted)
+      dom.setPixelRatio(0.5)
+      expect(size()).toEqual([100, 50])
+      expect(ctx.calls.length).toBeGreaterThan(painted)
+      expect(canvas.style.width).toBe('200px')
+
+      // Without a usable ratio the bitmap follows the window, read again on each call.
+      density.mockReturnValue(3)
+      for (const ratio of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        dom.setPixelRatio(1)
+        expect(size()).toEqual([200, 100])
+        dom.setPixelRatio(ratio)
+        expect(size()).toEqual([600, 300])
+      }
+
+      dom.dispose()
+      expect(() => dom.setPixelRatio(1)).not.toThrow()
+    }
+    finally {
+      density.mockRestore()
+      HTMLCanvasElement.prototype.getContext = origGetContext
+    }
+  })
+
   it('forwards Canvas draw lists and content bounds to ScenePaintHost.setNodeCanvas', async () => {
     const drawing = createCanvas((c) => {
       c.fillRect(0, 0, 50, 20, '#38bdf8')
