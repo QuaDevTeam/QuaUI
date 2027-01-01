@@ -62,8 +62,9 @@ order: 4
 | `role` | `role` | `string?` | ARIA 角色，或供宿主读取的 `ui-*` 提示；DOM 后端只输出已知的 ARIA 角色 |
 | `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, posInSet?, setSize?, colSpan?, disabled? }?` | 无障碍属性；`sort`、`rowCount`、`rowIndex` 与 `colSpan` 描述表格 |
 | `style` | `style` | `UiSurfaceResolvedStyle` | 解析后的基础绘制样式 |
-| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | 交互伪态继承基础字段后的样式与变换边界 |
+| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style, animations? }>` | 交互伪态继承基础字段后的样式与变换边界 |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | 状态过渡列表 |
+| `animations` | `animations` | `UiSurfaceAnimationProjection[]` | 节点可见时播放的[动画](#动画) |
 | `shaders` | `shaders` | `LayerShader[]` | 子树 WGSL 着色器列表 |
 | `provenance` | `provenance` | `PackageProvenance` | 资源包来源，未设置时沿祖先链继承 |
 | `children` | `children` | `UiSurfaceNodeProjection[]` | 文档顺序子节点列表 |
@@ -114,6 +115,42 @@ order: 4
 | `filter` | 最多八个函数，按生效顺序排列；`blur` 为逻辑像素，`hue-rotate` 为角度，其余为系数。`[]` 表示 `none` |
 
 若状态样式要撤销基础变换，会显式写出 `scale: { "x": 1, "y": 1 }`、`transformOrigin: { "x": 0.5, "y": 0.5 }` 或 `rotateDeg: 0`。
+
+### 动画
+
+```json
+{
+  "animations": [{
+    "name": "pulse",
+    "durationMs": 1200,
+    "easing": "ease-out",
+    "iterations": "infinite",
+    "keyframes": [
+      { "offset": 0.5, "translate": { "x": [12, 0, 0], "y": [0, 0, -0.5] }, "style": { "opacity": 0.4 } }
+    ]
+  }],
+  "stateStyles": {
+    "hover": { "bounds": { "x": 0, "y": 0, "width": 80, "height": 20 }, "style": {}, "animations": [] }
+  }
+}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `name` | 在节点的列表中标识动画。名称出现时开始播放，名称保留期间持续播放 |
+| `durationMs` / `delayMs` | 毫秒。`delayMs` 可为负，为 `0` 时省略 |
+| `easing` | 关键帧未自行设置时使用的缓动函数 |
+| `iterations` | 数字或 `"infinite"`，为 `1` 时省略 |
+| `direction` | `reverse`、`alternate` 或 `alternate-reverse`，为 `normal` 时省略 |
+| `fill` | `forwards`、`backwards` 或 `both`，为 `none` 时省略 |
+| `paused` | 暂停时为 `true`，否则省略 |
+| `keyframes[].offset` | 从 `0` 到 `1` 按顺序排列。某属性在首尾没有关键帧时，以节点自身的值开始或结束 |
+| `keyframes[].translate` | 盒子相对 `bounds` 的位移，每个轴为 `[像素, 宽度比例, 高度比例]` |
+| `keyframes[].style` | 关键帧设置的绘制样式。重置会显式写出，如 `filter: []` 或 `rotateDeg: 0` |
+
+状态生效时，它的 `animations` 会替换节点的列表。省略表示不变，`[]` 表示停止。动画会改变透明度、变换或滤镜的节点始终带有 `stackingContext: true`。
+
+过渡与动画的缓动函数为 `linear`、`ease`、`ease-in`、`ease-out`、`ease-in-out`、`cubic-bezier(x1, y1, x2, y2)`，以及 `steps(n)`、`steps(n, start)`、`steps(n, jump-none)` 或 `steps(n, jump-both)`。
 
 ## 控件描述符（`UiSurfaceControlProjection`）
 

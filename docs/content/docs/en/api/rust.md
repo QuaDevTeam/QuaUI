@@ -18,6 +18,7 @@ pub use quaui::author::{
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoContent, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+    keyframes, Animatable, Animation, Keyframe, Keyframes,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
     list, list_item, virtual_list, ListWindow,
     table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
@@ -26,6 +27,7 @@ pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
     action, Actions, ImageLoading, KeyModifiers, Surface,
     UiIntentProjection as Intent,
+    UiSurfaceAnimationFill as AnimationFill,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
     UiSurfaceCursor as Cursor,
     UiSurfaceDragProjection as Drag,
@@ -33,6 +35,7 @@ pub use quaui::{
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
     UiSurfaceSortProjection as Sort,
+    UiSurfaceStepPosition as StepPosition,
     UiSurfaceTextFieldType as InputType,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
@@ -253,7 +256,8 @@ impl Element {
 | Visibility & clipping | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.scroll_p(f64)` / `.scroll_{px,py,pt,pr,pb,pl}(f64)` / `.pointer_events_none()` | `.hidden()` sets `display: none`; `.z_index(0)` creates a stacking context. `.scroll_p` is the space a `scroll()` keeps free when it brings an element into view |
 | Pseudo-states | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`; sparse paint/transform overrides. `active` keeps `hover` styles and `focus_visible` keeps `focus` styles |
 | Checked state | `.checked(impl FnOnce(Paint) -> Paint)` | Applied at compile time when a checkbox or radio is checked |
-| Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Durations and delays clamped to `0.0..=5000.0` ms. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions) |
+| Transitions | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | Milliseconds. A negative delay starts part-way. A later call for the same property replaces an earlier one. Native hosts run them with [`quaui::motion`](/docs/en/hosts#transitions-and-animations) |
+| Animations | `.animate(Animation)` / `.animate_none()` / `.animation_paused(bool)` | From `Animatable`, on `Element` and `StateStyle`. See [Animations](#animations-animatable) |
 | Shaders | `.shader(LayerShader)` | Attaches a WGSL layer pass and sets `stacking_context = true` |
 | Semantics | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.pos_in_set(u32)` / `.set_size(u32)` / `.disabled(bool)` | Writes `node.role` and `node.accessibility` |
 
@@ -277,7 +281,7 @@ impl Element {
 
 ## `Styled` and `Transformable`
 
-`Styled` is implemented on `Element`, `StateStyle`, and `Paint` (`UiSurfaceResolvedStyle`). `Transformable` is implemented on `Element` and `StateStyle`.
+`Styled` is implemented on `Element`, `StateStyle`, `Keyframe`, and `Paint` (`UiSurfaceResolvedStyle`). `Transformable` is implemented on `Element`, `StateStyle` and `Keyframe`.
 
 ### Backgrounds, borders, and shadows (`Styled`)
 
@@ -320,6 +324,16 @@ impl Element {
 | `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | Scales the box, its text and its descendants about the transform origin |
 | `.transform` | `transform(f: impl FnOnce(TransformList) -> TransformList)` | CSS `transform`: `translate`, `rotate`, `scale` and `scale_xy` applied in the order called, after the properties above. Return `t` unchanged in a state for `transform: none` |
 | `.origin` | `origin(x: f64, y: f64)` | Normalized origin `(0.0..=1.0, 0.0..=1.0)`, defaults to `(0.5, 0.5)` |
+
+### Animations (`Animatable`)
+
+| Item | Methods | Notes |
+| --- | --- | --- |
+| `keyframes(name) -> Keyframes` | `.from(f)` / `.at(percent, f)` / `.to(f)` | `f: impl FnOnce(Keyframe) -> Keyframe`. Calls for the same percentage add up. Cheap to clone and share |
+| `Keyframe` | `Styled` and `Transformable` modifiers, `.easing(Easing)` | Colors, opacity, radii, shadows, filters, letter spacing, positions and transforms. Other paint is ignored |
+| `Animation::new(&keyframes, duration_ms)` | `.easing(Easing)` / `.delay(ms)` / `.repeat()` / `.times(n)` / `.reverse()` / `.alternate()` / `.alternate_reverse()` / `.fill(AnimationFill)` / `.paused(bool)` | Runs once with `Easing::Ease` by default |
+| `Animatable` | `.animate(animation)` / `.animate_none()` / `.animation_paused(bool)` | `.animate` appends to the list. In a state, a list replaces the element's own, and `.animation_paused` keeps it and changes only whether it runs |
+| `Easing` | `Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, `CubicBezier([x1, y1, x2, y2])`, `Steps(n, StepPosition)` | `StepPosition` is `End`, `Start`, `None` or `Both` |
 
 ## Intents and action dispatch (`quaui::intent` / `quaui::surface`)
 
@@ -518,7 +532,7 @@ pub enum ShaderKind {
 | `quaui::paint` | `is_safe_native_ui_style_logical_value`, `resolve_border_radius`, `resolve_corner_radii`, `resolve_rotate_deg`, `resolve_border_width`, `resolve_font_size`, `resolve_letter_spacing`, `resolve_line_height`, `resolve_positive_number` | Safe style value resolvers that filter non-finite or out-of-range inputs |
 | `quaui` (crate root) | `is_svg_asset_name(asset_name)`, `UiSurfaceImageProjection::is_svg(&self)` | Detects `.svg` / `.svgz` vector image references (ignoring `?query`/`#fragment`) |
 | `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`, `format_color(rgba)` | Reads every color form a resolved style contains, as straight-alpha sRGB |
-| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`, `Frame`, `Interaction`, `interaction_state(node, on)`, `ease(easing, x)` | Runs `transition` on the host's clock and picks the pseudo-state to paint |
+| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, in_transition, at_rest, reset}`, `Frame`, `Interaction`, `interaction_state(node, on)`, `ease(easing, x)` | Runs transitions and animations on the host's clock and picks the pseudo-state to paint |
 | `quaui::controls` | `RangeDrag::{new, move_to, end, position}`, `SelectPopup::{toggle, commit, key, highlight, choose, close, layout, id, highlighted}`, `SelectKey`, `SelectPopupLayout`, `field_number(text)` | Slider drags and drop-down lists for hosts that draw controls |
 | `quaui::controls` | `Control::{range_position, range_fraction, range_at, range_key, range_intent, range_key_intents}`, `Control::{is_editable, field_text, accepted_text, insert_text, delete_text, step_number}` | Methods on `UiSurfaceControlProjection` for slider values and text entry |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`, `PaintOrder::new(root)`, `span(&self, id)` | CSS paint ranks and subtree spans |

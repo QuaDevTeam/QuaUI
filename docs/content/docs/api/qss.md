@@ -20,7 +20,7 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | 属性选择器 | `[disabled]`、`[role="tab"]`、`[data-key^="nav-"]`（支持 `=`、`~=`、`\|=`、`^=`、`$=`、`*=` 及 `i` 修饰符） |
 | 部件伪元素 | `Slider::part(thumb)`、`Switch::part(track)`、`Select::part(chevron)` |
 | 组合选择器 | 后代 `Panel.menu Button.primary` 与直接子代 `Panel > Button` |
-| 条件规则与变量 | `@media`、`@supports renderer(wgpu)`、`@tokens` / `@theme`、`--*` 自定义属性与 `var(--name, fallback)` |
+| `@` 规则与变量 | `@keyframes`、`@media`、`@supports renderer(wgpu)`、`@tokens` / `@theme`、`--*` 自定义属性与 `var(--name, fallback)` |
 
 ### 伪类状态
 
@@ -157,10 +157,65 @@ QSS（Qua Style Sheets）是 QuaUI 实现的 CSS 子集，在 TSX 路径中支�
 | `scale` | `scale` | 是 | 独立缩放分量（如 `1.05` 或 `1.05 0.95`），文字与后代一同缩放 |
 | `rotate` | `rotate` | 是 | 独立旋转角（`deg`、`rad`、`grad`、`turn`、`0` 或 `none`），后代一同旋转 |
 | `transform-origin` | `transformOrigin` | 是 | `scale` 与 `rotate` 的关键字或百分比原点，默认 `50% 50%` |
-| `transition` | `transition` | — | `none`，或逗号分隔 `<property> <duration> [easing] [delay]`；时长上限 `5000ms`，支持 `cubic-bezier`（`x1, x2 ∈ [0, 1]`） |
+| `transition` | `transition` | — | `none`，或逗号分隔 `<property> <duration> [easing] [delay]`。延迟为负时从中途开始 |
 | `transition-property` / `-duration` / `-timing-function` / `-delay` | `transitionProperty` 等 | — | 逗号分隔列表，按 CSS 规则循环对齐至 `transition-property` 长度 |
 
-`transition` 支持插值的属性：`all`、`background-color`、`border-color`、`box-shadow`、`color`、`filter`、`opacity`、`rotate`、`scale`、`transform`、`translate`。`all` 还会插值圆角、边框宽度、`text-shadow`、`backdrop-filter`、`padding`、`font-size`、`line-height`、`letter-spacing` 以及背景与对象定位。
+`transition` 可指定 `all`、`backdrop-filter`、`background-color`、`background-position`、`border-color`、`border-radius`、`box-shadow`、`color`、`filter`、`letter-spacing`、`object-position`、`opacity`、`rotate`、`scale`、`text-shadow`、`transform`、`transform-origin` 与 `translate`。`all` 还会插值边框宽度、`padding`、`font-size`、`line-height` 以及盒子尺寸。同一属性出现多次时以最后一项为准，因此 `all 200ms, opacity 0s` 会过渡除透明度外的所有属性。过渡只从基础样式读取，写在伪态中的 `transition` 不生效。
+
+缓动函数支持 `linear`、`ease`、`ease-in`、`ease-out`、`ease-in-out`、`cubic-bezier(x1, y1, x2, y2)`（`x1, x2 ∈ [0, 1]`）、`step-start`、`step-end` 与 `steps(n, <position>)`。`position` 可为 `end`（默认）、`start`、`jump-none` 或 `jump-both`。不支持 CSS 的 `linear(...)`。
+
+## 动画
+
+`animation` 在元素出现时就开始播放 `@keyframes`，不需要状态变化：
+
+```css
+@keyframes pulse {
+  from { opacity: 1; }
+  50% { opacity: 0.4; scale: 1.1; animation-timing-function: ease-in; }
+  to { opacity: 1; }
+}
+
+.badge { animation: pulse 1.2s ease-out infinite; }
+.badge:hover { animation-play-state: paused; }
+```
+
+内联样式也可以直接写关键帧，只对该元素有效：
+
+```tsx
+<Text style={{
+  '@keyframes pulse': { '50%': { opacity: 0.4, scale: 1.1 } },
+  animation: 'pulse 1.2s ease-out infinite',
+  ':hover': { animationPlayState: 'paused' },
+}}>Live</Text>
+```
+
+| QSS 属性 | `UiStyle` 键名 | 伪态覆写 | 支持取值与说明 |
+| --- | --- | --- | --- |
+| `animation` | `animation` | 是 | `none`，或逗号分隔 `<name> <duration> [easing] [delay] [count] [direction] [fill mode] [play state]`，顺序不限，第一个时间为时长 |
+| `animation-name` | `animationName` | 是 | `none`，或 `@keyframes` 的名称。多个动画设置同一属性时，靠后的生效 |
+| `animation-duration` | `animationDuration` | 是 | 单次播放的时长，单位为 `ms` 或 `s` |
+| `animation-timing-function` | `animationTimingFunction` | 是 | 相邻关键帧之间的缓动，关键帧可单独设置 |
+| `animation-delay` | `animationDelay` | 是 | 开始前的等待时间。为负时从中途开始 |
+| `animation-iteration-count` | `animationIterationCount` | 是 | 播放次数，可为小数，或 `infinite` |
+| `animation-direction` | `animationDirection` | 是 | `normal`、`reverse`、`alternate`、`alternate-reverse` |
+| `animation-fill-mode` | `animationFillMode` | 是 | `none`、`forwards`、`backwards`、`both` |
+| `animation-play-state` | `animationPlayState` | 是 | `running`、`paused` |
+
+关键帧使用 `from`、`to` 或百分比，可设置以下属性：
+
+- `background-color`，或只含颜色的 `background`
+- `color`、`opacity`、`letter-spacing`
+- `border-color` 与 `border-radius`，包括单边和单角
+- `box-shadow`、`text-shadow`、`filter`、`backdrop-filter`
+- `background-position`、`object-position`
+- `transform`、`translate`、`scale`、`rotate`、`transform-origin`
+- `animation-timing-function`
+
+播放时不会逐帧重新布局，因此关键帧中的 `width`、`padding` 等其他属性会产生 `QSS_UNSUPPORTED_PROPERTY` 诊断。省略 `from` 或 `to` 时，动画以元素原本的样子开始或结束。
+
+盒子在两个关键帧之间沿直线移动。如果 `transform` 先旋转或缩放再平移，且旋转或缩放在关键帧之间变化，CSS 的轨迹是曲线，编译器会给出 `QSS_APPROXIMATE_VALUE` 警告。可把 `translate` 写在最前，或改为旋转父元素。
+
+其他样式或动画自身的时间参数变化时，动画会接着播放。名称从列表中移除后再加回，动画才会重新开始。正在播放的动画所设置的属性不会触发过渡。
 
 ## 保留诊断属性
 

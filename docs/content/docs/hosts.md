@@ -210,9 +210,9 @@ fn paint_text(node: &Node, fonts: &mut Fonts, canvas: &mut Canvas) {
 
 TypeScript 宿主可使用 `@quajs/quaui/runtime` 中的同名功能：`nativeUiNodeTextLayout`、`nativeUiRunAt`、`nativeUiRunStyle` 与 `nativeUiSurfaceRun`。对于测试夹具覆盖的文本，断行位置与 Chromium 一致。自行绘制片段的宿主不会重排从右到左的文字，也不会跨片段边缘连字。
 
-## 过渡动画
+## 过渡与动画
 
-DOM 后端的 `transition` 由浏览器执行。自绘宿主在 Rust 中使用 `quaui::motion::Motion`，在 TypeScript 中使用 `SurfaceMotion`。两者逐帧结果一致，测试会将其与 Chromium 自身的过渡对比。中断和中途折返遵循 CSS 规则。
+DOM 后端的 `transition` 与 `animation` 由浏览器执行。自绘宿主在 Rust 中使用 `quaui::motion::Motion`，在 TypeScript 中使用 `SurfaceMotion`。两者逐帧结果一致，测试会将其与 Chromium 自身的结果对比。中断和中途折返遵循 CSS 规则。
 
 时钟由宿主掌管。提交新界面，或悬停、按下、焦点变化时调用 `update`，绘制 `frame` 返回的结果，并在过渡进行期间继续请求下一帧：
 
@@ -247,7 +247,7 @@ if host.motion.is_active(now) {
 }
 ```
 
-通过 `NativePaintHost::motion` 返回动画状态和时钟，默认的 `painted_box`、后代裁剪和层叠顺序就会使用同一帧的数据。例如，父节点的透明度低于 1 时会限制子节点的层叠范围，恢复不透明后才解除。过渡期间请用 `paint`，因为节点仍可能显示在新布局之外。
+通过 `NativePaintHost::motion` 返回动画状态和时钟，默认的 `painted_box`、后代裁剪和层叠顺序就会使用同一帧的数据。例如，父节点的透明度低于 1 时会限制子节点的层叠范围，恢复不透明后才解除。`motion.in_transition(now)` 为真时请用 `paint`，因为节点仍可能显示在新布局之外。其他时候用 `paint_visible` 即可，它总会包含因动画而移动的节点。
 
 场景图宿主把过渡引擎和当前时间传给 `renderSceneSurface`：
 
@@ -263,7 +263,9 @@ async function draw(now: number) {
 }
 ```
 
-保留式场景只需重绘 `motion.running(now)` 列出的节点，并把 `motion.frame(node, now)` 作为 `paintSceneNode` 的最后一个参数。新增、隐藏或被替换的节点直接以最终状态出现。如果某次变化不应产生动画（例如调整窗口大小），请调用 `reset()`。
+保留式场景只需重绘 `motion.running(now)` 列出的节点，并把 `motion.frame(node, now)` 作为 `paintSceneNode` 的最后一个参数。新增、隐藏或被替换的节点直接以最终状态出现。如果某次变化不应产生动画（例如调整窗口大小），请调用 `reset()`，它也会让动画重新开始。
+
+可见节点首次在 `update` 中列出某个动画的名称时，该动画开始播放。动画正在播放或等待延迟时，`is_active` 保持为真；全部暂停或结束后变为假，静止的界面无需继续请求帧。已结束或暂停的动画仍可能影响画面，这部分结果来自 `frame`，因此请始终通过 `Motion` 绘制。
 
 ## 焦点
 

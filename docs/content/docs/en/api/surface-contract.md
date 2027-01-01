@@ -62,8 +62,9 @@ This page covers `@quajs/quaui` 0.3 and the Rust crates 0.2. To upgrade, see the
 | `role` | `role` | `string?` | ARIA role, or a `ui-*` hint for the host. The DOM backend outputs only known ARIA roles |
 | `accessibility` | `accessibility` | `{ label?, pressed?, expanded?, selected?, level?, sort?, rowCount?, rowIndex?, posInSet?, setSize?, colSpan?, disabled? }?` | Accessibility properties. `sort`, `rowCount`, `rowIndex` and `colSpan` describe tables |
 | `style` | `style` | `UiSurfaceResolvedStyle` | Resolved base paint style |
-| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
+| `stateStyles` | `state_styles` | `Record<'hover' \| 'active' \| 'focus' \| 'focus-visible', { bounds, style, animations? }>` | Sparse pseudo-state overrides merged with base styles and transformed bounds |
 | `transitions` | `transitions` | `UiSurfaceTransitionProjection[]` | State transition definitions |
+| `animations` | `animations` | `UiSurfaceAnimationProjection[]` | [Animations](#animations) that run while the node is visible |
 | `shaders` | `shaders` | `LayerShader[]` | Subtree WGSL layer shader list |
 | `provenance` | `provenance` | `PackageProvenance` | Asset package provenance; inherited from ancestors when empty |
 | `children` | `children` | `UiSurfaceNodeProjection[]` | Child nodes in document order |
@@ -114,6 +115,42 @@ This page covers `@quajs/quaui` 0.3 and the Rust crates 0.2. To upgrade, see the
 | `filter` | At most eight functions in the order they apply, with `blur` in logical pixels, `hue-rotate` in degrees and the rest as factors. `[]` is `none` |
 
 A state style that undoes a base transform says so with `scale: { "x": 1, "y": 1 }`, `transformOrigin: { "x": 0.5, "y": 0.5 }` or `rotateDeg: 0`.
+
+### Animations
+
+```json
+{
+  "animations": [{
+    "name": "pulse",
+    "durationMs": 1200,
+    "easing": "ease-out",
+    "iterations": "infinite",
+    "keyframes": [
+      { "offset": 0.5, "translate": { "x": [12, 0, 0], "y": [0, 0, -0.5] }, "style": { "opacity": 0.4 } }
+    ]
+  }],
+  "stateStyles": {
+    "hover": { "bounds": { "x": 0, "y": 0, "width": 80, "height": 20 }, "style": {}, "animations": [] }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Identifies the animation in the node's list. It starts when the name appears and continues while the name stays |
+| `durationMs` / `delayMs` | Milliseconds. `delayMs` may be negative and is omitted at `0` |
+| `easing` | The timing function between keyframes that do not set their own |
+| `iterations` | A number or `"infinite"`, omitted at `1` |
+| `direction` | `reverse`, `alternate` or `alternate-reverse`; omitted for `normal` |
+| `fill` | `forwards`, `backwards` or `both`; omitted for `none` |
+| `paused` | `true` while paused, otherwise omitted |
+| `keyframes[].offset` | From `0` to `1`, in order. A property without a keyframe at either end starts or ends at the node's own value |
+| `keyframes[].translate` | How far the box moves from `bounds`. Each axis is `[pixels, share of width, share of height]` |
+| `keyframes[].style` | The paint the keyframe sets. Resets are explicit, such as `filter: []` or `rotateDeg: 0` |
+
+A state's `animations` replace the node's list while the state applies. An omitted list leaves it unchanged and `[]` stops it. A node whose animations change its opacity, transform or filters always has `stackingContext: true`.
+
+Transition and animation timing functions are `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(x1, y1, x2, y2)` and `steps(n)`, `steps(n, start)`, `steps(n, jump-none)` or `steps(n, jump-both)`.
 
 ## Control descriptors (`UiSurfaceControlProjection`)
 

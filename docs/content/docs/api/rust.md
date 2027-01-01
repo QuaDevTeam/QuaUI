@@ -18,6 +18,7 @@ pub use quaui::author::{
     max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba, row,
     scroll, span, text, text_area, text_field, transparent, video, white, Class, Color, Element,
     GridTrack, IntoContent, IntoElement, LayoutError, StateStyle, Styled, Transformable,
+    keyframes, Animatable, Animation, Keyframe, Keyframes,
     backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack, switch,
     list, list_item, virtual_list, ListWindow,
     table, table_cell, table_row, dialog, drawer, popup, DrawerSide, Overlay,
@@ -26,6 +27,7 @@ pub use quaui::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
 pub use quaui::{
     action, Actions, ImageLoading, KeyModifiers, Surface,
     UiIntentProjection as Intent,
+    UiSurfaceAnimationFill as AnimationFill,
     UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
     UiSurfaceCursor as Cursor,
     UiSurfaceDragProjection as Drag,
@@ -33,6 +35,7 @@ pub use quaui::{
     UiSurfaceObjectFitProjection as ObjectFit,
     UiSurfaceResolvedStyle as Paint,
     UiSurfaceSortProjection as Sort,
+    UiSurfaceStepPosition as StepPosition,
     UiSurfaceTextFieldType as InputType,
     UiSurfaceTransitionEasingProjection as Easing,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
@@ -253,7 +256,8 @@ impl Element {
 | 可见、裁剪与层叠 | `.hidden()` / `.invisible()` / `.overflow_hidden()` / `.z_index(i32)` / `.scroll_x(f64)` / `.scroll_y(f64)` / `.scroll_p(f64)` / `.scroll_{px,py,pt,pr,pb,pl}(f64)` / `.pointer_events_none()` | `.hidden()` 为 `display: none`；`.z_index(0)` 显式建立层叠上下文；`.scroll_p` 为 `scroll()` 把元素滚动到可见处时空出的距离 |
 | 交互伪状态 | `.hover(f)` / `.active(f)` / `.focus(f)` / `.focus_visible(f)` | `f: impl FnOnce(StateStyle) -> StateStyle`，增量配置绘制与变换。`active` 保留 `hover` 样式，`focus_visible` 保留 `focus` 样式 |
 | 静态选中态 | `.checked(impl FnOnce(Paint) -> Paint)` | 编译期按 `checked` 状态合入复选/单选框绘制 |
-| 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 时长与延迟钳制在 `0.0..=5000.0` ms。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡动画) 执行 |
+| 状态过渡 | `.transition(prop, duration_ms, easing)` / `.transition_delayed(prop, duration_ms, easing, delay_ms)` | 单位为毫秒。负延迟从中途开始。同一属性以后一次调用为准。原生宿主通过 [`quaui::motion`](/docs/hosts#过渡与动画) 执行 |
+| 动画 | `.animate(Animation)` / `.animate_none()` / `.animation_paused(bool)` | 来自 `Animatable`，可用于 `Element` 与 `StateStyle`，见[动画](#动画animatable) |
 | 图层着色器 | `.shader(LayerShader)` | 附加 WGSL 后处理并自动设 `stacking_context = true` |
 | 语义与无障碍 | `.role(s)` / `.label(s)` / `.pressed(bool)` / `.expanded(bool)` / `.selected(bool)` / `.level(u32)` / `.sort(Sort)` / `.row_count(u32)` / `.row_index(u32)` / `.pos_in_set(u32)` / `.set_size(u32)` / `.disabled(bool)` | 写入 `node.role` 与 `node.accessibility` |
 
@@ -277,7 +281,7 @@ impl Element {
 
 ## `Styled` 与 `Transformable`
 
-`Styled` 同时实现于 `Element`、`StateStyle` 和 `Paint`（`UiSurfaceResolvedStyle`）；`Transformable` 实现于 `Element` 与 `StateStyle`。
+`Styled` 同时实现于 `Element`、`StateStyle`、`Keyframe` 和 `Paint`（`UiSurfaceResolvedStyle`）；`Transformable` 实现于 `Element`、`StateStyle` 与 `Keyframe`。
 
 ### 背景、边框与阴影（`Styled`）
 
@@ -320,6 +324,16 @@ impl Element {
 | `.scale` / `.scale_xy` | `scale(f64)` / `scale_xy(x: f64, y: f64)` | 围绕变换原点缩放盒子、文字与后代 |
 | `.transform` | `transform(f: impl FnOnce(TransformList) -> TransformList)` | CSS `transform`：在上述属性之后，按调用顺序应用 `translate`、`rotate`、`scale`、`scale_xy`；在伪态中原样返回 `t` 即 `transform: none` |
 | `.origin` | `origin(x: f64, y: f64)` | 归一化原点 `(0.0..=1.0, 0.0..=1.0)`，默认 `(0.5, 0.5)` |
+
+### 动画（`Animatable`）
+
+| 项 | 方法 | 说明 |
+| --- | --- | --- |
+| `keyframes(name) -> Keyframes` | `.from(f)` / `.at(percent, f)` / `.to(f)` | `f: impl FnOnce(Keyframe) -> Keyframe`。同一百分比的多次调用会合并。可廉价克隆和共享 |
+| `Keyframe` | `Styled` 与 `Transformable` 的方法、`.easing(Easing)` | 支持颜色、透明度、圆角、阴影、滤镜、字距、定位与变换，忽略其他绘制样式 |
+| `Animation::new(&keyframes, duration_ms)` | `.easing(Easing)` / `.delay(ms)` / `.repeat()` / `.times(n)` / `.reverse()` / `.alternate()` / `.alternate_reverse()` / `.fill(AnimationFill)` / `.paused(bool)` | 默认以 `Easing::Ease` 播放一次 |
+| `Animatable` | `.animate(animation)` / `.animate_none()` / `.animation_paused(bool)` | `.animate` 追加到列表。状态中的列表会替换元素自身的列表，`.animation_paused` 则保留列表，只改变是否播放 |
+| `Easing` | `Linear`、`Ease`、`EaseIn`、`EaseOut`、`EaseInOut`、`CubicBezier([x1, y1, x2, y2])`、`Steps(n, StepPosition)` | `StepPosition` 为 `End`、`Start`、`None` 或 `Both` |
 
 ## 意图与动作表（`quaui::intent` / `quaui::surface`）
 
@@ -518,7 +532,7 @@ pub enum ShaderKind {
 | `quaui::paint` | `is_safe_native_ui_style_logical_value`、`resolve_border_radius`、`resolve_corner_radii`、`resolve_rotate_deg`、`resolve_border_width`、`resolve_font_size`、`resolve_letter_spacing`、`resolve_line_height`、`resolve_positive_number` | 过滤非有限或越界值的样式数值解析器 |
 | `quaui`（根模块） | `is_svg_asset_name(asset_name)`、`UiSurfaceImageProjection::is_svg(&self)` | 识别 `.svg` / `.svgz` 矢量图片引用（忽略 `?query`/`#fragment`） |
 | `quaui::paint` | `parse_color(value) -> Option<[f64; 4]>`、`format_color(rgba)` | 解析已解析样式中出现的所有颜色写法，返回非预乘 sRGB |
-| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, at_rest, reset}`、`Frame`、`Interaction`、`interaction_state(node, on)`、`ease(easing, x)` | 按宿主时钟执行 `transition`，并选出要绘制的伪状态 |
+| `quaui::motion` | `Motion::{new, update, update_root, frame, running, is_active, in_transition, at_rest, reset}`、`Frame`、`Interaction`、`interaction_state(node, on)`、`ease(easing, x)` | 按宿主时钟执行过渡与动画，并选出要绘制的伪状态 |
 | `quaui::controls` | `RangeDrag::{new, move_to, end, position}`、`SelectPopup::{toggle, commit, key, highlight, choose, close, layout, id, highlighted}`、`SelectKey`、`SelectPopupLayout`、`field_number(text)` | 供自绘宿主处理滑块拖动与下拉列表 |
 | `quaui::controls` | `Control::{range_position, range_fraction, range_at, range_key, range_intent, range_key_intents}`、`Control::{is_editable, field_text, accepted_text, insert_text, delete_text, step_number}` | `UiSurfaceControlProjection` 上处理滑块取值与文本输入的方法 |
 | `quaui::stacking` | `PaintSpan { pub start: usize, pub last: usize }`、`PaintOrder::new(root)`、`span(&self, id)` | 全树 CSS 层叠排序与子树区间 |

@@ -106,6 +106,33 @@ let quit = button("Quit").id("quit").class(&danger).w(120);
 
 颜色可以用 `rgb(0xa34161)`、`rgba(0xa3416180)`、`white()`、`black()`、`transparent()` 或任意 CSS 颜色字符串，对 `Color` 调用 `.alpha(0.5)` 可调整透明度。`.font_family(...)` 接受单个字体名或切片/数组形式的回退列表，如 `["Nunito", "PingFang SC", "Arial"]`。
 
+## 过渡与动画
+
+过渡在元素样式变化时运行，例如悬停。动画在元素出现时就开始播放 `keyframes`：
+
+```rust
+use quaui::prelude::*;
+
+let pulse = keyframes("pulse").at(50, |k| k.opacity(0.4).scale(1.1));
+let spin = keyframes("spin").to(|k| k.rotate(360));
+
+let badge = text("Live")
+    .animate(Animation::new(&pulse, 1200).easing(Easing::EaseOut).repeat())
+    .hover(|s| s.animation_paused(true));
+
+let busy = image("busy.png")
+    .size(24, 24)
+    .animate(Animation::new(&spin, 800).easing(Easing::Steps(8, StepPosition::End)).repeat());
+
+let save = button("Save")
+    .bg(rgb(0xa34161))
+    .transition(TransitionProperty::BackgroundColor, 120, Easing::EaseOut)
+    .transition_delayed(TransitionProperty::Scale, 200, Easing::CubicBezier([0.2, 0.0, 0.0, 1.0]), 40)
+    .hover(|s| s.bg(rgb(0x85344f)).scale(1.02));
+```
+
+时间单位为毫秒。省略 `from` 或 `to` 关键帧时，使用元素原本的样子。关键帧只改变绘制与变换，不影响布局。原生宿主需要通过 [`quaui::motion`](/docs/hosts#过渡与动画) 播放两者。延迟、方向与填充方式见 [API 表格](/docs/api/rust#动画animatable)。
+
 ## 交互动作与回调绑定
 
 对于纯 Rust 单进程界面，可以为当前屏幕创建一个 `Actions::new()`，通过 `.on_click_with` 等 `*_with` 方法绑定函数或闭包，并在宿主交付意图时调用 `actions.dispatch(&intent)`：

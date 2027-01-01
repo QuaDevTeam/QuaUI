@@ -169,7 +169,13 @@ QuaUI 的两条编写路径编译到同一套 `UiSurface` 契约，同一组件�
 | WGSL 图层着色器 | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | 交互伪态 | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | 过渡 | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
-| 自绘宿主的过渡引擎 | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
+| 过渡的时间曲线 | `Easing::CubicBezier([x1, y1, x2, y2])` / `Easing::Steps(4, StepPosition::End)` / 负延迟 | `cubic-bezier(x1, y1, x2, y2)` / `steps(4, end)` / 负延迟 |
+| 关键帧 | `keyframes("pulse").from(\|k\| ...).at(50, \|k\| ...).to(\|k\| ...)` | `'@keyframes pulse': { from: {...}, '50%': {...}, to: {...} }` 或 QSS `@keyframes` |
+| 单个关键帧的缓动 | `k.easing(Easing::EaseIn)` | 关键帧中的 `animationTimingFunction` |
+| 动画 | `.animate(Animation::new(&pulse, 1200).easing(e).delay(ms))`，每个动画调用一次 | `animation: 'pulse 1200ms ease-out 100ms'`，多个以逗号分隔 |
+| 动画播放方式 | `Animation` 的 `.repeat()` / `.times(n)` / `.reverse()` / `.alternate()` / `.alternate_reverse()` / `.fill(AnimationFill::Both)` / `.paused(true)` | `animationIterationCount` / `animationDirection` / `animationFillMode` / `animationPlayState` |
+| 状态中的动画 | `.hover(\|s\| s.animate(...))` / `s.animate_none()` / `s.animation_paused(true)` | `':hover': { animation: '...' }` / `'none'` / `animationPlayState: 'paused'` |
+| 自绘宿主的过渡与动画引擎 | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
 | 可反向的页面淡入淡出，时间单位为毫秒 | `quaui::page::{PageTransition, PageTransitionSpec}` | `@quajs/quaui/runtime` 的 `PageTransition`、`PageTransitionSpec` 和 DOM 表面的 `setPageOpacity(value)` |
 | 复用样式组 | `class(\|e\| ...)` + `.class(&style)` | `class` 与 QSS 类选择器 |
 | 媒体适配与懒加载 | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |

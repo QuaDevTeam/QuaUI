@@ -65,3 +65,7 @@ fn caption(value: impl Into<String>) -> Element {
 4. **Exercise forms and overlays.** Test Tab and Shift+Tab, focus restoration on Escape, password visibility, file selection and cancellation. Enter inserts a line break in a multiline field. Only single-line fields submit on Enter.
 
 The host keeps files and paths. A button can call `pickFiles()` on the web or `FilePickerOptions::pick_files` on desktop with the `file-picker` feature. See [host integration](/docs/en/hosts#file-selection), the [surface contract](/docs/en/api/surface-contract) and the [Rust and TSX reference](/docs/en/reference).
+
+## Animations
+
+These changes come after `@quajs/quaui` 0.3.0 and the Rust crates 0.2.0. Nodes and state styles can list `animations`, and transitions accept `steps(...)` and more properties. Older Rust hosts ignore `animations` but fail to deserialize the new easings and property names, so upgrade them first. Add `animations` to Rust struct literals and handle `Easing::Steps` in exhaustive matches. Hosts that already paint through `Motion` or `SurfaceMotion` play animations without other changes. Transition times are no longer capped at 5 seconds.

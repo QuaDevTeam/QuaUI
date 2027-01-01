@@ -98,6 +98,6 @@ Neutral ancestors that do not create a stacking context never trap stacked desce
 
 ## Visual features and QSS coverage
 
-Both Rust and TSX support uniform and per-side borders (`solid`, `dashed`, `none`, per-corner radii, and nine-slice `border-image-*`), solid, image, and 2–8 stop `linear-gradient`/`radial-gradient` backgrounds, single outer or `inset` `box-shadow` and blurred `text-shadow`, CSS filters and `backdrop-filter: blur(Npx)`, and state `transition` rules (up to `5000ms`).
+Both Rust and TSX support uniform and per-side borders (`solid`, `dashed`, `none`, per-corner radii, and nine-slice `border-image-*`), solid, image, and 2–8 stop `linear-gradient`/`radial-gradient` backgrounds, single outer or `inset` `box-shadow` and blurred `text-shadow`, CSS filters and `backdrop-filter: blur(Npx)`, state `transition` rules, and `@keyframes` animations.
 
 See the [QSS Style & Property Reference](/docs/en/api/qss) for every supported property and state rule, the [Rust and TSX reference](/docs/en/reference) for side-by-side equivalents, and the source definitions in [src/compiler/registry/qss.ts](https://github.com/QuaDevTeam/QuaUI/blob/main/src/compiler/registry/qss.ts) and [test/qss-acceptance.test.ts](https://github.com/QuaDevTeam/QuaUI/blob/main/test/qss-acceptance.test.ts).

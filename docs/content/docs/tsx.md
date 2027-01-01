@@ -76,6 +76,34 @@ export function mountMenu(stage: HTMLElement, advance: () => void) {
 
 舞台容器 `stage` 需要设置 `position: relative` 并预留足够的 CSS 像素空间。`style` 对象中所有数字均为逻辑像素，用 `satisfies UiStyle` 可以在保留字面量推理的同时校验 CSS 属性名和伪状态键。点击按钮、按回车或空格都会触发 `actions.advance`；状态变更后重新运行 `compileQuiTsxProjection(nextTree)` 并调用 `dom.update(surface.root)`，DOM 后端会按节点 ID 复用已有元素。卸载界面时调用 `dom.dispose()` 清理监听器和资源租约。
 
+## 过渡与动画
+
+过渡在元素样式变化时运行，例如悬停。动画在元素出现时就开始播放 `@keyframes`：
+
+```tsx
+import { Button, Image, Text } from '@quajs/quaui'
+
+<Text style={{
+  '@keyframes pulse': { '50%': { opacity: 0.4, scale: 1.1 } },
+  animation: 'pulse 1.2s ease-out infinite',
+  ':hover': { animationPlayState: 'paused' },
+}}>Live</Text>
+
+<Image src="busy.png" style={{
+  width: 24, height: 24,
+  '@keyframes spin': { to: { rotate: '360deg' } },
+  animation: 'spin 800ms steps(8) infinite',
+}} />
+
+<Button style={{
+  backgroundColor: '#a34161',
+  transition: 'background-color 120ms ease-out, scale 200ms cubic-bezier(0.2, 0, 0, 1) 40ms',
+  ':hover': { backgroundColor: '#85344f', scale: 1.02 },
+}}>Save</Button>
+```
+
+内联关键帧只对所在元素有效。需要共用时，把 `@keyframes` 写入 QSS 样式表。关键帧只改变绘制与变换，不影响布局。延迟、方向、填充方式与可用属性见[动画](/docs/api/qss#动画)。
+
 ## 动作绑定与传参
 
 `onClick`、遮罩的 `onDismiss`、表单的 `onChange` / `onSubmit` 以及底层输入 props 都接受 `ActionBinding`（字符串或 `QuiIntent` 对象）：

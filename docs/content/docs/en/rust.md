@@ -106,6 +106,33 @@ let quit = button("Quit").id("quit").class(&danger).w(120);
 
 For colors, use `rgb(0xa34161)`, `rgba(0xa3416180)`, `white()`, `black()`, `transparent()`, or any CSS color string, and call `.alpha(0.5)` on a `Color` to adjust its alpha channel. `.font_family(...)` takes either a single family string or a fallback array/slice such as `["Nunito", "Arial"]`.
 
+## Transitions and animations
+
+A transition runs when an element's style changes, such as on hover. An animation plays `keyframes` as soon as the element appears:
+
+```rust
+use quaui::prelude::*;
+
+let pulse = keyframes("pulse").at(50, |k| k.opacity(0.4).scale(1.1));
+let spin = keyframes("spin").to(|k| k.rotate(360));
+
+let badge = text("Live")
+    .animate(Animation::new(&pulse, 1200).easing(Easing::EaseOut).repeat())
+    .hover(|s| s.animation_paused(true));
+
+let busy = image("busy.png")
+    .size(24, 24)
+    .animate(Animation::new(&spin, 800).easing(Easing::Steps(8, StepPosition::End)).repeat());
+
+let save = button("Save")
+    .bg(rgb(0xa34161))
+    .transition(TransitionProperty::BackgroundColor, 120, Easing::EaseOut)
+    .transition_delayed(TransitionProperty::Scale, 200, Easing::CubicBezier([0.2, 0.0, 0.0, 1.0]), 40)
+    .hover(|s| s.bg(rgb(0x85344f)).scale(1.02));
+```
+
+Times are in milliseconds. A missing `from` or `to` keyframe uses what the element shows anyway. Keyframes change paint and transforms, never the layout. Native hosts need [`quaui::motion`](/docs/en/hosts#transitions-and-animations) to play either. See the [API table](/docs/en/api/rust#animations-animatable) for delays, direction and fill.
+
 ## Actions and callbacks
 
 In a pure Rust screen, create one `Actions::new()`, attach closures with `*_with` methods, and call `actions.dispatch(&intent)` when the host delivers input:

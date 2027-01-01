@@ -189,7 +189,8 @@ export type LayerShader = {
 | `makeIntent` | `makeIntent(event: string, action?: string, choiceId?: string, metadata?): QuiIntent` | 构造完整意图对象 |
 | `ui` | `{ open, close, block, back, toggle, confirm }` | 界面导航快捷动作，目标参数放在 `metadata.arg0`（`back()` 无参） |
 | `isQuiIntent` | `isQuiIntent(value: unknown): value is QuiIntent` | 运行时类型守卫 |
-| `UiStyle` | 驼峰化 QSS 属性 + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` | 伪态对象仅允许 `inlineStateProperties` 键名 |
+| `UiStyle` | 驼峰化 QSS 属性 + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` + `'@keyframes name'` | 伪态对象仅允许 `inlineStateProperties` 键名。关键帧只对该元素有效，见[动画](/docs/api/qss#动画) |
+| `UiKeyframes` | 以 `from`、`to` 和百分比为键，值为驼峰化 QSS 属性 | 内联 `'@keyframes name'` 的值 |
 | `QuiNode` / `*Props` | `QuiNode`、`QuiNodeKind`、`QuiChildren`、`ImageLoading` 及全部组件 `*Props` 类型 | 供自定义封装函数或组件复用 |
 
 ## `@quajs/quaui/runtime`
@@ -286,7 +287,7 @@ export function compileQuiTsxProjection(
 | 导出 | 签名 / 值 | 说明 |
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | 返回 `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`，与 Rust `quaui::paint::indicator` 一致 |
-| `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行 `transition`，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
+| `SurfaceMotion` | `update(root, now, interaction?)`、`frame(node, now)`、`running(now)`、`isActive(now)`、`atRest(now)`、`reset()` | 为自绘宿主执行过渡与动画，与 Rust `quaui::motion::Motion` 一致；`update` 返回交互状态是否变化 |
 | `SurfacePointer` | `new SurfacePointer({ dragsOnly? })`、`commit(root)`、`commitAll(surfaces)`、`press(host, input)`、`move(host, input)`、`release(host, input)`、`cancel(host)`、`tick(host, time)`、`wheel(host, input)`、`key(host, focused, key, modifiers?)`、`cursor(host, x, y)`、`claimed(pointer?)`、`captures(dx, dy)`、`dragging`、`held`、`pointer`、`deadline` | 为自绘宿主处理双击、右键菜单、滚轮与拖动，与 Rust `quaui::pointer::Pointer` 一致，见[滚轮、菜单与拖动](/docs/hosts#滚轮菜单与拖动) |
 | `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | 为同时显示的界面提供 `SurfacePointer` 所需的命中测试与坐标换算 |
 | `RangeDrag` | `new RangeDrag(control)`、`move(control, fraction)`、`end(control)`、`position` | 指针拖动滑块的过程，与 Rust `quaui::controls::RangeDrag` 一致 |

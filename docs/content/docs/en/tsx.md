@@ -76,6 +76,34 @@ export function mountMenu(stage: HTMLElement, advance: () => void) {
 
 Give `stage` `position: relative` and enough CSS-pixel room for the root box. Plain numbers in `style` are logical pixels, and `satisfies UiStyle` validates property names and pseudo-state keys while preserving literal types. Clicking, pressing Enter, or pressing Space calls `actions.advance`. On state updates, recompile with `compileQuiTsxProjection(nextTree)` and pass `surface.root` to `dom.update`, which reconciles existing DOM elements by ID. Call `dom.dispose()` on unmount to clean up listeners and asset leases.
 
+## Transitions and animations
+
+A transition runs when an element's style changes, such as on hover. An animation plays `@keyframes` as soon as the element appears:
+
+```tsx
+import { Button, Image, Text } from '@quajs/quaui'
+
+<Text style={{
+  '@keyframes pulse': { '50%': { opacity: 0.4, scale: 1.1 } },
+  animation: 'pulse 1.2s ease-out infinite',
+  ':hover': { animationPlayState: 'paused' },
+}}>Live</Text>
+
+<Image src="busy.png" style={{
+  width: 24, height: 24,
+  '@keyframes spin': { to: { rotate: '360deg' } },
+  animation: 'spin 800ms steps(8) infinite',
+}} />
+
+<Button style={{
+  backgroundColor: '#a34161',
+  transition: 'background-color 120ms ease-out, scale 200ms cubic-bezier(0.2, 0, 0, 1) 40ms',
+  ':hover': { backgroundColor: '#85344f', scale: 1.02 },
+}}>Save</Button>
+```
+
+Inline keyframes belong to their element. Put a `@keyframes` rule in a QSS stylesheet to share it. Keyframes change paint and transforms, never the layout. See [Animations](/docs/en/api/qss#animations) for delays, direction, fill and the accepted properties.
+
 ## Actions and parameters
 
 `onClick`, `Backdrop`'s `onDismiss`, form `onChange`/`onSubmit`, and low-level input props all accept an `ActionBinding`—either a plain action name or a `QuiIntent`:

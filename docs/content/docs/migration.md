@@ -65,3 +65,7 @@ fn caption(value: impl Into<String>) -> Element {
 4. **验证表单和弹层。** 测试 Tab 与 Shift+Tab、Escape 关闭后焦点恢复、密码显隐、选择文件和取消。多行输入框的 Enter 插入换行，`onSubmit` 仅适用于单行输入框。
 
 文件与路径保留在宿主中。按钮可以直接调用 Web 的 `pickFiles()`，桌面端启用 `file-picker` 后可调用 `FilePickerOptions::pick_files`。详见[宿主接入](/docs/hosts#文件选择)、[界面树与事件契约](/docs/api/surface-contract)和[Rust 与 TSX 对照](/docs/reference)。
+
+## 动画
+
+以下变化晚于 `@quajs/quaui` 0.3.0 与 Rust crates 0.2.0。节点与状态样式可列出 `animations`，过渡新增 `steps(...)` 缓动和更多属性。旧版 Rust 宿主会忽略 `animations`，但遇到新的缓动或属性名时会反序列化失败，因此请先升级宿主。Rust 字面量需要补上 `animations`，穷举匹配缓动类型时要处理 `Easing::Steps`。已通过 `Motion` 或 `SurfaceMotion` 绘制的宿主无需其他改动即可播放动画。过渡时间不再限制为 5 秒以内。

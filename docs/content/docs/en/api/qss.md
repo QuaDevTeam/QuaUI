@@ -17,7 +17,7 @@ QSS (Qua Style Sheets) is QuaUI's supported subset of W3C CSS. In TSX, it can be
 | Attribute | `[disabled]`, `[role="tab"]`, `[data-key^="nav-"]` (`=`, `~=`, `\|=`, `^=`, `$=`, `*=`, plus optional `i` flag) |
 | Shadow parts | `Slider::part(thumb)`, `Switch::part(track)`, `Select::part(chevron)` |
 | Combinators | Descendant (`Panel.menu Button.primary`) and direct child (`Panel > Button`) |
-| At-rules & variables | `@media`, `@supports renderer(wgpu)`, `@tokens` / `@theme`, `--*` custom properties, and `var(--name, fallback)` |
+| At-rules & variables | `@keyframes`, `@media`, `@supports renderer(wgpu)`, `@tokens` / `@theme`, `--*` custom properties, and `var(--name, fallback)` |
 
 ### Pseudo-classes
 
@@ -154,10 +154,65 @@ A [`Span`](/docs/en/tsx#mixed-styles-and-links-in-text) takes the properties abo
 | `scale` | `scale` | Yes | Standalone scale (e.g. `1.05` or `1.05 0.95`); magnifies text and descendants too |
 | `rotate` | `rotate` | Yes | Standalone rotation (`deg`, `rad`, `grad`, `turn`, `0`, or `none`); turns descendants too |
 | `transform-origin` | `transformOrigin` | Yes | Keyword or percentage origin of `scale` and `rotate`; defaults to `50% 50%` |
-| `transition` | `transition` | — | `none`, or comma-separated `<property> <duration> [easing] [delay]`; max `5000ms`, supports `cubic-bezier` (`x1, x2 ∈ [0, 1]`) |
+| `transition` | `transition` | — | `none`, or comma-separated `<property> <duration> [easing] [delay]`. A negative delay starts part-way |
 | `transition-property` / `-duration` / `-timing-function` / `-delay` | `transitionProperty`, etc. | — | Longhand comma-separated lists, cycled to match `transition-property` length |
 
-Interpolated properties supported by `transition`: `all`, `background-color`, `border-color`, `box-shadow`, `color`, `filter`, `opacity`, `rotate`, `scale`, `transform`, and `translate`. `all` also interpolates radii, border widths, `text-shadow`, `backdrop-filter`, `padding`, `font-size`, `line-height`, `letter-spacing` and background and object positions.
+`transition` accepts `all`, `backdrop-filter`, `background-color`, `background-position`, `border-color`, `border-radius`, `box-shadow`, `color`, `filter`, `letter-spacing`, `object-position`, `opacity`, `rotate`, `scale`, `text-shadow`, `transform`, `transform-origin` and `translate`. `all` also interpolates border widths, `padding`, `font-size`, `line-height` and the size of the box. When a property appears more than once, the last entry applies, so `all 200ms, opacity 0s` animates everything except opacity. Transitions are read from the base style. A `transition` inside a state has no effect.
+
+Timing functions are `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(x1, y1, x2, y2)` with `x1, x2 ∈ [0, 1]`, `step-start`, `step-end` and `steps(n, <position>)`. The position is `end` (default), `start`, `jump-none` or `jump-both`. CSS `linear(...)` is not supported.
+
+## Animations
+
+`animation` plays a `@keyframes` rule as soon as the element appears, without a change of state:
+
+```css
+@keyframes pulse {
+  from { opacity: 1; }
+  50% { opacity: 0.4; scale: 1.1; animation-timing-function: ease-in; }
+  to { opacity: 1; }
+}
+
+.badge { animation: pulse 1.2s ease-out infinite; }
+.badge:hover { animation-play-state: paused; }
+```
+
+An inline style can hold the keyframes too. They belong to that element:
+
+```tsx
+<Text style={{
+  '@keyframes pulse': { '50%': { opacity: 0.4, scale: 1.1 } },
+  animation: 'pulse 1.2s ease-out infinite',
+  ':hover': { animationPlayState: 'paused' },
+}}>Live</Text>
+```
+
+| QSS property | `UiStyle` key | State | Accepted values & notes |
+| --- | --- | --- | --- |
+| `animation` | `animation` | Yes | `none`, or comma-separated `<name> <duration> [easing] [delay] [count] [direction] [fill mode] [play state]` in any order; the first time is the duration |
+| `animation-name` | `animationName` | Yes | `none`, or the names of `@keyframes` rules. Later names win where they set the same property |
+| `animation-duration` | `animationDuration` | Yes | Length of one iteration in `ms` or `s` |
+| `animation-timing-function` | `animationTimingFunction` | Yes | Easing between each pair of keyframes. A keyframe can set its own |
+| `animation-delay` | `animationDelay` | Yes | Time before the start. A negative delay starts part-way |
+| `animation-iteration-count` | `animationIterationCount` | Yes | A number, which may be a fraction, or `infinite` |
+| `animation-direction` | `animationDirection` | Yes | `normal`, `reverse`, `alternate`, `alternate-reverse` |
+| `animation-fill-mode` | `animationFillMode` | Yes | `none`, `forwards`, `backwards`, `both` |
+| `animation-play-state` | `animationPlayState` | Yes | `running`, `paused` |
+
+Keyframes use `from`, `to` or percentages, and can set these properties:
+
+- `background-color`, or `background` with a color
+- `color`, `opacity`, `letter-spacing`
+- `border-color` and `border-radius`, including single sides and corners
+- `box-shadow`, `text-shadow`, `filter`, `backdrop-filter`
+- `background-position`, `object-position`
+- `transform`, `translate`, `scale`, `rotate`, `transform-origin`
+- `animation-timing-function`
+
+Other properties in a keyframe, such as `width` or `padding`, produce a `QSS_UNSUPPORTED_PROPERTY` diagnostic because a layout is not recomputed on each frame. Without a `from` or `to` keyframe, an animation starts or ends at what the element shows anyway.
+
+A box moves in a straight line between two keyframes. CSS follows a curve when `transform` moves after a rotation or scale that changes between them, and the compiler reports that as the warning `QSS_APPROXIMATE_VALUE`. Put `translate` first or turn a parent instead.
+
+An animation keeps its time when other styles or its own timing change, and starts over after its name leaves the list and returns. Transitions do not start for a property that a running animation sets.
 
 ## Reserved diagnostic properties
 

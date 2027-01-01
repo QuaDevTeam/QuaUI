@@ -189,7 +189,8 @@ export type LayerShader = {
 | `makeIntent` | `makeIntent(event: string, action?: string, choiceId?: string, metadata?): QuiIntent` | Constructs a full intent descriptor |
 | `ui` | `{ open, close, block, back, toggle, confirm }` | Navigation helpers placing the target in `metadata.arg0` (`back()` takes no args) |
 | `isQuiIntent` | `isQuiIntent(value: unknown): value is QuiIntent` | Runtime type guard |
-| `UiStyle` | CamelCase QSS properties + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` | State blocks accept `inlineStateProperties` only |
+| `UiStyle` | CamelCase QSS properties + `':hover'` / `':active'` / `':focus'` / `':focus-visible'` / `':disabled'` / `':checked'` + `'@keyframes name'` | State blocks accept `inlineStateProperties` only. Keyframes belong to the element, see [Animations](/docs/en/api/qss#animations) |
+| `UiKeyframes` | `from`, `to` and percentage keys holding camelCase QSS properties | The value of an inline `'@keyframes name'` |
 | `QuiNode` / `*Props` | `QuiNode`, `QuiNodeKind`, `QuiChildren`, `ImageLoading`, and per-component `*Props` types | Public JSX node and prop types |
 
 ## `@quajs/quaui/runtime`
@@ -286,7 +287,7 @@ Let the input method, active drag or open select handle Escape first. If the key
 | Export | Signature / value | Notes |
 | --- | --- | --- |
 | `nativeUiSurfaceIndicator` | `(node, bounds?, style?) => NativeUiSurfaceIndicator \| undefined` | Returns `{ kind: 'check' \| 'dash' \| 'dot' \| 'fill', ... }`, matching Rust `quaui::paint::indicator` |
-| `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs `transition` for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
+| `SurfaceMotion` | `update(root, now, interaction?)`, `frame(node, now)`, `running(now)`, `isActive(now)`, `atRest(now)`, `reset()` | Runs transitions and animations for hosts that paint surfaces themselves, matching Rust `quaui::motion::Motion`. `update` returns whether an interaction state changed |
 | `SurfacePointer` | `new SurfacePointer({ dragsOnly? })`, `commit(root)`, `commitAll(surfaces)`, `press(host, input)`, `move(host, input)`, `release(host, input)`, `cancel(host)`, `tick(host, time)`, `wheel(host, input)`, `key(host, focused, key, modifiers?)`, `cursor(host, x, y)`, `claimed(pointer?)`, `captures(dx, dy)`, `dragging`, `held`, `pointer`, `deadline` | Double-clicks, context menus, the wheel and drags for hosts that paint surfaces themselves, matching Rust `quaui::pointer::Pointer`. See [Wheel, menus, and drags](/docs/en/hosts#wheel-menus-and-drags) |
 | `nativeUiPointerHost` | `(surfaces: { prefix, root }[]) => SurfacePointerHost` | Hit tests and coordinates that `SurfacePointer` needs, for surfaces shown together |
 | `RangeDrag` | `new RangeDrag(control)`, `move(control, fraction)`, `end(control)`, `position` | One pointer dragging a slider, matching Rust `quaui::controls::RangeDrag` |

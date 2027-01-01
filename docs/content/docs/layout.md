@@ -98,6 +98,6 @@ QuaUI 支持三种定位模式：`relative`（默认）正常参与流式布局�
 
 ## 视觉绘制与 QSS 范围
 
-QuaUI 在两端支持边框（统一或分边宽度与颜色、`solid` / `dashed` / `none`、独立圆角、九宫格 `border-image-*`）、背景（纯色、资源图与多色标 `linear-gradient` / `radial-gradient`）、单层外/内 `box-shadow` 与 `text-shadow`、`filter` / `backdrop-filter: blur(...)` 滤镜以及交互状态过渡动画（`transition`，最长 `5000ms`）。
+QuaUI 在两端支持边框（统一或分边宽度与颜色、`solid` / `dashed` / `none`、独立圆角、九宫格 `border-image-*`）、背景（纯色、资源图与多色标 `linear-gradient` / `radial-gradient`）、单层外/内 `box-shadow` 与 `text-shadow`、`filter` / `backdrop-filter: blur(...)` 滤镜、交互状态过渡（`transition`）以及 `@keyframes` 动画。
 
 QSS 支持的属性清单、取值语法与伪态覆写范围见 [QSS 样式与属性参考](/docs/api/qss)，双语写法对照见 [Rust 与 TSX 对照](/docs/reference)，源码定义位于 [src/compiler/registry/qss.ts](https://github.com/QuaDevTeam/QuaUI/blob/main/src/compiler/registry/qss.ts) 与 [test/qss-acceptance.test.ts](https://github.com/QuaDevTeam/QuaUI/blob/main/test/qss-acceptance.test.ts)。

@@ -169,7 +169,13 @@ Use a custom button to toggle `show` in application state. Password masking chan
 | WGSL layer shaders | `.shader(LayerShader::new(wgsl).with_data(...))` | `shaders={[{ wgsl, progress, params, data }]}` |
 | State styles | `.hover(...)` / `.active(...)` / `.focus(...)` / `.focus_visible(...)` / `.checked(...)` / `.when(disabled, ...)` | `:hover` / `:active` / `:focus` / `:focus-visible` / `:checked` / `:disabled` |
 | Transitions | `.transition(prop, ms, easing)` / `.transition_delayed(prop, ms, easing, delay)` | `transition: 'opacity 120ms ease-out'` |
-| Transition engine for native and scene hosts | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
+| Transition timing | `Easing::CubicBezier([x1, y1, x2, y2])` / `Easing::Steps(4, StepPosition::End)` / a negative delay | `cubic-bezier(x1, y1, x2, y2)` / `steps(4, end)` / a negative delay |
+| Keyframes | `keyframes("pulse").from(\|k\| ...).at(50, \|k\| ...).to(\|k\| ...)` | `'@keyframes pulse': { from: {...}, '50%': {...}, to: {...} }` or QSS `@keyframes` |
+| Easing of one keyframe | `k.easing(Easing::EaseIn)` | `animationTimingFunction` in the keyframe |
+| Animations | `.animate(Animation::new(&pulse, 1200).easing(e).delay(ms))`, once per animation | `animation: 'pulse 1200ms ease-out 100ms'`, comma-separated |
+| Animation playback | `.repeat()` / `.times(n)` / `.reverse()` / `.alternate()` / `.alternate_reverse()` / `.fill(AnimationFill::Both)` / `.paused(true)` on `Animation` | `animationIterationCount` / `animationDirection` / `animationFillMode` / `animationPlayState` |
+| Animations of a state | `.hover(\|s\| s.animate(...))` / `s.animate_none()` / `s.animation_paused(true)` | `':hover': { animation: '...' }` / `'none'` / `animationPlayState: 'paused'` |
+| Transition and animation engine for native and scene hosts | `quaui::motion::Motion` | `SurfaceMotion` (`@quajs/quaui/runtime`) |
 | Reversible page fades in milliseconds | `quaui::page::{PageTransition, PageTransitionSpec}` | `PageTransition`, `PageTransitionSpec` (`@quajs/quaui/runtime`) and `setPageOpacity(value)` on DOM surfaces |
 | Reusable styles | `class(\|e\| ...)` + `.class(&style)` | `class` and QSS selectors |
 | Media fit and lazy load | `.object_fit(fit)` / `.object_position(x, y)` / `.loading(ImageLoading::Lazy)` | `objectFit` / `objectPosition` / `loading="lazy"` |

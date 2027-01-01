@@ -210,9 +210,9 @@ fn paint_text(node: &Node, fonts: &mut Fonts, canvas: &mut Canvas) {
 
 TypeScript hosts have the same functions: `nativeUiNodeTextLayout`, `nativeUiRunAt`, `nativeUiRunStyle` and `nativeUiSurfaceRun` in `@quajs/quaui/runtime`. Lines break where Chromium breaks them for the text the fixtures cover. Hosts that draw fragments do not reorder right-to-left text or join letters across a span's edge.
 
-## Transitions
+## Transitions and animations
 
-The browser runs `transition` for the DOM backend. Hosts that paint surfaces themselves run it with `quaui::motion::Motion` in Rust or `SurfaceMotion` in TypeScript. Both compute the same frames, and the test suite compares those frames with Chromium's own transitions. Interruptions and mid-way reversals follow CSS.
+The browser runs `transition` and `animation` for the DOM backend. Hosts that paint surfaces themselves run both with `quaui::motion::Motion` in Rust or `SurfaceMotion` in TypeScript. Both compute the same frames, and the test suite compares those frames with Chromium's own. Interruptions and mid-way reversals follow CSS.
 
 The host owns the clock. Call `update` when it commits a surface or when hover, press or focus changes, paint what `frame` returns, and request another frame while the motion is active:
 
@@ -247,7 +247,7 @@ if host.motion.is_active(now) {
 }
 ```
 
-Return the motion and clock from `NativePaintHost::motion` so the default `painted_box`, descendant clips and stacking order use the same frame. For example, a parent fading below full opacity isolates its raised children until the fade ends. During a transition, call `paint` because a box can still be visible outside the new layout.
+Return the motion and clock from `NativePaintHost::motion` so the default `painted_box`, descendant clips and stacking order use the same frame. For example, a parent fading below full opacity isolates its raised children until the fade ends. While `motion.in_transition(now)` is true, call `paint` because a box can still be visible outside the new layout. Otherwise `paint_visible` is enough: it always includes the nodes whose animations move them.
 
 Scene hosts pass the motion and the current time to `renderSceneSurface`:
 
@@ -263,7 +263,9 @@ async function draw(now: number) {
 }
 ```
 
-A retained scene can repaint only the nodes `motion.running(now)` lists, passing `motion.frame(node, now)` as the last argument of `paintSceneNode`. New, hidden and replaced nodes appear in their final state. Call `reset()` when a change should not animate, such as after a resize.
+A retained scene can repaint only the nodes `motion.running(now)` lists, passing `motion.frame(node, now)` as the last argument of `paintSceneNode`. New, hidden and replaced nodes appear in their final state. Call `reset()` when a change should not animate, such as after a resize. It also restarts animations.
+
+An animation starts at the first `update` in which a visible node lists its name. `is_active` stays true while an animation runs or waits for its delay, and turns false when every animation is paused or finished, so an idle screen needs no frames. What a finished or paused animation still shows comes from `frame`, so keep painting through the motion.
 
 ## Focus
 
