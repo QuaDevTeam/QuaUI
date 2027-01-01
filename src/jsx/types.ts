@@ -80,8 +80,16 @@ type InlineProperties = Partial<Record<CamelCase<QssKey>, string | number>> & {
 type StateProperties = Partial<Record<CamelCase<StateKey>, string | number>> & {
   readonly [custom: `--${string}`]: string | number | undefined
 }
+type KeyframeKey = (typeof import('../compiler/registry/qss.js').keyframeProperties)[number]
+/** What an inline `'@keyframes name'` holds: property values at points of the animation. */
+export type UiKeyframes = {
+  readonly [Stop in 'from' | 'to' | `${number}%` | `${string},${string}`]?: Partial<Record<CamelCase<KeyframeKey>, string | number>>
+}
 export type UiStyle = InlineProperties & {
   readonly [State in ':hover' | ':active' | ':focus' | ':focus-visible' | ':disabled' | ':checked']?: StateProperties
+} & {
+  /** Keyframes that `animation` of this element can name. They take precedence over those of a stylesheet. */
+  readonly [name: `@keyframes ${string}`]: UiKeyframes | undefined
 }
 
 /** Inline text and spans, or element children in a custom content slot. */

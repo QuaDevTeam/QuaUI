@@ -273,18 +273,40 @@ impl UiSurfaceScaleProjection {
 #[serde(rename_all = "kebab-case")]
 pub enum UiSurfaceTransitionPropertyProjection {
     All,
+    BackdropFilter,
     BackgroundColor,
+    BackgroundPosition,
     BorderColor,
+    BorderRadius,
     BoxShadow,
     Color,
     Filter,
+    LetterSpacing,
+    ObjectPosition,
     Opacity,
     Rotate,
     Scale,
+    TextShadow,
     Transform,
+    TransformOrigin,
     Translate,
 }
 
+/// Where the jumps of CSS `steps()` are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UiSurfaceStepPosition {
+    /// `jump-start`: the first jump is at the start.
+    Start,
+    /// `jump-end`: the last jump is at the end.
+    #[default]
+    End,
+    /// `jump-none`: both ends hold for a step. It takes at least two steps.
+    None,
+    /// `jump-both`: there is a jump at each end.
+    Both,
+}
+
+/// The timing function of a transition or an animation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UiSurfaceTransitionEasingProjection {
     Ease,
@@ -296,6 +318,9 @@ pub enum UiSurfaceTransitionEasingProjection {
     /// `transition-timing-function` form. The x coordinates must be normalized
     /// to `0..=1` like CSS requires; y may overshoot.
     CubicBezier([f64; 4]),
+    /// `steps(n, position)`. `steps(1, start)` is CSS `step-start`, and
+    /// `steps(1)` is `step-end`.
+    Steps(u32, UiSurfaceStepPosition),
 }
 
 impl UiSurfaceTransitionEasingProjection {
@@ -306,7 +331,7 @@ impl UiSurfaceTransitionEasingProjection {
             Self::EaseInOut => Some("ease-in-out"),
             Self::EaseOut => Some("ease-out"),
             Self::Linear => Some("linear"),
-            Self::CubicBezier(_) => None,
+            Self::CubicBezier(_) | Self::Steps(..) => None,
         }
     }
 
@@ -317,7 +342,12 @@ impl UiSurfaceTransitionEasingProjection {
             "ease-in-out" => return Some(Self::EaseInOut),
             "ease-out" => return Some(Self::EaseOut),
             "linear" => return Some(Self::Linear),
+            "step-start" => return Some(Self::Steps(1, UiSurfaceStepPosition::Start)),
+            "step-end" => return Some(Self::Steps(1, UiSurfaceStepPosition::End)),
             _ => {}
+        }
+        if let Some(body) = value.strip_prefix("steps(") {
+            return Self::parse_steps(body.strip_suffix(')')?);
         }
         let body = value.strip_prefix("cubic-bezier(")?.strip_suffix(')')?;
         let mut points = [0.0f64; 4];
@@ -339,18 +369,41 @@ impl UiSurfaceTransitionEasingProjection {
         }
         Some(Self::CubicBezier(points))
     }
+
+    fn parse_steps(body: &str) -> Option<Self> {
+        use UiSurfaceStepPosition as At;
+        let (count, position) = body.split_once(',').unwrap_or((body, "end"));
+        let position = match position.trim() {
+            "start" | "jump-start" => At::Start,
+            "end" | "jump-end" => At::End,
+            "jump-none" => At::None,
+            "jump-both" => At::Both,
+            _ => return None,
+        };
+        // Without a jump at either end, one step has nowhere to go.
+        let least = if position == At::None { 2 } else { 1 };
+        let count = count.trim().parse().ok().filter(|count| *count >= least)?;
+        Some(Self::Steps(count, position))
+    }
 }
 
 impl Serialize for UiSurfaceTransitionEasingProjection {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self.as_keyword() {
-            Some(keyword) => serializer.serialize_str(keyword),
-            None => {
-                let Self::CubicBezier([x1, y1, x2, y2]) = self else {
-                    unreachable!("keyword variants serialized above")
-                };
+        use UiSurfaceStepPosition as At;
+        match self {
+            Self::CubicBezier([x1, y1, x2, y2]) => {
                 serializer.serialize_str(&format!("cubic-bezier({x1}, {y1}, {x2}, {y2})"))
             }
+            Self::Steps(count, position) => {
+                let position = match position {
+                    At::End => "",
+                    At::Start => ", start",
+                    At::None => ", jump-none",
+                    At::Both => ", jump-both",
+                };
+                serializer.serialize_str(&format!("steps({count}{position})"))
+            }
+            _ => serializer.serialize_str(self.as_keyword().unwrap_or("linear")),
         }
     }
 }
@@ -360,7 +413,7 @@ impl<'de> Deserialize<'de> for UiSurfaceTransitionEasingProjection {
         let value = String::deserialize(deserializer)?;
         Self::parse(&value).ok_or_else(|| {
             serde::de::Error::custom(format!(
-                "unsupported native UI transition easing `{value}`; expected ease, ease-in, ease-in-out, ease-out, linear, or cubic-bezier(x1, y1, x2, y2) with x coordinates in 0..=1"
+                "unsupported native UI transition easing `{value}`; expected ease, ease-in, ease-in-out, ease-out, linear, step-start, step-end, steps(n, position), or cubic-bezier(x1, y1, x2, y2) with x coordinates in 0..=1"
             ))
         })
     }
@@ -374,7 +427,8 @@ pub struct UiSurfaceTransitionProjection {
     pub easing: UiSurfaceTransitionEasingProjection,
     /// CSS `transition-delay`. Held-back time before the curve starts; the
     /// transition is still considered active during the delay so the renderer
-    /// keeps requesting frames. Defaults to 0 for engine-authored projections.
+    /// keeps requesting frames. A negative delay starts part-way. Defaults to
+    /// 0 for engine-authored projections.
     #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub delay_ms: f64,
 }
@@ -505,8 +559,9 @@ run_style! {
 impl UiSurfaceResolvedStyle {
     /// The scale to paint with, `1` on both axes when the node is not scaled.
     pub fn painted_scale(&self) -> UiSurfaceScaleProjection {
-        self.scale
-            .map_or_else(Default::default, |s| UiSurfaceScaleProjection::new(s.x, s.y))
+        self.scale.map_or_else(Default::default, |s| {
+            UiSurfaceScaleProjection::new(s.x, s.y)
+        })
     }
 
     /// The padding edge inside a border box. For stage coordinates, pass
@@ -642,7 +697,23 @@ mod easing_tests {
     }
 
     #[test]
-    fn rejects_malformed_or_non_css_bezier_strings() {
+    fn parses_css_steps() {
+        for (css, wire) in [
+            ("step-start", "steps(1, start)"),
+            ("step-end", "steps(1)"),
+            ("steps(4, jump-end)", "steps(4)"),
+            ("steps(4,jump-start)", "steps(4, start)"),
+            ("steps(2, jump-none)", "steps(2, jump-none)"),
+            ("steps(3, jump-both)", "steps(3, jump-both)"),
+        ] {
+            let parsed: UiSurfaceTransitionEasingProjection =
+                serde_json::from_value(css.into()).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), wire);
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_or_non_css_timing_functions() {
         for value in [
             "\"bounce\"",
             "\"cubic-bezier(0.19, 1, 0.22)\"",
@@ -651,6 +722,10 @@ mod easing_tests {
             "\"cubic-bezier(-0.1, 1, 0.22, 1)\"",
             "\"cubic-bezier(0.19, 1, 1.22, 1)\"",
             "\"cubic-bezier(nan, 1, 0.22, 1)\"",
+            "\"steps(0)\"",
+            "\"steps(1, jump-none)\"",
+            "\"steps(2, middle)\"",
+            "\"steps(1.5)\"",
         ] {
             assert!(
                 serde_json::from_str::<UiSurfaceTransitionEasingProjection>(value).is_err(),

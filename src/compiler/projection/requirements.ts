@@ -167,6 +167,16 @@ function collectNativeUiSurfaceNodeRequirements(
     for (const state of Object.values(node.stateStyles))
       collectStyleRequirements(state?.style, requirements)
   }
+  const animations = [node.animations, ...Object.values(node.stateStyles ?? {}).map(state => state?.animations)].flatMap(list => list ?? [])
+  if (animations.length) {
+    requirements.projectionFields.add('animations')
+    requirements.qssFeatures.add('animation')
+    for (const { style, translate } of animations.flatMap(({ keyframes }) => keyframes)) {
+      collectStyleRequirements(style, requirements)
+      if (translate)
+        requirements.qssFeatures.add('transform')
+    }
+  }
   if (node.transitions?.length) {
     requirements.projectionFields.add('transitions')
     requirements.qssFeatures.add('transition')

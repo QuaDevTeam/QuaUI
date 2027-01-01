@@ -79,10 +79,10 @@ impl Element {
     }
 
     fn state(mut self, state: State, apply: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        let transform = self
+        let (transform, animations) = self
             .placement
-            .as_ref()
-            .and_then(|p| p.states.get(&state).copied())
+            .as_mut()
+            .and_then(|p| p.states.remove(&state))
             .unwrap_or_default();
         let variant =
             self.node
@@ -91,14 +91,17 @@ impl Element {
                 .or_insert_with(|| UiSurfaceNodeStateProjection {
                     bounds: self.node.bounds,
                     style: Paint::default(),
+                    animations: None,
                 });
         let applied = apply(StateStyle {
             paint: std::mem::take(&mut variant.style),
             transform,
+            animations,
         });
         variant.style = applied.paint;
-        if applied.transform.is_set() {
-            self.placement_mut().states.insert(state, applied.transform);
+        if applied.transform.is_set() || applied.animations != Default::default() {
+            let authored = (applied.transform, applied.animations);
+            self.placement_mut().states.insert(state, authored);
         }
         self
     }

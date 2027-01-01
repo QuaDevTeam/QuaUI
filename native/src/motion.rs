@@ -1,4 +1,4 @@
-//! CSS transitions for hosts that paint surfaces themselves.
+//! CSS transitions and animations for hosts that paint surfaces themselves.
 //!
 //! The host owns the clock. Call [`Motion::update`] whenever it commits a
 //! surface or the interaction changes, paint [`Motion::frame`], and request
@@ -7,18 +7,23 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
+use animation::Playing;
+
 use crate::paint::{format_color, parse_color, MAX_FILTER_FUNCTIONS};
 use crate::space::{placed_box, placement_box, PaintedBox};
 use crate::{
     Surface, UiSurfaceBackdropFilterProjection, UiSurfaceBackgroundPositionProjection as Point,
     UiSurfaceBorderStyleProjection as BorderStyle, UiSurfaceEdgeInsetsProjection as Insets,
-    UiSurfaceFilterFunction as Filter, UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node,
-    UiSurfaceNodeRect as Rect, UiSurfacePseudoStateProjection as State,
-    UiSurfaceResolvedStyle as Style, UiSurfaceScaleProjection as Scale,
-    UiSurfaceShadowProjection as Shadow, UiSurfaceTextRunProjection as TextRun,
-    UiSurfaceTransitionEasingProjection as Easing,
-    UiSurfaceTransitionProjection as Transition, UiSurfaceTransitionPropertyProjection as Property,
+    UiSurfaceFilterFunction as Filter, UiSurfaceKeyframeProjection as Keyframe,
+    UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceNodeRect as Rect,
+    UiSurfacePseudoStateProjection as State, UiSurfaceResolvedStyle as Style,
+    UiSurfaceScaleProjection as Scale, UiSurfaceShadowProjection as Shadow,
+    UiSurfaceStepPosition as StepPosition, UiSurfaceTextRunProjection as TextRun,
+    UiSurfaceTransitionEasingProjection as Easing, UiSurfaceTransitionProjection as Transition,
+    UiSurfaceTransitionPropertyProjection as Property,
 };
+
+pub(crate) mod animation;
 
 /// What the pointer and keyboard are doing to one node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -93,11 +98,11 @@ enum Channel {
     BorderColor(usize),
     BoxShadow,
     Filter,
-    // Only `all` reaches the values below. They have no transition property of their own yet.
     Origin,
     TextShadow,
     Backdrop,
     Radius(usize),
+    // Only `all` reaches the widths, the padding and the size of text, which belong to the layout.
     BorderWidth(usize),
     FontSize,
     LineHeight,
@@ -244,6 +249,67 @@ impl Channel {
             P::BorderColor => matches!(self, Self::BorderColor(_)),
             P::BoxShadow => self == Self::BoxShadow,
             P::Filter => self == Self::Filter,
+            P::BackdropFilter => self == Self::Backdrop,
+            P::BackgroundPosition => matches!(self, Self::BackgroundX | Self::BackgroundY),
+            P::BorderRadius => matches!(self, Self::Radius(_)),
+            P::LetterSpacing => self == Self::LetterSpacing,
+            P::ObjectPosition => self == Self::ObjectPosition,
+            P::TextShadow => self == Self::TextShadow,
+            P::TransformOrigin => self == Self::Origin,
+        }
+    }
+
+    /// Whether a keyframe sets it. Some values only change with transitions.
+    fn keyed(self, keyframe: &Keyframe) -> bool {
+        let s = &keyframe.style;
+        match self {
+            Self::X | Self::Y => keyframe.translate.is_some(),
+            Self::Scale => s.scale.is_some(),
+            Self::Rotate => s.rotate_deg.is_some(),
+            Self::Opacity => s.opacity.is_some(),
+            Self::Background => s.background_color.is_some(),
+            Self::Color => s.color.is_some(),
+            Self::BorderColor(side) => {
+                let own = [
+                    &s.border_top_color,
+                    &s.border_right_color,
+                    &s.border_bottom_color,
+                    &s.border_left_color,
+                ][side];
+                own.is_some() || s.border_color.is_some()
+            }
+            Self::BoxShadow => s.box_shadow.is_some(),
+            Self::TextShadow => s.text_shadow.is_some(),
+            Self::Filter => s.filter.is_some(),
+            Self::Origin => s.transform_origin.is_some(),
+            Self::Backdrop => s.backdrop_filter.is_some(),
+            Self::Radius(corner) => {
+                let own = [
+                    s.border_top_left_radius,
+                    s.border_top_right_radius,
+                    s.border_bottom_right_radius,
+                    s.border_bottom_left_radius,
+                ][corner];
+                own.or(s.border_radius).is_some()
+            }
+            Self::LetterSpacing => s.letter_spacing.is_some(),
+            Self::BackgroundX | Self::BackgroundY => s.background_position.is_some(),
+            Self::ObjectPosition => s.object_position.is_some(),
+            Self::Width
+            | Self::Height
+            | Self::BorderWidth(_)
+            | Self::FontSize
+            | Self::LineHeight
+            | Self::Padding(_) => false,
+        }
+    }
+
+    /// What `read` leaves out when nothing sets it.
+    fn initial(self) -> Option<Values> {
+        match self {
+            Self::Color | Self::BorderColor(_) => Some(list(&[1.0; 4])),
+            Self::ObjectPosition => Some(list(&[0.5, 0.5])),
+            _ => None,
         }
     }
 
@@ -473,6 +539,16 @@ fn padded_filter(from: &Values, to: &Values) -> Values {
 
 /// The output of a CSS timing function for an input progress in `0..=1`.
 pub fn ease(easing: Easing, x: f64) -> f64 {
+    if let Easing::Steps(count, position) = easing {
+        let steps = f64::from(count);
+        let (first, jumps) = match position {
+            StepPosition::Start => (1.0, steps),
+            StepPosition::End => (0.0, steps),
+            StepPosition::None => (0.0, steps - 1.0),
+            StepPosition::Both => (1.0, steps + 1.0),
+        };
+        return ((x * steps).floor() + first).max(0.0).min(jumps) / jumps;
+    }
     if x <= 0.0 {
         return 0.0;
     }
@@ -480,7 +556,7 @@ pub fn ease(easing: Easing, x: f64) -> f64 {
         return 1.0;
     }
     let [x1, y1, x2, y2] = match easing {
-        Easing::Linear => return x,
+        Easing::Linear | Easing::Steps(..) => return x,
         Easing::Ease => [0.25, 0.1, 0.25, 1.0],
         Easing::EaseIn => [0.42, 0.0, 1.0, 1.0],
         Easing::EaseOut => [0.0, 0.0, 0.58, 1.0],
@@ -523,11 +599,14 @@ impl Run {
         now >= self.start + self.duration
     }
 
+    /// How far it is from its start to its target. Nothing moves during the
+    /// delay, not even a step at the start.
     fn eased(&self, now: f64) -> f64 {
-        let progress = if now < self.start {
-            0.0
-        } else if self.duration > 0.0 {
-            (now - self.start) / self.duration
+        if now < self.start {
+            return 0.0;
+        }
+        let progress = if self.duration > 0.0 {
+            ((now - self.start) / self.duration).min(1.0)
         } else {
             1.0
         };
@@ -543,6 +622,7 @@ struct Track {
     style: Style,
     opacity: f64,
     runs: Vec<Run>,
+    animations: Vec<Playing>,
 }
 
 fn resting(node: &Node, state: Option<State>) -> (Rect, &Style, f64) {
@@ -556,9 +636,16 @@ fn resting(node: &Node, state: Option<State>) -> (Rect, &Style, f64) {
 impl Track {
     fn moving(&self, now: f64) -> bool {
         self.runs.iter().any(|run| !run.finished(now))
+            || self.animations.iter().any(|a| a.is_current(now))
     }
 
-    /// The layout box, paint and opacity in mid-transition.
+    /// Whether an animation shows something now, even if it no longer moves.
+    fn animated(&self, now: f64) -> bool {
+        self.animations.iter().any(|a| a.in_effect(now))
+    }
+
+    /// The layout box, paint and opacity with transitions, but without the
+    /// animations over them.
     fn render(&self, now: f64) -> (Rect, Style, f64) {
         let (mut layout, mut style, mut opacity) = (self.layout, self.style.clone(), self.opacity);
         for run in self.runs.iter().filter(|run| !run.finished(now)) {
@@ -566,8 +653,18 @@ impl Track {
             run.channel
                 .write(&mut layout, &mut style, &mut opacity, &values);
         }
-        collapse(&mut style);
         (layout, style, opacity)
+    }
+
+    /// The painted box, paint and opacity at one moment.
+    fn show(&self, now: f64) -> (Rect, Style, f64) {
+        let (mut layout, mut style, mut opacity) = self.render(now);
+        // As in CSS, a later animation of the list wins over an earlier one.
+        for animation in &self.animations {
+            animation.apply(now, &mut layout, &mut style, &mut opacity);
+        }
+        collapse(&mut style);
+        (placed_box(layout, &style), style, opacity)
     }
 
     fn retarget(&mut self, target: (Rect, &Style, f64), transitions: &[Transition], now: f64) {
@@ -578,6 +675,13 @@ impl Track {
             return;
         }
         let shown = self.render(now);
+        // As in CSS, a property starts no transition while an animation sets it.
+        let animated: Vec<Channel> = self
+            .animations
+            .iter()
+            .filter(|animation| animation.in_effect(now))
+            .flat_map(Playing::channels)
+            .collect();
         for channel in CHANNELS {
             let to = channel.read(layout, style, opacity);
             if to == channel.read(self.layout, &self.style, self.opacity) {
@@ -588,6 +692,9 @@ impl Track {
                 .iter()
                 .position(|run| run.channel == channel)
                 .map(|index| self.runs.swap_remove(index));
+            if animated.contains(&channel) {
+                continue;
+            }
             // As in CSS, the last matching entry of the list applies.
             let transition = transitions
                 .iter()
@@ -617,7 +724,13 @@ impl Track {
                 channel,
                 from,
                 to,
-                start: now + transition.delay_ms,
+                start: now
+                    + transition.delay_ms
+                        * if transition.delay_ms < 0.0 {
+                            factor
+                        } else {
+                            1.0
+                        },
                 duration: transition.duration_ms * factor,
                 easing: transition.easing,
                 reversal,
@@ -649,7 +762,8 @@ fn collapse(style: &mut Style) {
     }
 }
 
-/// The transitions of one surface. Nodes without `transition` cost only a visit.
+/// The transitions and animations of one surface. Nodes without either cost only
+/// a visit.
 #[derive(Clone, Debug, Default)]
 pub struct Motion {
     tracks: HashMap<String, Track>,
@@ -663,7 +777,9 @@ impl Motion {
 
     /// Adopt a surface and the interaction with it. A node that was already
     /// shown starts the transitions its new style lists. New, hidden and
-    /// replaced nodes appear in their final state.
+    /// replaced nodes appear in their final state. An animation begins when a
+    /// visible node first lists its name, and goes on until the node no longer
+    /// does.
     ///
     /// Returns whether any node entered or left an interaction state and so
     /// looks different.
@@ -710,9 +826,14 @@ impl Motion {
         if let Some(state) = state {
             self.states.insert(node.id.clone(), state);
         }
-        if !node.transitions.is_empty() && !self.tracks.contains_key(&node.id) {
+        let animations = state
+            .and_then(|state| node.state_styles.get(&state)?.animations.as_ref())
+            .unwrap_or(&node.animations);
+        if !(node.transitions.is_empty() && animations.is_empty())
+            && !self.tracks.contains_key(&node.id)
+        {
             let target = resting(node, state);
-            let (id, track) = match previous.remove_entry(&node.id) {
+            let (id, mut track) = match previous.remove_entry(&node.id) {
                 Some((id, mut track)) if track.kind == node.kind => {
                     track.retarget(target, &node.transitions, now);
                     (id, track)
@@ -724,10 +845,13 @@ impl Motion {
                         style: target.1.clone(),
                         opacity: target.2,
                         runs: Vec::new(),
+                        animations: Vec::new(),
                     };
                     (node.id.clone(), track)
                 }
             };
+            let running = std::mem::take(&mut track.animations);
+            track.animations = animation::play(running, animations, node, now);
             self.tracks.insert(id, track);
         }
         for child in &node.children {
@@ -738,11 +862,14 @@ impl Motion {
     /// What to paint for a node of the surface last passed to
     /// [`update`](Self::update). A resting node borrows its authored style.
     pub fn frame<'a>(&self, node: &'a Node, now: f64) -> Frame<'a> {
-        let moving = self.tracks.get(&node.id).filter(|track| track.moving(now));
-        let (bounds, style, opacity) = match moving {
+        let changed = self
+            .tracks
+            .get(&node.id)
+            .filter(|track| track.moving(now) || track.animated(now));
+        let (bounds, style, opacity) = match changed {
             Some(track) => {
-                let (layout, style, opacity) = track.render(now);
-                (placed_box(layout, &style), Cow::Owned(style), opacity)
+                let (bounds, style, opacity) = track.show(now);
+                (bounds, Cow::Owned(style), opacity)
             }
             None => {
                 let (bounds, style, opacity) = resting(node, self.states.get(&node.id).copied());
@@ -769,11 +896,23 @@ impl Motion {
         self.running(now).next().is_some()
     }
 
+    /// Whether a transition runs at `now`. Unlike an animation, it can start
+    /// anywhere, so [`paint_visible`](crate::renderer::PreparedSurface::paint_visible)
+    /// cannot know what it reaches.
+    pub fn in_transition(&self, now: f64) -> bool {
+        let mut runs = self.tracks.values().flat_map(|track| &track.runs);
+        runs.any(|run| !run.finished(now))
+    }
+
     /// Whether every node is painted in its authored style at `now`: none is
-    /// moving or in an interaction state. A host can then paint the surface
-    /// without this `Motion`.
+    /// moving, in an interaction state, or held by a paused or finished
+    /// animation. A host can then paint the surface without this `Motion`.
     pub fn at_rest(&self, now: f64) -> bool {
-        self.states.is_empty() && !self.is_active(now)
+        self.states.is_empty()
+            && !self
+                .tracks
+                .values()
+                .any(|t| t.moving(now) || t.animated(now))
     }
 
     /// Forget what was shown, so the next surface appears without transitions.

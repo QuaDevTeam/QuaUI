@@ -1,4 +1,5 @@
 //! Host-independent native surface rendering. Backends translate each painted box into their own draw commands.
+use crate::motion::animation::{animates_box, animates_ink};
 use crate::motion::Motion;
 use crate::paint::FilterStep;
 use crate::space::{pivot, scrolled_view, shifted_view, sticky_shift};
@@ -65,6 +66,7 @@ impl<C> PaintNode<'_, C> {
             | Kind::SafeArea => {
                 node.style != Default::default()
                     || !node.state_styles.is_empty()
+                    || !node.animations.is_empty()
                     || node.intent.is_some()
                     || !node.events.is_empty()
                     || node.drag.is_some()
@@ -87,7 +89,7 @@ pub trait NativePaintHost {
         true
     }
     fn clip(&self, bounds: Rect) -> Self::Clip;
-    /// The interaction and transition state and its clock in milliseconds.
+    /// The interaction, transitions and animations, and their clock in milliseconds.
     /// Supply these together so geometry and stacking use the same frame.
     fn motion(&self) -> Option<(&Motion, f64)> {
         None
@@ -227,7 +229,8 @@ fn image_area(rect: Rect, margin: f64) -> Ink {
 
 fn image_request(node: &Node, offset: Offset, area: Ink) -> Option<&UiSurfaceImageProjection> {
     let image = node.image.as_ref()?;
-    if node.image_loading != Some(ImageLoading::Lazy) {
+    // An animation can bring the image into view between two paints.
+    if node.image_loading != Some(ImageLoading::Lazy) || animates_box(node) {
         return Some(image);
     }
     // Native hosts choose the current interaction state. An image can be
@@ -502,7 +505,11 @@ impl PaintPlan {
             if clipped && tree.children(index).any(|child| !skip[child]) {
                 content = Ink::rect(node.layout_box());
             }
-            ink[index] = stuck(node, filtered(node, placed(node, own, content)));
+            ink[index] = if animates_ink(node) {
+                Ink::UNBOUNDED
+            } else {
+                stuck(node, filtered(node, placed(node, own, content)))
+            };
         }
         mark(
             &tree,
@@ -611,10 +618,12 @@ impl PaintPlan {
                 // BEFORE intersecting the group's own (unturned) overflow clip.
                 if !node.children.is_empty() {
                     let turns = has_rotation(&node.style)
-                        || node.state_styles.values().any(|s| has_rotation(&s.style));
+                        || node.state_styles.values().any(|s| has_rotation(&s.style))
+                        || animates_ink(node);
                     if turns {
-                        // The host chooses the current angle. Its local clips
-                        // still restrict the children even during a full turn.
+                        // The host chooses the current angle, and an animation
+                        // any box and blur. Local clips still restrict the
+                        // children even during a full turn.
                         areas.paint = Ink::UNBOUNDED;
                         areas.images = Ink::UNBOUNDED;
                     } else {
@@ -1007,8 +1016,9 @@ impl PreparedSurface {
     /// full paint. Nodes scrolled or clipped out of view are not reported, so
     /// a host that collects focus order or accessibility nodes during paint
     /// should use [`paint`](Self::paint) for that. Do the same while
-    /// [`Motion::is_active`](crate::motion::Motion::is_active): a box can still
-    /// be on its way out of a place this surface no longer gives it.
+    /// [`Motion::in_transition`](crate::motion::Motion::in_transition): a box
+    /// can still be on its way out of a place this surface no longer gives it.
+    /// Nodes that an animation moves or blurs are always reported.
     pub fn paint_visible(&self, viewport: Rect, host: &mut impl NativePaintHost) {
         if let (Some(root), Some(plan)) = (&self.surface.root, &self.plan) {
             plan.walk(root, Offset::default(), Some(Ink::rect(viewport)), host);

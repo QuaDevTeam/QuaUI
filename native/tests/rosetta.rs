@@ -29,6 +29,10 @@ fn stop(color: &str, position: f64) -> Stop {
     }
 }
 
+fn spin() -> Keyframes {
+    keyframes("spin").to(|k| k.rotate(360))
+}
+
 fn component_trees() -> Vec<(&'static str, Element)> {
     vec![
         (
@@ -365,6 +369,138 @@ fn trees() -> Vec<(&'static str, Element)> {
             "transitionAll",
             boxed().transition(TransitionProperty::All, 500, Easing::Linear),
         ),
+        (
+            "transitionSteps",
+            boxed()
+                .transition_delayed(
+                    TransitionProperty::LetterSpacing,
+                    200,
+                    Easing::Steps(4, StepPosition::Start),
+                    -50,
+                )
+                .transition(
+                    TransitionProperty::BackdropFilter,
+                    10_000,
+                    Easing::Steps(1, StepPosition::End),
+                )
+                .transition(
+                    TransitionProperty::BackgroundPosition,
+                    1000,
+                    Easing::Steps(3, StepPosition::Both),
+                )
+                .transition(TransitionProperty::BorderRadius, 1000, Easing::Ease)
+                .transition(TransitionProperty::ObjectPosition, 1000, Easing::Ease)
+                .transition(TransitionProperty::TextShadow, 1000, Easing::Ease)
+                .transition(TransitionProperty::TransformOrigin, 1000, Easing::Ease),
+        ),
+        (
+            "transitionAllButOne",
+            boxed()
+                .transition(TransitionProperty::All, 500, Easing::Linear)
+                .transition(TransitionProperty::Opacity, 0, Easing::Ease),
+        ),
+        // Animations
+        (
+            "animation",
+            boxed().animate(
+                Animation::new(
+                    &keyframes("fade").from(|k| k.opacity(0.0)).to(|k| k.opacity(1.0)),
+                    200,
+                )
+                .easing(Easing::EaseOut),
+            ),
+        ),
+        (
+            "animationTiming",
+            boxed().animate(
+                Animation::new(&spin(), 1500)
+                    .easing(Easing::Steps(8, StepPosition::None))
+                    .delay(-250)
+                    .repeat()
+                    .alternate_reverse()
+                    .fill(AnimationFill::Both)
+                    .paused(true),
+            ),
+        ),
+        ("animationList", {
+            let pulse = keyframes("pulse")
+                .at(50, |k| k.scale(1.5).bg("#ff0000").easing(Easing::EaseIn));
+            let slide = keyframes("slide")
+                .to(|k| k.translate(0, 0))
+                .from(|k| k.translate(-20, relative(0.5)));
+            boxed()
+                .animate(Animation::new(&pulse, 1000).times(2.5).reverse())
+                .animate(
+                    Animation::new(&slide, 300)
+                        .easing(Easing::Linear)
+                        .delay(100)
+                        .fill(AnimationFill::Backwards),
+                )
+                .animate(
+                    Animation::new(&pulse, 1000)
+                        .delay(3000)
+                        .alternate()
+                        .fill(AnimationFill::Forwards),
+                )
+        }),
+        ("keyframePaint", {
+            let paint = keyframes("paint")
+                .from(|k| {
+                    k.text_color("#112233")
+                        .border_color("#445566")
+                        .border_l_color("#778899")
+                        .rounded(8)
+                        .rounded_tl(2)
+                        .shadow(1, 2, 3, "#000000")
+                        .shadow_spread(4)
+                        .text_shadow(1, 2, 3, "#ffffff")
+                        .blur(4)
+                        .sepia(1)
+                        .backdrop_blur(8)
+                        .letter_spacing(2)
+                        .bg_position(0.25, 0.75)
+                        .object_position(1, 0)
+                })
+                .to(|k| {
+                    // The layout does not animate.
+                    k.filter_none().backdrop_blur(0).letter_spacing(0).text_size(40)
+                });
+            txt().rounded(4).animate(Animation::new(&paint, 1000))
+        }),
+        ("keyframeTransforms", {
+            let moving = keyframes("move")
+                .from(|k| k.transform(|t| t).origin(0.5, 0.5))
+                .at(25, |k| k.rotate(90))
+                .at(50, |k| k.scale(3))
+                .at(75, |k| k.translate(8, 0))
+                .to(|k| k.transform(|t| t.rotate(90).translate(relative(1.0), 4).scale_xy(1, 2)));
+            boxed()
+                .transform(|t| t.translate(10, relative(0.5)).rotate(90).scale(2))
+                .origin(0, 0)
+                .animate(Animation::new(&moving, 1000))
+        }),
+        (
+            "hoverPausesAnimation",
+            boxed()
+                .animate(Animation::new(&spin(), 1000).easing(Easing::Linear).repeat())
+                .hover(|s| s.animation_paused(true))
+                .focus(|s| s.opacity(0.5)),
+        ),
+        ("stateAnimations", {
+            let lift = keyframes("lift").to(|k| k.translate(0, -4));
+            let glow = keyframes("glow").to(|k| k.bg("#ffffff"));
+            boxed()
+                .translate(4, 0)
+                .animate(Animation::new(&glow, 1000))
+                .hover(|s| {
+                    s.translate(8, relative(0.25))
+                        .animate(Animation::new(&lift, 1000))
+                        .animate(Animation::new(&glow, 1000))
+                })
+                .active(|s| s.opacity(0.5))
+                .focus(|s| s.animate_none())
+                .focus_visible(|s| s.animate(Animation::new(&lift, 2000)))
+        }),
         // Kinds
         ("stack", sized(stack())),
         ("layer", sized(layer())),

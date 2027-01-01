@@ -21,10 +21,10 @@ pub mod prelude {
     pub use crate::author::{
         audio, auto, black, button, canvas, checkbox, class, column, div, embed, file_picker, fr,
         grid, image, label, max_content, min_content, minmax, panel, progress, px, radio, relative, rgb, rgba,
-        row, scroll, span, table, table_cell, table_row, text, text_area, text_field, transparent,
+        row, scroll, span, keyframes, table, table_cell, table_row, text, text_area, text_field, transparent,
         video, white, CanvasBuilder,
         CanvasText, Class, Color, Element, GridTrack, IntoContent, IntoElement, LayoutError, PathBuilder,
-        StateStyle, Styled, Transformable,
+        StateStyle, Styled, Transformable, Animatable, Animation, Keyframe, Keyframes,
     };
     pub use crate::author::{
         backdrop, divider, layer, range, rich_text, safe_area, select, slider, spacer, stack,
@@ -33,7 +33,8 @@ pub mod prelude {
     pub use crate::text::{EstimatedText, TextLayout, TextMeasure, TextSize};
     pub use crate::{
         action, Actions, ImageLoading, KeyModifiers, LayerShader, Surface,
-        UiIntentProjection as Intent, UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
+        UiIntentProjection as Intent, UiSurfaceAnimationFill as AnimationFill,
+        UiSurfaceBackgroundRepeatProjection as BackgroundRepeat,
         UiSurfaceCursor as Cursor, UiSurfaceDragProjection as Drag,
         UiSurfaceCanvasPaint as CanvasPaint, UiSurfaceCanvasProjection as CanvasDrawing,
         UiSurfaceCanvasStroke as CanvasStroke, UiSurfaceCanvasTextAlign as CanvasTextAlign,
@@ -41,7 +42,7 @@ pub mod prelude {
         UiSurfaceEvent as Event, UiSurfaceFillRule as FillRule, UiSurfaceLineCap as LineCap,
         UiSurfaceLineJoin as LineJoin, UiSurfaceObjectFitProjection as ObjectFit,
         UiSurfacePathCommand as PathCommand, UiSurfaceResolvedStyle as Paint,
-        UiSurfaceSortProjection as Sort,
+        UiSurfaceSortProjection as Sort, UiSurfaceStepPosition as StepPosition,
         UiSurfaceTextFieldType as InputType, UiSurfaceTransitionEasingProjection as Easing,
         UiSurfaceTransitionPropertyProjection as TransitionProperty,
     };

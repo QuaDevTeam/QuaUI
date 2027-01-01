@@ -50,6 +50,7 @@ import {
   parseTransitionPropertyList,
   parseTransitionTimeList,
 } from './shorthands.js'
+import { combineAnimationLists, parseNativeQssAnimation, type NativeQssAnimationLists } from './timing.js'
 import { combineTransform, type NativeQssTransformParts } from './transform.js'
 import {
   DEFAULT_QSS_ROOT_FONT_SIZE,
@@ -237,6 +238,7 @@ export function resolveNativeQssDeclarations(
   let transitionDurations: number[] | undefined
   let transitionEasings: NativeQssTransitionEasing[] | undefined
   let transitionDelays: number[] | undefined
+  const animation: Partial<NativeQssAnimationLists> = {}
 
   const setPercent = (key: keyof NativeQssPercentLengths, fraction: number) => {
     resolved.layout = { ...resolved.layout, percent: { ...resolved.layout?.percent, [key]: fraction } }
@@ -1060,7 +1062,18 @@ export function resolveNativeQssDeclarations(
         transitionEasings = parseTransitionEasingList(value)
         break
       case 'transition-delay':
-        transitionDelays = parseTransitionTimeList(value)
+        transitionDelays = parseTransitionTimeList(value, true)
+        break
+      case 'animation':
+      case 'animation-name':
+      case 'animation-duration':
+      case 'animation-timing-function':
+      case 'animation-delay':
+      case 'animation-iteration-count':
+      case 'animation-direction':
+      case 'animation-fill-mode':
+      case 'animation-play-state':
+        Object.assign(animation, parseNativeQssAnimation(declaration.name, value))
         break
       case 'visibility':
         visibilityValue = parseNativeQssVisibility(value)
@@ -1086,21 +1099,16 @@ export function resolveNativeQssDeclarations(
       const durations = transitionDurations ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.durationMs) : [0])
       const easings = transitionEasings ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.easing) : ['ease' as const])
       const delays = transitionDelays ?? (resolved.transitions?.length ? resolved.transitions.map(t => t.delayMs ?? 0) : [0])
-      const combined: NativeQssTransitionValue[] = []
-      const seen = new Set<NativeQssTransitionProperty>()
-      for (let i = 0; i < props.length; i++) {
-        const property = props[i]
-        if (seen.has(property))
-          continue
-        seen.add(property)
-        const durationMs = durations[i % durations.length]
-        const easing = easings[i % easings.length]
+      resolved.transitions = props.map((property, i): NativeQssTransitionValue => {
         const delayMs = delays[i % delays.length]
-        combined.push(delayMs > 0 ? { delayMs, durationMs, easing, property } : { durationMs, easing, property })
-      }
-      resolved.transitions = combined
+        return { ...(delayMs !== 0 ? { delayMs } : {}), durationMs: durations[i % durations.length], easing: easings[i % easings.length], property }
+      })
     }
   }
+
+  const animations = combineAnimationLists(animation)
+  if (animations.length)
+    resolved.animationTimings = animations
 
   if (displayMode === 'none') {
     resolved.visible = false

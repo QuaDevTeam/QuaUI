@@ -4,11 +4,19 @@ import { cssTransformOrigin } from '../compiler/shared/space.js'
 // Translation is resolved into the box, so it moves its CSS geometry.
 const MOVED = { translate: ['left', 'top'], rotate: ['rotate'], transform: ['left', 'top', 'scale', 'rotate'] } as const
 
-/** The CSS `transition` for a node, limited to the properties its author named. */
-export function transitionList(transitions: readonly NativeQssTransitionValue[] | undefined): string {
-  return transitions?.flatMap(({ property, durationMs, easing, delayMs = 0 }) =>
-    (property in MOVED ? MOVED[property as keyof typeof MOVED] : [property])
-      .map(name => `${name} ${durationMs}ms ${easing} ${delayMs}ms`)).join(',') || 'none'
+/**
+ * The CSS `transition` for a node, limited to the properties its author named.
+ * While an animation has `placed` the box, moving its CSS geometry would add up
+ * with the animation instead of starting no transition.
+ */
+export function transitionList(transitions: readonly NativeQssTransitionValue[] | undefined, placed = false): string {
+  if (!transitions?.length) return 'none'
+  return [
+    ...transitions.flatMap(({ property, durationMs, easing, delayMs = 0 }) =>
+      (property in MOVED ? MOVED[property as keyof typeof MOVED] : [property])
+        .map(name => `${name} ${durationMs}ms ${easing} ${delayMs}ms`)),
+    ...(placed ? ['left 0s', 'top 0s'] : []),
+  ].join(',')
 }
 
 /** Slices are source pixels. Without a width, each edge is drawn at its slice size. */

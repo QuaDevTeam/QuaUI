@@ -10,6 +10,7 @@ use taffy::style::Overflow;
 use taffy::MaybeResolve;
 pub use taffy::TaffyError as LayoutError;
 
+mod animation;
 mod builders;
 mod content;
 mod canvas;
@@ -25,6 +26,7 @@ mod styled;
 mod table;
 mod transform;
 mod unit;
+pub use animation::{keyframes, Animatable, Animation, AnimationList, Keyframe, Keyframes};
 pub use builders::{
     audio, button, checkbox, column, div, embed, file_picker, grid, image, label, panel, progress,
     radio, row, scroll, span, text, text_area, text_field, video, MediaSource,
@@ -80,7 +82,12 @@ pub(crate) struct Placement {
     /// Stage coordinates of a fixed element, from its `left` and `top`.
     pub at: Option<(f64, f64)>,
     pub transform: Transform,
-    pub states: std::collections::BTreeMap<crate::UiSurfacePseudoStateProjection, Transform>,
+    pub animations: AnimationList,
+    /// What each state sets of both.
+    pub states: std::collections::BTreeMap<
+        crate::UiSurfacePseudoStateProjection,
+        (Transform, AnimationList),
+    >,
     /// The TSX component name of a composite, such as `Slider`.
     pub kind_name: Option<&'static str>,
     /// `position: sticky` from [`Element::sticky`], and what it needs after layout.
@@ -651,12 +658,15 @@ fn resolve(
     }
     fit_gradient(&mut node.style, layout_box);
     use crate::UiSurfacePseudoStateProjection as State;
-    let authored = |state: &State| {
-        placement
-            .and_then(|p| p.states.get(state))
-            .copied()
-            .unwrap_or_default()
-    };
+    let (unset, no_animations) = (Default::default(), AnimationList::default());
+    let authored = |state: &State| placement.and_then(|p| p.states.get(state)).unwrap_or(&unset);
+    let base_animations = placement.map_or(&no_animations, |p| &p.animations);
+    let rest = base.combined(node.style.rotate_deg);
+    node.animations = base_animations.resolve(&animation::Scope {
+        rest,
+        transform: base,
+        rotate: node.style.rotate_deg,
+    });
     // A pressed node is also hovered, and visible focus is focus.
     for (state, implied) in [
         (State::Active, State::Hover),
@@ -671,18 +681,29 @@ fn resolve(
     for (name, state) in node.state_styles.iter_mut() {
         state.style.inherit_missing(&node.style);
         // A state keeps the transform parts it does not set itself.
-        let transform = authored(name);
-        let transform = match name {
-            State::Active => transform.over(authored(&State::Hover)),
-            State::FocusVisible => transform.over(authored(&State::Focus)),
-            _ => transform,
-        }
-        .over(base);
+        let (transform, animations) = authored(name);
+        let implied = match name {
+            State::Active => Some(authored(&State::Hover)),
+            State::FocusVisible => Some(authored(&State::Focus)),
+            _ => None,
+        };
+        let (under, animations_under) = implied.unwrap_or(&unset);
+        let transform = transform.over(*under).over(base);
+        let animations = animations
+            .over(animations_under)
+            .over(base_animations)
+            .resolve(&animation::Scope {
+                rest,
+                transform,
+                rotate: state.style.rotate_deg,
+            });
+        state.animations = Some(animations).filter(|list| *list != node.animations);
         state.bounds = transform.resolve(layout_box, &mut state.style);
         fit_gradient(&mut state.style, layout_box);
     }
     let bounds = base.resolve(layout_box, &mut node.style);
     node.bounds = bounds;
+    node.stacking_context |= crate::motion::animation::animates_stacking_context(&node);
     // A state's paint is laid over the base, so undo a transform it does not have.
     for state in node.state_styles.values_mut() {
         if node.style.scale.is_some() {

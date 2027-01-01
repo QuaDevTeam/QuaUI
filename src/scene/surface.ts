@@ -298,7 +298,7 @@ export interface SceneSurfaceOptions<Handle, Image extends ImageSize> {
   onText?: (node: Node, handle: Handle, text: SceneText<Handle>) => void
   captureBackdrop?: () => Promise<Image>
   stateFor?: (node: Node) => ScenePaintState | undefined
-  /** Paint running transitions at `now`, on the clock passed to `motion.update`. */
+  /** Paint running transitions and animations at `now`, on the clock passed to `motion.update`. */
   motion?: SurfaceMotion
   now?: number
   /** `placement.filter` is what the node's contents were painted with, see {@link sceneColorFilter}. */

@@ -90,7 +90,10 @@ import {
   isCustomPropertyName,
   validateVariableReferences,
 } from '../style/variables.js'
+import { parseNativeQssAnimation } from '../style/timing.js'
 import { transformSkews } from '../style/transform.js'
+
+const EASINGS = 'ease, ease-in, ease-out, ease-in-out, linear, step-start, step-end, steps(n, <position>), or cubic-bezier(x1, y1, x2, y2) with x in 0..1'
 
 // Physical print units remain unsupported; relative and viewport CSS units are supported.
 const UNSUPPORTED_UNIT_PATTERN = /(?:^|[^\w-])-?(?:\d+(?:\.\d+)?|\.\d+)(cm|mm|in|pt|pc)\b/g
@@ -520,20 +523,59 @@ function validateNativeWgpuDeclarationValue(declaration: NativeQssDeclaration): 
     case 'transition':
       return parseNativeQssTransition(value)
         ? undefined
-        : 'transition supports all or native paint/transform properties with a 0ms..5s duration and either a standard easing keyword or cubic-bezier(x1, y1, x2, y2) with x coordinates in 0..1.'
+        : `transition supports all or native paint/transform properties with a duration, an optional delay, and a timing function: ${EASINGS}.`
     case 'transition-property':
       return parseTransitionPropertyList(value) !== undefined
         ? undefined
         : 'transition-property supports none, all, or supported native paint/transform property names.'
     case 'transition-duration':
-    case 'transition-delay':
       return parseTransitionTimeList(value) !== undefined
         ? undefined
-        : `${declaration.name} supports comma-separated 0ms..5s time values.`
+        : 'transition-duration supports comma-separated non-negative times in ms or s.'
+    case 'transition-delay':
+      return parseTransitionTimeList(value, true) !== undefined
+        ? undefined
+        : 'transition-delay supports comma-separated times in ms or s.'
     case 'transition-timing-function':
       return parseTransitionEasingList(value) !== undefined
         ? undefined
-        : 'transition-timing-function supports ease, ease-in, ease-out, ease-in-out, linear, or cubic-bezier(x1, y1, x2, y2) with x in 0..1.'
+        : `transition-timing-function supports ${EASINGS}.`
+    case 'animation':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : `animation supports none, or a @keyframes name with a duration, an optional delay, iteration count, direction, fill mode and play state, and a timing function: ${EASINGS}.`
+    case 'animation-name':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-name supports none or comma-separated @keyframes names.'
+    case 'animation-duration':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-duration supports comma-separated non-negative times in ms or s.'
+    case 'animation-delay':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-delay supports comma-separated times in ms or s.'
+    case 'animation-timing-function':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : `animation-timing-function supports ${EASINGS}.`
+    case 'animation-iteration-count':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-iteration-count supports infinite or a non-negative number.'
+    case 'animation-direction':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-direction supports normal, reverse, alternate, or alternate-reverse.'
+    case 'animation-fill-mode':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-fill-mode supports none, forwards, backwards, or both.'
+    case 'animation-play-state':
+      return parseNativeQssAnimation(declaration.name, value)
+        ? undefined
+        : 'animation-play-state supports running or paused.'
     case 'visibility':
       return parseNativeQssVisibility(value) !== undefined
         ? undefined

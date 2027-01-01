@@ -1,4 +1,5 @@
 import type {
+  NativeQssDeclaration,
   NativeQssDocument,
   NativeQssInteractivePseudoState,
   NativeQssResolvedNodeStyle,
@@ -6,6 +7,7 @@ import type {
   NativeQuiAstNode,
   NativeUiDiagnostic,
 } from '../model/types.js'
+import { keyframesFromAtRule, resolveAnimations, type KeyframesByName } from '../qss/style/keyframes.js'
 import { resolveNativeQssDeclarations } from '../qss/style/resolve.js'
 import { DEFAULT_QSS_ROOT_FONT_SIZE, parseQssLengthPx } from '../qss/style/units.js'
 import { extractDocumentTokens, resolveCustomProperties } from '../qss/style/variables.js'
@@ -67,6 +69,8 @@ interface MatchedRule {
 }
 
 export interface ProjectionStylesheet {
+  /** The last rule of a name applies, as in CSS. */
+  keyframes: KeyframesByName
   tokens: ReadonlyMap<string, string>
   selectors: (MatchedRule & { chain: SelectorChain })[]
 }
@@ -84,7 +88,11 @@ export function prepareStylesheet(documents: readonly NativeQssDocument[]): Proj
         selectors.push({ rule, chain, order, specificity: chain.specificity })
     }
   }
-  return { tokens: extractDocumentTokens(documents), selectors: selectors.sort(compareMatchedRules) }
+  return {
+    keyframes: new Map(documents.flatMap(doc => doc.atRules).flatMap(rule => [keyframesFromAtRule(rule)].filter(entry => entry !== undefined))),
+    tokens: extractDocumentTokens(documents),
+    selectors: selectors.sort(compareMatchedRules),
+  }
 }
 
 const STATIC_PSEUDOS = new Set<StaticPseudoClass>([
@@ -140,6 +148,13 @@ export function resolveStyleForNodeWithCascade(
     viewport: context.viewport,
   }
   const resolved = resolveNativeQssDeclarations(resolvedBaseDecls, unitOptions)
+  const rest = resolved.layout?.transform
+  const keyframes = inline?.keyframes.size ? new Map([...sheet.keyframes, ...inline.keyframes]) : sheet.keyframes
+  const animate = ({ animationTimings = [] }: NativeQssResolvedNodeStyle, declarations: readonly NativeQssDeclaration[], own: ReadonlyMap<string, string>) =>
+    resolveAnimations(animationTimings, keyframes, { declarations, options: unitOptions, variables: own, rest })
+  const animations = animate(resolved, resolvedBaseDecls, variables)
+  if (animations.length)
+    resolved.animations = animations
   const effectiveFontSize = resolved.style.fontSize
     ?? context.parentFontSize
     ?? context.rootFontSize
@@ -157,8 +172,9 @@ export function resolveStyleForNodeWithCascade(
     const rawStateDecls = stateRules
       .flatMap(item => item.rule.declarations)
       .concat(inlineBase, overrides)
-    const { declarations: subStateDecls } = resolveCustomProperties(rawStateDecls, inheritedVars)
+    const { declarations: subStateDecls, variables: stateVariables } = resolveCustomProperties(rawStateDecls, inheritedVars)
     const stateResolved = resolveNativeQssDeclarations(subStateDecls, unitOptions)
+    const stateAnimations = animate(stateResolved, subStateDecls, stateVariables)
     resolved.stateStyles ||= {}
     // A state's style is laid over the base, so undo a transform it does not have.
     if (resolved.style.scale)
@@ -168,6 +184,7 @@ export function resolveStyleForNodeWithCascade(
     if (resolved.style.rotateDeg)
       stateResolved.style.rotateDeg ??= 0
     resolved.stateStyles[state] = {
+      ...(JSON.stringify(stateAnimations) !== JSON.stringify(animations) ? { animations: stateAnimations } : {}),
       style: stateResolved.style,
       ...(stateResolved.layout?.transform
         ? { layout: { transform: stateResolved.layout.transform } }

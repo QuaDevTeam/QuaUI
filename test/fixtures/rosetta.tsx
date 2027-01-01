@@ -173,6 +173,44 @@ export const trees = {
   transition: box({ transition: 'opacity 200ms ease-out' }),
   transitionList: box({ transition: 'background-color 160ms ease, transform 220ms cubic-bezier(0.19, 1, 0.22, 1) 50ms' }),
   transitionAll: box({ transition: 'all 0.5s linear' }),
+  transitionSteps: box({
+    transition: 'letter-spacing 200ms steps(4, start) -50ms, backdrop-filter 10s step-end, background-position 1s steps(3, jump-both), border-radius 1s, '
+      + 'object-position 1s, text-shadow 1s, transform-origin 1s',
+  }),
+  transitionAllButOne: box({ transition: 'all 0.5s linear, opacity 0s' }),
+
+  // Animations
+  animation: box({ '@keyframes fade': { from: { opacity: 0 }, to: { opacity: 1 } }, 'animation': 'fade 200ms ease-out' }),
+  animationTiming: box({ '@keyframes spin': { to: { rotate: '360deg' } }, 'animation': 'spin 1.5s steps(8, jump-none) -250ms infinite alternate-reverse both paused' }),
+  animationList: box({
+    '@keyframes pulse': { '50%': { scale: 1.5, backgroundColor: '#ff0000', animationTimingFunction: 'ease-in' } },
+    '@keyframes slide': { 'from': { translate: '-20px 50%' }, '100%': { translate: '0 0' } },
+    'animation': 'pulse 1s 2.5 reverse, slide 300ms linear 100ms backwards, pulse 1s 3s alternate forwards',
+  }),
+  keyframePaint: text({
+    'borderRadius': 4,
+    '@keyframes paint': {
+      from: {
+        color: '#112233', borderColor: '#445566', borderLeftColor: '#778899', borderRadius: 8, borderTopLeftRadius: 2, boxShadow: '1px 2px 3px 4px #000000',
+        textShadow: '1px 2px 3px #ffffff', filter: 'blur(4px) sepia(1)', backdropFilter: 'blur(8px)', letterSpacing: 2, backgroundPosition: '25% 75%', objectPosition: '100% 0%',
+      },
+      to: { filter: 'none', backdropFilter: 'blur(0)', letterSpacing: 0 },
+    },
+    'animation': 'paint 1s',
+  }),
+  keyframeTransforms: box({
+    'transform': 'translate(10px, 50%) rotate(90deg) scale(2)', 'transformOrigin': 'left top',
+    '@keyframes move': {
+      'from': { transform: 'none', transformOrigin: 'center' }, '25%': { rotate: '90deg' }, '50%': { scale: 3 }, '75%': { translate: '8px 0' },
+      'to': { transform: 'rotate(90deg) translate(100%, 4px) scale(1, 2)' },
+    },
+    'animation': 'move 1s',
+  }),
+  hoverPausesAnimation: box({ '@keyframes spin': { to: { rotate: '360deg' } }, 'animation': 'spin 1s linear infinite', ':hover': { animationPlayState: 'paused' }, ':focus': { opacity: 0.5 } }),
+  stateAnimations: box({
+    'translate': '4px 0', '@keyframes lift': { to: { translate: '0 -4px' } }, '@keyframes glow': { to: { backgroundColor: '#ffffff' } }, 'animation': 'glow 1s',
+    ':hover': { translate: '8px 25%', animation: 'lift 1s, glow 1s' }, ':active': { opacity: 0.5 }, ':focus': { animation: 'none' }, ':focus-visible': { animation: 'lift 2s' },
+  }),
 
   // Kinds
   stack: <Stack style={size} />,

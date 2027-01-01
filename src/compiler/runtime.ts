@@ -22,8 +22,9 @@ export { nativeUiScrolledView, nativeUiStickyShift } from './shared/space.js'
 /** Lines and fragments of texts with several styles, for hosts that draw text themselves. */
 export { nativeUiNodeTextLayout, nativeUiRunAt, nativeUiRunStyle, nativeUiTextLayout } from './shared/text-layout.js'
 export type { NativeUiTextFragment, NativeUiTextLayout } from './shared/text-layout.js'
-/** Transitions for hosts that paint surfaces themselves. The host supplies the clock. */
-export { easeTransition, nativeUiInteractionState, SurfaceMotion } from './shared/motion.js'
+/** Transitions and animations for hosts that paint surfaces themselves. The host supplies the clock. */
+export { easeTransition } from './shared/easing.js'
+export { nativeUiInteractionState, SurfaceMotion } from './shared/motion.js'
 export { PageTransition } from './shared/page.js'
 export type { PageTransitionSpec } from './shared/page.js'
 export type { NativeUiInteraction, NativeUiMotionFrame } from './shared/motion.js'

@@ -2221,6 +2221,705 @@
       ]
     }
   },
+  "transitionSteps": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "delayMs": -50,
+          "durationMs": 200,
+          "easing": "steps(4, start)",
+          "property": "letter-spacing"
+        },
+        {
+          "durationMs": 10000,
+          "easing": "steps(1)",
+          "property": "backdrop-filter"
+        },
+        {
+          "durationMs": 1000,
+          "easing": "steps(3, jump-both)",
+          "property": "background-position"
+        },
+        {
+          "durationMs": 1000,
+          "easing": "ease",
+          "property": "border-radius"
+        },
+        {
+          "durationMs": 1000,
+          "easing": "ease",
+          "property": "object-position"
+        },
+        {
+          "durationMs": 1000,
+          "easing": "ease",
+          "property": "text-shadow"
+        },
+        {
+          "durationMs": 1000,
+          "easing": "ease",
+          "property": "transform-origin"
+        }
+      ]
+    }
+  },
+  "transitionAllButOne": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "transitions": [
+        {
+          "durationMs": 500,
+          "easing": "linear",
+          "property": "all"
+        },
+        {
+          "durationMs": 0,
+          "easing": "ease",
+          "property": "opacity"
+        }
+      ]
+    }
+  },
+  "animation": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "animations": [
+        {
+          "name": "fade",
+          "durationMs": 200,
+          "easing": "ease-out",
+          "keyframes": [
+            {
+              "offset": 0,
+              "style": {
+                "opacity": 0
+              }
+            },
+            {
+              "offset": 1,
+              "style": {
+                "opacity": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "animationTiming": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "animations": [
+        {
+          "name": "spin",
+          "durationMs": 1500,
+          "easing": "steps(8, jump-none)",
+          "delayMs": -250,
+          "iterations": "infinite",
+          "direction": "alternate-reverse",
+          "fill": "both",
+          "paused": true,
+          "keyframes": [
+            {
+              "offset": 1,
+              "style": {
+                "rotateDeg": 360
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "animationList": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "animations": [
+        {
+          "name": "pulse",
+          "durationMs": 1000,
+          "easing": "ease",
+          "iterations": 2.5,
+          "direction": "reverse",
+          "keyframes": [
+            {
+              "offset": 0.5,
+              "easing": "ease-in",
+              "style": {
+                "backgroundColor": "#ff0000",
+                "scale": {
+                  "x": 1.5,
+                  "y": 1.5
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slide",
+          "durationMs": 300,
+          "easing": "linear",
+          "delayMs": 100,
+          "fill": "backwards",
+          "keyframes": [
+            {
+              "offset": 0,
+              "translate": {
+                "x": [
+                  -20,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  0.5
+                ]
+              }
+            },
+            {
+              "offset": 1,
+              "translate": {
+                "x": [
+                  0,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pulse",
+          "durationMs": 1000,
+          "easing": "ease",
+          "delayMs": 3000,
+          "direction": "alternate",
+          "fill": "forwards",
+          "keyframes": [
+            {
+              "offset": 0.5,
+              "easing": "ease-in",
+              "style": {
+                "backgroundColor": "#ff0000",
+                "scale": {
+                  "x": 1.5,
+                  "y": 1.5
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "keyframePaint": {
+    "root": {
+      "id": "Text:1",
+      "kind": "Text",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "text": "Hi",
+      "style": {
+        "borderRadius": 4
+      },
+      "animations": [
+        {
+          "name": "paint",
+          "durationMs": 1000,
+          "easing": "ease",
+          "keyframes": [
+            {
+              "offset": 0,
+              "style": {
+                "color": "#112233",
+                "borderColor": "#445566",
+                "borderLeftColor": "#778899",
+                "borderRadius": 8,
+                "borderTopLeftRadius": 2,
+                "boxShadow": {
+                  "blurRadius": 3,
+                  "color": "#000000",
+                  "inset": false,
+                  "offsetX": 1,
+                  "offsetY": 2,
+                  "spreadRadius": 4
+                },
+                "textShadow": {
+                  "blurRadius": 3,
+                  "color": "#ffffff",
+                  "inset": false,
+                  "offsetX": 1,
+                  "offsetY": 2,
+                  "spreadRadius": 0
+                },
+                "filter": [
+                  {
+                    "name": "blur",
+                    "value": 4
+                  },
+                  {
+                    "name": "sepia",
+                    "value": 1
+                  }
+                ],
+                "backdropFilter": {
+                  "blurRadius": 8
+                },
+                "letterSpacing": 2,
+                "backgroundPosition": {
+                  "x": 0.25,
+                  "y": 0.75
+                },
+                "objectPosition": {
+                  "x": 1,
+                  "y": 0
+                }
+              }
+            },
+            {
+              "offset": 1,
+              "style": {
+                "filter": [],
+                "backdropFilter": {
+                  "blurRadius": 0
+                },
+                "letterSpacing": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "keyframeTransforms": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": -50,
+        "y": 30,
+        "width": 80,
+        "height": 40
+      },
+      "visible": true,
+      "stackingContext": true,
+      "style": {
+        "rotateDeg": 90,
+        "scale": {
+          "x": 2,
+          "y": 2
+        },
+        "transformOrigin": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "animations": [
+        {
+          "name": "move",
+          "durationMs": 1000,
+          "easing": "ease",
+          "keyframes": [
+            {
+              "offset": 0,
+              "translate": {
+                "x": [
+                  -10,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  -0.5
+                ]
+              },
+              "style": {
+                "scale": {
+                  "x": 1,
+                  "y": 1
+                },
+                "rotateDeg": 0,
+                "transformOrigin": {
+                  "x": 0.5,
+                  "y": 0.5
+                }
+              }
+            },
+            {
+              "offset": 0.25,
+              "translate": {
+                "x": [
+                  -10,
+                  0,
+                  -0.5
+                ],
+                "y": [
+                  10,
+                  0,
+                  -0.5
+                ]
+              },
+              "style": {
+                "rotateDeg": 180
+              }
+            },
+            {
+              "offset": 0.5,
+              "translate": {
+                "x": [
+                  20,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ]
+              },
+              "style": {
+                "scale": {
+                  "x": 6,
+                  "y": 6
+                }
+              }
+            },
+            {
+              "offset": 0.75,
+              "translate": {
+                "x": [
+                  8,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            {
+              "offset": 1,
+              "translate": {
+                "x": [
+                  -14,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  -0.5
+                ]
+              },
+              "style": {
+                "scale": {
+                  "x": 1,
+                  "y": 2
+                },
+                "rotateDeg": 90
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "hoverPausesAnimation": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "stateStyles": {
+        "hover": {
+          "animations": [
+            {
+              "name": "spin",
+              "durationMs": 1000,
+              "easing": "linear",
+              "iterations": "infinite",
+              "paused": true,
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "style": {
+                    "rotateDeg": 360
+                  }
+                }
+              ]
+            }
+          ],
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {}
+        },
+        "focus": {
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "opacity": 0.5
+          }
+        }
+      },
+      "animations": [
+        {
+          "name": "spin",
+          "durationMs": 1000,
+          "easing": "linear",
+          "iterations": "infinite",
+          "keyframes": [
+            {
+              "offset": 1,
+              "style": {
+                "rotateDeg": 360
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "stateAnimations": {
+    "root": {
+      "id": "Box:1",
+      "kind": "Box",
+      "bounds": {
+        "x": 4,
+        "y": 0,
+        "width": 40,
+        "height": 20
+      },
+      "visible": true,
+      "stackingContext": true,
+      "stateStyles": {
+        "hover": {
+          "animations": [
+            {
+              "name": "lift",
+              "durationMs": 1000,
+              "easing": "ease",
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "translate": {
+                    "x": [
+                      -4,
+                      0,
+                      0
+                    ],
+                    "y": [
+                      -4,
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "glow",
+              "durationMs": 1000,
+              "easing": "ease",
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "style": {
+                    "backgroundColor": "#ffffff"
+                  }
+                }
+              ]
+            }
+          ],
+          "bounds": {
+            "x": 8,
+            "y": 5,
+            "width": 40,
+            "height": 20
+          },
+          "style": {}
+        },
+        "active": {
+          "animations": [
+            {
+              "name": "lift",
+              "durationMs": 1000,
+              "easing": "ease",
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "translate": {
+                    "x": [
+                      -4,
+                      0,
+                      0
+                    ],
+                    "y": [
+                      -4,
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "glow",
+              "durationMs": 1000,
+              "easing": "ease",
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "style": {
+                    "backgroundColor": "#ffffff"
+                  }
+                }
+              ]
+            }
+          ],
+          "bounds": {
+            "x": 8,
+            "y": 5,
+            "width": 40,
+            "height": 20
+          },
+          "style": {
+            "opacity": 0.5
+          }
+        },
+        "focus": {
+          "animations": [],
+          "bounds": {
+            "x": 4,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {}
+        },
+        "focus-visible": {
+          "animations": [
+            {
+              "name": "lift",
+              "durationMs": 2000,
+              "easing": "ease",
+              "keyframes": [
+                {
+                  "offset": 1,
+                  "translate": {
+                    "x": [
+                      -4,
+                      0,
+                      0
+                    ],
+                    "y": [
+                      -4,
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "bounds": {
+            "x": 4,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "style": {}
+        }
+      },
+      "animations": [
+        {
+          "name": "glow",
+          "durationMs": 1000,
+          "easing": "ease",
+          "keyframes": [
+            {
+              "offset": 1,
+              "style": {
+                "backgroundColor": "#ffffff"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
   "stack": {
     "root": {
       "id": "Stack:1",

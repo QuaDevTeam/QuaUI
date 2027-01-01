@@ -36,14 +36,15 @@ export function analyzeQssSource(source: string, options: NativeUiLanguageOption
   const rules = items.flatMap((item) => {
     if (item.rule)
       return [item.rule]
-    if (item.atRule?.rules)
+    // Keyframes select points in time, not nodes.
+    if (item.atRule?.rules && item.atRule.kind !== 'keyframes')
       return item.atRule.rules
     return []
   })
   const atRules = items.flatMap(item => item.atRule ? [item.atRule] : [])
 
   for (const atRule of atRules)
-    validateAtRule(atRule, diagnostics)
+    validateAtRule(atRule, diagnostics, options)
 
   for (const rule of rules) {
     validateSelector(rule, diagnostics, options)

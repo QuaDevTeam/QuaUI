@@ -1,14 +1,10 @@
 //! Element metadata and transitions that are neither layout nor paint.
+use super::animation::{delay, duration};
 use super::Element;
 use crate::{
     UiSurfaceTransitionEasingProjection as Easing, UiSurfaceTransitionProjection,
     UiSurfaceTransitionPropertyProjection as TransitionProperty,
 };
-
-/// QSS accepts transition durations and delays up to five seconds.
-fn transition_ms(ms: impl Into<f64>) -> f64 {
-    ms.into().clamp(0.0, 5000.0)
-}
 
 /// Semantics and transitions.
 impl Element {
@@ -32,7 +28,7 @@ impl Element {
     }
 
     /// [`transition`](Self::transition) after a delay, as CSS
-    /// `transition: opacity 200ms ease-out 50ms`.
+    /// `transition: opacity 200ms ease-out 50ms`. A negative delay starts part-way.
     pub fn transition_delayed(
         mut self,
         property: TransitionProperty,
@@ -42,17 +38,22 @@ impl Element {
     ) -> Self {
         let transition = UiSurfaceTransitionProjection {
             property,
-            duration_ms: transition_ms(duration_ms),
+            duration_ms: duration(duration_ms),
             easing,
-            delay_ms: transition_ms(delay_ms),
+            delay_ms: delay(delay_ms),
         };
         let transitions = &mut self.node.transitions;
-        // CSS `all` cannot share a list with other properties.
-        if property == TransitionProperty::All {
-            transitions.clear();
-        } else {
-            transitions.retain(|t| t.property != TransitionProperty::All);
-        }
+        // The last entry for a property applies, so drop the ones this covers.
+        transitions.retain(|t| match property {
+            TransitionProperty::All => false,
+            TransitionProperty::Transform => !matches!(
+                t.property,
+                TransitionProperty::Translate
+                    | TransitionProperty::Rotate
+                    | TransitionProperty::Scale
+            ),
+            _ => true,
+        });
         match transitions.iter_mut().find(|t| t.property == property) {
             Some(existing) => *existing = transition,
             None => transitions.push(transition),

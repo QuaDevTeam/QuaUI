@@ -96,6 +96,12 @@ export async function checkMotion(page) {
     }
     return samples
   })
+  assertSameStyles(samples)
+  return samples.length
+}
+
+/** Each sample is a name, the computed style the browser gives plain CSS and the one a surface has. */
+export function assertSameStyles(samples) {
   // Colors always read as four channels. Red, green and blue are rounded bytes, everything else is exact.
   const color = /rgba?\(([^)]+)\)/g
   const read = value => ({
@@ -115,5 +121,4 @@ export async function checkMotion(page) {
       assert(same, `${name}: ${key} is ${motion[key]}, but the browser shows ${browser[key]}`)
     }
   }
-  return samples.length
 }

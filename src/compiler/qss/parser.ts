@@ -122,9 +122,21 @@ function parseAtRule(
   const header = source.slice(offset, nextOpen).trim()
   const body = source.slice(nextOpen + 1, close)
   const atRule = createAtRule(header, body, offset, close + 1, lineStarts)
-  if (atRule.kind === 'media' || atRule.kind === 'supports') {
+  if (atRule.kind === 'keyframes') {
+    atRule.rules = parseQssItems(source, masked, nextOpen + 1, close, lineStarts, diagnostics).flatMap(item => item.rule ?? [])
+  }
+  else if (atRule.kind === 'media' || atRule.kind === 'supports') {
     const nested = parseQssItems(source, masked, nextOpen + 1, close, lineStarts, diagnostics)
     atRule.rules = nested.flatMap((item) => {
+      if (item.atRule?.kind === 'keyframes') {
+        diagnostics.push({
+          code: 'QSS_UNSUPPORTED_AT_RULE',
+          message: `@keyframes is not supported inside @${atRule.kind}. Define it at the top level and change animation-name inside @${atRule.kind}.`,
+          range: item.atRule.range,
+          severity: 'error',
+          source: 'qss',
+        })
+      }
       if (!item.rule)
         return []
       return [{

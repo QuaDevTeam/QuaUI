@@ -33,6 +33,7 @@ import {
 } from './layout.js'
 import { pruneSurfaceNode, ZERO_RECT } from './node-helpers.js'
 import { isSafeEmbedSrc, isSafeEmbedType, sanitizeEmbedProps } from './node-values.js'
+import { animatesStackingContext } from '../shared/animation.js'
 import { prepareStylesheet, resolveStyleForNodeWithCascade, type NativeQuiPartOwner, type ProjectionStylesheet } from './selectors.js'
 import { layoutTsxNode, memoizeRelayout, type TsxLayoutConstraint } from './intrinsic.js'
 import { placeNode, transformRect } from './flow.js'
@@ -934,6 +935,7 @@ function surfaceNodeFromQuiNode(
         ? { ...ss?.style, padding: laid.style.padding }
         : (ss?.style ?? {})
       return [stateName, {
+        ...(ss?.animations ? { animations: ss.animations } : {}),
         bounds: stateBounds,
         style: resolveGradientGeometry(mergedStateStyle, untransformedBounds),
       }]
@@ -974,7 +976,7 @@ function surfaceNodeFromQuiNode(
     visible,
     ...(resolvedStyle.clipChildren !== undefined ? { clipChildren: resolvedStyle.clipChildren } : {}),
     ...(resolvedStyle.zIndex !== undefined ? { zIndex: resolvedStyle.zIndex } : {}),
-    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform || resolvedStyle.style?.rotateDeg !== undefined ? { stackingContext: true } : {}),
+    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform || resolvedStyle.style?.rotateDeg !== undefined || animatesStackingContext({ animations: resolvedStyle.animations, stateStyles }) ? { stackingContext: true } : {}),
     ...(opacity !== undefined ? { opacity } : {}),
     ...(scrollOffsetX !== undefined ? { scrollOffsetX } : {}),
     ...(scrollOffsetY !== undefined ? { scrollOffsetY } : {}),
@@ -993,6 +995,7 @@ function surfaceNodeFromQuiNode(
     ...(embed ? { embed } : {}),
     ...(Object.keys(style).length ? { style } : {}),
     ...(stateStyles ? { stateStyles } : {}),
+    ...(resolvedStyle.animations ? { animations: resolvedStyle.animations } : {}),
     ...(resolvedStyle.transitions?.length ? { transitions: resolvedStyle.transitions } : {}),
     compilerLayout: laid.layout ?? resolvedStyle.layout,
     ...(provenance ? { provenance } : {}),

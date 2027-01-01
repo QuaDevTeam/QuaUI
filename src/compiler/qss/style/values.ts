@@ -47,6 +47,7 @@ import {
   parsePercentUnitInterval,
   splitTopLevelWhitespace,
 } from './primitives.js'
+import { parseNativeQssEasing, parseNativeQssList, parseNativeQssTime } from './timing.js'
 import type { NativeQssTransformFunction, NativeQssTransformParts, NativeQssTranslateAxis } from './transform.js'
 
 export {
@@ -84,47 +85,32 @@ const JUSTIFY_CONTENT_VALUES = new Set<NativeQssJustifyContentValue>([
   'space-evenly',
   'start',
 ])
-export const TRANSITION_PROPERTIES = new Set<NativeQssTransitionProperty>([
+const TRANSITION_PROPERTIES = new Set<NativeQssTransitionProperty>([
   'all',
+  'backdrop-filter',
   'background-color',
+  'background-position',
   'border-color',
+  'border-radius',
   'box-shadow',
   'color',
   'filter',
+  'letter-spacing',
+  'object-position',
   'opacity',
   'rotate',
   'scale',
+  'text-shadow',
   'transform',
+  'transform-origin',
   'translate',
 ])
-const TRANSITION_EASING_KEYWORDS = new Set<NativeQssTransitionEasing>([
-  'ease',
-  'ease-in',
-  'ease-in-out',
-  'ease-out',
-  'linear',
-])
 
-/**
- * Accepts the CSS keywords plus `cubic-bezier(x1, y1, x2, y2)`. The x control
- * points must stay inside the unit interval so the curve remains a function of
- * time, matching CSS and the native renderer's validation.
- */
-export function isNativeQssTransitionEasing(value: string): value is NativeQssTransitionEasing {
-  if (TRANSITION_EASING_KEYWORDS.has(value as NativeQssTransitionEasing)) {
-    return true
-  }
-  const match = /^cubic-bezier\(([^)]*)\)$/.exec(value)
-  if (!match) {
-    return false
-  }
-  const points = match[1].split(',').map(part => Number(part.trim()))
-  return points.length === 4
-    && points.every(point => Number.isFinite(point))
-    && points[0] >= 0 && points[0] <= 1
-    && points[2] >= 0 && points[2] <= 1
+export function parseTransitionProperty(value: string): NativeQssTransitionProperty | undefined {
+  const name = value.trim().toLowerCase()
+  const property = (name === 'background' ? 'background-color' : name) as NativeQssTransitionProperty
+  return TRANSITION_PROPERTIES.has(property) ? property : undefined
 }
-
 export function parseNativeQssBackgroundImage(value: string): NativeQssBackgroundImageValue | undefined {
   const match = /^asset\(\s*(?:"([^"]+)"|'([^']+)')\s*(?:,\s*(?:"([^"]+)"|'([^']+)')\s*)?\)$/i.exec(value.trim())
   if (!match)
@@ -325,81 +311,28 @@ function expandEdgeValues(values: readonly number[]): [number, number, number, n
 }
 
 export function parseNativeQssTransition(value: string): NativeQssTransitionValue[] | undefined {
-  const source = value.trim().toLowerCase()
-  if (source === 'none')
-    return []
+  return value.trim().toLowerCase() === 'none' ? [] : parseNativeQssList(value, parseTransitionEntry)
+}
 
-  const entries = splitQssCommaComponents(source)
-  if (entries.length === 0)
-    return undefined
-
-  const seen = new Set<NativeQssTransitionProperty>()
-  const transitions: NativeQssTransitionValue[] = []
-  for (const entry of entries) {
-    // A `cubic-bezier(...)` timing function contains its own commas and spaces,
-    // so lift it out before splitting the entry on whitespace. CSS allows a
-    // delay after the timing function, so the bezier is not anchored to the end.
-    const bezier = /\s+(cubic-bezier\([^)]*\))(?=\s|$)/.exec(entry)
-    const head = bezier
-      ? `${entry.slice(0, bezier.index)}${entry.slice(bezier.index + bezier[0].length)}`
-      : entry
-    const parts = head.split(/\s+/).filter(Boolean)
-    // `property duration [easing] [delay]` — at most four tokens, one of which
-    // is the lifted bezier when present.
-    if (parts.length < 2 || parts.length > (bezier ? 3 : 4))
+/** `[property] [duration] [easing] [delay]` in any order, except that the first time is the duration. */
+function parseTransitionEntry(source: string): NativeQssTransitionValue | undefined {
+  let property: NativeQssTransitionProperty | undefined
+  let easing: NativeQssTransitionEasing | undefined
+  const times: number[] = []
+  const words = splitTopLevelWhitespace(source)
+  for (const word of words) {
+    const time = parseNativeQssTime(word, times.length === 1)
+    const curve = parseNativeQssEasing(word)
+    if (time !== undefined && times.length < 2)
+      times.push(time)
+    else if (curve && !easing)
+      easing = curve
+    else if (property || !(property = parseTransitionProperty(word)))
       return undefined
-    const property = parts[0] as NativeQssTransitionProperty
-    // CSS reads time values positionally: the first is duration, the second is
-    // delay. Any non-time token is the timing function.
-    const times: (number | undefined)[] = []
-    let easingToken: string | undefined
-    for (const part of parts.slice(1)) {
-      if (isTransitionTimeToken(part)) {
-        if (times.length >= 2)
-          return undefined
-        times.push(parseTransitionDuration(part))
-        continue
-      }
-      if (easingToken !== undefined || bezier)
-        return undefined
-      easingToken = part
-    }
-    const durationMs = times[0]
-    // A delay is optional; unlike duration, CSS permits it to be negative,
-    // but native has no use for a pre-seeked transition so those are rejected.
-    const delayMs = times.length > 1 ? times[1] : 0
-    const easing = (bezier
-      ? bezier[1].replaceAll(/\s+/g, ' ')
-      : easingToken || 'ease') as NativeQssTransitionEasing
-    if (
-      !TRANSITION_PROPERTIES.has(property)
-      || durationMs === undefined
-      || delayMs === undefined
-      || !isNativeQssTransitionEasing(easing)
-      || seen.has(property)
-      || (property === 'all' && entries.length > 1)
-    ) {
-      return undefined
-    }
-    seen.add(property)
-    transitions.push(delayMs > 0
-      ? { delayMs, durationMs, easing, property }
-      : { durationMs, easing, property })
   }
-  return transitions
-}
-
-function isTransitionTimeToken(value: string): boolean {
-  return /^-?\d+(?:\.\d+)?(?:ms|s)$/.test(value)
-}
-
-export function parseTransitionDuration(value: string): number | undefined {
-  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value)
-  if (!match)
-    return undefined
-  const duration = Number(match[1]) * (match[2] === 's' ? 1000 : 1)
-  return Number.isFinite(duration) && duration >= 0 && duration <= 5000
-    ? duration
+  const [durationMs = 0, delayMs = 0] = times
+  return words.length
+    ? { ...(delayMs !== 0 ? { delayMs } : {}), durationMs, easing: easing ?? 'ease', property: property ?? 'all' }
     : undefined
 }
 

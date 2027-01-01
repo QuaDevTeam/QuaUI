@@ -127,6 +127,7 @@ export type {
   TextChildren,
   TextFieldProps,
   TextProps,
+  UiKeyframes,
   UiStyle,
   VideoProps,
 } from './types.js'

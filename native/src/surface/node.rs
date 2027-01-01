@@ -7,7 +7,10 @@ use crate::common::PackageProvenance;
 use crate::{default_one_f32, default_true};
 
 use super::UiSurfaceControlProjection;
-use super::{UiSurfaceResolvedStyle, UiSurfaceTextRunStyle, UiSurfaceTransitionProjection};
+use super::{
+    UiSurfaceAnimationProjection, UiSurfaceResolvedStyle, UiSurfaceTextRunStyle,
+    UiSurfaceTransitionProjection,
+};
 use crate::{default_image_asset_type, is_false, is_zero_f64, UiIntentProjection};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -159,6 +162,10 @@ pub struct UiSurfaceNodeStateProjection {
     pub bounds: UiSurfaceNodeRect,
     #[serde(default)]
     pub style: UiSurfaceResolvedStyle,
+    /// Replaces the node's `animations` in this state. Entries that keep their
+    /// name keep running. `None` leaves the node's own list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animations: Option<Vec<UiSurfaceAnimationProjection>>,
 }
 
 /// Return whether an asset reference path points to an SVG or compressed SVGZ file,
@@ -374,6 +381,9 @@ pub struct UiSurfaceNodeProjection {
     pub style: UiSurfaceResolvedStyle,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub state_styles: BTreeMap<UiSurfacePseudoStateProjection, UiSurfaceNodeStateProjection>,
+    /// Run by the host's clock. See [`crate::motion`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub animations: Vec<UiSurfaceAnimationProjection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transitions: Vec<UiSurfaceTransitionProjection>,
     #[serde(default, skip_serializing_if = "PackageProvenance::is_empty")]
@@ -478,6 +488,7 @@ impl UiSurfaceNodeProjection {
             role: None,
             style: UiSurfaceResolvedStyle::default(),
             state_styles: BTreeMap::new(),
+            animations: Vec::new(),
             transitions: Vec::new(),
             provenance: PackageProvenance::default(),
             children: Vec::new(),

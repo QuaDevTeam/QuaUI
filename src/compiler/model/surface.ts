@@ -3,6 +3,7 @@ import type {
   NativeQssBackgroundImageValue,
   NativeQssInteractivePseudoState,
   NativeQssResolvedStyle,
+  NativeQssAnimationValue,
   NativeQssTransitionValue,
 } from './qss.js'
 import type {
@@ -375,6 +376,8 @@ export interface NativeUiSurfaceNodeProjection {
   style?: NativeQssResolvedStyle
   stateStyles?: Partial<Record<NativeQssInteractivePseudoState, NativeUiSurfaceNodeStateProjection>>
   text?: string
+  /** Run by the host's clock. A state can replace the list. */
+  animations?: NativeQssAnimationValue[]
   transitions?: NativeQssTransitionValue[]
   video?: NativeUiSurfaceVideoProjection
   visible: boolean
@@ -397,6 +400,8 @@ export interface NativeUiSurfaceStickyProjection {
 }
 
 export interface NativeUiSurfaceNodeStateProjection {
+  /** Replaces the node's `animations` in this state. Entries that keep their name keep running. */
+  animations?: NativeQssAnimationValue[]
   bounds: NativeUiSurfaceRect
   style: NativeQssResolvedStyle
 }

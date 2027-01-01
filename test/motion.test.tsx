@@ -1,5 +1,5 @@
 /** @jsxImportSource @quajs/quaui */
-// Transitions sampled at fixed times. The fixture records every frame;
+// Transitions and animations sampled at fixed times. The fixture records every frame;
 // native/tests/motion.rs replays it and requires the same ones from Rust.
 // Regenerate with UPDATE_FIXTURES=1 after an intentional change.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -21,6 +21,11 @@ const hover = card({
   ':hover': { translate: '20px 10px', scale: 1.2, backgroundColor: 'rgba(255, 0, 0, 0.5)', color: '#000000' },
 })
 const plain: UiStyle = { transition: 'all 200ms ease', fontSize: 10, color: '#102030', borderWidth: 2, borderStyle: 'solid' }
+const pulse: UiStyle = { ...plain, 'opacity': 0.8, 'borderRadius': 8, '@keyframes pulse': { '50%': { opacity: 0.4, scale: 1.2, backgroundColor: '#ffcc00', boxShadow: '0 4px 8px 2px #000000' } } }
+const layers: UiStyle = {
+  '@keyframes appear': { from: { opacity: 0, translate: '0 40px' }, to: { opacity: 1, translate: '0 0' } },
+  '@keyframes dip': { '50%': { opacity: 0.1 } },
+}
 const surfaces = {
   hover,
   plain: card(plain),
@@ -50,6 +55,46 @@ const surfaces = {
   swung: card({ ...plain, transition: 'transform 200ms linear', rotate: '120deg', scale: 0.5, transformOrigin: 'left top' }),
   overshoot: card({ transition: 'translate 100ms cubic-bezier(0.3, -0.6, 0.7, 1.6)', translate: '100px 0', opacity: 0 }),
   overshootBack: card({ transition: 'translate 100ms cubic-bezier(0.3, -0.6, 0.7, 1.6)' }),
+  // Steps, and delays that start part-way.
+  stepped: card({ ...plain, opacity: 0, translate: '100px 0', transition: 'opacity 100ms steps(4, start) 20ms, transform 400ms linear -100ms' }),
+  steppedBack: card({ ...plain, transition: 'opacity 100ms steps(5, jump-none), transform 400ms linear -100ms' }),
+  pulse: card({ ...pulse, animation: 'pulse 300ms ease-in infinite' }),
+  pulsePaused: card({ ...pulse, animation: 'pulse 300ms ease-in infinite paused' }),
+  pulseSlower: card({ ...pulse, animation: 'pulse 600ms linear infinite', opacity: 0.4 }),
+  slide: card({
+    '@keyframes slide': { 'from': { translate: '-20px 10%' }, '30%': { translate: '50% 0', animationTimingFunction: 'ease-in' }, 'to': { translate: '0 100%' } },
+    'animation': 'slide 200ms cubic-bezier(0.3, -0.6, 0.7, 1.6) 50ms 2.5 alternate both', 'translate': '10px 0', 'scale': 2, 'transformOrigin': 'left top',
+  }),
+  steps: card({
+    '@keyframes move': { to: { translate: '100px 0' } }, '@keyframes turn': { to: { rotate: '90deg' } }, '@keyframes fade': { to: { opacity: 0 } },
+    '@keyframes space': { to: { letterSpacing: 12 } }, '@keyframes round': { to: { borderTopLeftRadius: 20 } }, '@keyframes color': { to: { color: '#ff0000' } },
+    'animationName': 'move, turn, fade, space, round, color', 'animationDuration': '240ms', 'animationFillMode': 'forwards', 'animationDirection': 'normal, reverse',
+    'animationTimingFunction': 'steps(4), steps(4, jump-start), steps(3, jump-none), steps(3, jump-both), step-start, step-end', 'animationDelay': '-30ms, 30ms',
+  }),
+  effects: card({
+    ...plain,
+    '@keyframes effects': {
+      from: { boxShadow: 'none', textShadow: '2px 2px 4px #ff0000', filter: 'none', backdropFilter: 'blur(0)', backgroundColor: 'transparent', borderColor: '#0000ff', borderRadius: 4, objectPosition: '0% 0%' },
+      to: { boxShadow: 'inset 2px 4px 8px 1px #00ff00', textShadow: 'none', filter: 'sepia(1)', backdropFilter: 'blur(8px)', backgroundColor: '#ffcc00', borderLeftColor: '#00ff00', borderRadius: '8px 12px', backgroundPosition: '100% 50%' },
+    },
+    'animation': 'effects 200ms linear 2 alternate-reverse',
+  }),
+  swinging: card({
+    '@keyframes swing': { from: { transform: 'translate(-30px, 50%) rotate(-20deg) scale(0.5)', transformOrigin: 'left top' }, to: { transform: 'none', transformOrigin: '100% 50%' } },
+    'animation': 'swing 200ms ease-out 20ms backwards', 'transform': 'translateX(40px) rotate(30deg) scale(1.5)', 'transformOrigin': '20% 100%', 'opacity': 0.5,
+  }),
+  layered: card({ ...layers, animation: 'appear 400ms linear both, dip 200ms linear 100ms', opacity: 0.5 }),
+  relayered: card({ ...layers, animation: 'dip 200ms linear 100ms, appear 400ms linear both, dip 100ms linear infinite', opacity: 0.5 }),
+  instant: card({ ...layers, animation: 'appear 0s forwards, dip 200ms 0 both' }),
+  // The state pauses one list, or replaces it while the transition of its own box runs.
+  interactive: card({
+    ...layers, 'animation': 'appear 400ms ease infinite alternate', ':hover': { animationPlayState: 'paused' },
+  }),
+  nudged: card({
+    ...plain, '@keyframes nudge': { '50%': { translate: '0 30px' } }, '@keyframes lift': { to: { translate: '0 -20px', backgroundColor: '#ffffff' } },
+    'animation': 'nudge 160ms ease-out 2',
+    ':hover': { translate: '60px 10%', opacity: 0.2, animation: 'lift 100ms 50ms forwards' },
+  }),
 }
 
 type Step = { update: keyof typeof surfaces, now: number, on?: Record<string, NativeUiInteraction> } | { frame: number }
@@ -88,6 +133,31 @@ const timelines: Record<string, Step[]> = {
     { update: 'plain', now: 400 }, ...at(450),
   ],
   'curves can leave the range': [{ update: 'overshootBack', now: 0 }, { update: 'overshoot', now: 0 }, ...at(20, 50, 80, 100)],
+  'steps jump, and a negative delay skips the start': [
+    { update: 'steppedBack', now: 0 }, { update: 'stepped', now: 0 }, ...at(0, 19, 20, 50, 110, 119, 200, 299, 300),
+    { update: 'steppedBack', now: 400 }, ...at(400, 430, 490, 500), { update: 'stepped', now: 500 }, ...at(510, 560, 800),
+  ],
+  'an animation repeats, pauses and changes pace without starting over': [
+    { update: 'pulse', now: 1000 }, ...at(1000, 1040, 1150, 1290, 1300, 1450), { update: 'pulsePaused', now: 1480 }, ...at(1480, 1900),
+    { update: 'pulse', now: 2000 }, ...at(2000, 2120), { update: 'pulseSlower', now: 2120 }, ...at(2120, 2400), { update: 'plain', now: 2420 }, ...at(2420, 2600),
+    { update: 'pulse', now: 3000 }, ...at(3000, 3050),
+  ],
+  'keyframes have their own easing, and the fill holds both ends': [{ update: 'slide', now: 0 }, ...at(0, 49, 60, 109, 110, 200, 249, 250, 420, 549, 550, 9000)],
+  'steps of an animation': [{ update: 'steps', now: 0 }, ...at(0, 15, 45, 100, 130, 155, 215, 239, 245, 265, 275)],
+  'effects fade from nothing or swap': [{ update: 'effects', now: 0 }, ...at(0, 30, 99, 101, 199, 200, 310, 400)],
+  'a transform replaces another one': [{ update: 'swinging', now: 0 }, ...at(0, 19, 20, 70, 150, 219, 220)],
+  'later animations win, and keep running when the list changes': [
+    { update: 'layered', now: 0 }, ...at(0, 99, 150, 200, 260, 300), { update: 'relayered', now: 310 }, ...at(310, 335, 399, 430), { update: 'layered', now: 450 }, ...at(450, 700),
+  ],
+  'nothing to run still fills': [{ update: 'instant', now: 0 }, ...at(0, 100)],
+  'a state pauses its animations': [
+    { update: 'interactive', now: 0 }, ...at(130), { update: 'interactive', now: 130, on: { card: { hovered: true } } }, ...at(130, 300),
+    { update: 'interactive', now: 320 }, ...at(320, 500, 700),
+  ],
+  'an animation overrides a transition': [
+    { update: 'nudged', now: 0 }, ...at(40), { update: 'nudged', now: 40, on: { card: { hovered: true } } }, ...at(40, 70, 90, 120, 190, 240, 300),
+    { update: 'nudged', now: 320 }, ...at(320, 400, 520, 700),
+  ],
 }
 
 function play(steps: Step[]) {
@@ -147,6 +217,10 @@ it('solves CSS timing functions', () => {
   expect(easeTransition('ease', 0.5)).toBeCloseTo(0.8024, 4)
   expect(easeTransition('ease-in-out', 0.5)).toBeCloseTo(0.5, 9)
   expect(easeTransition('cubic-bezier(0.19, 1, 0.22, 1)', 1)).toBe(1)
+  expect([0, 0.3, 0.5, 1].map(x => easeTransition('steps(2)', x))).toEqual([0, 0, 0.5, 1])
+  expect([0, 0.3, 0.5, 1].map(x => easeTransition('steps(2, start)', x))).toEqual([0.5, 0.5, 1, 1])
+  expect([0, 0.3, 0.5, 1].map(x => easeTransition('steps(2, jump-none)', x))).toEqual([0, 0, 1, 1])
+  expect([0, 0.3, 0.5, 1].map(x => easeTransition('steps(2, jump-both)', x))).toEqual([1 / 3, 1 / 3, 2 / 3, 1])
 })
 
 it('paints a pressed node as hovered too, and one side of a border', () => {
@@ -156,4 +230,29 @@ it('paints a pressed node as hovered too, and one side of a border', () => {
   }}>Go</Button>)
   expect(root.bounds).toMatchObject({ width: 110, height: 60 })
   expect(root.stateStyles!.active).toMatchObject({ bounds: { x: 4 }, style: { backgroundColor: '#00ff00', opacity: 0.5 } })
+})
+
+it('asks for frames only while an animation can change', () => {
+  const motion = new SurfaceMotion()
+  motion.update(surfaces.pulse, 0)
+  expect([motion.running(1e6), motion.isActive(1e6), motion.atRest(1e6)]).toEqual([['card'], true, false])
+  motion.update(surfaces.pulsePaused, 1e6)
+  expect([motion.isActive(2e6), motion.atRest(2e6)]).toEqual([false, false])
+  motion.update(surfaces.swinging, 2e6)
+  expect([motion.isActive(2e6), motion.isActive(2e6 + 220), motion.atRest(2e6 + 220)]).toEqual([true, false, true])
+  motion.update(surfaces.slide, 3e6)
+  expect([motion.isActive(4e6), motion.atRest(4e6)]).toEqual([false, false])
+})
+
+it('starts over after a node was hidden', () => {
+  const motion = new SurfaceMotion()
+  const node = nativeUiSurfaceNode({ root: surfaces.pulse }, 'card')!
+  const hidden = structuredClone(surfaces.pulse)
+  hidden.children![0].visible = false
+  motion.update(surfaces.pulse, 0)
+  const begin = motion.frame(node, 0)
+  motion.update(hidden, 70)
+  motion.update(surfaces.pulse, 100)
+  expect(motion.frame(node, 100)).toEqual(begin)
+  expect(motion.frame(node, 200)).not.toEqual(begin)
 })

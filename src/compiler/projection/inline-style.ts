@@ -1,5 +1,7 @@
 import type { NativeQssDeclaration, NativeQssInteractivePseudoState, NativeUiDiagnostic } from '../model/types.js'
 import { inlineStateProperties } from '../registry/qss.js'
+import { keyframeDeclarationError, parseKeyframeOffsets, type KeyframeBlock } from '../qss/style/keyframes.js'
+import { parseNativeQssKeyframesName } from '../qss/style/timing.js'
 import { validateDeclaration } from '../qss/validation/declaration.js'
 
 const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }
@@ -57,11 +59,38 @@ function validationError(entry: NativeQssDeclaration): string | undefined {
   return error
 }
 
+/** `'@keyframes name': { from: { … }, '50%': { … } }` */
+function keyframeBlocks(key: string, value: unknown): [string, KeyframeBlock[]] {
+  const name = parseNativeQssKeyframesName(key.slice('@keyframes'.length))
+  if (name === undefined)
+    throw new TypeError(`QuaUI style "${key}" needs a name that is an identifier, such as "@keyframes spin"`)
+  return [name, properties(value).filter(([, block]) => block !== undefined).map(([selector, block]) => {
+    const offsets = parseKeyframeOffsets(selector)
+    if (!offsets)
+      throw new TypeError(`QuaUI style "${key}": "${selector}" is not a keyframe; use from, to, or percentages from 0% to 100%`)
+    return {
+      offsets,
+      declarations: properties(block).filter(([, v]) => v !== undefined).map(([property, v]) => {
+        const entry = declaration(property, v)
+        const error = keyframeDeclarationError(entry)
+        if (error)
+          throw new TypeError(`QuaUI style "${key}": ${error}`)
+        return entry
+      }),
+    }
+  })]
+}
+
 export function readInlineStyle(style: unknown) {
   const base: NativeQssDeclaration[] = []
+  const keyframes = new Map<string, readonly KeyframeBlock[]>()
   const states: Partial<Record<NativeQssInteractivePseudoState | 'disabled' | 'checked', NativeQssDeclaration[]>> = {}
   for (const [key, value] of properties(style)) {
     if (value === undefined) continue
+    if (key.startsWith('@keyframes')) {
+      keyframes.set(...keyframeBlocks(key, value))
+      continue
+    }
     if (!key.startsWith(':')) {
       base.push(declaration(key, value))
       continue
@@ -72,5 +101,5 @@ export function readInlineStyle(style: unknown) {
     states[state] = properties(value).filter(([, v]) => v !== undefined)
       .map(([name, v]) => declaration(name, v, state))
   }
-  return { base, states }
+  return { base, states, keyframes }
 }

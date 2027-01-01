@@ -1,4 +1,4 @@
-//! Transitions must give the frames recorded by `test/motion.test.tsx`.
+//! Transitions and animations must give the frames recorded by `test/motion.test.tsx`.
 use quaui::motion::{interaction_state, Interaction, Motion};
 use quaui::prelude::*;
 use quaui::renderer::{NativePaintHost, PaintNode, PaintedBox, PreparedSurface};
@@ -75,7 +75,7 @@ fn every_recorded_frame_matches_typescript() {
             frames += 1;
         }
     }
-    assert!(frames > 30, "the fixture lists its frames");
+    assert!(frames > 150, "the fixture lists its frames");
 }
 
 fn sliding() -> Surface {

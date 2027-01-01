@@ -17,6 +17,7 @@ import { isAriaRole } from '../compiler/shared/roles.js'
 export { observeDomViewport, type DomViewport } from './viewport.js'
 import { nativeUiInteractionState } from '../compiler/shared/motion.js'
 import { contentBox, paintedRotation, paintedScale, placementBox, rotatePoint } from '../compiler/shared/space.js'
+import { movesElement, syncAnimations, type RunningAnimation } from './animation.js'
 import { applyQuiStyle, borderImageCss, createBoxPainter, transitionList } from './style.js'
 import { bindSurfaceEvents, exposeSurfaceEvents, positionIn } from './events.js'
 import { createDomFocus } from './focus.js'
@@ -327,6 +328,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
       fieldValue: undefined as string | undefined,
       focusVisible: false,
       rangeBox,
+      animations: [] as RunningAnimation[],
       thumbOutline: '',
       rangePosition: 0,
       selectIndex: -1,
@@ -640,7 +642,8 @@ export function createDomSurface(options: DomSurfaceOptions) {
     entry.paintBounds = bounds
     entry.paintStyle = style
     entry.contentBounds = contentBox(painted, style)
-    const opacity = (node.opacity ?? 1) * (style.opacity ?? 1) * (layers?.has(node.id) ? pageOpacity : 1)
+    const fade = (node.opacity ?? 1) * (layers?.has(node.id) ? pageOpacity : 1)
+    const opacity = fade * (style.opacity ?? 1)
     const properties: Partial<CSSStyleDeclaration> = {
       display: entry.effectiveVisible ? 'block' : 'none',
       zIndex: node.zIndex === undefined ? 'auto' : String(node.zIndex),
@@ -675,7 +678,10 @@ export function createDomSurface(options: DomSurfaceOptions) {
       properties.pointerEvents = 'auto'
     if (node.intent || node.control)
       properties.cursor = style.cursor ?? (node.accessibility?.disabled || node.control?.kind === 'progress' ? 'default' : 'pointer')
-    properties.transition = transitionList(node.transitions)
+    const placed = movesElement(entry.animations)
+    entry.animations = syncAnimations(entry.rangeBox ?? element, entry.animations,
+      entry.effectiveVisible ? variant?.animations ?? node.animations ?? [] : [], { node, bounds, opacity: fade })
+    properties.transition = transitionList(node.transitions, placed || movesElement(entry.animations))
     const host = outerElement(entry).parentElement
     const insetX = borderInset(host, 'Left'), insetY = borderInset(host, 'Top')
     const left = bounds.x - entry.parentX - insetX
@@ -1247,6 +1253,7 @@ export function createDomSurface(options: DomSurfaceOptions) {
     const errors = sharedErrors ?? []
     entries.delete(entry.id)
     entry.files = undefined
+    for (const { animation } of entry.animations) animation.cancel()
     if (entry.source.resume) imageObserver?.unobserve(entry.element)
     if (entry.canvasMount) release(() => disposeCanvasMount(entry), errors)
     if (entry.embedMount) release(() => disposeEmbedMount(entry), errors)

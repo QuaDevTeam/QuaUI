@@ -12,6 +12,7 @@ import type {
 import type { NativeQuiSlotContent } from './composites.js'
 import type { NativeUiCompilerSurfaceNodeProjection } from './layout.js'
 import type { NativeUiTemplateScope } from './template.js'
+import { animatesStackingContext } from '../shared/animation.js'
 import { imageLoadingFromProp } from '../shared/assets.js'
 import { canProjectNativeUiIntent } from '../shared/surface-intents.js'
 import {
@@ -197,7 +198,7 @@ function surfaceNodeFromQuiNode(
     clipChildren: resolvedStyle.clipChildren,
     visible: templateBooleanProp(node.props, 'show', context.scope) ?? resolvedStyle.visible ?? true,
     zIndex: resolvedStyle.zIndex,
-    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform ? { stackingContext: true } : {}),
+    ...(resolvedStyle.zIndex === 0 || resolvedStyle.layout?.transform || animatesStackingContext(resolvedStyle) ? { stackingContext: true } : {}),
     opacity: resolveNumberProp(node.props, 'opacity'),
     scrollOffsetX: resolveNumberProp(node.props, 'scroll-x'),
     scrollOffsetY: resolveNumberProp(node.props, 'scroll-y'),
@@ -212,11 +213,13 @@ function surfaceNodeFromQuiNode(
       ? Object.fromEntries(Object.entries(resolvedStyle.stateStyles).map(([state, stateStyle]) => [
           state,
           {
+            ...(stateStyle?.animations ? { animations: stateStyle.animations } : {}),
             bounds: transformRect(untransformedRect, stateStyle?.layout?.transform),
             style: resolveGradientGeometry(stateStyle?.style || {}, untransformedRect),
           },
         ]))
       : undefined,
+    ...(resolvedStyle.animations ? { animations: resolvedStyle.animations } : {}),
     transitions: resolvedStyle.transitions,
     compilerLayout: resolvedStyle.layout,
     ...(provenance ? { provenance } : {}),

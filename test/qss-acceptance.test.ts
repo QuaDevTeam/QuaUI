@@ -28,6 +28,60 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
     invalidDeclaration: 'align-self: baseline',
     expected: { layout: { alignSelf: 'center' }, style: {} },
   },
+  'animation': {
+    validDeclarations: ['animation: 200ms ease-in 1 pulse, infinite alternate-reverse both paused spin 1.5s steps(4, jump-start) -50ms, none'],
+    invalidDeclaration: 'animation: spin 1s 2s 3s',
+    expected: {
+      style: {},
+      animationTimings: [
+        { name: 'pulse', durationMs: 200, easing: 'ease-in' },
+        { name: 'spin', durationMs: 1500, easing: 'steps(4, start)', delayMs: -50, iterations: 'infinite', direction: 'alternate-reverse', fill: 'both', paused: true },
+      ],
+    },
+  },
+  'animation-name': {
+    validDeclarations: ['animation-name: a, b', 'animation-duration: 1s'],
+    invalidDeclaration: 'animation-name: 1a',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'ease' }, { name: 'b', durationMs: 1000, easing: 'ease' }] },
+  },
+  'animation-duration': {
+    validDeclarations: ['animation-name: a, b, c', 'animation-duration: 90s, 20ms'],
+    invalidDeclaration: 'animation-duration: -1s',
+    expected: {
+      style: {},
+      animationTimings: [{ name: 'a', durationMs: 90000, easing: 'ease' }, { name: 'b', durationMs: 20, easing: 'ease' }, { name: 'c', durationMs: 90000, easing: 'ease' }],
+    },
+  },
+  'animation-timing-function': {
+    validDeclarations: ['animation: a 1s', 'animation-timing-function: step-end'],
+    invalidDeclaration: 'animation-timing-function: steps(1, jump-none)',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'steps(1)' }] },
+  },
+  'animation-delay': {
+    validDeclarations: ['animation: a 1s', 'animation-delay: -250ms'],
+    invalidDeclaration: 'animation-delay: 1',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'ease', delayMs: -250 }] },
+  },
+  'animation-iteration-count': {
+    validDeclarations: ['animation: a 1s', 'animation-iteration-count: 2.5'],
+    invalidDeclaration: 'animation-iteration-count: -1',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'ease', iterations: 2.5 }] },
+  },
+  'animation-direction': {
+    validDeclarations: ['animation: a 1s reverse', 'animation-direction: alternate'],
+    invalidDeclaration: 'animation-direction: backwards',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'ease', direction: 'alternate' }] },
+  },
+  'animation-fill-mode': {
+    validDeclarations: ['animation: a 1s', 'animation-fill-mode: forwards'],
+    invalidDeclaration: 'animation-fill-mode: reverse',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 1000, easing: 'ease', fill: 'forwards' }] },
+  },
+  'animation-play-state': {
+    validDeclarations: ['animation-play-state: paused', 'animation-name: a'],
+    invalidDeclaration: 'animation-play-state: stopped',
+    expected: { style: {}, animationTimings: [{ name: 'a', durationMs: 0, easing: 'ease', paused: true }] },
+  },
   'aspect-ratio': {
     validDeclarations: ['aspect-ratio: 16 / 9'],
     invalidDeclaration: 'aspect-ratio: 16 / 0',
@@ -229,7 +283,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'transition-duration': {
     validDeclarations: ['transition-property: opacity', 'transition-duration: 250ms'],
-    invalidDeclaration: 'transition-duration: 9s',
+    invalidDeclaration: 'transition-duration: -1s',
     expected: {
       style: {},
       transitions: [{ durationMs: 250, easing: 'ease', property: 'opacity' }],
@@ -245,7 +299,7 @@ const qssAcceptanceCases: Record<string, QssAcceptanceCase> = {
   },
   'transition-delay': {
     validDeclarations: ['transition-property: opacity', 'transition-duration: 200ms', 'transition-delay: 50ms'],
-    invalidDeclaration: 'transition-delay: -50ms',
+    invalidDeclaration: 'transition-delay: 50',
     expected: {
       style: {},
       transitions: [{ delayMs: 50, durationMs: 200, easing: 'ease', property: 'opacity' }],

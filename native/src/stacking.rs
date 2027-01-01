@@ -1,4 +1,5 @@
 //! CSS paint order for a resolved tree of positioned surface boxes.
+use crate::motion::animation::animates_stacking_context;
 use crate::motion::Motion;
 use crate::{
     UiSurfaceNodeKind as Kind, UiSurfaceNodeProjection as Node, UiSurfaceResolvedStyle as Style,
@@ -91,7 +92,9 @@ impl<'a> Preorder<'a> {
             .map(|node| {
                 if let Some((motion, now)) = motion {
                     if !node.children.is_empty()
-                        && (!node.state_styles.is_empty() || !node.transitions.is_empty())
+                        && (!node.state_styles.is_empty()
+                            || !node.transitions.is_empty()
+                            || !node.animations.is_empty())
                     {
                         let frame = motion.frame(node, now);
                         return isolates(node, &frame.style, frame.opacity);
@@ -203,6 +206,7 @@ pub(crate) fn may_restack(n: &Node) -> bool {
     // A transition can start at a previous surface's style. State colors
     // alone never require a new sort of a prepared scrolling list.
     !n.transitions.is_empty()
+        || animates_stacking_context(n)
         || n.state_styles.values().any(|state| {
             let opacity = n.opacity * state.style.opacity.unwrap_or(1.0);
             style_isolates(&state.style, opacity)

@@ -280,21 +280,29 @@ export type NativeQssInteractivePseudoState
 
 export type NativeQssTransitionProperty
   = | 'all'
+    | 'backdrop-filter'
     | 'background-color'
+    | 'background-position'
     | 'border-color'
+    | 'border-radius'
     | 'box-shadow'
     | 'color'
     | 'filter'
+    | 'letter-spacing'
+    | 'object-position'
     | 'opacity'
     | 'rotate'
     | 'scale'
+    | 'text-shadow'
     | 'transform'
+    | 'transform-origin'
     | 'translate'
 
 /**
- * Transition timing function. Besides the CSS keywords, a
+ * Timing function of a transition or an animation. Besides the CSS keywords, a
  * `cubic-bezier(x1, y1, x2, y2)` string is accepted and forwarded verbatim to
- * the native renderer, which solves it as a true CSS curve.
+ * the native renderer, which solves it as a true CSS curve. Stepped timing
+ * always reads `steps(n)`, or `steps(n, start | jump-none | jump-both)`.
  */
 export type NativeQssTransitionEasing
   = | 'ease'
@@ -303,17 +311,63 @@ export type NativeQssTransitionEasing
     | 'ease-out'
     | 'linear'
     | `cubic-bezier(${string})`
+    | `steps(${string})`
 
 export interface NativeQssTransitionValue {
   /**
-   * CSS `transition-delay` in milliseconds. Omitted when zero so existing
-   * projections serialize unchanged; Rust defaults the field to 0.
+   * CSS `transition-delay` in milliseconds. A negative delay starts part-way.
+   * Omitted when zero so existing projections serialize unchanged; Rust
+   * defaults the field to 0.
    */
   delayMs?: number
   durationMs: number
   easing: NativeQssTransitionEasing
   property: NativeQssTransitionProperty
 }
+
+export type NativeQssAnimationDirection = 'alternate' | 'alternate-reverse' | 'reverse'
+export type NativeQssAnimationFill = 'backwards' | 'both' | 'forwards'
+
+/** One entry of a CSS `animation` list. Fields at their CSS initial value are omitted. */
+export interface NativeQssAnimationTiming {
+  name: string
+  durationMs: number
+  /** Runs between each pair of keyframes, unless the first of them sets its own. */
+  easing: NativeQssTransitionEasing
+  /** A negative delay starts part-way. */
+  delayMs?: number
+  iterations?: number | 'infinite'
+  direction?: NativeQssAnimationDirection
+  fill?: NativeQssAnimationFill
+  paused?: true
+}
+
+/** An animation with the `@keyframes` its name refers to, resolved for one node. */
+export interface NativeQssAnimationValue extends NativeQssAnimationTiming {
+  /** In order of `offset`, each used once. */
+  keyframes: NativeQssKeyframeValue[]
+}
+
+/** What a node shows at one point of an animation. Properties it leaves out keep their own course. */
+export interface NativeQssKeyframeValue {
+  /** From 0 to 1. */
+  offset: number
+  /** The timing function up to the next keyframe. */
+  easing?: NativeQssTransitionEasing
+  /**
+   * How far the box is from where the node's `bounds` put it, before `scale`
+   * and `rotate`. Each axis is logical pixels, then fractions of the unscaled
+   * box's width and height.
+   */
+  translate?: { x: NativeQssKeyframeOffset, y: NativeQssKeyframeOffset }
+  /**
+   * Only what this keyframe sets. Unlike in a node's style, a reset is spelled
+   * out: a transparent shadow without size is `none`.
+   */
+  style?: NativeQssResolvedStyle
+}
+
+export type NativeQssKeyframeOffset = [px: number, ofWidth: number, ofHeight: number]
 
 export interface NativeQssBackgroundPositionValue {
   x: number
@@ -512,6 +566,9 @@ export interface NativeQssResolvedStyle {
 }
 
 export interface NativeQssResolvedNodeStyle {
+  /** `animation` as declared. A stylesheet or inline `@keyframes` turns it into `animations`. */
+  animationTimings?: NativeQssAnimationTiming[]
+  animations?: NativeQssAnimationValue[]
   bounds?: NativeQssResolvedBounds
   clipChildren?: boolean
   interactive?: boolean
@@ -524,6 +581,8 @@ export interface NativeQssResolvedNodeStyle {
 }
 
 export interface NativeQssResolvedStateStyle {
+  /** Replaces the node's list in this state. Absent when the state does not change it. */
+  animations?: NativeQssAnimationValue[]
   layout?: Pick<NativeQssResolvedLayout, 'transform'>
   style: NativeQssResolvedStyle
 }

@@ -28,8 +28,8 @@ import {
   type NativeQssUnitContext,
   type ResolvedQssLength,
 } from './units.js'
+import { parseNativeQssEasing, parseNativeQssList, parseNativeQssTime } from './timing.js'
 import {
-  isNativeQssTransitionEasing,
   parseNativeQssBackgroundGradient,
   parseNativeQssBackgroundImage,
   parseNativeQssBackgroundPosition,
@@ -38,10 +38,9 @@ import {
   parseNativeQssBorderImageWidth,
   parseNativeQssBorderStyle,
   parseNativeQssObjectFit,
-  parseTransitionDuration,
+  parseTransitionProperty,
   splitQssCommaComponents,
   splitQssValueComponents,
-  TRANSITION_PROPERTIES,
 } from './values.js'
 
 // ─── Multi-value 1..4 Expanders ───────────────────────────────────────────────
@@ -495,42 +494,15 @@ export function parsePlaceSelf(
 // ─── Transition Longhands ─────────────────────────────────────────────────────
 
 export function parseTransitionPropertyList(value: string): NativeQssTransitionProperty[] | 'none' | undefined {
-  const lower = value.trim().toLowerCase()
-  if (lower === 'none')
-    return 'none'
-  const items = splitQssCommaComponents(lower)
-  if (items.length === 0)
-    return undefined
-  const props: NativeQssTransitionProperty[] = []
-  for (const item of items) {
-    const normalized = item === 'background' ? 'background-color' : item
-    if (!TRANSITION_PROPERTIES.has(normalized as NativeQssTransitionProperty))
-      return undefined
-    props.push(normalized as NativeQssTransitionProperty)
-  }
-  return props
+  return value.trim().toLowerCase() === 'none' ? 'none' : parseNativeQssList(value, parseTransitionProperty)
 }
 
-export function parseTransitionTimeList(value: string): number[] | undefined {
-  const items = splitQssCommaComponents(value.trim().toLowerCase())
-  if (items.length === 0)
-    return undefined
-  const times = items.map(parseTransitionDuration)
-  return times.includes(undefined) ? undefined : times as number[]
+export function parseTransitionTimeList(value: string, allowNegative = false): number[] | undefined {
+  return parseNativeQssList(value, item => parseNativeQssTime(item, allowNegative))
 }
 
 export function parseTransitionEasingList(value: string): NativeQssTransitionEasing[] | undefined {
-  const items = splitQssCommaComponents(value.trim().toLowerCase())
-  if (items.length === 0)
-    return undefined
-  const easings: NativeQssTransitionEasing[] = []
-  for (const item of items) {
-    const normalized = item.replaceAll(/\s+/g, ' ')
-    if (!isNativeQssTransitionEasing(normalized))
-      return undefined
-    easings.push(normalized)
-  }
-  return easings
+  return parseNativeQssList(value, parseNativeQssEasing)
 }
 
 // ─── Full CSS Grid Track & Placement Parsers ──────────────────────────────────

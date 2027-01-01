@@ -75,7 +75,8 @@ function collectQssCompatibilityInputs(
   assetKinds: Set<string>,
   qssFeatures: Set<string>,
 ): void {
-  for (const rule of document.rules) {
+  const keyframes = document.atRules.flatMap(({ kind, rules }) => kind === 'keyframes' ? rules ?? [] : [])
+  for (const rule of [...document.rules, ...keyframes]) {
     for (const declaration of rule.declarations)
       collectQssDeclarationCompatibilityInputs(declaration, assetKinds, qssFeatures)
   }

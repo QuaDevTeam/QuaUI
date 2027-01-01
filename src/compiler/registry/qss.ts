@@ -40,6 +40,17 @@ const backgroundPositionValues = [
   value('50% 50%', 'Align the background image by percentage origin.', '$1% $2%'),
 ] as const
 
+const easingValues = [
+  value('ease', 'Start quickly and slow down (default).'),
+  value('linear', 'Keep a constant speed.'),
+  value('ease-in', 'Start slowly.'),
+  value('ease-out', 'End slowly.'),
+  value('ease-in-out', 'Start and end slowly.'),
+  value('cubic-bezier(0.19, 1, 0.22, 1)', 'Follow a custom curve.'),
+  value('steps(4)', 'Jump at the end of each of four equal parts.'),
+  value('step-end', 'Jump at the end.'),
+] as const
+
 const spacingValues = [
   value('8px', 'Use eight logical pixels of spacing.', '8px'),
   value('12px', 'Use twelve logical pixels of spacing.', '12px'),
@@ -355,12 +366,43 @@ export const nativeQssProperties = [
     value('transform 180ms ease-out', 'Interpolate resolved logical bounds.'),
     value('background-color 160ms ease, color 160ms ease', 'Interpolate surface and text colors.'),
     value('transform 220ms cubic-bezier(0.19, 1, 0.22, 1)', 'Interpolate with a custom CSS timing function.'),
+    value('opacity 400ms steps(4)', 'Change in four equal steps.'),
     value('none', 'Apply state changes immediately.'),
   ]),
   property('transition-property', 'p1', true, 'Comma-separated properties interpolated on state change.'),
-  property('transition-duration', 'p1', true, 'Comma-separated transition durations (0ms..5s).'),
-  property('transition-timing-function', 'p1', true, 'Comma-separated transition timing functions.'),
-  property('transition-delay', 'p1', true, 'Comma-separated transition delays (0ms..5s).'),
+  property('transition-duration', 'p1', true, 'Comma-separated transition durations.'),
+  property('transition-timing-function', 'p1', true, 'Comma-separated transition timing functions.', easingValues),
+  property('transition-delay', 'p1', true, 'Comma-separated transition delays. A negative delay starts part-way.'),
+  property('animation', 'p1', true, 'Runs @keyframes on the clock of the host, without a change of state.', [
+    value('spin 1s linear infinite', 'Repeat at a constant speed.'),
+    value('fade 200ms ease-out both', 'Show the first keyframe before the start and the last one after the end.'),
+    value('pulse 2s ease-in-out infinite alternate', 'Run every second iteration backwards.'),
+    value('none', 'Stop every animation.'),
+  ]),
+  property('animation-name', 'p1', true, 'Comma-separated @keyframes names.'),
+  property('animation-duration', 'p1', true, 'Comma-separated lengths of one iteration.'),
+  property('animation-timing-function', 'p1', true, 'Comma-separated timing functions between keyframes. A keyframe can set its own.', easingValues),
+  property('animation-delay', 'p1', true, 'Comma-separated times before the start. A negative delay starts part-way.'),
+  property('animation-iteration-count', 'p1', true, 'Comma-separated numbers of iterations.', [
+    value('1', 'Run once.'),
+    value('infinite', 'Repeat until the animation is removed.'),
+  ]),
+  property('animation-direction', 'p1', true, 'Comma-separated directions of the iterations.', [
+    value('normal', 'Run every iteration forwards.'),
+    value('reverse', 'Run every iteration backwards.'),
+    value('alternate', 'Run forwards, then backwards.'),
+    value('alternate-reverse', 'Run backwards, then forwards.'),
+  ]),
+  property('animation-fill-mode', 'p1', true, 'Comma-separated choices of what to show outside the iterations.', [
+    value('none', 'Show the style of the node.'),
+    value('forwards', 'Keep the last keyframe after the end.'),
+    value('backwards', 'Show the first keyframe during the delay.'),
+    value('both', 'Do both.'),
+  ]),
+  property('animation-play-state', 'p1', true, 'Comma-separated play states. Pausing keeps the current frame.', [
+    value('running', 'Run.'),
+    value('paused', 'Hold the current frame.'),
+  ]),
   property('rotate', 'p1', true, 'Standalone CSS rotation about the transform origin.', [
     value('45deg', 'Rotate 45 degrees clockwise.'),
     value('none', 'No rotation.'),
@@ -379,6 +421,18 @@ export const inlineStateProperties = [
   'box-shadow', 'text-shadow', 'filter', 'backdrop-filter',
   'background-image', 'background-size', 'background-position', 'background-repeat', 'object-fit', 'object-position',
   'transform', 'translate', 'scale', 'rotate', 'transform-origin', 'cursor',
+  'animation', 'animation-name', 'animation-duration', 'animation-timing-function', 'animation-delay',
+  'animation-iteration-count', 'animation-direction', 'animation-fill-mode', 'animation-play-state',
+] as const satisfies readonly SupportedQssProperty[]
+
+/** What `@keyframes` can change: paint that interpolates, and transforms. None of it moves other nodes. */
+export const keyframeProperties = [
+  'background', 'background-color', 'color', 'opacity',
+  'border-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
+  'box-shadow', 'text-shadow', 'filter', 'backdrop-filter', 'letter-spacing',
+  'background-position', 'object-position',
+  'transform', 'translate', 'scale', 'rotate', 'transform-origin', 'animation-timing-function',
 ] as const satisfies readonly SupportedQssProperty[]
 
 function property<Name extends string, Supported extends boolean>(

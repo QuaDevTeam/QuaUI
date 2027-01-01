@@ -1,9 +1,14 @@
+mod animation;
 mod canvas;
 mod control;
 mod events;
 mod node;
 mod style;
 
+pub use animation::{
+    UiSurfaceAnimationDirection, UiSurfaceAnimationFill, UiSurfaceAnimationProjection,
+    UiSurfaceKeyframeProjection, UiSurfaceKeyframeTranslateProjection,
+};
 pub use canvas::{
     UiSurfaceCanvasPaint, UiSurfaceCanvasProjection, UiSurfaceCanvasStroke,
     UiSurfaceCanvasTextAlign, UiSurfaceCanvasTextBaseline, UiSurfaceDrawCommand, UiSurfaceFillRule,
@@ -32,7 +37,7 @@ pub use style::{
     UiSurfaceFontStyleProjection, UiSurfaceGradientKindProjection, UiSurfaceGradientProjection,
     UiSurfaceGradientStopProjection, UiSurfaceObjectFitProjection,
     UiSurfaceRadialGradientShapeProjection, UiSurfaceResolvedStyle, UiSurfaceScaleProjection,
-    UiSurfaceShadowProjection,
+    UiSurfaceShadowProjection, UiSurfaceStepPosition,
     UiSurfaceTextAlignProjection, UiSurfaceTextDecorationProjection,
     UiSurfaceTextOverflowProjection, UiSurfaceTextRunStyle, UiSurfaceTextTransformProjection,
     UiSurfaceTransitionEasingProjection, UiSurfaceTransitionProjection,

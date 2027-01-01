@@ -1,6 +1,6 @@
 //! Stage placement and CSS transforms. Layout uses the untransformed box;
 //! transforms move and scale the painted box afterwards, as in CSS and TSX.
-use super::{DefiniteLength, Element, Pixels, Styled};
+use super::{AnimationList, DefiniteLength, Element, Pixels, Styled};
 use crate::{
     UiSurfaceBackgroundPositionProjection as Position, UiSurfaceNodeRect as Rect,
     UiSurfaceResolvedStyle as Paint, UiSurfaceScaleProjection as Scale,
@@ -122,6 +122,19 @@ impl TransformList {
         self
     }
 
+    /// Pixels, then fractions of the box's width and height, for x and y.
+    pub(super) fn offset(&self) -> [[f64; 3]; 2] {
+        self.offset
+    }
+
+    pub(super) fn rotate_deg(&self) -> Option<f64> {
+        self.rotate_deg
+    }
+
+    pub(super) fn scale_factors(&self) -> (f64, f64) {
+        self.scale
+    }
+
     fn moved(mut self, by: [[f64; 3]; 2]) -> Self {
         let (sin, cos) = turn(self.rotate_deg.unwrap_or(0.0));
         let (x, y) = self.scale;
@@ -178,21 +191,25 @@ impl Transform {
         }
     }
 
-    /// Set how `style` is painted, and return its painted box: moved, then
-    /// scaled and rotated about the origin. Hosts turn it about its center.
-    /// `style.rotate_deg` is the CSS `rotate` property when this is called.
-    pub(crate) fn resolve(&self, rect: Rect, style: &mut Paint) -> Rect {
+    /// All transform properties in one list. `rotate` is the CSS property of that name.
+    pub(super) fn combined(&self, rotate: Option<f64>) -> TransformList {
         // CSS applies `translate`, `rotate` and `scale`, then `transform`.
         let mut combined = TransformList::default();
         if let Some((x, y)) = self.translate {
             combined = combined.translate(x, y);
         }
-        if let Some(degrees) = style.rotate_deg {
+        if let Some(degrees) = rotate {
             combined = combined.rotate(degrees);
         }
         let (x, y) = self.scale.unwrap_or((1.0, 1.0));
-        combined = combined.scale_xy(x, y).then(self.list.unwrap_or_default());
+        combined.scale_xy(x, y).then(self.list.unwrap_or_default())
+    }
 
+    /// Set how `style` is painted, and return its painted box: moved, then
+    /// scaled and rotated about the origin. Hosts turn it about its center.
+    /// `style.rotate_deg` is the CSS `rotate` property when this is called.
+    pub(crate) fn resolve(&self, rect: Rect, style: &mut Paint) -> Rect {
+        let combined = self.combined(style.rotate_deg);
         style.rotate_deg = combined.rotate_deg;
         style.scale = Some(Scale::new(combined.scale.0, combined.scale.1))
             .filter(|scale| !scale.is_identity());
@@ -210,12 +227,13 @@ impl Transform {
     }
 }
 
-/// Paint and transform overrides for `hover`, `active`, `focus` and
+/// Paint, transform and animation overrides for `hover`, `active`, `focus` and
 /// `focus_visible`. All [`Styled`] paint modifiers work here.
 #[derive(Clone, Debug, Default)]
 pub struct StateStyle {
     pub paint: Paint,
     pub transform: Transform,
+    pub animations: AnimationList,
 }
 
 impl Styled for StateStyle {
