@@ -89,6 +89,7 @@ export type {
   DividerProps,
   DragOptions,
   EmbedComponentProps,
+  EmbedContainerProps,
   EmbedProps,
   FilePickerProps,
   GridProps,
