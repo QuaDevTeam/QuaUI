@@ -40,6 +40,7 @@ Form controls map to native HTML elements styled with `appearance: none`, except
 | `focus(nodeId)` / `blur()` | Focus a node, or take focus out of the surface. `focus` returns `false` when the node cannot take focus now |
 | `refreshAssets()` | Re-resolve package-backed media URLs referenced by the current tree |
 | `setCanvas(nodeId, canvas \| draw)` | Repaint a `Canvas` node's 2D vector commands in place and bump `revision` with zero DOM reconciliation or style writes |
+| `setPixelRatio(ratio?)` | Redraw `Canvas` bitmaps at a new density. Without a ratio they follow the window's DPR |
 | `canvasHitTest(nodeId, x, y)` | Hit-test a stage point against a `Canvas` node's shapes and return the topmost matching `hitId` |
 | `setShaders(nodeId, shaders)` / `updateShader(nodeId, index, fn)` | Mutate a node's shader list, params, or float `data` in place and notify the optional `onShadersChange` callback |
 | `setEmbed(key, binding)` | Bind, swap, or unbind DOM content on a `<Embed>` slot in place without recompiling the tree |
@@ -59,6 +60,12 @@ An open modal's container has a `data-qui-modal` attribute, and enabled controls
 `observeDomViewport(container, callback)` reports the initial content box, changes to its size, and changes to its window's DPR. Compile layout with the fractional CSS pixel values in `width` and `height`. The browser rasterizes DOM text and controls at display density. Observe each split pane, iframe or window's own mount and call the returned disposer when unmounting.
 
 For a responsive authoring tree, pass the measurement to `compileQuiTsxProjection(view, { viewport: { width, height } })`. The Rust equivalent is `view.compile_in(width, height)`. Percentages on the root resolve against those logical dimensions.
+
+`Canvas` nodes are bitmaps, so a mounted surface needs to hear about density changes. `update(root)` reads the window's DPR again. Between updates, call `setPixelRatio`. When a transform outside the container scales the surface, such as a stage fitted to its window, multiply that scale in. The initial value can be passed as the `pixelRatio` option.
+
+```ts
+const stop = observeDomViewport(container, ({ devicePixelRatio }) => dom.setPixelRatio(devicePixelRatio * stageScale));
+```
 
 Canvas hosts can size their canvas in CSS and allocate its backing store using the integral physical dimensions. The observer reads `devicePixelContentBoxSize` when available and otherwise rounds CSS size times DPR.
 

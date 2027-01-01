@@ -243,6 +243,7 @@ export interface DomSurfaceOptions {
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
   pointer?: DomPointer
+  pixelRatio?: number
 }
 ```
 
@@ -253,6 +254,7 @@ export interface DomSurfaceOptions {
 | `focus` | `(nodeId: string) => boolean` | 聚焦指定节点；节点当前无法获得焦点时（例如位于已打开的模态容器之外）返回 `false` |
 | `blur` | `() => void` | 让焦点离开该界面 |
 | `refreshAssets` | `() => void` | 递增资源版本号并重新申请租约 |
+| `setPixelRatio` | `(ratio?: number) => void` | 按容器中每个 CSS 像素对应的物理像素数重绘 `Canvas` 位图；省略时跟随窗口的 DPR |
 | `dispose` | `() => void` | 卸载全部 DOM 元素、事件监听和资源租约 |
 
 ### `createDomPointer()`

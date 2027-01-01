@@ -40,6 +40,7 @@ dom.update(surface.root);
 | `focus(nodeId)` / `blur()` | 聚焦指定节点，或让焦点离开该界面；节点当前无法获得焦点时 `focus` 返回 `false` |
 | `refreshAssets()` | 重新解析当前挂载树引用的受包托管图片和媒体资源 |
 | `setCanvas(nodeId, canvas \| draw)` | 在 `Canvas` 节点上原地重绘 2D 矢量指令并递增 `revision`，免去整树 DOM 协调与样式写入 |
+| `setPixelRatio(ratio?)` | 按新的像素密度重绘 `Canvas` 位图；不传值时跟随窗口的 DPR |
 | `canvasHitTest(nodeId, x, y)` | 按舞台坐标对指定 `Canvas` 节点执行矢量图元命中测试，返回最顶层 `hitId` |
 | `setShaders(nodeId, shaders)` / `updateShader(nodeId, index, fn)` | 原地更新节点着色器列表或参数/数据缓冲，并触发可选 `onShadersChange` 回调 |
 | `setEmbed(key, binding)` | 在指定 `<Embed>` 槽位原地切换或解绑 DOM 内容，无需重新编译 UI 树 |
@@ -59,6 +60,12 @@ dom.update(surface.root);
 `observeDomViewport(container, callback)` 在首次测量、容器内容区尺寸变化或所在窗口的 DPR 变化后回调。用 `width` 和 `height` 两个 CSS 像素值编译布局，保留小数。DOM 文字和控件由浏览器按显示器密度绘制。拆分面板、iframe 和独立窗口都应观察各自的挂载容器。卸载时调用返回的清理函数。
 
 响应式布局可把测量值传入 `compileQuiTsxProjection(view, { viewport: { width, height } })`。Rust 使用 `view.compile_in(width, height)`。根节点的百分比以这组逻辑尺寸为基准。
+
+`Canvas` 节点是位图，像素密度变化时需要通知已挂载的界面。`update(root)` 会重新读取窗口的 DPR，两次更新之间可调用 `setPixelRatio`。如果容器外层还有缩放变换（例如适配窗口的舞台），请把该缩放率一并乘入。初始值可通过 `pixelRatio` 选项传入。
+
+```ts
+const stop = observeDomViewport(container, ({ devicePixelRatio }) => dom.setPixelRatio(devicePixelRatio * stageScale));
+```
 
 使用 Canvas 的宿主可以让 CSS 控制显示大小，按回调报告的整数物理尺寸设置画布。浏览器提供 `devicePixelContentBoxSize` 时使用它，其余情况按 CSS 尺寸乘以 DPR 取整。
 

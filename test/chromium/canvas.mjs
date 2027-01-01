@@ -150,8 +150,31 @@ export async function checkCanvasRendering(page) {
     })).root)
     const extreme = bitmap()
     surface.dispose()
+
+    // A fitted stage scales the container from outside. Its bitmap needs one
+    // pixel per screen pixel, so a stripe half a logical pixel tall stays solid.
+    const fitted = []
+    for (const scale of [2, 0.5]) {
+      stage.style.transform = `scale(${scale})`
+      const scaledSurface = createDomSurface({ container: stage })
+      scaledSurface.update(compileQuiTsxProjection(Canvas({
+        id: 'fitted', width: 40, height: 20,
+        draw(c) { c.fillRect(0, 0, 40, 1 / scale, '#ff0000') },
+      })).root)
+      scaledSurface.setPixelRatio(devicePixelRatio * scale)
+      const canvas = stage.querySelector('canvas.qui-canvas-surface')
+      const box = canvas.getBoundingClientRect()
+      const context = canvas.getContext('2d')
+      fitted.push({
+        bitmap: [canvas.width, canvas.height],
+        screen: [box.width * devicePixelRatio, box.height * devicePixelRatio],
+        stripe: [...context.getImageData(5, 0, 1, 1).data],
+        below: context.getImageData(5, 1, 1, 1).data[3],
+      })
+      scaledSurface.dispose()
+    }
     stage.remove()
-    return { before, after, normal, hovered, retained, restored, hiddenRedraws, stripe, revealed, roundTrip, corners, paddingRedraws, extreme }
+    return { fitted, before, after, normal, hovered, retained, restored, hiddenRedraws, stripe, revealed, roundTrip, corners, paddingRedraws, extreme }
   })
 
   assert.equal(result.before.canvasFirst, true)
@@ -185,4 +208,9 @@ export async function checkCanvasRendering(page) {
   assert.deepEqual(result.corners, ['6px', '0px', '6px'])
   assert.equal(result.paddingRedraws, 0)
   assert.deepEqual(result.extreme, [8192, 12])
+  for (const { bitmap, screen, stripe, below } of result.fitted) {
+    assert.deepEqual(bitmap, screen)
+    assert.deepEqual(stripe, [255, 0, 0, 255])
+    assert.equal(below, 0)
+  }
 }

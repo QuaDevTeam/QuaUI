@@ -243,6 +243,7 @@ export interface DomSurfaceOptions {
   ) => { dispose: () => void }
   acquireImage?: DomSurfaceOptions['acquireAsset']
   pointer?: DomPointer
+  pixelRatio?: number
 }
 ```
 
@@ -253,6 +254,7 @@ export interface DomSurfaceOptions {
 | `focus` | `(nodeId: string) => boolean` | Focuses a node; returns `false` when it cannot take focus now, for example behind an open modal |
 | `blur` | `() => void` | Takes focus out of the surface |
 | `refreshAssets` | `() => void` | Increments the asset revision and re-acquires leases |
+| `setPixelRatio` | `(ratio?: number) => void` | Redraws `Canvas` bitmaps at this many physical pixels per CSS pixel of the container; omit it to follow the window's DPR |
 | `dispose` | `() => void` | Removes all DOM nodes, listeners, and asset leases |
 
 ### `createDomPointer()`
