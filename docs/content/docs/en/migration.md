@@ -5,15 +5,15 @@ image: "/brand/quaui.png"
 order: 9
 ---
 
-This page covers unreleased changes on `main`. Existing calls such as `button("Save")`, `<Button>Save</Button>` and choices with individual actions still work. If you maintain component wrappers or a custom renderer, check the changes below before upgrading.
+This page covers `@quajs/quaui` 0.3.0 and the unreleased Rust crates on `main`. Existing calls such as `button("Save")`, `<Button>Save</Button>` and choices with individual actions still work. If you maintain component wrappers or a custom renderer, check the changes below before upgrading.
 
-| Package | Starting version | Planned version |
+| Package | Starting version | New version |
 | --- | --- | --- |
 | `@quajs/quaui` | `0.2.0` | `0.3.0` |
-| `quaui`, `quaui-desktop`, `quaui-vector` | `0.1.0` | `0.2.0` |
+| `quaui`, `quaui-desktop`, `quaui-vector` | `0.1.0` | `0.2.0` (unreleased) |
 | `quaui-display` | `0.1.1` | Stays at `0.1.1` |
 
-To try the changes before release, run `pnpm install --frozen-lockfile` and `pnpm build` in one QuaUI checkout. In your app, use `link:../QuaUI` for the npm package and Cargo `path` dependencies pointing to `native`, `desktop` or `vector` in the same checkout. Adjust the relative paths to match your directories.
+To try the Rust changes before release, clone QuaUI and use Cargo `path` dependencies pointing to `native`, `desktop` or `vector` in that checkout. Adjust the relative paths to match your directories.
 
 ## Choice controls
 

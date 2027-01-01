@@ -7,7 +7,7 @@ order: 1
 
 The pure Rust path requires no JavaScript runtime and no JSON serialization. Compiling an element tree produces a strongly typed `Surface` that a native host (such as a wgpu renderer) can traverse and paint directly. For full method signatures and modifier lists, see the [Rust API Reference](/docs/en/api/rust) and the [Rust and TSX reference](/docs/en/reference).
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased in the Rust crates. If you use a published crate, see the [migration guide](/docs/en/migration).
 
 ## Add the crate
 

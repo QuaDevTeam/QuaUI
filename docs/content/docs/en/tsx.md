@@ -7,14 +7,14 @@ order: 2
 
 The TSX path includes an automatic JSX runtime, type-checked `UiStyle` inline styles, QSS/SCSS parsing and diagnostics, and a platform-neutral layout compiler (`@quajs/quaui/runtime`) suitable for browsers, scene graphs, and embedded JavaScript runtimes. See the [TypeScript / TSX API Reference](/docs/en/api/tsx) and [QSS Style & Property Reference](/docs/en/api/qss) for complete prop and property tables.
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+This page covers `@quajs/quaui` 0.3. To upgrade from 0.2, see the [migration guide](/docs/en/migration).
 
 ## Install and configure JSX
 
 Use Node.js 22.12 or later and install the package in your application directory.
 
 ```sh
-pnpm add @quajs/quaui@^0.2.0
+pnpm add @quajs/quaui@^0.3.0
 ```
 
 Enable the automatic JSX transform in `tsconfig.json`:

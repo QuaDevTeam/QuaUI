@@ -8,7 +8,7 @@ order: 1
 
 `quaui` crate 提供纯 Rust 界面构造、Taffy 布局编译、界面树查询以及原生渲染遍历。日常编写界面通常只需导入 `quaui::prelude::*`。
 
-本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+本页对应 `main` 分支。Rust crate 中的文件选择器、列表和统一的选项回调尚未发布。使用已发布的 crate 时，请先查看[升级指南](/docs/migration)。
 
 ## `quaui::prelude` 导出
 

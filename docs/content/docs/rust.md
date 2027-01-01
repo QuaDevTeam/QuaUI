@@ -7,7 +7,7 @@ order: 1
 
 纯 Rust 路径不依赖任何 JavaScript 运行时或 JSON 序列化。调用编译函数后直接得到强类型 `Surface` 结构，原生宿主（例如基于 wgpu 的渲染器）可以直接遍历绘制。需要查阅完整方法签名或修饰符清单时，可以参考 [Rust API 参考](/docs/api/rust) 或 [Rust 与 TSX 对照](/docs/reference)。
 
-本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+本页对应 `main` 分支。Rust crate 中的文件选择器、列表和统一的选项回调尚未发布。使用已发布的 crate 时，请先查看[升级指南](/docs/migration)。
 
 ## 引入 crate
 

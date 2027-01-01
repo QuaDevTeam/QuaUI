@@ -8,7 +8,7 @@ order: 4
 
 无论界面由 Rust 构造还是从 TSX 与 QSS 编译，最终都收敛为同一份强类型、可 JSON 序列化（`camelCase`）的界面树结构。本页列出 Rust `quaui` 与 TypeScript `@quajs/quaui` 之间的字段对应关系和宿主接口契约。
 
-本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+本页对应 `@quajs/quaui` 0.3 和 `main` 分支中的 Rust crate。Rust 端的文件选择器、列表和统一的选项回调尚未发布。升级时，请查看[升级指南](/docs/migration)。
 
 ## `Surface` / `NativeUiSurfaceProjection`
 

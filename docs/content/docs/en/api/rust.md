@@ -8,7 +8,7 @@ order: 1
 
 The `quaui` crate provides pure-Rust UI builders, Taffy layout compilation, synchronous surface queries, and native paint traversal. Start typical UI modules with `use quaui::prelude::*;`.
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+This page follows `main`. File pickers, lists and shared choice callbacks are unreleased in the Rust crates. If you use a published crate, see the [migration guide](/docs/en/migration).
 
 ## `quaui::prelude` exports
 

@@ -14,7 +14,7 @@
 
 Rust 项目用 `cargo add quaui` 安装 [`quaui`](https://crates.io/crates/quaui)，TSX 项目用 `pnpm add @quajs/quaui`。桌面宿主可按需添加 `quaui-desktop`、`quaui-display` 和 `quaui-vector`。
 
-当前分支包含尚未发布的 API。使用已发布版本或维护自定义宿主时，请参阅[升级指南](docs/content/docs/migration.md)。
+当前分支对应 `@quajs/quaui` 0.3，并包含尚未发布的 Rust API。升级、使用已发布的 crate 或维护自定义宿主时，请参阅[升级指南](docs/content/docs/migration.md)。
 
 ## 用 Rust 写一个菜单
 

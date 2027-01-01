@@ -8,7 +8,7 @@ order: 2
 
 `@quajs/quaui` provides a JSX entry and seven subpaths.
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+This page covers `@quajs/quaui` 0.3. To upgrade from 0.2, see the [migration guide](/docs/en/migration).
 
 ## `@quajs/quaui`
 

@@ -8,7 +8,7 @@ order: 4
 
 Whether authored in pure Rust or compiled from TSX and QSS, every QuaUI view resolves to the same typed, JSON-serializable (`camelCase`) surface tree. This page defines the wire schema and host contracts shared between `quaui` and `@quajs/quaui`.
 
-This page follows `main`. File pickers, lists and shared choice callbacks are unreleased. If you use a published package, see the [migration guide](/docs/en/migration).
+This page covers `@quajs/quaui` 0.3 and the Rust crates on `main`. In Rust, file pickers, lists and shared choice callbacks are unreleased. To upgrade, see the [migration guide](/docs/en/migration).
 
 ## `Surface` / `NativeUiSurfaceProjection`
 

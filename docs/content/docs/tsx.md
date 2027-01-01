@@ -7,14 +7,14 @@ order: 2
 
 TSX 路径提供自动 JSX 运行时、编译期类型检查的 `UiStyle` 内联样式、QSS / SCSS 样式表工具，以及可运行在浏览器、Node.js 和嵌入式 JS 引擎中的布局编译器（`@quajs/quaui/runtime`）。完整的组件 Props、子路径导出和属性列表见 [TypeScript / TSX API 参考](/docs/api/tsx) 与 [QSS 样式与属性参考](/docs/api/qss)。
 
-本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+本页对应 `@quajs/quaui` 0.3。从 0.2 升级时，请查看[升级指南](/docs/migration)。
 
 ## 安装与配置 JSX
 
 使用 Node.js 22.12 或更高版本，在应用目录中安装 npm 包。
 
 ```sh
-pnpm add @quajs/quaui@^0.2.0
+pnpm add @quajs/quaui@^0.3.0
 ```
 
 在应用的 `tsconfig.json` 中启用自动 JSX 运行时：

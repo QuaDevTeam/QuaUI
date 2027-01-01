@@ -8,7 +8,7 @@ order: 2
 
 `@quajs/quaui` 提供一个 JSX 主入口和七个子路径。
 
-本页对应 `main` 分支。文件选择器、列表和统一的选项回调尚未发布。使用已发布的包时，请先查看[升级指南](/docs/migration)。
+本页对应 `@quajs/quaui` 0.3。从 0.2 升级时，请查看[升级指南](/docs/migration)。
 
 ## `@quajs/quaui`
 
